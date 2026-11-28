@@ -749,14 +749,14 @@ export default function LaunchExperience() {
                 <tbody>
                   {t.compatRows.map((row) => (
                     <tr key={row.item}>
-                      <th scope="row">{row.item}</th>
-                      <td>
+                      <th scope="row" data-label={t.compatCols[0]}>{row.item}</th>
+                      <td data-label={t.compatCols[1]}>
                         <span className={`status-label status-${row.kind}`}>
                           <span className="status-dot" aria-hidden="true" />
                           {row.status}
                         </span>
                       </td>
-                      <td>{row.notes}</td>
+                      <td data-label={t.compatCols[2]}>{row.notes}</td>
                     </tr>
                   ))}
                 </tbody>
