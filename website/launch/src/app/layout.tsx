@@ -40,6 +40,9 @@ export const metadata: Metadata = {
   title: SITE_TITLE,
   description: SITE_DESCRIPTION,
   applicationName: "NovyDeck",
+  verification: {
+    google: "uI96OM25N4lrFdVJ5bBMg6raeGQZFyMtcFQXWG5ciiI",
+  },
   alternates: {
     canonical: SITE_URL,
   },
