@@ -20,6 +20,7 @@ const softwareApplicationJsonLd = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   name: "NovyDeck",
+  softwareVersion: "0.19.5",
   description: SITE_DESCRIPTION,
   operatingSystem: "Windows",
   applicationCategory: "UtilitiesApplication",

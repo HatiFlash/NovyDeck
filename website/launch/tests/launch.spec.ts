@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
-const installer = "v0.16.1/NovyDeck-0.16.1-Setup.exe";
+const installer = "v0.19.5/NovyDeck-0.19.5-Setup.exe";
 for (const width of [320, 390, 768, 1024, 1440]) {
   test(`responsive ${width}px: sections, images, no errors`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
