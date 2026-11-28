@@ -25,7 +25,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     if (width >= 900) { await page.locator("#top").scrollIntoViewIfNeeded(); await page.locator(".stage-deck canvas").waitFor({ timeout: 15_000 }); }
     await page.getByRole("button", { name: "Passer en anglais" }).click();
     if (await page.locator("html").getAttribute("lang") !== "en") problems.push("EN switch failed");
-    if (!(await page.locator("a[href*='v0.16.1/NovyDeck-0.16.1-Setup.exe']").count())) problems.push("installer missing");
+    if (!(await page.locator("a[href*='v0.19.5/NovyDeck-0.19.5-Setup.exe']").count())) problems.push("installer missing");
     results.push({ width, problems });
   } catch (error) { problems.push(`Test ${error.message}`); results.push({ width, problems }); }
   failed ||= problems.length > 0;
