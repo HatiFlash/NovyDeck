@@ -141,7 +141,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
         body: "Le magasin se connecte à GitHub uniquement après votre accord. Les mises à jour et le catalogue sont vérifiés par signature Ed25519 ; les secrets (comme le mot de passe OBS) sont chiffrés via Windows DPAPI.",
         points: [
           "Authentification des plugins natifs par contrôle du processus Windows (Job)",
-          "Plugin Home Assistant (1.1.1+) avec action État automatique, et plugin OLED Saver séparé",
+          "Plugin Home Assistant (1.1.1+) avec action État automatique (pas encore testé sur serveur réel), et plugin OLED Saver séparé",
           "Export de profil sans secrets par défaut ; plugins Elgato chiffrés non pris en charge",
         ],
       },
@@ -294,7 +294,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
         body: "The store connects to GitHub only after your consent. App updates and the catalogue are verified with Ed25519 signatures; secrets (such as the OBS password) are encrypted with Windows DPAPI.",
         points: [
           "Native plugin authentication verified through Windows Job objects",
-          "Home Assistant plugin (1.1.1+) with Automatic state action, plus separate OLED Saver plugin",
+          "Home Assistant plugin (1.1.1+) with Automatic state action (not yet tested on a live server), plus separate OLED Saver plugin",
           "Profile export excludes secrets by default; encrypted Elgato plugins are not supported",
         ],
       },
