@@ -520,6 +520,12 @@ export default function LaunchExperience() {
 
   return (
     <>
+      <noscript>
+        <style>{`@media (max-width: 899px) {
+          .nav-links { display: flex !important; }
+          .menu-button { display: none !important; }
+        }`}</style>
+      </noscript>
       <a className="skip-link" href="#main">
         {t.skip}
       </a>
