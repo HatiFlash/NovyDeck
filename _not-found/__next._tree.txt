@@ -2,4 +2,4 @@
 :HL["/NovyDeck/_next/static/css/d8dac3efa88d1dc3.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"_not-found","h":96,"c":"$Q2"}]]
-0:{"b":"zZu3suTtkJJKZjQxG7mz_","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"O1pGqjj-h-2T3lNXzqHPQ","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
