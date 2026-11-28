@@ -98,7 +98,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
     headerCta: "Télécharger 0.19.5",
     heroTitle: "Piloter un stream deck sur Windows, sans le logiciel officiel.",
     heroIntro:
-      "Je suis Hatim. J’ai écrit NovyDeck pour mon FIFINE AmpliGame D6 : touches personnalisées, atelier de macros en blocs et plugins locaux. Logiciel libre (MIT) que j’utilise chaque jour, testé aussi sur Elgato Stream Deck.",
+      "Je suis Hatim. J’ai écrit NovyDeck pour mon FIFINE AmpliGame D6 : touches personnalisées, atelier de macros en blocs et plugins locaux. Ce logiciel libre (MIT) a aussi été testé sur Elgato Stream Deck.",
     heroCta: "Télécharger 0.19.5",
     heroNotes: "Notes de version v0.19.5",
     heroMeta: "Windows 10 & 11 (64 bits) · Licence MIT · Fonctionne hors ligne",
@@ -251,7 +251,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
     headerCta: "Download 0.19.5",
     heroTitle: "Control a stream deck on Windows, without the official software.",
     heroIntro:
-      "I’m Hatim. I wrote NovyDeck for my FIFINE AmpliGame D6: custom keys, a block-based macro workshop and local plugins. Open-source (MIT) software I use daily, also tested on Elgato Stream Deck.",
+      "I’m Hatim. I wrote NovyDeck for my FIFINE AmpliGame D6: custom keys, a block-based macro workshop and local plugins. This open-source (MIT) software has also been tested on Elgato Stream Deck.",
     heroCta: "Download 0.19.5",
     heroNotes: "v0.19.5 release notes",
     heroMeta: "Windows 10 & 11 (64-bit) · MIT License · Works offline",
