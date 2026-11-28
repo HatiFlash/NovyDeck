@@ -53,11 +53,11 @@ function Hardware() {
     group.current.rotation.x += (-0.11 + t.y * 0.14 - group.current.rotation.x) * ease;
     group.current.rotation.y += (-0.32 + t.x * 0.34 + idle - group.current.rotation.y) * ease;
     group.current.rotation.z += (-0.04 + t.x * 0.06 - group.current.rotation.z) * ease;
-    group.current.position.y += ((quiet ? 0.16 : 0.16 + Math.sin(clock.elapsedTime * 0.7) * 0.04) - group.current.position.y) * ease;
+    group.current.position.y += ((quiet ? 0.42 : 0.42 + Math.sin(clock.elapsedTime * 0.7) * 0.04) - group.current.position.y) * ease;
   });
 
   return (
-    <group ref={group} rotation={[-0.11, -0.32, -0.04]} position={[0, 0.16, 0]}>
+    <group ref={group} rotation={[-0.11, -0.32, -0.04]} position={[0.16, 0.42, 0]}>
       <mesh geometry={shell} receiveShadow castShadow>
         <meshStandardMaterial color="#16191F" metalness={0.45} roughness={0.52} />
       </mesh>
@@ -95,7 +95,7 @@ export default function DeckScene() {
       role="img"
       frameloop="always"
       dpr={[1, 1.6]}
-      camera={{ position: [0, 5.4, 8.8], fov: 39, near: 0.1, far: 50 }}
+      camera={{ position: [0, 4.4, 7.15], fov: 34, near: 0.1, far: 50 }}
       gl={{ antialias: true, alpha: true, powerPreference: "low-power" }}
       style={{ width: "100%", height: "100%" }}
     >
