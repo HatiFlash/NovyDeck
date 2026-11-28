@@ -30,7 +30,7 @@ const softwareApplicationJsonLd = {
     priceCurrency: "EUR",
   },
   url: SITE_URL,
-  downloadUrl: "https://github.com/HatiFlash/NovyDeck/releases/latest",
+  downloadUrl: "https://github.com/HatiFlash/NovyDeck/releases/download/v0.19.5/NovyDeck-0.19.5-Setup.exe",
   sameAs: "https://github.com/HatiFlash/NovyDeck",
   image: OG_IMAGE_URL,
   license: "https://github.com/HatiFlash/NovyDeck/blob/main/LICENSE",
