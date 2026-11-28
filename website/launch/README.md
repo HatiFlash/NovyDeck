@@ -1,17 +1,26 @@
 # Site NovyDeck 0.19.5
 
-Site vitrine Next.js dans `website/launch/`, exporté statiquement sur GitHub Pages. Le code de l'application Rust n'est pas modifié.
+Site vitrine Next.js dans `website/launch/`, exporté statiquement pour GitHub Pages. Le code de l’application Rust n’est pas modifié.
+
+## Architecture et direction visuelle
+
+Le site applique la direction **Bleu nuit** issue de `docs/DESIGN.md` et la spécification validée `docs/superpowers/specs/2026-11-28-site-redesign.md` :
+
+1. **Hero compact (`<= 100svh`)** : titre factuel, contexte personnel, CTA direct `Télécharger 0.19.5` + lien notes de version, scène 3D simplifiée du D6 (`DeckScene.tsx`) sur bureau (`>= 900px`) et fallback statique CSS sur mobile/tablette ou sans WebGL.
+2. **L’application** : quatre vues réelles (`Touches et profils`, `Atelier de blocs`, `Plugins et sécurité`, `Assistant local et diagnostic`) avec sélecteur accessible `role=tablist` (flèches clavier, `Home`/`End`), captures entières (`object-fit: contain`), agrandissement au clic dans une fenêtre modale accessible et repli `<noscript>` complet.
+3. **Compatibilité et limites** : un tableau unique distinguant ce qui est testé (FIFINE AmpliGame D6, Elgato Stream Deck, Windows 10/11 64 bits), non testé (autres decks Mirabox ; build 0.19.5 non encore testé sur deck physique) et non pris en charge (macOS, Linux, plugins Elgato chiffrés).
+4. **FAQ** : éléments `<details>` natifs.
+5. **Téléchargement et pied de page** : installateur Windows `v0.19.5`, ZIP portable et autres fichiers (`releases/latest`), notes de version, GitHub et licence MIT.
+
+## Captures centralisées
+
+Les chemins, dimensions et textes alternatifs FR/EN des quatre captures de l’application sont centralisés dans `src/components/shots.ts` (`SHOTS`). Pour basculer vers les captures `v0195-*`, il suffit de mettre à jour cette table unique. Les captures affichées proviennent de l’application réelle rendue hors écran, sans deck connecté ; le deck 3D du héros est une illustration distincte.
 
 ## Développement et vérification
 
-Node.js ≥ 24 : `npm ci && npm run typecheck && npm run build && npm run test:e2e`. Les tests Playwright couvrent 320, 390, 768, 1024 et 1440 px, le clavier, l'accessibilité axe, FR/EN et la réduction des animations. Pour la mesure locale de performance, servir `out/` sur le port 8766 puis lancer `node tests/perf.mjs`. Les résultats locaux ne représentent pas les performances réseau public.
+- Typecheck : `npm run typecheck`
+- Export GitHub Pages (`/NovyDeck`) : `NEXT_PUBLIC_SITE_BASE_PATH=/NovyDeck npx next build --webpack`, copier `out/` sous `<dir>/NovyDeck/`, servir sur un port libre puis exécuter `node tests/pages-smoke.mjs http://127.0.0.1:<port>/NovyDeck/`.
+- Export racine + tests E2E Playwright (avec audit axe WCAG 2.1 AA) : `NEXT_PUBLIC_SITE_BASE_PATH= npx next build --webpack && npm run test:e2e`.
+- Publication `gh-pages` : copier uniquement le contenu de `out/` dans la branche `gh-pages` avec un fichier `.nojekyll` à la racine.
 
-L'export sous le sous-chemin GitHub Pages se construit avec `NEXT_PUBLIC_SITE_BASE_PATH=/NovyDeck npx next build --webpack`. Copier `out/` sous `NovyDeck/` pour le test local de `node tests/pages-smoke.mjs http://127.0.0.1:8767/NovyDeck/`. Sur `gh-pages`, publier le contenu de `out/` à la racine, avec `.nojekyll` indispensable aux ressources `_next/`.
-
-## Composition et véracité
-
-Le héros présente une illustration 3D inspirée du D6, interactive au pointeur et au défilement sur écran ≥ 900 px, y compris sous `prefers-reduced-motion: reduce` (où l'oscillation automatique est désactivée). Sur mobile/tablette, fallback CSS statique. Le modèle et les textures de touches proviennent du projet, pas d'une photographie du périphérique. Diagnostic de la version précédente : sur la page publique en Chromium 1440 px, le canvas existait mais son conteneur mesurait 12 977 px de large (intrinsic sizing WebGL non contenu), hors champ visible ; sous `reduce`, la condition `no-preference` retirait délibérément le canvas. La boucle `frameloop="demand"` ne produisait pas d'animation autonome et l'IntersectionObserver ajoutait un délai de montage. La v2 borne le conteneur, monte le canvas dès l'affichage, anime en douceur hors reduce, et conserve sous reduce seulement la réaction au pointeur.
-
-Les cinq chapitres présentent touches et profils (avec couleur du deck dans l'aperçu), macros/ON-OFF et sauvegarde automatique fiable, plugins et magasin signé Ed25519 (incluant l'état automatique du plugin Home Assistant), OLED Saver et mises à jour signées, ainsi que l'assistant facultatif et le Journal persistant. La capture 0.17.0 française `v017-deck-white-fr.webp` ainsi que les captures historiques `v0161-onoff-cards-fr.webp` et `v0161-plugins-tab-fr.webp` sont des conversions WebP sans perte des PNG sous `docs/images/` vérifiées pixel à pixel avec Pillow. Elles sont montrées également en EN avec alt indiquant explicitement leur langue. Ces captures viennent du harnais Windows hors écran : aucun deck connecté n'a servi à les produire. Les vues historiques sont identifiées par leurs descriptions. Le plugin OLED Saver s'installe séparément ; l'IA locale est facultative et éteinte par défaut. Les plugins chiffrés Elgato ne sont pas pris en charge. Les autres matériels Mirabox ne sont pas déclarés testés. Source : `README.fr.md`, notes des releases `v0.17.0` à `v0.19.5`.
-
-Lien direct de l'installateur : `https://github.com/HatiFlash/NovyDeck/releases/download/v0.19.5/NovyDeck-0.19.5-Setup.exe` ; notes de version : `https://github.com/HatiFlash/NovyDeck/releases/tag/v0.19.5` ; autres fichiers : `https://github.com/HatiFlash/NovyDeck/releases/latest`.
+Lien direct de l’installateur : `https://github.com/HatiFlash/NovyDeck/releases/download/v0.19.5/NovyDeck-0.19.5-Setup.exe` ; notes de version : `https://github.com/HatiFlash/NovyDeck/releases/tag/v0.19.5` ; autres fichiers : `https://github.com/HatiFlash/NovyDeck/releases/latest`.
