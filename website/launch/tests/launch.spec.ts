@@ -85,7 +85,7 @@ test("language, keyboard tablist, lightbox, FAQ and axe", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Control a stream deck");
   await page.locator("#tab-workshop").click();
-  await expect(page.locator("[role='tabpanel'] img")).toHaveAttribute("src", /v016-workshop-cards-en/);
+  await expect(page.locator("[role='tabpanel'] img")).toHaveAttribute("src", /v0195-workshop-en/);
 
   // Accessibility audit
   const results = await new AxeBuilder({ page })

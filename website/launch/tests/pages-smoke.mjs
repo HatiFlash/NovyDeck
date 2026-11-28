@@ -25,19 +25,27 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       }
     }
 
-    // Check all 4 tabs and their screenshots in FR
+    // Check all 4 tabs and their v0195 screenshots in FR
+    const expectedShots = [
+      ["#tab-keys", "v0195-main"],
+      ["#tab-workshop", "v0195-workshop"],
+      ["#tab-plugins", "v0195-store"],
+      ["#tab-assistant", "v0195-assistant"],
+    ];
     const tabs = page.locator("[role='tab']");
     const tabCount = await tabs.count();
     if (tabCount !== 4) problems.push(`expected 4 tabs, got ${tabCount}`);
-    for (let i = 0; i < tabCount; i++) {
-      await tabs.nth(i).click();
+    for (const [selector, prefix] of expectedShots) {
+      await page.locator(selector).click();
       const img = page.locator("[role='tabpanel'] img");
       await img.waitFor();
+      const src = await img.getAttribute("src");
+      if (!src || !src.includes(`${prefix}-fr.webp`)) problems.push(`unexpected FR shot for ${selector}: ${src}`);
       const ok = await img.evaluate((node) => {
         if (!(node instanceof HTMLImageElement)) return false;
         return node.decode().then(() => node.naturalWidth > 0 && getComputedStyle(node).objectFit === "contain");
       });
-      if (!ok) problems.push(`tab ${i} image decode/fit failed`);
+      if (!ok) problems.push(`${selector} FR image decode/fit failed`);
     }
 
     // Lightbox open & close
@@ -63,12 +71,21 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       await page.locator(".stage-deck canvas").waitFor({ timeout: 15_000 });
     }
 
-    // Switch FR -> EN and verify localized content + shot
+    // Switch FR -> EN and verify localized content + all 4 v0195 shots
     await page.getByRole("button", { name: /Passer en anglais/ }).click();
     if ((await page.locator("html").getAttribute("lang")) !== "en") problems.push("EN switch failed");
-    await page.locator("#tab-workshop").click();
-    const enSrc = await page.locator("[role='tabpanel'] img").getAttribute("src");
-    if (!enSrc || !enSrc.includes("v016-workshop-cards-en")) problems.push(`unexpected EN workshop shot: ${enSrc}`);
+    for (const [selector, prefix] of expectedShots) {
+      await page.locator(selector).click();
+      const img = page.locator("[role='tabpanel'] img");
+      await img.waitFor();
+      const enSrc = await img.getAttribute("src");
+      if (!enSrc || !enSrc.includes(`${prefix}-en.webp`)) problems.push(`unexpected EN shot for ${selector}: ${enSrc}`);
+      const ok = await img.evaluate((node) => {
+        if (!(node instanceof HTMLImageElement)) return false;
+        return node.decode().then(() => node.naturalWidth > 0 && getComputedStyle(node).objectFit === "contain");
+      });
+      if (!ok) problems.push(`${selector} EN image decode/fit failed`);
+    }
 
     // CTA check
     const installerCount = await page.locator("a[href*='v0.19.5/NovyDeck-0.19.5-Setup.exe']").count();
