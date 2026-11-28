@@ -46,8 +46,8 @@
   --space-16: 64px;
 
   /* Typography */
-  --font-display: var(--font-novy-display), "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-  --font-body: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-novy-display), "Inter Display", "Inter", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI Variable", "Segoe UI", var(--font-novy-display), system-ui, sans-serif;
 
   /* Layout */
   --max-width: 1200px;
@@ -484,12 +484,6 @@ h3 {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: var(--space-4) var(--space-8);
   align-items: start;
-}
-
-.app-panel-copy h3 {
-  grid-column: 1 / -1;
-  font-size: 22px;
-  line-height: 1.25;
 }
 
 .app-panel-copy p {
