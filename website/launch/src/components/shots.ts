@@ -5,6 +5,7 @@ export type ShotId = "keys" | "workshop" | "plugins" | "assistant";
 export interface ShotEntry {
   src: Record<Locale, string>;
   alt: Record<Locale, string>;
+  caption?: Record<Locale, string>;
   width: number;
   height: number;
 }
@@ -16,56 +17,59 @@ export const LOGO_SHOT = {
 } as const;
 
 /**
- * Table unique des captures de l'application.
- * Pour passer aux captures v0.19.5, remplacer uniquement les chemins, dimensions et textes alternatifs ici.
+ * Table unique des captures de l'application (NovyDeck 0.19.5, rendu hors écran FR/EN).
  */
 export const SHOTS: Record<ShotId, ShotEntry> = {
   keys: {
     src: {
-      fr: "assets/main-hi.webp",
-      en: "assets/main-hi.webp",
+      fr: "assets/v0195-main-fr.webp",
+      en: "assets/v0195-main-en.webp",
     },
     alt: {
-      fr: "Fenêtre principale de NovyDeck affichant les 15 touches du profil de démonstration, rendu hors écran sans périphérique connecté.",
-      en: "Main NovyDeck window showing the 15 keys of the demo profile, rendered off-screen with no device connected.",
+      fr: "Fenêtre principale de NovyDeck 0.19.5 en français affichant les 15 touches du profil et l’aperçu du deck, rendu hors écran sans périphérique connecté.",
+      en: "Main NovyDeck 0.19.5 window in English showing the 15 keys and deck preview, rendered off-screen with no device connected.",
     },
-    width: 1900,
-    height: 1188,
+    width: 2560,
+    height: 1600,
   },
   workshop: {
     src: {
-      fr: "assets/v016-workshop-cards-fr.webp",
-      en: "assets/v016-workshop-cards-en.webp",
+      fr: "assets/v0195-workshop-fr.webp",
+      en: "assets/v0195-workshop-en.webp",
     },
     alt: {
-      fr: "Atelier de blocs NovyDeck en français avec séquences, conditions et cartes d’actions, rendu hors écran.",
-      en: "NovyDeck Block Workshop in English showing sequences, conditions and action cards, rendered off-screen.",
+      fr: "Atelier de blocs NovyDeck 0.19.5 en français avec séquences, conditions et cartes d’actions, rendu hors écran.",
+      en: "NovyDeck 0.19.5 Block Workshop in English showing sequences, conditions and action cards, rendered off-screen.",
     },
-    width: 1600,
-    height: 1000,
+    width: 1920,
+    height: 1080,
   },
   plugins: {
     src: {
-      fr: "assets/v0161-plugins-tab-fr.webp",
-      en: "assets/v0161-plugins-tab-fr.webp",
+      fr: "assets/v0195-store-fr.webp",
+      en: "assets/v0195-store-en.webp",
     },
     alt: {
-      fr: "Onglet Plugins de NovyDeck avec le bouton Magasin et les plugins installés, interface française rendue hors écran.",
-      en: "NovyDeck Plugins tab with the Store button and installed plugins, French UI rendered off-screen.",
+      fr: "Magasin de plugins NovyDeck 0.19.5 en français (catalogue de démonstration), rendu hors écran.",
+      en: "NovyDeck 0.19.5 Plugin Store in English (demo catalogue), rendered off-screen.",
     },
-    width: 1180,
-    height: 860,
+    caption: {
+      fr: "Capture de l’app réelle, rendu hors écran (catalogue de démonstration).",
+      en: "Actual app screenshot, rendered off-screen (demo catalogue).",
+    },
+    width: 1920,
+    height: 1080,
   },
   assistant: {
     src: {
-      fr: "assets/v015-assistant-fr.webp",
-      en: "assets/v015-assistant-en.webp",
+      fr: "assets/v0195-assistant-fr.webp",
+      en: "assets/v0195-assistant-en.webp",
     },
     alt: {
-      fr: "Assistant local NovyDeck en français avec proposition de blocs hors ligne, rendu hors écran.",
-      en: "NovyDeck local assistant in English with an offline block proposal, rendered off-screen.",
+      fr: "Assistant local NovyDeck 0.19.5 en français avec proposition de blocs hors ligne, rendu hors écran.",
+      en: "NovyDeck 0.19.5 local assistant in English with an offline block proposal, rendered off-screen.",
     },
-    width: 1366,
-    height: 768,
+    width: 1920,
+    height: 1080,
   },
 };

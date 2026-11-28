@@ -670,7 +670,7 @@ export default function LaunchExperience() {
                   />
                 </button>
                 <figcaption className="app-shot-bar">
-                  <span className="app-provenance">{t.provenance}</span>
+                  <span className="app-provenance">{currentShot.caption?.[lang] ?? t.provenance}</span>
                   <span className="app-shot-actions">
                     <button
                       type="button"
