@@ -458,8 +458,13 @@ export default function LaunchExperience() {
     closeLightboxRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
+        event.preventDefault();
         setLightboxShot(null);
         lastTriggerRef.current?.focus();
+      } else if (event.key === "Tab") {
+        // The close button is the dialog's only focusable control.
+        event.preventDefault();
+        closeLightboxRef.current?.focus();
       }
     };
     window.addEventListener("keydown", onKeyDown);
