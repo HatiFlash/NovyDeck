@@ -646,7 +646,6 @@ export default function LaunchExperience() {
               className="app-panel"
             >
               <div className="app-panel-copy">
-                <h3>{currentView.title}</h3>
                 <p>{currentView.body}</p>
                 <ul className="app-points">
                   {currentView.points.map((point) => (
@@ -660,7 +659,7 @@ export default function LaunchExperience() {
                   type="button"
                   className="app-shot-button"
                   onClick={(event) => openLightbox(currentView.id, event.currentTarget)}
-                  aria-label={`${t.enlarge} : ${currentView.title}`}
+                  aria-label={`${t.enlarge} : ${currentView.label}`}
                 >
                   <img
                     src={currentShot.src[lang]}
@@ -853,14 +852,14 @@ export default function LaunchExperience() {
           className="lightbox"
           role="dialog"
           aria-modal="true"
-          aria-label={activeLightboxView.title}
+          aria-label={activeLightboxView.label}
           onClick={(event) => {
             if (event.target === event.currentTarget) closeLightbox();
           }}
         >
           <div className="lightbox-content">
             <div className="lightbox-header">
-              <p>{activeLightboxView.title}</p>
+              <p>{activeLightboxView.label}</p>
               <button
                 ref={closeLightboxRef}
                 type="button"
