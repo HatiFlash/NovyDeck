@@ -2,87 +2,884 @@
 
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { ArrowDown, ArrowRight, ArrowUpRight, Download, Menu, X } from "lucide-react";
+import { ArrowUpRight, Download, Maximize2, Menu, X } from "lucide-react";
+import { LOGO_SHOT, SHOTS, type Locale, type ShotId } from "./shots";
 
 const DeckScene = dynamic(() => import("./DeckScene"), { ssr: false });
-const installer = "https://github.com/HatiFlash/NovyDeck/releases/download/v0.19.5/NovyDeck-0.19.5-Setup.exe";
-const release = "https://github.com/HatiFlash/NovyDeck/releases/tag/v0.19.5";
-const latest = "https://github.com/HatiFlash/NovyDeck/releases/latest";
-const shot = (name: string) => `assets/${name}.webp`;
-const content = {
+
+const INSTALLER_URL =
+  "https://github.com/HatiFlash/NovyDeck/releases/download/v0.19.5/NovyDeck-0.19.5-Setup.exe";
+const RELEASE_URL = "https://github.com/HatiFlash/NovyDeck/releases/tag/v0.19.5";
+const LATEST_URL = "https://github.com/HatiFlash/NovyDeck/releases/latest";
+const REPO_URL = "https://github.com/HatiFlash/NovyDeck";
+const LICENSE_URL = "https://github.com/HatiFlash/NovyDeck/blob/main/LICENSE";
+
+const VIEW_ORDER: ShotId[] = ["keys", "workshop", "plugins", "assistant"];
+
+type StatusKind = "tested" | "untested" | "unsupported";
+
+interface AppViewCopy {
+  id: ShotId;
+  label: string;
+  title: string;
+  body: string;
+  points: string[];
+}
+
+interface CompatibilityRow {
+  item: string;
+  status: string;
+  kind: StatusKind;
+  notes: string;
+}
+
+interface FaqItem {
+  q: string;
+  a: string;
+}
+
+interface LocaleContent {
+  skip: string;
+  navLabel: string;
+  footerNavLabel: string;
+  languageLabel: string;
+  languageCode: string;
+  menuOpen: string;
+  menuClose: string;
+  nav: { href: string; label: string }[];
+  headerCta: string;
+  heroTitle: string;
+  heroIntro: string;
+  heroCta: string;
+  heroNotes: string;
+  heroMeta: string;
+  deckHint: string;
+  appTitle: string;
+  appLead: string;
+  tablistLabel: string;
+  provenance: string;
+  enlarge: string;
+  openImage: string;
+  closeDialog: string;
+  views: AppViewCopy[];
+  compatTitle: string;
+  compatLead: string;
+  compatCols: [string, string, string];
+  compatRows: CompatibilityRow[];
+  faqTitle: string;
+  faqLead: string;
+  faq: FaqItem[];
+  downloadTitle: string;
+  downloadLead: string;
+  installerCta: string;
+  portableLink: string;
+  releaseLink: string;
+  repoLink: string;
+  licenseLink: string;
+  footerNote: string;
+  backToTop: string;
+}
+
+const CONTENT: Record<Locale, LocaleContent> = {
   fr: {
-    skip: "Aller au contenu", language: "Passer en anglais", menu: "Ouvrir le menu", close: "Fermer le menu", nav: ["Le concept", "En action", "Compatibilité", "Questions"], download: "Télécharger", explore: "Explorer le produit", eyebrow: "LE CONTRÔLE, AU BOUT DES DOIGTS", hero: "Chaque touche.\nUne possibilité.", intro: "Créez le deck qui suit votre façon de travailler. Touches personnalisées, macros visuelles et plugins dans une application Windows libre.", hint: "Illustration 3D du D6 · pas une capture du matériel", scroll: "Faire défiler", strip: ["15 touches LCD sur le D6", "Windows 10 & 11", "Logiciel libre · MIT"],
-    storyLabel: "01 — LE GESTE DEVIENT UN FLUX", storyTitle: "Une touche n’est que le début.", storyLead: "Du premier raccourci à une séquence complète, composez un environnement qui reste le vôtre.", chapters: [
-      { num: "01", tag: "PERSONNALISER", title: "Choisissez son visage.", body: "Attribuez une image, une icône, un GIF ou une courte vidéo à vos touches, et choisissez la couleur du deck dans l’aperçu (huit teintes ou couleur libre). Organisez vos idées en profils, pages et dossiers.", image: "v017-deck-white-fr", alt: "Aperçu du deck blanc 0.17.0 en français ; capture du harnais Windows hors écran, sans appareil connecté." },
-      { num: "02", tag: "AUTOMATISER", title: "Premier appui. Deuxième appui.", body: "Combinez raccourcis, conditions, répétitions et bloc ON/OFF dans l’Atelier avec sauvegarde automatique fiable et animations désactivables. Les cartes ON/OFF affichent le titre de chaque action de plugin.", image: "v0161-onoff-cards-fr", alt: "Capture historique de l’éditeur ON/OFF (cartes 1er et 2e appui) ; interface française du harnais Windows hors écran, sans appareil connecté." },
-      { num: "03", tag: "ÉTENDRE", title: "Vos plugins, votre terrain de jeu.", body: "Parcourez le magasin signé (Ed25519) après votre accord, importez des plugins compatibles et pilotez une touche ON/OFF avec l’action « État automatique » du plugin Home Assistant (1.1.1 ou plus récent). Les archives Elgato chiffrées ne sont pas prises en charge.", image: "v0161-plugins-tab-fr", alt: "Capture historique de l’onglet Plugins et du bouton Magasin ; interface française du harnais Windows hors écran, sans appareil connecté." },
-      { num: "04", tag: "MULTI-ÉCRANS", title: "Une touche pour votre espace.", body: "L’Économiseur OLED est un plugin séparé qui peut noircir le moniteur choisi. D’autres plugins proposent des commandes pour vos services ; les mises à jour de l’application et du catalogue sont vérifiées par signature Ed25519.", image: "store", alt: "Capture historique du magasin NovyDeck ; aperçu de démonstration, pas une validation sur moniteur physique." },
-      { num: "05", tag: "ASSISTANCE LOCALE", title: "Une idée. Une proposition à relire.", body: "L’assistant propose des blocs à partir de règles locales. Un modèle IA local facultatif, désactivé par défaut, peut aider au-delà de ces règles : rien n’est appliqué sans votre validation. Le Journal persistant écrit dans logs/novydeck.log avec secrets masqués.", image: "v015-assistant-fr", alt: "Capture historique de l’assistant NovyDeck en français avec demande d’exemple hors ligne ; aucun modèle IA en direct ni deck connecté." },
+    skip: "Aller au contenu",
+    navLabel: "Navigation principale",
+    footerNavLabel: "Pied de page",
+    languageLabel: "EN — Passer en anglais",
+    languageCode: "EN",
+    menuOpen: "Ouvrir le menu",
+    menuClose: "Fermer le menu",
+    nav: [
+      { href: "#app", label: "L’application" },
+      { href: "#compatibility", label: "Compatibilité" },
+      { href: "#faq", label: "Questions" },
+      { href: "#download", label: "Télécharger" },
     ],
-    capture: "Voir la capture en grand", caption: "Capture de l’interface Windows hors écran · aucune validation matérielle 0.19.5", bentoLabel: "02 — DANS LE DÉTAIL", bentoTitle: "Du pouvoir, sans bruit.", bento: [{ title: "Atelier visuel", body: "Glissez, imbriquez, annulez, sauvegardez automatiquement sans blocage. Recherchez vos blocs et épinglez vos favoris.", image: "v016-workshop-cards-fr", alt: "Capture historique de l’Atelier de blocs en français, rendu hors écran." }, { title: "Un deck qui change avec vous", body: "Profils, pages, changement selon l’application au premier plan et changement de sortie audio sans clignotement des autres touches.", image: "main-hi", alt: "Capture historique du profil de démonstration NovyDeck, rendu hors écran sans périphérique." }, { title: "Deux faces, une touche", body: "Réglez séparément les images ON et OFF ; les icônes personnalisées et la face Désactivé restent préservées même quand un plugin ne renvoie pas son état.", image: "states", alt: "Capture historique d’une configuration de deux faces de touche NovyDeck." }],
-    compatibilityLabel: "03 — MATÉRIEL", compatibilityTitle: "Pensé pour vos mains. Vérifié avec mesure.", compatibilityIntro: "NovyDeck fonctionne sur Windows 10 et 11, 64 bits. Voici ce qui a été testé — et ce qui reste à confirmer.", devices: [{ name: "FIFINE AmpliGame D6", state: "Testé · 15 touches LCD" }, { name: "Elgato Stream Deck", state: "Testé" }, { name: "Autres decks Mirabox", state: "Compatibilité attendue · non testés" }, { name: "macOS / Linux", state: "Non pris en charge" }],
-    faqLabel: "04 — BON À SAVOIR", faqTitle: "Les réponses, sans détour.", faq: [{ q: "Est-ce gratuit ?", a: "Oui. NovyDeck est un logiciel libre distribué sous licence MIT." }, { q: "Faut-il être connecté ?", a: "L’application fonctionne hors ligne. Le magasin se connecte à GitHub uniquement après votre accord ; certains plugins nécessitent leurs propres services." }, { q: "L’IA est-elle obligatoire ?", a: "Non. Les règles locales sont disponibles sans modèle ; l’IA locale facultative est désactivée par défaut." }, { q: "Tous les plugins Stream Deck fonctionnent-ils ?", a: "Non. La compatibilité dépend du plugin ; les plugins Elgato chiffrés ne sont pas pris en charge." }],
-    finalLabel: "NOVYDECK · 0.19.5", finalTitle: "À vous de jouer.", finalBody: "Votre bureau, vos touches, vos règles. Téléchargez l’installateur Windows v0.19.5, consultez les notes de version ou la page des dernières publications.", installer: "Installateur Windows v0.19.5", releaseNotes: "Notes de version v0.19.5", other: "Autres téléchargements", foot: "Logiciel libre pour Windows. Illustrations 3D distinctes des captures réelles.", source: "Code source", top: "Retour en haut"
+    headerCta: "Télécharger 0.19.5",
+    heroTitle: "Piloter un stream deck sur Windows, sans le logiciel officiel.",
+    heroIntro:
+      "Je suis Hatim. J’ai écrit NovyDeck pour mon FIFINE AmpliGame D6 : touches personnalisées, atelier de macros en blocs et plugins locaux. Logiciel libre (MIT) que j’utilise chaque jour, testé aussi sur Elgato Stream Deck.",
+    heroCta: "Télécharger 0.19.5",
+    heroNotes: "Notes de version v0.19.5",
+    heroMeta: "Windows 10 & 11 (64 bits) · Licence MIT · Fonctionne hors ligne",
+    deckHint: "Illustration 3D du FIFINE D6 · pas une photographie du matériel",
+    appTitle: "L’application",
+    appLead:
+      "Quatre vues de l’interface Windows. Cliquez sur une capture pour l’afficher en grand.",
+    tablistLabel: "Vues de l’application NovyDeck",
+    provenance: "Captures de l’app réelle, rendu hors écran.",
+    enlarge: "Agrandir",
+    openImage: "Ouvrir l’image",
+    closeDialog: "Fermer l’aperçu agrandi",
+    views: [
+      {
+        id: "keys",
+        label: "Touches et profils",
+        title: "Touches, profils et aperçu du deck",
+        body: "Attribuez une image, une icône, un GIF ou une courte vidéo à chaque touche, choisissez la couleur du deck dans l’aperçu (huit teintes ou couleur libre) et organisez vos profils, pages et dossiers.",
+        points: [
+          "Changement automatique de profil selon la fenêtre au premier plan",
+          "Faces ON/OFF séparées en conservant vos icônes personnalisées",
+          "Changement de sortie audio sans faire clignoter les autres touches (0.19.5)",
+        ],
+      },
+      {
+        id: "workshop",
+        label: "Atelier de blocs",
+        title: "Macros visuelles en blocs",
+        body: "Assemblez des séquences par glisser-déposer sans écrire de script : raccourcis clavier, délais, conditions Si/Sinon, boucles, bloc ON/OFF et actions de plugin avec leurs propres réglages.",
+        points: [
+          "Cartes 1er appui et 2e appui affichant le titre de chaque action de plugin",
+          "Sauvegarde automatique fiabilisée qui ne bloque plus sur des réglages identiques (0.19.5)",
+          "Animations d’interface désactivables dans les Réglages ou via Windows",
+        ],
+      },
+      {
+        id: "plugins",
+        label: "Plugins et sécurité",
+        title: "Magasin signé et protection locale",
+        body: "Le magasin se connecte à GitHub uniquement après votre accord. Les mises à jour et le catalogue sont vérifiés par signature Ed25519 ; les secrets (comme le mot de passe OBS) sont chiffrés via Windows DPAPI.",
+        points: [
+          "Authentification des plugins natifs par contrôle du processus Windows (Job)",
+          "Plugin Home Assistant (1.1.1+) avec action État automatique, et plugin OLED Saver séparé",
+          "Export de profil sans secrets par défaut ; plugins Elgato chiffrés non pris en charge",
+        ],
+      },
+      {
+        id: "assistant",
+        label: "Assistant local et diagnostic",
+        title: "Règles locales et journal persistant",
+        body: "L’assistant propose des blocs à partir de règles locales sans modèle. Un modèle IA local facultatif, désactivé par défaut, peut aller au-delà : rien n’est appliqué sans votre validation.",
+        points: [
+          "Journal écrit dans logs/novydeck.log avec rotation et secrets masqués (0.19.5)",
+          "Journaux d’erreurs bornés par plugin et bouton Ouvrir le dossier des journaux",
+          "Aucune télémétrie ni compte en ligne requis",
+        ],
+      },
+    ],
+    compatTitle: "Compatibilité et limites",
+    compatLead:
+      "Je teste NovyDeck sur Windows avec le matériel que j’ai sous la main. Ce tableau indique ce qui est vérifié, ce qui reste non testé et ce qui n’est pas pris en charge.",
+    compatCols: ["Élément", "Statut", "Remarques"],
+    compatRows: [
+      {
+        item: "FIFINE AmpliGame D6",
+        status: "Testé",
+        kind: "tested",
+        notes: "15 touches LCD ; matériel principal de développement.",
+      },
+      {
+        item: "Elgato Stream Deck",
+        status: "Testé",
+        kind: "tested",
+        notes: "Pris en charge et testé sous Windows.",
+      },
+      {
+        item: "Autres decks Mirabox",
+        status: "Non testé",
+        kind: "untested",
+        notes: "Protocole proche : compatibilité attendue, non vérifiée sur matériel.",
+      },
+      {
+        item: "Windows 10 & 11 (64 bits)",
+        status: "Testé",
+        kind: "tested",
+        notes: "Seul système pris en charge. Build 0.19.5 validé par tests Windows ciblés (pas encore testé sur deck physique).",
+      },
+      {
+        item: "macOS et Linux",
+        status: "Non pris en charge",
+        kind: "unsupported",
+        notes: "Dépendances Windows natives (HID, DPAPI, Job objects).",
+      },
+      {
+        item: "Plugins Elgato chiffrés",
+        status: "Non pris en charge",
+        kind: "unsupported",
+        notes: "Les plugins ouverts fonctionnent selon le plugin ; les archives chiffrées sont refusées.",
+      },
+    ],
+    faqTitle: "Questions fréquentes",
+    faqLead: "Réponses courtes sur la licence, le fonctionnement hors ligne et les limites.",
+    faq: [
+      {
+        q: "Est-ce gratuit et open source ?",
+        a: "Oui. Le code source est publié sur GitHub sous licence MIT, sans version payante ni abonnement.",
+      },
+      {
+        q: "Faut-il une connexion Internet ?",
+        a: "Non. NovyDeck fonctionne hors ligne. Le magasin de plugins et les mises à jour ne contactent GitHub qu’après votre accord ; certains plugins (comme Home Assistant) nécessitent leurs propres services.",
+      },
+      {
+        q: "L’IA locale est-elle obligatoire ?",
+        a: "Non. L’assistant utilise d’abord des règles locales sans modèle. L’IA locale est facultative, désactivée par défaut, et ne modifie rien sans votre accord.",
+      },
+      {
+        q: "Tous les plugins Stream Deck fonctionnent-ils ?",
+        a: "Non. La compatibilité dépend de chaque plugin. Les archives Elgato chiffrées ne sont pas prises en charge, et certains plugins tiers liés au logiciel officiel peuvent ne pas fonctionner.",
+      },
+      {
+        q: "Pourquoi avoir écrit NovyDeck plutôt qu’utiliser le logiciel officiel ?",
+        a: "Je voulais un outil léger sur Windows, sans compte, avec un atelier de macros en blocs, des journaux lisibles et un code que je peux inspecter et corriger.",
+      },
+    ],
+    downloadTitle: "Télécharger NovyDeck 0.19.5",
+    downloadLead:
+      "La version 0.19.5 corrige le blocage de sauvegarde automatique dans l’Atelier, supprime le clignotement des autres touches au changement de sortie audio et ajoute un journal persistant dans logs/novydeck.log.",
+    installerCta: "Télécharger 0.19.5 (Installateur Windows)",
+    portableLink: "ZIP portable et autres fichiers (releases/latest)",
+    releaseLink: "Notes de version v0.19.5",
+    repoLink: "Code source sur GitHub",
+    licenseLink: "Licence MIT",
+    footerNote: "NovyDeck — développé par Hatim pour Windows. Logiciel libre sous licence MIT.",
+    backToTop: "Haut de page",
   },
   en: {
-    skip: "Skip to content", language: "Passer en français", menu: "Open menu", close: "Close menu", nav: ["The idea", "In action", "Compatibility", "Questions"], download: "Download", explore: "Explore the product", eyebrow: "CONTROL AT YOUR FINGERTIPS", hero: "Every key.\nA new possibility.", intro: "Build the deck around the way you work. Custom keys, visual macros and plugins in a free, open-source Windows app.", hint: "Illustrative 3D D6 · not a photograph of the hardware", scroll: "Scroll to explore", strip: ["15 LCD keys on D6", "Windows 10 & 11", "Open source · MIT"],
-    storyLabel: "01 — FROM A PRESS TO A WORKFLOW", storyTitle: "A key is just the beginning.", storyLead: "From your first shortcut to a complete sequence, shape a workspace you control.", chapters: [
-      { num: "01", tag: "PERSONALIZE", title: "Give it a face.", body: "Put an image, icon, GIF or short video on your keys, and pick the preview deck colour (eight shades or a custom colour). Organize ideas into profiles, pages and folders.", image: "v017-deck-white-fr", alt: "0.17.0 white deck preview; French off-screen capture, no device connected." },
-      { num: "02", tag: "AUTOMATE", title: "First press. Second press.", body: "Combine shortcuts, conditions, repetitions and ON/OFF blocks in the Workshop with reliable autosave and optional animations. ON/OFF cards display each plugin action’s title.", image: "v0161-onoff-cards-fr", alt: "Historic ON/OFF editor capture (First and Second press cards); French off-screen Windows harness capture, no device connected." },
-      { num: "03", tag: "EXTEND", title: "Your plugins. Your playground.", body: "Browse the signed store (Ed25519) after consenting to connect, import compatible plugins and drive an ON/OFF key with the Home Assistant plugin’s Automatic state action (version 1.1.1 or later). Encrypted Elgato archives are not supported.", image: "v0161-plugins-tab-fr", alt: "Historic Plugins tab and Store button capture; French off-screen Windows harness capture, no device connected." },
-      { num: "04", tag: "MULTI-SCREEN", title: "A key for your space.", body: "OLED Saver is a separate plugin that can black out your chosen monitor. Other plugins offer controls for your services; application updates and the plugin catalog are verified with Ed25519 signatures.", image: "store", alt: "Historic NovyDeck store screenshot; demo preview, not validation on a physical monitor." },
-      { num: "05", tag: "LOCAL ASSISTANCE", title: "An idea. A proposal to review.", body: "The assistant suggests blocks from local rules. An optional local AI model, off by default, can help beyond those rules: nothing is applied without your approval. The persistent Journal writes to logs/novydeck.log with masked secrets.", image: "v015-assistant-en", alt: "Historic capture of the NovyDeck assistant with French example request in an offline English UI; no live AI model or deck." },
+    skip: "Skip to content",
+    navLabel: "Primary navigation",
+    footerNavLabel: "Footer",
+    languageLabel: "FR — Passer en français",
+    languageCode: "FR",
+    menuOpen: "Open menu",
+    menuClose: "Close menu",
+    nav: [
+      { href: "#app", label: "The app" },
+      { href: "#compatibility", label: "Compatibility" },
+      { href: "#faq", label: "FAQ" },
+      { href: "#download", label: "Download" },
     ],
-    capture: "Open full-size screenshot", caption: "Off-screen Windows UI capture · no 0.19.5 hardware validation", bentoLabel: "02 — THE DETAILS", bentoTitle: "Power, without noise.", bento: [{ title: "Visual workshop", body: "Drag, nest, undo, with reliable autosave. Search blocks and pin favorites.", image: "v016-workshop-cards-en", alt: "Historic capture of the English block workshop, rendered off-screen." }, { title: "A deck that adapts", body: "Profiles, pages, foreground-app switching and audio output switching without flashing other keys.", image: "main-hi", alt: "Historic capture of the NovyDeck demo profile, rendered off-screen without a device." }, { title: "Two faces, one key", body: "Set ON and OFF images independently; custom icons and the Off face are preserved even when a plugin reports an unknown state.", image: "states", alt: "Historic capture of a NovyDeck two-state key face configuration." }],
-    compatibilityLabel: "03 — HARDWARE", compatibilityTitle: "Made for your hands. Honest about testing.", compatibilityIntro: "NovyDeck runs on 64-bit Windows 10 and 11. Here is what has been tested — and what remains unverified.", devices: [{ name: "FIFINE AmpliGame D6", state: "Tested · 15 LCD keys" }, { name: "Elgato Stream Deck", state: "Tested" }, { name: "Other Mirabox-based decks", state: "Expected compatibility · untested" }, { name: "macOS / Linux", state: "Not supported" }],
-    faqLabel: "04 — GOOD TO KNOW", faqTitle: "Straight answers.", faq: [{ q: "Is it free?", a: "Yes. NovyDeck is open-source software under the MIT license." }, { q: "Do I need to be online?", a: "The app works offline. The store connects to GitHub only with your consent; some plugins require external services." }, { q: "Do I have to use AI?", a: "No. Local rules work without a model; optional local AI is off by default." }, { q: "Does every Stream Deck plugin work?", a: "No. Compatibility depends on the plugin; encrypted Elgato plugins are not supported." }],
-    finalLabel: "NOVYDECK · 0.19.5", finalTitle: "Make it yours.", finalBody: "Your desktop, your keys, your rules. Download the v0.19.5 Windows installer, read the release notes or browse the latest release assets.", installer: "Windows installer v0.19.5", releaseNotes: "v0.19.5 release notes", other: "Other downloads", foot: "Open-source Windows software. 3D illustrations are distinct from real UI screenshots.", source: "Source code", top: "Back to top"
-  }
-} as const;
+    headerCta: "Download 0.19.5",
+    heroTitle: "Control a stream deck on Windows, without the official software.",
+    heroIntro:
+      "I’m Hatim. I wrote NovyDeck for my FIFINE AmpliGame D6: custom keys, a block-based macro workshop and local plugins. Open-source (MIT) software I use daily, also tested on Elgato Stream Deck.",
+    heroCta: "Download 0.19.5",
+    heroNotes: "v0.19.5 release notes",
+    heroMeta: "Windows 10 & 11 (64-bit) · MIT License · Works offline",
+    deckHint: "Illustrative 3D FIFINE D6 · not a hardware photograph",
+    appTitle: "The app",
+    appLead:
+      "Four views of the Windows interface. Click any screenshot to open a larger view.",
+    tablistLabel: "NovyDeck application views",
+    provenance: "Actual app screenshots, rendered off-screen.",
+    enlarge: "Enlarge",
+    openImage: "Open image",
+    closeDialog: "Close enlarged screenshot",
+    views: [
+      {
+        id: "keys",
+        label: "Keys & profiles",
+        title: "Keys, profiles and deck preview",
+        body: "Assign an image, icon, GIF or short video to each key, pick the preview deck colour (eight shades or a custom colour) and organize profiles, pages and folders.",
+        points: [
+          "Automatic profile switching based on the foreground window",
+          "Separate ON/OFF key faces while keeping your custom icons",
+          "Audio output switching without flashing other keys (0.19.5)",
+        ],
+      },
+      {
+        id: "workshop",
+        label: "Block workshop",
+        title: "Visual block-based macros",
+        body: "Build sequences by drag-and-drop without writing scripts: keyboard shortcuts, delays, If/Else conditions, loops, ON/OFF blocks and plugin actions with their own settings.",
+        points: [
+          "First-press and second-press cards showing each plugin action’s title",
+          "Reliable autosave that no longer stalls on identical plugin settings (0.19.5)",
+          "Interface animations can be turned off in Settings or via Windows",
+        ],
+      },
+      {
+        id: "plugins",
+        label: "Plugins & security",
+        title: "Signed store and local protection",
+        body: "The store connects to GitHub only after your consent. App updates and the catalogue are verified with Ed25519 signatures; secrets (such as the OBS password) are encrypted with Windows DPAPI.",
+        points: [
+          "Native plugin authentication verified through Windows Job objects",
+          "Home Assistant plugin (1.1.1+) with Automatic state action, plus separate OLED Saver plugin",
+          "Profile export excludes secrets by default; encrypted Elgato plugins are not supported",
+        ],
+      },
+      {
+        id: "assistant",
+        label: "Local assistant & diagnostics",
+        title: "Local rules and persistent journal",
+        body: "The assistant suggests blocks from local rules without any model. An optional local AI model, off by default, can help beyond those rules: nothing is applied without your approval.",
+        points: [
+          "Journal written to logs/novydeck.log with rotation and masked secrets (0.19.5)",
+          "Bounded per-plugin error logs and an Open log folder button",
+          "No telemetry and no online account required",
+        ],
+      },
+    ],
+    compatTitle: "Compatibility & limits",
+    compatLead:
+      "I test NovyDeck on Windows with the hardware I have on hand. This table lists what is verified, what remains untested and what is not supported.",
+    compatCols: ["Item", "Status", "Notes"],
+    compatRows: [
+      {
+        item: "FIFINE AmpliGame D6",
+        status: "Tested",
+        kind: "tested",
+        notes: "15 LCD keys; primary development hardware.",
+      },
+      {
+        item: "Elgato Stream Deck",
+        status: "Tested",
+        kind: "tested",
+        notes: "Supported and tested on Windows.",
+      },
+      {
+        item: "Other Mirabox decks",
+        status: "Untested",
+        kind: "untested",
+        notes: "Similar protocol: expected to work, not verified on hardware.",
+      },
+      {
+        item: "Windows 10 & 11 (64-bit)",
+        status: "Tested",
+        kind: "tested",
+        notes: "Only supported OS. Build 0.19.5 validated by targeted Windows tests (not yet tested on a physical deck).",
+      },
+      {
+        item: "macOS & Linux",
+        status: "Not supported",
+        kind: "unsupported",
+        notes: "Relies on native Windows APIs (HID, DPAPI, Job objects).",
+      },
+      {
+        item: "Encrypted Elgato plugins",
+        status: "Not supported",
+        kind: "unsupported",
+        notes: "Open plugins work depending on the plugin; encrypted archives are rejected.",
+      },
+    ],
+    faqTitle: "Frequently asked questions",
+    faqLead: "Short answers about the license, offline usage and limits.",
+    faq: [
+      {
+        q: "Is it free and open source?",
+        a: "Yes. The source code is published on GitHub under the MIT license, with no paid tier or subscription.",
+      },
+      {
+        q: "Do I need an Internet connection?",
+        a: "No. NovyDeck works offline. The plugin store and update checks contact GitHub only with your consent; some plugins (such as Home Assistant) require their own services.",
+      },
+      {
+        q: "Is local AI required?",
+        a: "No. The assistant uses local rules without any model first. Local AI is optional, disabled by default, and never changes a key without your confirmation.",
+      },
+      {
+        q: "Does every Stream Deck plugin work?",
+        a: "No. Compatibility depends on the plugin. Encrypted Elgato archives are not supported, and third-party plugins tied to proprietary official features may not work.",
+      },
+      {
+        q: "Why build NovyDeck instead of using the official software?",
+        a: "I wanted a lightweight Windows tool with no account, a block-based macro workshop, readable local logs and code I can inspect and fix myself.",
+      },
+    ],
+    downloadTitle: "Download NovyDeck 0.19.5",
+    downloadLead:
+      "Version 0.19.5 fixes Workshop autosave stalls, stops other plugin keys from flashing when switching audio output, and writes a persistent journal to logs/novydeck.log.",
+    installerCta: "Download 0.19.5 (Windows Installer)",
+    portableLink: "Portable ZIP & other files (releases/latest)",
+    releaseLink: "v0.19.5 release notes",
+    repoLink: "Source code on GitHub",
+    licenseLink: "MIT License",
+    footerNote: "NovyDeck — built by Hatim for Windows. Open-source software under the MIT license.",
+    backToTop: "Back to top",
+  },
+};
 
-type Language = keyof typeof content;
-function StaticDeck() { return <div className="static-deck" aria-hidden="true"><div className="static-keys">{Array.from({ length: 15 }, (_, i) => <img key={i} src={shot(`key-${String(i).padStart(2, "0")}`)} alt="" />)}</div></div>; }
+const STATIC_KEYS = Array.from(
+  { length: 15 },
+  (_, i) => `assets/key-${String(i).padStart(2, "0")}.webp`
+);
+
+function StaticDeck({ label }: { label: string }) {
+  return (
+    <div className="static-deck" role="img" aria-label={label}>
+      <div className="static-keys">
+        {STATIC_KEYS.map((src) => (
+          <img key={src} src={src} alt="" loading="eager" />
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export default function LaunchExperience() {
-  const [lang, setLang] = useState<Language>("fr");
+  const [lang, setLang] = useState<Locale>("fr");
   const [menuOpen, setMenuOpen] = useState(false);
-  const [allow3D, setAllow3D] = useState(false);
-  const heroRef = useRef<HTMLDivElement>(null);
-  const t = content[lang];
+  const [compact, setCompact] = useState(false);
+  const [show3D, setShow3D] = useState(false);
+  const [activeView, setActiveView] = useState<ShotId>("keys");
+  const [lightboxShot, setLightboxShot] = useState<ShotId | null>(null);
+
+  const tabRefs = useRef<Partial<Record<ShotId, HTMLButtonElement | null>>>({});
+  const closeLightboxRef = useRef<HTMLButtonElement | null>(null);
+  const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
+
+  const t = CONTENT[lang];
+  const currentView = t.views.find((v) => v.id === activeView) ?? t.views[0];
+  const currentShot = SHOTS[currentView.id];
+
   useEffect(() => {
-    if (localStorage.getItem("novydeck-launch-language") === "en") setLang("en");
-    const media = matchMedia("(min-width: 900px)");
-    const update = () => setAllow3D(media.matches);
-    update(); media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
+    document.documentElement.lang = lang;
+  }, [lang]);
+
   useEffect(() => {
-    const nodes = document.querySelectorAll<HTMLElement>(".section-intro, .story-text, .story-visual, .bento-card, .download-grid, .compatibility-grid, .faq-grid");
-    if (!("IntersectionObserver" in window)) return;
-    const observer = new IntersectionObserver(entries => {
-      entries.forEach(entry => { if (entry.isIntersecting) { entry.target.classList.add("in-view"); observer.unobserve(entry.target); } });
-    }, { threshold: .12, rootMargin: "0px 0px -30px 0px" });
-    nodes.forEach(node => { node.classList.add("reveal-ready"); observer.observe(node); });
-    const onScroll = () => document.querySelector(".site-header")?.classList.toggle("is-compact", scrollY > 70);
-    addEventListener("scroll", onScroll, { passive: true }); onScroll();
-    return () => { observer.disconnect(); removeEventListener("scroll", onScroll); nodes.forEach(node => node.classList.remove("reveal-ready")); };
+    const onScroll = () => setCompact(window.scrollY > 36);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+
+    const desktopQuery = window.matchMedia("(min-width: 900px)");
+    const sync3D = () => {
+      if (!desktopQuery.matches) {
+        setShow3D(false);
+        return;
+      }
+      try {
+        const canvas = document.createElement("canvas");
+        setShow3D(Boolean(canvas.getContext("webgl2") || canvas.getContext("webgl")));
+      } catch {
+        setShow3D(false);
+      }
+    };
+    sync3D();
+    desktopQuery.addEventListener("change", sync3D);
+
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      desktopQuery.removeEventListener("change", sync3D);
+    };
   }, []);
-  useEffect(() => { document.documentElement.lang = lang; localStorage.setItem("novydeck-launch-language", lang); }, [lang]);
-  const move = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (!allow3D || !heroRef.current) return;
-    const rect = heroRef.current.getBoundingClientRect();
-    window.dispatchEvent(new CustomEvent("novydeck:hero-pointer", { detail: { x: (event.clientX - rect.left) / rect.width - .5, y: (event.clientY - rect.top) / rect.height - .5 } }));
+
+  useEffect(() => {
+    if (!lightboxShot) return;
+    closeLightboxRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setLightboxShot(null);
+        lastTriggerRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lightboxShot]);
+
+  const handleDeckPointer = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!show3D) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    window.dispatchEvent(
+      new CustomEvent("novydeck:hero-pointer", {
+        detail: {
+          x: (event.clientX - rect.left) / rect.width - 0.5,
+          y: (event.clientY - rect.top) / rect.height - 0.5,
+        },
+      })
+    );
   };
-  return <>
-    <a className="skip-link" href="#main">{t.skip}</a>
-    <header className="site-header"><div className="frame header-content"><a className="brand" href="#top"><img src={shot("novydeck-logo")} width="30" height="30" alt="" />NovyDeck<span className="brand-dot">.</span></a><nav className={`nav-links ${menuOpen ? "open" : ""}`} aria-label={lang === "fr" ? "Navigation principale" : "Main navigation"}>{["#story", "#features", "#compatibility", "#faq"].map((id, i) => <a key={id} href={id} onClick={() => setMenuOpen(false)}>{t.nav[i]}</a>)}</nav><div className="header-actions"><button type="button" className="language" onClick={() => setLang(lang === "fr" ? "en" : "fr")} aria-label={`${lang === "fr" ? "EN" : "FR"} — ${t.language}`}>{lang === "fr" ? "EN" : "FR"}</button><a className="header-cta" href="#download">{t.download}<ArrowUpRight size={16} /></a><button type="button" className="menu-button" aria-label={menuOpen ? t.close : t.menu} aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X size={22} /> : <Menu size={22} />}</button></div></div></header>
-    <main id="main"><section className="hero" id="top" aria-labelledby="hero-title" onPointerMove={move}><div className="frame hero-grid"><div className="hero-copy"><p className="eyebrow">{t.eyebrow} <span className="version">/ 0.19.5</span></p><h1 id="hero-title">{t.hero.split("\n").map((line, i) => <span key={line} className={i ? "hero-accent" : ""}>{line}</span>)}</h1><p className="hero-intro">{t.intro}</p><div className="hero-actions"><a className="button-primary" href={installer}><Download size={18}/>{t.download}<ArrowUpRight size={17}/></a><a className="text-link" href="#story">{t.explore}<ArrowRight size={17}/></a></div></div><div className="hero-stage" ref={heroRef}><div className="stage-deck">{allow3D ? <DeckScene /> : <StaticDeck />}</div><p className="stage-caption">{t.hint}</p></div></div><div className="frame hero-bottom"><a href="#story">{t.scroll}<ArrowDown size={16}/></a><span>01 — 05 / NOVYDECK</span></div></section>
-    <div className="spec-strip"><div className="frame">{t.strip.map((item, i) => <div key={item}><span>0{i + 1}</span>{item}</div>)}</div></div>
-    <section id="story" className="story-section" aria-labelledby="story-title"><div className="frame"><div className="section-intro"><p className="eyebrow">{t.storyLabel}</p><h2 id="story-title">{t.storyTitle}</h2><p>{t.storyLead}</p></div><div className="story-list">{t.chapters.map((chapter) => <article className="story-row" key={chapter.num}><div className="story-text"><span className="chapter-number">{chapter.num} <span>/ 05</span></span><p className="eyebrow">{chapter.tag}</p><h3>{chapter.title}</h3><p>{chapter.body}</p><a href={shot(chapter.image)} target="_blank" rel="noopener noreferrer" className="capture-link">{t.capture}<ArrowUpRight size={16}/></a></div><figure className="story-visual"><a href={shot(chapter.image)} target="_blank" rel="noopener noreferrer" aria-label={`${t.capture} : ${chapter.title}`}><img src={shot(chapter.image)} alt={chapter.alt} loading="lazy" /></a><figcaption><span>FIG. {chapter.num}</span>{t.caption}</figcaption></figure></article>)}</div></div></section>
-    <section id="features" className="features-section" aria-labelledby="features-title"><div className="frame"><div className="section-intro"><p className="eyebrow">{t.bentoLabel}</p><h2 id="features-title">{t.bentoTitle}</h2></div><div className="bento-grid">{t.bento.map((item, i) => <article className={`bento-card bento-${i}`} key={item.title}><div className="bento-copy"><span>0{i + 1} / 03</span><h3>{item.title}</h3><p>{item.body}</p></div><a href={shot(item.image)} target="_blank" rel="noopener noreferrer" aria-label={`${t.capture} : ${item.title}`}><img src={shot(item.image)} alt={item.alt} loading="lazy" /></a></article>)}</div><p className="capture-disclaimer">{t.caption}</p></div></section>
-    <section id="compatibility" className="compatibility-section" aria-labelledby="compatibility-title"><div className="frame compatibility-grid"><div><p className="eyebrow">{t.compatibilityLabel}</p><h2 id="compatibility-title">{t.compatibilityTitle}</h2><p className="section-lead">{t.compatibilityIntro}</p></div><div className="device-list">{t.devices.map((device, i) => <div key={device.name}><span>0{i + 1}</span><strong>{device.name}</strong><small>{device.state}</small></div>)}</div></div></section>
-    <section id="faq" className="faq-section" aria-labelledby="faq-title"><div className="frame faq-grid"><div><p className="eyebrow">{t.faqLabel}</p><h2 id="faq-title">{t.faqTitle}</h2></div><div className="faq-list">{t.faq.map((item, i) => <details key={item.q}><summary><span>0{i + 1}</span>{item.q}<span className="plus" aria-hidden="true">+</span></summary><p>{item.a}</p></details>)}</div></div></section>
-    <section id="download" className="download-section" aria-labelledby="download-title"><div className="frame download-grid"><div><p className="eyebrow">{t.finalLabel}</p><h2 id="download-title">{t.finalTitle}</h2><p>{t.finalBody}</p></div><div className="download-links"><a className="button-primary" href={installer}><Download size={19}/>{t.installer}<ArrowUpRight size={18}/></a><a className="text-link" href={release} target="_blank" rel="noopener noreferrer">{t.releaseNotes}<ArrowUpRight size={17}/></a><a className="text-link" href={latest} target="_blank" rel="noopener noreferrer">{t.other}<ArrowUpRight size={17}/></a></div></div></section></main>
-    <footer className="site-footer"><div className="frame footer-grid"><div><a href="#top" className="brand"><img src={shot("novydeck-logo")} width="30" height="30" alt=""/>NovyDeck<span className="brand-dot">.</span></a><p>{t.foot}</p></div><nav aria-label={lang === "fr" ? "Pied de page" : "Footer"}><a href="https://github.com/HatiFlash/NovyDeck" target="_blank" rel="noopener noreferrer">{t.source}</a><a href={release} target="_blank" rel="noopener noreferrer">v0.19.5</a><a href="#top">{t.top} ↑</a></nav></div></footer>
-  </>;
+
+  const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex = index;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      nextIndex = (index + 1) % VIEW_ORDER.length;
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      nextIndex = (index - 1 + VIEW_ORDER.length) % VIEW_ORDER.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = VIEW_ORDER.length - 1;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    const nextId = VIEW_ORDER[nextIndex];
+    setActiveView(nextId);
+    tabRefs.current[nextId]?.focus();
+  };
+
+  const openLightbox = (shotId: ShotId, trigger: HTMLButtonElement | null) => {
+    lastTriggerRef.current = trigger;
+    setLightboxShot(shotId);
+  };
+
+  const closeLightbox = () => {
+    setLightboxShot(null);
+    lastTriggerRef.current?.focus();
+  };
+
+  const activeLightboxEntry = lightboxShot ? SHOTS[lightboxShot] : null;
+  const activeLightboxView = lightboxShot
+    ? t.views.find((v) => v.id === lightboxShot) ?? null
+    : null;
+
+  return (
+    <>
+      <a className="skip-link" href="#main">
+        {t.skip}
+      </a>
+
+      <header className={compact ? "site-header is-compact" : "site-header"}>
+        <div className="frame header-content">
+          <a className="brand" href="#top">
+            <img
+              src={LOGO_SHOT.src}
+              width={28}
+              height={28}
+              alt=""
+            />
+            <span>NovyDeck</span>
+          </a>
+
+          <nav
+            id="site-nav"
+            className={menuOpen ? "nav-links open" : "nav-links"}
+            aria-label={t.navLabel}
+          >
+            {t.nav.map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                onClick={() => setMenuOpen(false)}
+              >
+                {item.label}
+              </a>
+            ))}
+          </nav>
+
+          <div className="header-actions">
+            <button
+              type="button"
+              className="language"
+              onClick={() => setLang((prev) => (prev === "fr" ? "en" : "fr"))}
+              aria-label={t.languageLabel}
+            >
+              {t.languageCode}
+            </button>
+            <a className="header-cta" href={INSTALLER_URL}>
+              <Download size={15} aria-hidden="true" />
+              <span>{t.headerCta}</span>
+            </a>
+            <button
+              type="button"
+              className="menu-button"
+              aria-expanded={menuOpen}
+              aria-controls="site-nav"
+              aria-label={menuOpen ? t.menuClose : t.menuOpen}
+              onClick={() => setMenuOpen((prev) => !prev)}
+            >
+              {menuOpen ? <X size={19} aria-hidden="true" /> : <Menu size={19} aria-hidden="true" />}
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main id="main">
+        <section id="top" className="hero" aria-labelledby="hero-title">
+          <div className="frame hero-grid">
+            <div className="hero-copy">
+              <h1 id="hero-title">{t.heroTitle}</h1>
+              <p className="hero-intro">{t.heroIntro}</p>
+              <div className="hero-actions">
+                <a className="button-primary" href={INSTALLER_URL}>
+                  <Download size={18} aria-hidden="true" />
+                  <span>{t.heroCta}</span>
+                </a>
+                <a
+                  className="text-link"
+                  href={RELEASE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span>{t.heroNotes}</span>
+                  <ArrowUpRight size={16} aria-hidden="true" />
+                </a>
+              </div>
+              <p className="hero-meta">{t.heroMeta}</p>
+            </div>
+
+            <div className="hero-stage" onPointerMove={handleDeckPointer}>
+              <div className="stage-deck">
+                {show3D ? <DeckScene /> : <StaticDeck label={t.deckHint} />}
+              </div>
+              <p className="stage-caption">{t.deckHint}</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="app" className="app-section" aria-labelledby="app-title">
+          <div className="frame">
+            <div className="section-header">
+              <h2 id="app-title">{t.appTitle}</h2>
+              <p className="section-lead">{t.appLead}</p>
+            </div>
+
+            <div className="app-tabs" role="tablist" aria-label={t.tablistLabel}>
+              {t.views.map((view, index) => {
+                const selected = view.id === activeView;
+                return (
+                  <button
+                    key={view.id}
+                    ref={(el) => {
+                      tabRefs.current[view.id] = el;
+                    }}
+                    type="button"
+                    role="tab"
+                    id={`tab-${view.id}`}
+                    aria-selected={selected}
+                    aria-controls={`panel-${view.id}`}
+                    tabIndex={selected ? 0 : -1}
+                    className={selected ? "app-tab is-active" : "app-tab"}
+                    onClick={() => setActiveView(view.id)}
+                    onKeyDown={(event) => handleTabKeyDown(event, index)}
+                  >
+                    {view.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div
+              role="tabpanel"
+              id={`panel-${currentView.id}`}
+              aria-labelledby={`tab-${currentView.id}`}
+              className="app-panel"
+            >
+              <div className="app-panel-copy">
+                <h3>{currentView.title}</h3>
+                <p>{currentView.body}</p>
+                <ul className="app-points">
+                  {currentView.points.map((point) => (
+                    <li key={point}>{point}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <figure className="app-shot-figure">
+                <button
+                  type="button"
+                  className="app-shot-button"
+                  onClick={(event) => openLightbox(currentView.id, event.currentTarget)}
+                  aria-label={`${t.enlarge} : ${currentView.title}`}
+                >
+                  <img
+                    src={currentShot.src[lang]}
+                    alt={currentShot.alt[lang]}
+                    width={currentShot.width}
+                    height={currentShot.height}
+                  />
+                </button>
+                <figcaption className="app-shot-bar">
+                  <span className="app-provenance">{t.provenance}</span>
+                  <span className="app-shot-actions">
+                    <button
+                      type="button"
+                      className="inline-action"
+                      onClick={(event) => openLightbox(currentView.id, event.currentTarget)}
+                    >
+                      <Maximize2 size={14} aria-hidden="true" />
+                      <span>{t.enlarge}</span>
+                    </button>
+                    <a
+                      className="inline-action"
+                      href={currentShot.src[lang]}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <span>{t.openImage}</span>
+                      <ArrowUpRight size={14} aria-hidden="true" />
+                    </a>
+                  </span>
+                </figcaption>
+              </figure>
+            </div>
+
+            <noscript>
+              <div className="noscript-views">
+                {t.views.slice(1).map((view) => {
+                  const entry = SHOTS[view.id];
+                  return (
+                    <article key={view.id} className="noscript-view">
+                      <h3>{view.title}</h3>
+                      <p>{view.body}</p>
+                      <img
+                        src={entry.src[lang]}
+                        alt={entry.alt[lang]}
+                        width={entry.width}
+                        height={entry.height}
+                      />
+                    </article>
+                  );
+                })}
+              </div>
+            </noscript>
+          </div>
+        </section>
+
+        <section
+          id="compatibility"
+          className="compatibility-section"
+          aria-labelledby="compatibility-title"
+        >
+          <div className="frame">
+            <div className="section-header">
+              <h2 id="compatibility-title">{t.compatTitle}</h2>
+              <p className="section-lead">{t.compatLead}</p>
+            </div>
+
+            <div className="table-wrap" tabIndex={0} role="region" aria-labelledby="compatibility-title">
+              <table className="compat-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t.compatCols[0]}</th>
+                    <th scope="col">{t.compatCols[1]}</th>
+                    <th scope="col">{t.compatCols[2]}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {t.compatRows.map((row) => (
+                    <tr key={row.item}>
+                      <th scope="row">{row.item}</th>
+                      <td>
+                        <span className={`status-label status-${row.kind}`}>
+                          <span className="status-dot" aria-hidden="true" />
+                          {row.status}
+                        </span>
+                      </td>
+                      <td>{row.notes}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section id="faq" className="faq-section" aria-labelledby="faq-title">
+          <div className="frame faq-grid">
+            <div className="section-header">
+              <h2 id="faq-title">{t.faqTitle}</h2>
+              <p className="section-lead">{t.faqLead}</p>
+            </div>
+            <div className="faq-list">
+              {t.faq.map((item) => (
+                <details key={item.q}>
+                  <summary>
+                    <span>{item.q}</span>
+                    <span className="plus" aria-hidden="true">
+                      +
+                    </span>
+                  </summary>
+                  <p>{item.a}</p>
+                </details>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section
+          id="download"
+          className="download-section"
+          aria-labelledby="download-title"
+        >
+          <div className="frame download-grid">
+            <div>
+              <h2 id="download-title">{t.downloadTitle}</h2>
+              <p className="section-lead">{t.downloadLead}</p>
+            </div>
+            <div className="download-links">
+              <a className="button-primary" href={INSTALLER_URL}>
+                <Download size={18} aria-hidden="true" />
+                <span>{t.installerCta}</span>
+              </a>
+              <a
+                className="text-link"
+                href={LATEST_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span>{t.portableLink}</span>
+                <ArrowUpRight size={16} aria-hidden="true" />
+              </a>
+              <a
+                className="text-link"
+                href={RELEASE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span>{t.releaseLink}</span>
+                <ArrowUpRight size={16} aria-hidden="true" />
+              </a>
+              <a
+                className="text-link"
+                href={REPO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span>{t.repoLink}</span>
+                <ArrowUpRight size={16} aria-hidden="true" />
+              </a>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="site-footer">
+        <div className="frame footer-grid">
+          <div>
+            <a href="#top" className="brand">
+              <img src={LOGO_SHOT.src} width={28} height={28} alt="" />
+              <span>NovyDeck</span>
+            </a>
+            <p>{t.footerNote}</p>
+          </div>
+          <nav aria-label={t.footerNavLabel}>
+            <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
+              GitHub
+            </a>
+            <a href={RELEASE_URL} target="_blank" rel="noopener noreferrer">
+              v0.19.5
+            </a>
+            <a href={LICENSE_URL} target="_blank" rel="noopener noreferrer">
+              {t.licenseLink}
+            </a>
+            <a href="#top">{t.backToTop}</a>
+          </nav>
+        </div>
+      </footer>
+
+      {activeLightboxEntry && activeLightboxView && (
+        <div
+          className="lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label={activeLightboxView.title}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closeLightbox();
+          }}
+        >
+          <div className="lightbox-content">
+            <div className="lightbox-header">
+              <p>{activeLightboxView.title}</p>
+              <button
+                ref={closeLightboxRef}
+                type="button"
+                className="lightbox-close"
+                onClick={closeLightbox}
+                aria-label={t.closeDialog}
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            </div>
+            <img
+              src={activeLightboxEntry.src[lang]}
+              alt={activeLightboxEntry.alt[lang]}
+              width={activeLightboxEntry.width}
+              height={activeLightboxEntry.height}
+            />
+          </div>
+        </div>
+      )}
+    </>
+  );
 }
