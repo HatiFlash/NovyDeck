@@ -182,7 +182,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
       },
       {
         item: "Windows 10 & 11 (64 bits)",
-        status: "Testé",
+        status: "Pris en charge",
         kind: "tested",
         notes: "Seul système pris en charge. Build 0.19.5 validé par tests Windows ciblés (pas encore testé sur deck physique).",
       },
@@ -335,7 +335,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
       },
       {
         item: "Windows 10 & 11 (64-bit)",
-        status: "Tested",
+        status: "Supported",
         kind: "tested",
         notes: "Only supported OS. Build 0.19.5 validated by targeted Windows tests (not yet tested on a physical deck).",
       },
