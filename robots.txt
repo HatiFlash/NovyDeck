@@ -1,0 +1,4 @@
+User-Agent: *
+Allow: /
+
+Sitemap: https://hatiflash.github.io/NovyDeck/sitemap.xml
