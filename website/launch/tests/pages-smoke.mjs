@@ -25,6 +25,19 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       }
     }
 
+    if (width === 320 || width === 390) {
+      await page.locator("#compatibility").scrollIntoViewIfNeeded();
+      const tableBox = await page.locator(".table-wrap").evaluate((el) => ({
+        scrollWidth: el.scrollWidth,
+        clientWidth: el.clientWidth,
+      }));
+      if (tableBox.scrollWidth > tableBox.clientWidth) {
+        problems.push(
+          `compat table overflow FR (${tableBox.scrollWidth} > ${tableBox.clientWidth})`,
+        );
+      }
+    }
+
     // Check all 4 tabs and their v0195 screenshots in FR
     const expectedShots = [
       ["#tab-keys", "v0195-main"],
