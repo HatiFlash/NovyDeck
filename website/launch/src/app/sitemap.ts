@@ -6,7 +6,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
   return [
     {
       url: "https://hatiflash.github.io/NovyDeck/",
-      lastModified: new Date(),
     },
   ];
 }
