@@ -270,7 +270,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
     faq: [
       {
         q: "Est-ce gratuit et open source ?",
-        a: "Oui. Le code source est publié sur GitHub sous licence MIT, sans version payante ni abonnement.",
+        a: "Oui. Le code source est publié sur GitHub sous licence MIT.",
       },
       {
         q: "Faut-il une connexion Internet ?",
@@ -473,7 +473,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
     faq: [
       {
         q: "Is it free and open source?",
-        a: "Yes. The source code is published on GitHub under the MIT license, with no paid tier or subscription.",
+        a: "Yes. The source code is published on GitHub under the MIT license.",
       },
       {
         q: "Do I need an Internet connection?",
