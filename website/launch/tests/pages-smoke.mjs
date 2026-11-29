@@ -183,10 +183,12 @@ for (const width of [320, 390, 768, 1024, 1440]) {
           }
         } else if (idx === 2) {
           if (canvasCount !== 0) problems.push(`story step 2 should unmount WebGL canvas, got ${canvasCount}`);
-          if (videoCount !== 0) problems.push(`story step 2 should not have active video, got ${videoCount}`);
-          const imgSrc = (await page.locator("#story [data-story-media='profiles'] img").getAttribute("src")) || "";
-          if (!imgSrc.includes("v0195-main-fr.webp")) {
-            problems.push(`story step 2 unexpected img src: ${imgSrc}`);
+          const vid = page.locator("#story [data-story-media='profiles'] video");
+          await vid.waitFor({ timeout: 5_000 });
+          const poster = (await vid.getAttribute("poster")) || "";
+          const preload = (await vid.getAttribute("preload")) || "";
+          if (!poster.includes("v0195-profiles-fr.webp") || preload !== "none") {
+            problems.push(`story step 2 unexpected video attrs: poster=${poster}, preload=${preload}`);
           }
         } else if (idx === 3) {
           if (canvasCount !== 0) problems.push(`story step 3 should unmount WebGL canvas, got ${canvasCount}`);
@@ -201,12 +203,12 @@ for (const width of [320, 390, 768, 1024, 1440]) {
         if (await page.locator("#story canvas").count()) {
           problems.push(`story mobile step ${idx}: WebGL canvas should not mount`);
         }
-        if (idx !== 1) {
+        if (idx !== 1 && idx !== 2) {
           const allPaused = await page.locator("#story video").evaluateAll((nodes) =>
             nodes.every((v) => v instanceof HTMLVideoElement && v.paused)
           );
           if (!allPaused) {
-            problems.push(`story mobile step ${idx}: video should be paused outside step 2`);
+            problems.push(`story mobile step ${idx}: video should be paused outside steps 2 and 3`);
           }
         }
       }
@@ -338,13 +340,23 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       problems.push(`hero window image EN mismatch: ${heroEnSrc}`);
     }
 
-    // EN story step 2 French-UI note
-    await page.locator(".story-step[data-step-index='1']").scrollIntoViewIfNeeded();
-    await page.locator(".story-step[data-step-index='1']").click();
-    await page.waitForTimeout(120);
-    const storyEnNote = (await page.locator("#story .story-media-note").first().textContent()) || "";
-    if (!storyEnNote.includes("Interface shown in French.")) {
-      problems.push(`story EN step 2 missing French-UI note: ${storyEnNote}`);
+    // EN story step 2 & step 3 French-UI notes
+    for (const [stepIdx, mediaName] of [[1, "onoff"], [2, "profiles"]]) {
+      const stepEl = page.locator(`.story-step[data-step-index='${stepIdx}']`);
+      await stepEl.scrollIntoViewIfNeeded();
+      if (width < 900) {
+        await stepEl.click();
+      } else {
+        await stepEl.evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          window.scrollTo({ top: window.scrollY + rect.top + rect.height * 0.5 - window.innerHeight * 0.45, behavior: "instant" });
+        });
+      }
+      await page.waitForTimeout(180);
+      const storyEnNote = (await page.locator(`#story [data-story-media='${mediaName}'] .story-media-note`).first().textContent()) || "";
+      if (!storyEnNote.includes("Interface shown in French.")) {
+        problems.push(`story EN step ${stepIdx + 1} missing French-UI note: ${storyEnNote}`);
+      }
     }
 
     await page.locator("#app").scrollIntoViewIfNeeded();

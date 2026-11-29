@@ -358,6 +358,16 @@ test("story scroll-driven crossfade: mid-transition 1->2 shows both media with 0
   expect(op2To2).toBeGreaterThan(0);
   expect(op2To2).toBeLessThan(1);
 
+  // Step 2 resting: only profiles clip mounted at opacity 1
+  await scrollToProgress(2);
+  await expect(layer1).toHaveCount(0);
+  await expect(layer2).toHaveCount(1);
+  const profilesVid = layer2.locator("[data-story-media='profiles'] video");
+  await expect(profilesVid).toBeVisible();
+  await expect(profilesVid).toHaveAttribute("poster", /v0195-profiles-fr\.webp/);
+  await expect(profilesVid).toHaveAttribute("preload", "none");
+  expect(await layer2.evaluate((el) => Number(getComputedStyle(el).opacity))).toBeCloseTo(1, 2);
+
   // Symmetric return 2 -> 1 (progress = 0.5)
   await scrollToProgress(0.5);
   await expect(layer0).toHaveCount(1);
