@@ -7,8 +7,8 @@ let failed = false;
 
 const EXPECTED_VIEWS = [
   { id: "keys", fr: "v0195-main-fr.webp", en: "v0195-main-en.webp" },
-  { id: "workshop", fr: "v0195-workshop-fr.webp", en: "v0195-workshop-en.webp" },
-  { id: "onoff", fr: "v0195-onoff-fr.webp", en: "v0195-onoff-en.webp" },
+  { id: "workshop", fr: "v0195-workshop-fr.webp", en: "v0195-workshop-en.webp", clip: "v0195-workshop-fr" },
+  { id: "onoff", fr: "v0195-onoff-fr.webp", en: "v0195-onoff-en.webp", clip: "v0195-onoff-fr" },
   { id: "plugins", fr: "v0195-store-fr.webp", en: "v0195-store-en.webp" },
   { id: "plugin-macros", fr: "workshop-plugins-fr.webp", en: "workshop-plugins-en.webp" },
   { id: "assistant", fr: "v0195-assistant-fr.webp", en: "v0195-assistant-en.webp" },
@@ -16,7 +16,67 @@ const EXPECTED_VIEWS = [
   { id: "media", fr: "novydeck-media-crop.webp", en: "novydeck-media-crop.webp" },
 ];
 
-async function checkActiveImage(page, expectedFile, label, problems) {
+async function checkActiveMedia(page, view, locale, label, problems) {
+  if (view.clip) {
+    const video = page.locator("[role='tabpanel'] video").last();
+    await video.waitFor({ timeout: 5_000 });
+    const meta = await video.evaluate((node) => {
+      if (!(node instanceof HTMLVideoElement)) return null;
+      const sources = Array.from(node.querySelectorAll("source")).map((s) => ({
+        src: s.getAttribute("src") || "",
+        type: s.getAttribute("type") || "",
+      }));
+      return {
+        poster: node.getAttribute("poster") || "",
+        preload: node.getAttribute("preload") || "",
+        muted: node.muted,
+        loop: node.loop,
+        playsInline: node.hasAttribute("playsinline"),
+        ariaLabel: node.getAttribute("aria-label") || "",
+        objectFit: getComputedStyle(node).objectFit,
+        sources,
+      };
+    });
+    if (!meta) {
+      problems.push(`${label} missing HTMLVideoElement`);
+      return;
+    }
+    if (!meta.poster.includes(`${view.clip}.webp`)) {
+      problems.push(`unexpected clip poster for ${label}: ${meta.poster}`);
+    }
+    if (meta.preload !== "none") {
+      problems.push(`${label} preload should be none, got ${meta.preload}`);
+    }
+    if (!meta.muted || !meta.loop || !meta.playsInline) {
+      problems.push(`${label} missing muted/loop/playsinline`);
+    }
+    if (!meta.ariaLabel.trim()) {
+      problems.push(`${label} missing video aria-label`);
+    }
+    if (meta.objectFit !== "contain") {
+      problems.push(`${label} video object-fit should be contain, got ${meta.objectFit}`);
+    }
+    if (
+      meta.sources.length < 2 ||
+      meta.sources[0].type !== "video/webm" ||
+      meta.sources[1].type !== "video/mp4" ||
+      !meta.sources[0].src.includes(`${view.clip}.webm`) ||
+      !meta.sources[1].src.includes(`${view.clip}.mp4`)
+    ) {
+      problems.push(`${label} unexpected video sources: ${JSON.stringify(meta.sources)}`);
+    }
+    if ((await page.locator("[role='tabpanel'] .app-clip-toggle").count()) === 0) {
+      problems.push(`${label} missing clip play/pause toggle`);
+    }
+    if (locale === "en") {
+      const provenance = (await page.locator(".app-provenance").textContent()) || "";
+      if (!provenance.includes("Interface shown in French.")) {
+        problems.push(`${label} missing EN French-UI note: ${provenance}`);
+      }
+    }
+    return;
+  }
+  const expectedFile = view[locale];
   const img = page.locator("[role='tabpanel'] .app-shot-button img").last();
   await img.waitFor({ timeout: 5_000 });
   const src = await img.getAttribute("src");
@@ -86,7 +146,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       if (counterText !== expectedCounter) {
         problems.push(`FR Next counter mismatch: got '${counterText}', expected '${expectedCounter}'`);
       }
-      await checkActiveImage(page, view.fr, `FR-next-${view.id}`, problems);
+      await checkActiveMedia(page, view, "fr", `FR-next-${view.id}`, problems);
       const box = await page.locator(".app-panel").boundingBox();
       if (box) frHeights.push(box.height);
       await nextBtn.click();
@@ -163,7 +223,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     const enHeights = [];
     for (let i = 0; i < EXPECTED_VIEWS.length; i++) {
       const view = EXPECTED_VIEWS[i];
-      await checkActiveImage(page, view.en, `EN-next-${view.id}`, problems);
+      await checkActiveMedia(page, view, "en", `EN-next-${view.id}`, problems);
       const box = await page.locator(".app-panel").boundingBox();
       if (box) enHeights.push(box.height);
       await enNextBtn.click();
@@ -184,6 +244,119 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     results.push({ width, problems });
   }
   failed ||= problems.length > 0;
+  await page.close();
+}
+
+// Dedicated clip lifecycle checks: lazy load, active playback, pause on switch, reduced-motion
+{
+  const clipProblems = [];
+  const videoRequests = [];
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  page.on("request", (req) => {
+    if (/\.(webm|mp4)(\?|$)/i.test(req.url())) videoRequests.push(req.url());
+  });
+  page.on("pageerror", (error) => clipProblems.push(`JS ${error.message}`));
+  try {
+    await page.goto(target, { waitUntil: "networkidle", timeout: 45_000 });
+    await page.locator("#app").scrollIntoViewIfNeeded();
+    await page.waitForTimeout(400);
+
+    // Before displaying workshop/onoff: no video requests, no video loaded
+    if (videoRequests.length > 0) {
+      clipProblems.push(`video preloaded before clip view: ${videoRequests.join(", ")}`);
+    }
+    if ((await page.locator("[role='tabpanel'] video").count()) !== 0) {
+      clipProblems.push("video element present on non-clip initial view");
+    }
+
+    for (const clipView of ["workshop", "onoff"]) {
+      await page.locator(`#tab-${clipView}`).click();
+      const video = page.locator("[role='tabpanel'] video").last();
+      await video.waitFor({ timeout: 5_000 });
+      await video.scrollIntoViewIfNeeded();
+
+      // Wait for playback to start and advance currentTime
+      const t1 = await video.evaluate((v) => {
+        window.__lastNovyVideo = v;
+        return v.currentTime;
+      });
+      await page.waitForFunction(
+        (start) => {
+          const v = window.__lastNovyVideo;
+          return Boolean(v && !v.paused && v.readyState >= 2 && v.currentTime > start + 0.15);
+        },
+        t1,
+        { timeout: 8_000 }
+      );
+      const playingState = await page.evaluate(() => ({
+        paused: window.__lastNovyVideo?.paused,
+        currentTime: window.__lastNovyVideo?.currentTime,
+        readyState: window.__lastNovyVideo?.readyState,
+      }));
+      if (playingState.paused || !(playingState.currentTime > t1)) {
+        clipProblems.push(`${clipView} did not play: ${JSON.stringify(playingState)}`);
+      }
+
+      // Switch to another view and verify previous video is paused
+      await page.locator("#tab-keys").click();
+      await page.waitForTimeout(200);
+      const pausedAfterSwitch = await page.evaluate(() => Boolean(window.__lastNovyVideo?.paused));
+      if (!pausedAfterSwitch) {
+        clipProblems.push(`${clipView} video not paused after switching to another view`);
+      }
+    }
+  } catch (error) {
+    clipProblems.push(`Clip playback check failed: ${error.message}`);
+  }
+  results.push({ check: "clip-playback", videoRequestCount: videoRequests.length, problems: clipProblems });
+  failed ||= clipProblems.length > 0;
+  await page.close();
+}
+
+{
+  const reducedProblems = [];
+  const videoRequests = [];
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  page.on("request", (req) => {
+    if (/\.(webm|mp4)(\?|$)/i.test(req.url())) videoRequests.push(req.url());
+  });
+  page.on("pageerror", (error) => reducedProblems.push(`JS ${error.message}`));
+  try {
+    await page.goto(target, { waitUntil: "networkidle", timeout: 45_000 });
+    await page.locator("#app").scrollIntoViewIfNeeded();
+    for (const clipView of ["workshop", "onoff"]) {
+      await page.locator(`#tab-${clipView}`).click();
+      const video = page.locator("[role='tabpanel'] video").last();
+      await video.waitFor({ timeout: 5_000 });
+      await page.waitForTimeout(800);
+      const state = await video.evaluate((v) => ({
+        paused: v.paused,
+        currentTime: v.currentTime,
+        readyState: v.readyState,
+        networkState: v.networkState,
+        poster: v.getAttribute("poster") || "",
+        rect: v.getBoundingClientRect(),
+      }));
+      if (!state.paused || state.currentTime !== 0) {
+        reducedProblems.push(`reduced-motion ${clipView} autoplayed: ${JSON.stringify(state)}`);
+      }
+      if (state.readyState > 0) {
+        reducedProblems.push(`reduced-motion ${clipView} loaded video data (readyState=${state.readyState})`);
+      }
+      if (!state.poster || state.rect.width < 100 || state.rect.height < 100) {
+        reducedProblems.push(`reduced-motion ${clipView} poster not visible: ${JSON.stringify(state)}`);
+      }
+    }
+    if (videoRequests.length > 0) {
+      reducedProblems.push(`reduced-motion fetched video files: ${videoRequests.join(", ")}`);
+    }
+  } catch (error) {
+    reducedProblems.push(`Reduced-motion clip check failed: ${error.message}`);
+  }
+  results.push({ check: "clip-reduced-motion", videoRequestCount: videoRequests.length, problems: reducedProblems });
+  failed ||= reducedProblems.length > 0;
   await page.close();
 }
 

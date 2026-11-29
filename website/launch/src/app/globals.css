@@ -1026,7 +1026,8 @@ h3 {
   border-color: var(--border-strong);
 }
 
-.lightbox-content img {
+.lightbox-content img,
+.lightbox-content video {
   width: 100%;
   max-height: calc(100vh - 140px);
   object-fit: contain;

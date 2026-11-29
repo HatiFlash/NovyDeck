@@ -75,6 +75,7 @@ interface LocaleContent {
   provenance: string;
   enlarge: string;
   openImage: string;
+  openVideo: string;
   closeDialog: string;
   views: AppViewCopy[];
   compatTitle: string;
@@ -130,6 +131,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
     provenance: "Capture de l’app réelle, rendu hors écran.",
     enlarge: "Agrandir",
     openImage: "Ouvrir l’image",
+    openVideo: "Ouvrir la vidéo",
     closeDialog: "Fermer l’aperçu agrandi",
     views: [
       {
@@ -332,7 +334,8 @@ const CONTENT: Record<Locale, LocaleContent> = {
     provenance: "Actual app screenshot, rendered off-screen.",
     enlarge: "Enlarge",
     openImage: "Open image",
-    closeDialog: "Close enlarged screenshot",
+    openVideo: "Open video",
+    closeDialog: "Close enlarged preview",
     views: [
       {
         id: "keys",
@@ -648,7 +651,7 @@ export default function LaunchExperience() {
     const prevId = VIEW_ORDER[(idx - 1 + VIEW_ORDER.length) % VIEW_ORDER.length];
     for (const id of [nextId, prevId]) {
       const img = new window.Image();
-      img.src = SHOTS[id].src[lang];
+      img.src = SHOTS[id].clip ? SHOTS[id].clip.poster : SHOTS[id].src[lang];
     }
   }, [activeView, lang]);
 
@@ -943,10 +946,10 @@ export default function LaunchExperience() {
                         aria-hidden="true"
                       >
                         <img
-                          src={exitingShot.src[lang]}
+                          src={exitingShot.clip ? exitingShot.clip.poster : exitingShot.src[lang]}
                           alt=""
-                          width={exitingShot.width}
-                          height={exitingShot.height}
+                          width={exitingShot.clip ? exitingShot.clip.width : exitingShot.width}
+                          height={exitingShot.clip ? exitingShot.clip.height : exitingShot.height}
                         />
                       </div>
                     )}
@@ -954,8 +957,8 @@ export default function LaunchExperience() {
                       <ClipPlayer
                         key={`enter-clip-${currentView.id}-${transitionSeq}`}
                         clip={currentShot.clip}
-                        alt={currentShot.alt[lang]}
-                        isActive={currentView.id === activeView}
+                        alt={currentShot.clip.ariaLabel[lang]}
+                        isActive={currentView.id === activeView && lightboxShot === null}
                         playLabel={t.playClip}
                         pauseLabel={t.pauseClip}
                         className={
@@ -998,11 +1001,15 @@ export default function LaunchExperience() {
                       </button>
                       <a
                         className="inline-action"
-                        href={currentShot.src[lang]}
+                        href={
+                          currentShot.clip
+                            ? (currentShot.clip.mp4 ?? currentShot.clip.webm ?? currentShot.src[lang])
+                            : currentShot.src[lang]
+                        }
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        <span>{t.openImage}</span>
+                        <span>{currentShot.clip ? t.openVideo : t.openImage}</span>
                         <ArrowUpRight size={14} aria-hidden="true" />
                       </a>
                     </span>
@@ -1188,12 +1195,33 @@ export default function LaunchExperience() {
                 <X size={20} aria-hidden="true" />
               </button>
             </div>
-            <img
-              src={activeLightboxEntry.src[lang]}
-              alt={activeLightboxEntry.alt[lang]}
-              width={activeLightboxEntry.width}
-              height={activeLightboxEntry.height}
-            />
+            {activeLightboxEntry.clip ? (
+              <video
+                controls
+                muted
+                loop
+                playsInline
+                preload="metadata"
+                poster={activeLightboxEntry.clip.poster}
+                width={activeLightboxEntry.clip.width}
+                height={activeLightboxEntry.clip.height}
+                aria-label={activeLightboxEntry.clip.ariaLabel[lang]}
+              >
+                {activeLightboxEntry.clip.webm && (
+                  <source src={activeLightboxEntry.clip.webm} type="video/webm" />
+                )}
+                {activeLightboxEntry.clip.mp4 && (
+                  <source src={activeLightboxEntry.clip.mp4} type="video/mp4" />
+                )}
+              </video>
+            ) : (
+              <img
+                src={activeLightboxEntry.src[lang]}
+                alt={activeLightboxEntry.alt[lang]}
+                width={activeLightboxEntry.width}
+                height={activeLightboxEntry.height}
+              />
+            )}
           </div>
         </div>
       )}
