@@ -31,7 +31,9 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     await expect(page.locator(".story-step")).toHaveCount(4);
     await expect(page.locator(".feature-card")).toHaveCount(VIEW_COUNT);
     await expect(page.locator("[role='tab']")).toHaveCount(VIEW_COUNT);
-    await expect(page.locator(".compat-table tbody tr")).toHaveCount(6);
+    await expect(page.locator(".compat-table tbody tr")).toHaveCount(5);
+    await expect(page.locator(".compat-table tbody tr").last()).toContainText("Non pris en charge pour l’instant");
+    await expect(page.locator(".compat-table")).not.toContainText("Plugins Elgato chiffrés");
     await expect(page.locator("#faq details")).toHaveCount(5);
     await expect(page.locator(`a[href*='${INSTALLER}']`)).toHaveCount(3);
 
@@ -128,6 +130,9 @@ test("language, step-by-step controls, keyboard tablist, lightbox, FAQ and axe",
   // Switch to EN
   await page.getByRole("button", { name: /Passer en anglais/ }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.locator(".compat-table tbody tr")).toHaveCount(5);
+  await expect(page.locator(".compat-table tbody tr").last()).toContainText("Not supported yet");
+  await expect(page.locator(".compat-table")).not.toContainText("Encrypted Elgato plugins");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Control a stream deck");
   await page.locator("#tab-onoff").click();
   await expect(page.locator("[role='tabpanel'] video").last()).toHaveAttribute("poster", /v0195-onoff-fr\.webp/);
