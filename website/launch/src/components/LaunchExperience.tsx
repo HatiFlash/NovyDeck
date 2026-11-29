@@ -102,7 +102,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
     heroCta: "Télécharger 0.19.5",
     heroNotes: "Notes de version v0.19.5",
     heroMeta: "Windows 10 & 11 (64 bits) · Licence MIT · Fonctionne hors ligne",
-    deckHint: "Illustration 3D du FIFINE D6 · pas une photographie du matériel",
+    deckHint: "Illustration 3D du FIFINE D6",
     appTitle: "L’application",
     appLead:
       "Quatre vues de l’interface Windows. Cliquez sur une capture pour l’afficher en grand.",
@@ -255,7 +255,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
     heroCta: "Download 0.19.5",
     heroNotes: "v0.19.5 release notes",
     heroMeta: "Windows 10 & 11 (64-bit) · MIT License · Works offline",
-    deckHint: "Illustrative 3D FIFINE D6 · not a hardware photograph",
+    deckHint: "3D illustration of the FIFINE D6",
     appTitle: "The app",
     appLead:
       "Four views of the Windows interface. Click any screenshot to open a larger view.",
@@ -611,9 +611,8 @@ export default function LaunchExperience() {
 
             <div className="hero-stage" onPointerMove={handleDeckPointer}>
               <div className="stage-deck">
-                {show3D ? <DeckScene /> : <StaticDeck label={t.deckHint} />}
+                {show3D ? <DeckScene label={t.deckHint} /> : <StaticDeck label={t.deckHint} />}
               </div>
-              <p className="stage-caption">{t.deckHint}</p>
             </div>
           </div>
         </section>
