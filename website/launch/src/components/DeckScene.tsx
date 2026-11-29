@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Canvas, useFrame, useLoader } from "@react-three/fiber";
-import { Color, Group, LinearFilter, MeshStandardMaterial, SRGBColorSpace, TextureLoader } from "three";
+import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
+import { Color, Group, LinearFilter, MeshStandardMaterial, PerspectiveCamera, SRGBColorSpace, TextureLoader } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
 // Geometry is adapted from NovyDeck's own Remotion Deck3D scene, not a third-party model.
@@ -159,7 +159,7 @@ function Hardware({ activeStep }: { activeStep: StoryStepIndex }) {
     group.current.rotation.x += (preset.rotation[0] + t.y * 0.14 - group.current.rotation.x) * ease;
     group.current.rotation.y += (preset.rotation[1] + t.x * 0.34 + idleRot - group.current.rotation.y) * ease;
     group.current.rotation.z += (preset.rotation[2] + t.x * 0.06 - group.current.rotation.z) * ease;
-    group.current.position.y += (0.36 + idleY - group.current.position.y) * ease;
+    group.current.position.y += (idleY - group.current.position.y) * ease;
 
     // Smooth chassis colour interpolation (400-600ms feel)
     targetShellColor.set(preset.shellColor);
@@ -218,7 +218,7 @@ function Hardware({ activeStep }: { activeStep: StoryStepIndex }) {
   });
 
   return (
-    <group ref={group} rotation={[-0.1, -0.26, -0.03]} position={[0.06, 0.36, 0]}>
+    <group ref={group} rotation={[-0.1, -0.26, -0.03]} position={[0, 0, 0]}>
       <mesh geometry={shell} receiveShadow castShadow>
         <meshStandardMaterial ref={shellMatRef} color="#16191F" metalness={0.42} roughness={0.48} />
       </mesh>
@@ -265,6 +265,31 @@ function Hardware({ activeStep }: { activeStep: StoryStepIndex }) {
   );
 }
 
+function CameraRig() {
+  const { camera, size } = useThree();
+
+  useEffect(() => {
+    if (!(camera instanceof PerspectiveCamera)) return;
+    const aspect = Math.max(0.5, size.width / Math.max(1, size.height));
+    const vFovRad = (camera.fov * Math.PI) / 180;
+    const tanHalfFov = Math.tan(vFovRad / 2);
+
+    // Keep the full rotated chassis + 15 keys inside the canvas with ~8% margin on each edge
+    const fitHalfWidth = 3.55 / 0.82;
+    const fitHalfHeight = 2.25 / 0.82;
+    const dist = Math.max(fitHalfWidth / (tanHalfFov * aspect), fitHalfHeight / tanHalfFov);
+
+    const dirY = 4.9;
+    const dirZ = 7.4;
+    const dirLen = Math.hypot(dirY, dirZ);
+    camera.position.set(0, (dirY / dirLen) * dist, (dirZ / dirLen) * dist);
+    camera.lookAt(0, 0, 0);
+    camera.updateProjectionMatrix();
+  }, [camera, size.width, size.height]);
+
+  return null;
+}
+
 export default function DeckScene({
   label = "Illustration 3D du FIFINE D6",
   activeStep = 0,
@@ -278,10 +303,11 @@ export default function DeckScene({
       role="img"
       frameloop="always"
       dpr={[1, 1.6]}
-      camera={{ position: [0, 4.4, 7.15], fov: 34, near: 0.1, far: 50 }}
-      gl={{ antialias: true, alpha: true, powerPreference: "low-power" }}
+      camera={{ position: [0, 6.6, 10.0], fov: 30, near: 0.1, far: 60 }}
+      gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: "low-power" }}
       style={{ width: "100%", height: "100%" }}
     >
+      <CameraRig />
       <ambientLight intensity={1.35} />
       <hemisphereLight args={["#E8EEF6", "#0B0F17", 1.4]} />
       <directionalLight position={[-3, 7, 6]} intensity={2.4} color="#F5F7FA" />
