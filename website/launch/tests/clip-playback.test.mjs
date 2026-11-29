@@ -94,7 +94,34 @@ test("isConstrainedConnection detects Save-Data and slow 2g/3g connections", () 
   assert.equal(isConstrainedConnection({ saveData: false, effectiveType: "slow-2g" }), true);
 });
 
-test("shouldPlayHeroClip blocks playback on constrained network even with user override", () => {
+test("shouldPlayHeroClip plays automatically under prefers-reduced-motion unless paused by user", () => {
+  assert.equal(
+    shouldPlayHeroClip({
+      isActive: true,
+      isVisible: true,
+      isDocumentHidden: false,
+      reducedMotion: true,
+      userPaused: false,
+      userPlayingOverride: false,
+      constrainedNetwork: false,
+    }),
+    true
+  );
+  assert.equal(
+    shouldPlayHeroClip({
+      isActive: true,
+      isVisible: true,
+      isDocumentHidden: false,
+      reducedMotion: true,
+      userPaused: true,
+      userPlayingOverride: false,
+      constrainedNetwork: false,
+    }),
+    false
+  );
+});
+
+test("shouldPlayHeroClip disables autoplay on constrained network until user plays explicitly", () => {
   assert.equal(
     shouldPlayHeroClip({
       isActive: true,
@@ -102,7 +129,7 @@ test("shouldPlayHeroClip blocks playback on constrained network even with user o
       isDocumentHidden: false,
       reducedMotion: false,
       userPaused: false,
-      userPlayingOverride: true,
+      userPlayingOverride: false,
       constrainedNetwork: true,
     }),
     false
@@ -114,9 +141,22 @@ test("shouldPlayHeroClip blocks playback on constrained network even with user o
       isDocumentHidden: false,
       reducedMotion: false,
       userPaused: false,
-      userPlayingOverride: false,
-      constrainedNetwork: false,
+      userPlayingOverride: true,
+      constrainedNetwork: true,
     }),
     true
+  );
+  // Still pauses when off-screen or tab hidden even with user override
+  assert.equal(
+    shouldPlayHeroClip({
+      isActive: true,
+      isVisible: false,
+      isDocumentHidden: false,
+      reducedMotion: false,
+      userPaused: false,
+      userPlayingOverride: true,
+      constrainedNetwork: true,
+    }),
+    false
   );
 });
