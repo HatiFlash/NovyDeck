@@ -5,6 +5,31 @@ const browser = await chromium.launch({ headless: true, args: ["--enable-unsafe-
 const results = [];
 let failed = false;
 
+const EXPECTED_VIEWS = [
+  { id: "keys", fr: "v0195-main-fr.webp", en: "v0195-main-en.webp" },
+  { id: "workshop", fr: "v0195-workshop-fr.webp", en: "v0195-workshop-en.webp" },
+  { id: "onoff", fr: "v0195-onoff-fr.webp", en: "v0195-onoff-en.webp" },
+  { id: "plugins", fr: "v0195-store-fr.webp", en: "v0195-store-en.webp" },
+  { id: "plugin-macros", fr: "workshop-plugins-fr.webp", en: "workshop-plugins-en.webp" },
+  { id: "assistant", fr: "v0195-assistant-fr.webp", en: "v0195-assistant-en.webp" },
+  { id: "appearance", fr: "v0195-main-light-fr.webp", en: "v0195-main-light-en.webp" },
+  { id: "media", fr: "novydeck-media-crop.webp", en: "novydeck-media-crop.webp" },
+];
+
+async function checkActiveImage(page, expectedFile, label, problems) {
+  const img = page.locator("[role='tabpanel'] .app-shot-button img").last();
+  await img.waitFor({ timeout: 5_000 });
+  const src = await img.getAttribute("src");
+  if (!src || !src.includes(expectedFile)) {
+    problems.push(`unexpected shot for ${label}: ${src} (expected ${expectedFile})`);
+  }
+  const ok = await img.evaluate((node) => {
+    if (!(node instanceof HTMLImageElement)) return false;
+    return node.decode().then(() => node.naturalWidth > 0 && getComputedStyle(node).objectFit === "contain");
+  });
+  if (!ok) problems.push(`${label} image decode/fit failed`);
+}
+
 for (const width of [320, 390, 768, 1024, 1440]) {
   const page = await browser.newPage({ viewport: { width, height: 900 } });
   const problems = [];
@@ -17,6 +42,11 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     const response = await page.goto(target, { waitUntil: "networkidle", timeout: 45_000 });
     if (response?.status() !== 200) problems.push(`Document HTTP ${response?.status()}`);
     await page.locator("h1").waitFor();
+
+    // No visible caption under 3D deck
+    if (await page.locator(".stage-caption").count()) {
+      problems.push("visible stage-caption should be removed");
+    }
 
     for (const section of ["top", "app", "compatibility", "faq", "download"]) {
       await page.locator(`#${section}`).scrollIntoViewIfNeeded();
@@ -33,32 +63,65 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       }));
       if (tableBox.scrollWidth > tableBox.clientWidth) {
         problems.push(
-          `compat table overflow FR (${tableBox.scrollWidth} > ${tableBox.clientWidth})`,
+          `compat table overflow FR (${tableBox.scrollWidth} > ${tableBox.clientWidth})`
         );
       }
     }
 
-    // Check all 4 tabs and their v0195 screenshots in FR
-    const expectedShots = [
-      ["#tab-keys", "v0195-main"],
-      ["#tab-workshop", "v0195-workshop"],
-      ["#tab-plugins", "v0195-store"],
-      ["#tab-assistant", "v0195-assistant"],
-    ];
-    const tabs = page.locator("[role='tab']");
-    const tabCount = await tabs.count();
-    if (tabCount !== 4) problems.push(`expected 4 tabs, got ${tabCount}`);
-    for (const [selector, prefix] of expectedShots) {
-      await page.locator(selector).click();
-      const img = page.locator("[role='tabpanel'] img");
-      await img.waitFor();
-      const src = await img.getAttribute("src");
-      if (!src || !src.includes(`${prefix}-fr.webp`)) problems.push(`unexpected FR shot for ${selector}: ${src}`);
-      const ok = await img.evaluate((node) => {
-        if (!(node instanceof HTMLImageElement)) return false;
-        return node.decode().then(() => node.naturalWidth > 0 && getComputedStyle(node).objectFit === "contain");
-      });
-      if (!ok) problems.push(`${selector} FR image decode/fit failed`);
+    // Step-by-step showcase in FR: Next through all 8 views, check height stability & images
+    await page.locator("#app").scrollIntoViewIfNeeded();
+    const tabCount = await page.locator("[role='tab']").count();
+    if (tabCount !== EXPECTED_VIEWS.length) {
+      problems.push(`expected ${EXPECTED_VIEWS.length} tabs, got ${tabCount}`);
+    }
+
+    const nextBtn = page.getByRole("button", { name: "Suivant" });
+    const prevBtn = page.getByRole("button", { name: "Précédent" });
+    const frHeights = [];
+
+    for (let i = 0; i < EXPECTED_VIEWS.length; i++) {
+      const view = EXPECTED_VIEWS[i];
+      const counterText = (await page.locator(".app-step-counter").textContent())?.trim();
+      const expectedCounter = `${i + 1} / ${EXPECTED_VIEWS.length}`;
+      if (counterText !== expectedCounter) {
+        problems.push(`FR Next counter mismatch: got '${counterText}', expected '${expectedCounter}'`);
+      }
+      await checkActiveImage(page, view.fr, `FR-next-${view.id}`, problems);
+      const box = await page.locator(".app-panel").boundingBox();
+      if (box) frHeights.push(box.height);
+      await nextBtn.click();
+    }
+
+    // Should have wrapped back to 1 / 8
+    const wrappedCounter = (await page.locator(".app-step-counter").textContent())?.trim();
+    if (wrappedCounter !== `1 / ${EXPECTED_VIEWS.length}`) {
+      problems.push(`FR wrap-around counter mismatch: got '${wrappedCounter}'`);
+    }
+
+    const frHeightDiff = Math.max(...frHeights) - Math.min(...frHeights);
+    if (frHeightDiff > 8) {
+      problems.push(`FR panel height jump ${frHeightDiff.toFixed(1)}px (> 8px)`);
+    }
+
+    // Step backwards with Précédent
+    for (let i = EXPECTED_VIEWS.length - 1; i >= 0; i--) {
+      await prevBtn.click();
+      const view = EXPECTED_VIEWS[i];
+      const counterText = (await page.locator(".app-step-counter").textContent())?.trim();
+      if (counterText !== `${i + 1} / ${EXPECTED_VIEWS.length}`) {
+        problems.push(`FR Prev counter mismatch at ${view.id}: got '${counterText}'`);
+      }
+    }
+
+    // Keyboard navigation on tabs
+    await page.locator("#tab-keys").focus();
+    await page.keyboard.press("ArrowRight");
+    if ((await page.locator("#tab-workshop").getAttribute("aria-selected")) !== "true") {
+      problems.push("Keyboard ArrowRight did not select workshop");
+    }
+    await page.keyboard.press("ArrowLeft");
+    if ((await page.locator("#tab-keys").getAttribute("aria-selected")) !== "true") {
+      problems.push("Keyboard ArrowLeft did not return to keys");
     }
 
     // Lightbox open & close
@@ -75,29 +138,39 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       problems.push("FAQ details did not open");
     }
 
-    // WebGL check
-    if (width < 900 && (await page.locator("canvas").count())) {
-      problems.push("WebGL on mobile/tablet");
-    }
-    if (width >= 900) {
+    // WebGL check + accessible label
+    if (width < 900) {
+      if (await page.locator("canvas").count()) problems.push("WebGL on mobile/tablet");
+      const staticLabel = await page.locator(".static-deck").getAttribute("aria-label");
+      if (staticLabel !== "Illustration 3D du FIFINE D6") {
+        problems.push(`unexpected static deck aria-label FR: ${staticLabel}`);
+      }
+    } else {
       await page.locator("#top").scrollIntoViewIfNeeded();
       await page.locator(".stage-deck canvas").waitFor({ timeout: 15_000 });
+      const deckLabel = await page.locator(".stage-deck [role='img']").first().getAttribute("aria-label");
+      if (deckLabel !== "Illustration 3D du FIFINE D6") {
+        problems.push(`unexpected 3D deck aria-label FR: ${deckLabel}`);
+      }
     }
 
-    // Switch FR -> EN and verify localized content + all 4 v0195 shots
+    // Switch FR -> EN and verify localized content + all 8 shots + height stability
     await page.getByRole("button", { name: /Passer en anglais/ }).click();
     if ((await page.locator("html").getAttribute("lang")) !== "en") problems.push("EN switch failed");
-    for (const [selector, prefix] of expectedShots) {
-      await page.locator(selector).click();
-      const img = page.locator("[role='tabpanel'] img");
-      await img.waitFor();
-      const enSrc = await img.getAttribute("src");
-      if (!enSrc || !enSrc.includes(`${prefix}-en.webp`)) problems.push(`unexpected EN shot for ${selector}: ${enSrc}`);
-      const ok = await img.evaluate((node) => {
-        if (!(node instanceof HTMLImageElement)) return false;
-        return node.decode().then(() => node.naturalWidth > 0 && getComputedStyle(node).objectFit === "contain");
-      });
-      if (!ok) problems.push(`${selector} EN image decode/fit failed`);
+
+    await page.locator("#app").scrollIntoViewIfNeeded();
+    const enNextBtn = page.getByRole("button", { name: "Next" });
+    const enHeights = [];
+    for (let i = 0; i < EXPECTED_VIEWS.length; i++) {
+      const view = EXPECTED_VIEWS[i];
+      await checkActiveImage(page, view.en, `EN-next-${view.id}`, problems);
+      const box = await page.locator(".app-panel").boundingBox();
+      if (box) enHeights.push(box.height);
+      await enNextBtn.click();
+    }
+    const enHeightDiff = Math.max(...enHeights) - Math.min(...enHeights);
+    if (enHeightDiff > 8) {
+      problems.push(`EN panel height jump ${enHeightDiff.toFixed(1)}px (> 8px)`);
     }
 
     // CTA check
@@ -105,7 +178,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     if (installerCount < 2) problems.push(`installer links missing (${installerCount})`);
 
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
-    results.push({ width, height, problems });
+    results.push({ width, height, frHeightDiff: Number(frHeightDiff.toFixed(1)), enHeightDiff: Number(enHeightDiff.toFixed(1)), problems });
   } catch (error) {
     problems.push(`Test ${error.message}`);
     results.push({ width, problems });

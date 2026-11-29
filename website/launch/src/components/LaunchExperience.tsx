@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Download, Maximize2, Menu, X } from "lucide-react";
+import ClipPlayer from "./ClipPlayer";
 import { LOGO_SHOT, SHOTS, type Locale, type ShotId } from "./shots";
 
 const DeckScene = dynamic(() => import("./DeckScene"), { ssr: false });
@@ -14,7 +15,16 @@ const LATEST_URL = "https://github.com/HatiFlash/NovyDeck/releases/latest";
 const REPO_URL = "https://github.com/HatiFlash/NovyDeck";
 const LICENSE_URL = "https://github.com/HatiFlash/NovyDeck/blob/main/LICENSE";
 
-const VIEW_ORDER: ShotId[] = ["keys", "workshop", "plugins", "assistant"];
+const VIEW_ORDER: ShotId[] = [
+  "keys",
+  "workshop",
+  "onoff",
+  "plugins",
+  "plugin-macros",
+  "assistant",
+  "appearance",
+  "media",
+];
 
 type StatusKind = "tested" | "untested" | "unsupported";
 
@@ -60,6 +70,8 @@ interface LocaleContent {
   prevView: string;
   nextView: string;
   stepNavLabel: string;
+  playClip: string;
+  pauseClip: string;
   provenance: string;
   enlarge: string;
   openImage: string;
@@ -108,12 +120,14 @@ const CONTENT: Record<Locale, LocaleContent> = {
     deckHint: "Illustration 3D du FIFINE D6",
     appTitle: "L’application",
     appLead:
-      "Quatre vues de l’interface Windows. Cliquez sur une capture pour l’afficher en grand.",
+      "Huit vues de l’interface Windows, pas à pas. Utilisez Précédent / Suivant, les flèches du clavier ou cliquez sur une capture pour l’agrandir.",
     tablistLabel: "Vues de l’application NovyDeck",
     prevView: "Précédent",
     nextView: "Suivant",
     stepNavLabel: "Navigation pas à pas des vues de l’application",
-    provenance: "Captures de l’app réelle, rendu hors écran.",
+    playClip: "Lire l’aperçu",
+    pauseClip: "Mettre en pause",
+    provenance: "Capture de l’app réelle, rendu hors écran.",
     enlarge: "Agrandir",
     openImage: "Ouvrir l’image",
     closeDialog: "Fermer l’aperçu agrandi",
@@ -122,44 +136,88 @@ const CONTENT: Record<Locale, LocaleContent> = {
         id: "keys",
         label: "Touches et profils",
         title: "Touches, profils et aperçu du deck",
-        body: "Attribuez une image, une icône, un GIF ou une courte vidéo à chaque touche, choisissez la couleur du deck dans l’aperçu (huit teintes ou couleur libre) et organisez vos profils, pages et dossiers.",
+        body: "Chaque touche du D6 affiche l’image, l’icône, le GIF ou la courte vidéo que vous choisissez. J’ai organisé le tout en profils, pages et dossiers qui basculent tout seuls selon la fenêtre au premier plan. Depuis la 0.19.5, changer de sortie audio ne redessine plus que la touche audio.",
         points: [
-          "Changement automatique de profil selon la fenêtre au premier plan",
-          "Faces ON/OFF séparées en conservant vos icônes personnalisées",
-          "Changement de sortie audio sans faire clignoter les autres touches (0.19.5)",
+          "15 touches LCD avec réglage de la luminosité et mise en veille automatique",
+          "Changement automatique de profil selon l’application au premier plan",
+          "Bascule de sortie audio sans faire clignoter les autres touches de plugin (0.19.5)",
         ],
       },
       {
         id: "workshop",
         label: "Atelier de blocs",
-        title: "Macros visuelles en blocs",
-        body: "Assemblez des séquences par glisser-déposer sans écrire de script : raccourcis clavier, délais, conditions Si/Sinon, boucles, bloc ON/OFF et actions de plugin avec leurs propres réglages.",
+        title: "Macros visuelles en mode bloc",
+        body: "J’ai voulu éviter d’écrire des scripts pour des automatisations simples. Dans l’Atelier, vous glissez des blocs pour enchaîner raccourcis, délais, conditions Si/Sinon, boucles et commandes OBS ou fenêtres. En 0.19.5, la sauvegarde automatique ignore les réglages identiques renvoyés par un plugin et ne reste plus bloquée.",
         points: [
-          "Cartes 1er appui et 2e appui affichant le titre de chaque action de plugin",
-          "Sauvegarde automatique fiabilisée qui ne bloque plus sur des réglages identiques (0.19.5)",
-          "Animations d’interface désactivables dans les Réglages ou via Windows",
+          "14 conditions en temps réel (fenêtre active, audio en cours, micro muet, casque, variables)",
+          "Recherche instantanée dans la bibliothèque de blocs et favoris épinglés",
+          "Simulation de macro sans effet de bord système avant l’exécution réelle",
+        ],
+      },
+      {
+        id: "onoff",
+        label: "Touches ON/OFF",
+        title: "Touches à deux états dans l’inspecteur",
+        body: "Pour une bascule simple, inutile d’ouvrir l’Atelier : activez les actions ON/OFF dans l’inspecteur et remplissez les cartes 1er appui et 2e appui côte à côte. Vous pouvez associer deux visuels distincts en gardant vos icônes personnalisées. En 0.19.4, le bloc ON/OFF est aussi disponible dans l’Atelier et peut être piloté par l’action État automatique du plugin Home Assistant (non testé sur serveur réel).",
+        points: [
+          "Cartes 1er appui et 2e appui avec le titre lisible de chaque action de plugin",
+          "Mise à jour de la seule touche pressée sur le D6, sans flash du logo par défaut",
+          "Face Désactivé affichée quand l’état d’un plugin est encore inconnu",
         ],
       },
       {
         id: "plugins",
-        label: "Plugins et sécurité",
-        title: "Magasin signé et protection locale",
-        body: "Le magasin se connecte à GitHub uniquement après votre accord. Les mises à jour et le catalogue sont vérifiés par signature Ed25519 ; les secrets (comme le mot de passe OBS) sont chiffrés via Windows DPAPI.",
+        label: "Plugins et magasin",
+        title: "Magasin signé et plugins isolés",
+        body: "NovyDeck reste hors ligne tant que vous n’ouvrez pas le magasin vers GitHub. Le catalogue et les mises à jour sont vérifiés par signature Ed25519, et chaque archive est contrôlée par SHA-256 avant import. Les plugins officiels incluent Horloge, Compteur, Moniteur système, Lecture en cours, Économiseur OLED, Home Assistant (1.1.1+, non testé sur serveur réel) et Commande Google Assistant.",
         points: [
           "Authentification des plugins natifs par contrôle du processus Windows (Job)",
-          "Plugin Home Assistant (1.1.1+) avec action État automatique (pas encore testé sur serveur réel), et plugin OLED Saver séparé",
-          "Export de profil sans secrets par défaut ; plugins Elgato chiffrés non pris en charge",
+          "Secrets (comme le mot de passe OBS) chiffrés via Windows DPAPI ; export sans secrets par défaut",
+          "Plugins Stream Deck ouverts pris en charge ; archives Elgato chiffrées refusées",
+        ],
+      },
+      {
+        id: "plugin-macros",
+        label: "Plugins en bloc",
+        title: "Enchaîner plusieurs plugins dans une macro",
+        body: "La palette Plugins de l’Atelier regroupe les actions de tous vos plugins installés. Vous pouvez combiner des actions de plugins différents dans une même séquence, avec des attentes, des conditions ou des touches ON/OFF. Chaque bloc conserve ses propres réglages et démarre sa surveillance sur la page active (0.19.4).",
+        points: [
+          "Mélange libre entre actions de plugins, raccourcis, médias et logique",
+          "Réglages HTML exécutés dans un sous-processus WebView2 isolé",
+          "Chaque plugin est limité à 50 messages/s pour ne jamais figer l’interface",
         ],
       },
       {
         id: "assistant",
-        label: "Assistant local et diagnostic",
-        title: "Règles locales et journal persistant",
-        body: "L’assistant propose des blocs à partir de règles locales sans modèle. Un modèle IA local facultatif, désactivé par défaut, peut aller au-delà : rien n’est appliqué sans votre validation.",
+        label: "Assistant et journal",
+        title: "Règles locales, IA facultative et diagnostic",
+        body: "L’assistant transforme une phrase en français ou en anglais en blocs prévisualisés grâce à des règles locales sans modèle. Un modèle IA local (llama.cpp ou Ollama) reste facultatif et désactivé par défaut, et rien n’est appliqué sans votre validation. Pour comprendre un souci, le journal est écrit dans logs/novydeck.log avec rotation et secrets masqués (0.19.5).",
         points: [
-          "Journal écrit dans logs/novydeck.log avec rotation et secrets masqués (0.19.5)",
           "Journaux d’erreurs bornés par plugin et bouton Ouvrir le dossier des journaux",
-          "Aucune télémétrie ni compte en ligne requis",
+          "Cinq sauvegardes rotatives de la configuration (backups/config-*.bak)",
+          "Serveur MCP local (Claude, Codex, Cursor) avec aperçu et validation humaine",
+        ],
+      },
+      {
+        id: "appearance",
+        label: "Thèmes et couleur",
+        title: "Thème clair ou sombre et couleur du deck",
+        body: "L’interface propose un thème sombre et un thème clair, avec rendu matériel wgpu. Dans Réglages › Général, vous pouvez aussi choisir la couleur du châssis dans l’aperçu parmi huit teintes ou une couleur libre (0.17.0). Les animations d’interface sont discrètes et se coupent en un clic ou via le réglage de Windows.",
+        points: [
+          "Huit teintes prédéfinies (noir, graphite, blanc, argent, bleu nuit, rouge, vert, rose) ou couleur libre",
+          "Panneau Activité récente repliable sur une ligne et option Démarrer réduit",
+          "Interface disponible en français et en anglais, fichiers JSON faciles à traduire",
+        ],
+      },
+      {
+        id: "media",
+        label: "Médias et audio",
+        title: "Recadrage non destructif, vidéos et audio",
+        body: "Recadrez vos images PNG, JPEG, WebP ou SVG, vos GIF en boucle et vos courtes vidéos sans modifier le fichier d’origine, avec aperçu immédiat sur la touche. Sous Windows, Media Foundation décode les vidéos courtes sans avoir besoin de FFmpeg. Côté audio, réglez le volume d’une application précise ou basculez entre casque et enceintes.",
+        points: [
+          "Modes Remplir ou Ajuster, zoom 0,5×–3,0× et recentrage sur la touche",
+          "Commandes multimédias, soundboard intégrée et contrôle du volume par application",
+          "Import en une étape d’une sauvegarde de profils Elgato (.StreamDeckProfilesBackup)",
         ],
       },
     ],
@@ -264,12 +322,14 @@ const CONTENT: Record<Locale, LocaleContent> = {
     deckHint: "3D illustration of the FIFINE D6",
     appTitle: "The app",
     appLead:
-      "Four views of the Windows interface. Click any screenshot to open a larger view.",
+      "Eight views of the Windows interface, step by step. Use Previous / Next, arrow keys or click any screenshot to open a larger view.",
     tablistLabel: "NovyDeck application views",
     prevView: "Previous",
     nextView: "Next",
     stepNavLabel: "Step-by-step application views navigation",
-    provenance: "Actual app screenshots, rendered off-screen.",
+    playClip: "Play preview",
+    pauseClip: "Pause",
+    provenance: "Actual app screenshot, rendered off-screen.",
     enlarge: "Enlarge",
     openImage: "Open image",
     closeDialog: "Close enlarged screenshot",
@@ -278,44 +338,88 @@ const CONTENT: Record<Locale, LocaleContent> = {
         id: "keys",
         label: "Keys & profiles",
         title: "Keys, profiles and deck preview",
-        body: "Assign an image, icon, GIF or short video to each key, pick the preview deck colour (eight shades or a custom colour) and organize profiles, pages and folders.",
+        body: "Each D6 key displays the image, icon, GIF or short video you choose. Everything is organized into profiles, pages and folders that switch automatically based on the foreground window. Since 0.19.5, switching audio output redraws only the audio key.",
         points: [
-          "Automatic profile switching based on the foreground window",
-          "Separate ON/OFF key faces while keeping your custom icons",
-          "Audio output switching without flashing other keys (0.19.5)",
+          "15 LCD keys with brightness control and automatic sleep",
+          "Automatic profile switching based on the foreground application",
+          "Audio output switching without flashing other plugin keys (0.19.5)",
         ],
       },
       {
         id: "workshop",
         label: "Block workshop",
-        title: "Visual block-based macros",
-        body: "Build sequences by drag-and-drop without writing scripts: keyboard shortcuts, delays, If/Else conditions, loops, ON/OFF blocks and plugin actions with their own settings.",
+        title: "Visual macros in block mode",
+        body: "I wanted to avoid writing scripts for everyday automations. In the Workshop, drag blocks to chain shortcuts, delays, If/Else conditions, loops and OBS or window controls. In 0.19.5, autosave ignores identical plugin settings and no longer stalls.",
         points: [
-          "First-press and second-press cards showing each plugin action’s title",
-          "Reliable autosave that no longer stalls on identical plugin settings (0.19.5)",
-          "Interface animations can be turned off in Settings or via Windows",
+          "14 real-time conditions (active window, playing audio, muted mic, headset, variables)",
+          "Instant search across the block library and pinned favorites",
+          "Macro simulation with no unsolicited system side effects",
+        ],
+      },
+      {
+        id: "onoff",
+        label: "ON/OFF keys",
+        title: "Two-state keys in the inspector",
+        body: "For a simple toggle, you don’t need the Workshop: enable ON/OFF actions in the inspector and fill the side-by-side First press and Second press cards. You can assign two distinct faces while keeping custom icons. Since 0.19.4, the ON/OFF block is also in the Workshop and can be driven by the Home Assistant plugin’s Automatic state action (not tested on a live server).",
+        points: [
+          "First press and Second press cards showing readable plugin action titles",
+          "Updates only the pressed key on the D6, without flashing the default logo",
+          "Shows your Off face when a plugin’s state is not yet reported",
         ],
       },
       {
         id: "plugins",
-        label: "Plugins & security",
-        title: "Signed store and local protection",
-        body: "The store connects to GitHub only after your consent. App updates and the catalogue are verified with Ed25519 signatures; secrets (such as the OBS password) are encrypted with Windows DPAPI.",
+        label: "Plugins & store",
+        title: "Signed store and isolated plugins",
+        body: "NovyDeck stays offline until you agree to connect the store to GitHub. Both the catalogue and app updates are verified with Ed25519 signatures, and every download is checked against SHA-256 before import. Official native plugins include Clock, Counter, System Monitor, Now Playing, OLED Saver, Home Assistant (1.1.1+, not tested on a live server) and Google Assistant Command.",
         points: [
           "Native plugin authentication verified through Windows Job objects",
-          "Home Assistant plugin (1.1.1+) with Automatic state action (not yet tested on a live server), plus separate OLED Saver plugin",
-          "Profile export excludes secrets by default; encrypted Elgato plugins are not supported",
+          "Secrets (such as the OBS password) encrypted with Windows DPAPI; secret-free export by default",
+          "Open Stream Deck plugins supported; encrypted Elgato archives are rejected",
+        ],
+      },
+      {
+        id: "plugin-macros",
+        label: "Plugins in blocks",
+        title: "Chain multiple plugins in one macro",
+        body: "The Workshop’s Plugins palette lists actions from every installed plugin. You can combine actions from different plugins inside the same sequence alongside delays, conditions or ON/OFF blocks. Each block keeps its own settings and starts monitoring on the active page (0.19.4).",
+        points: [
+          "Freely mix plugin actions with shortcuts, media controls and logic blocks",
+          "HTML property inspectors run in an isolated WebView2 subprocess",
+          "Each plugin is capped at 50 messages/s so it cannot freeze the interface",
         ],
       },
       {
         id: "assistant",
-        label: "Local assistant & diagnostics",
-        title: "Local rules and persistent journal",
-        body: "The assistant suggests blocks from local rules without any model. An optional local AI model, off by default, can help beyond those rules: nothing is applied without your approval.",
+        label: "Assistant & journal",
+        title: "Local rules, optional AI and diagnostics",
+        body: "The assistant turns an English or French sentence into previewed blocks using offline deterministic rules with no model. An optional local AI model (llama.cpp or Ollama) stays disabled by default, and nothing is applied without your confirmation. For troubleshooting, the journal writes to logs/novydeck.log with rotation and masked secrets (0.19.5).",
         points: [
-          "Journal written to logs/novydeck.log with rotation and masked secrets (0.19.5)",
           "Bounded per-plugin error logs and an Open log folder button",
-          "No telemetry and no online account required",
+          "Five rotating configuration backups (backups/config-*.bak)",
+          "Built-in MCP server (Claude, Codex, Cursor) with preview and human approval",
+        ],
+      },
+      {
+        id: "appearance",
+        label: "Themes & colour",
+        title: "Light or dark theme and deck colour",
+        body: "The interface offers both dark and light themes with wgpu hardware rendering. In Settings › General, you can also pick the preview deck chassis colour from eight shades or any custom colour (0.17.0). Interface animations stay subtle and can be turned off in one click or follow Windows.",
+        points: [
+          "Eight preset shades (black, graphite, white, silver, midnight blue, red, green, pink) or custom colour",
+          "Collapsible Recent activity panel and Start minimized option with Windows",
+          "French and English interface with simple JSON translation files",
+        ],
+      },
+      {
+        id: "media",
+        label: "Media & audio",
+        title: "Non-destructive cropping, video and audio",
+        body: "Crop PNG, JPEG, WebP or SVG images, looping GIFs and short videos without altering the original file, with an instant key preview. On Windows, Media Foundation decodes short videos without requiring FFmpeg. On the audio side, control a specific app’s volume or switch between headset and speakers.",
+        points: [
+          "Fill or Fit modes, 0.5×–3.0× zoom and repositioning right on the key",
+          "Media controls, built-in soundboard and per-application volume control",
+          "One-step import of an Elgato profile backup (.StreamDeckProfilesBackup)",
         ],
       },
     ],
@@ -846,24 +950,40 @@ export default function LaunchExperience() {
                         />
                       </div>
                     )}
-                    <button
-                      key={`enter-${currentView.id}-${transitionSeq}`}
-                      type="button"
-                      className={
-                        transitionSeq > 0
-                          ? "app-shot-button app-media-layer is-entering"
-                          : "app-shot-button app-media-layer"
-                      }
-                      onClick={(event) => openLightbox(currentView.id, event.currentTarget)}
-                      aria-label={`${t.enlarge} : ${currentView.label}`}
-                    >
-                      <img
-                        src={currentShot.src[lang]}
+                    {currentShot.clip ? (
+                      <ClipPlayer
+                        key={`enter-clip-${currentView.id}-${transitionSeq}`}
+                        clip={currentShot.clip}
                         alt={currentShot.alt[lang]}
-                        width={currentShot.width}
-                        height={currentShot.height}
+                        isActive={currentView.id === activeView}
+                        playLabel={t.playClip}
+                        pauseLabel={t.pauseClip}
+                        className={
+                          transitionSeq > 0
+                            ? "app-media-layer is-entering"
+                            : "app-media-layer"
+                        }
                       />
-                    </button>
+                    ) : (
+                      <button
+                        key={`enter-${currentView.id}-${transitionSeq}`}
+                        type="button"
+                        className={
+                          transitionSeq > 0
+                            ? "app-shot-button app-media-layer is-entering"
+                            : "app-shot-button app-media-layer"
+                        }
+                        onClick={(event) => openLightbox(currentView.id, event.currentTarget)}
+                        aria-label={`${t.enlarge} : ${currentView.label}`}
+                      >
+                        <img
+                          src={currentShot.src[lang]}
+                          alt={currentShot.alt[lang]}
+                          width={currentShot.width}
+                          height={currentShot.height}
+                        />
+                      </button>
+                    )}
                   </div>
                   <figcaption className="app-shot-bar">
                     <span className="app-provenance">{currentShot.caption?.[lang] ?? t.provenance}</span>

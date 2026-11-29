@@ -6,8 +6,8 @@ Site vitrine Next.js dans `website/launch/`, exporté statiquement pour GitHub P
 
 Le site applique la direction **Bleu nuit** issue de `docs/DESIGN.md` et la spécification validée `docs/superpowers/specs/2026-11-28-site-redesign.md` :
 
-1. **Hero compact (`<= 100svh`)** : titre factuel, contexte personnel, CTA direct `Télécharger 0.19.5` + lien notes de version, scène 3D simplifiée du D6 (`DeckScene.tsx`) sur bureau (`>= 900px`) et fallback statique CSS sur mobile/tablette ou sans WebGL.
-2. **L’application** : quatre vues réelles (`Touches et profils`, `Atelier de blocs`, `Plugins et sécurité`, `Assistant local et diagnostic`) avec sélecteur accessible `role=tablist` (flèches clavier, `Home`/`End`), captures entières (`object-fit: contain`), agrandissement au clic dans une fenêtre modale accessible et repli `<noscript>` complet.
+1. **Hero compact (`<= 100svh`)** : titre factuel, contexte personnel, CTA direct `Télécharger 0.19.5` + lien notes de version, scène 3D simplifiée du D6 (`DeckScene.tsx`) sur bureau (`>= 900px`, `aria-label` sans légende visible) et fallback statique CSS sur mobile/tablette ou sans WebGL.
+2. **L’application** : présentation pas-à-pas en huit vues (`Touches et profils`, `Atelier de blocs`, `Touches ON/OFF`, `Plugins et magasin`, `Plugins en bloc`, `Assistant et journal`, `Thèmes et couleur`, `Médias et audio`) avec boutons Précédent / Suivant, onglets `role=tablist`, points cliquables, flèches clavier, swipe mobile, transitions directionnelles sobres, hauteur stable, agrandissement modal, support optionnel `clip` vidéo (`ClipPlayer.tsx`) et repli `<noscript>` complet.
 3. **Compatibilité et limites** : un tableau unique distinguant ce qui est testé (FIFINE AmpliGame D6, Elgato Stream Deck, Windows 10/11 64 bits), non testé (autres decks Mirabox ; build 0.19.5 non encore testé sur deck physique) et non pris en charge (macOS, Linux, plugins Elgato chiffrés).
 4. **FAQ** : éléments `<details>` natifs.
 5. **Téléchargement et pied de page** : installateur Windows `v0.19.5`, ZIP portable et autres fichiers (`releases/latest`), notes de version, GitHub et licence MIT.

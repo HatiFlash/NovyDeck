@@ -74,12 +74,16 @@ Le site adopte exactement la palette **Bleu nuit** de `docs/DESIGN.md` (aucune s
 
 Hauteur cible : **~3600–4400 px à 1440 px** (contre > 7000 px auparavant). Langues FR/EN conservées. SEO intact (`metadata`, `canonical`, `google-site-verification`, JSON-LD `SoftwareApplication`, `robots.ts`, `sitemap.ts`).
 
-1. **Hero compact (`<= 100svh`)** : titre factuel, 2 lignes de contexte, CTA principal « Télécharger 0.19.5 » + lien notes de version, scène 3D du deck à droite (fallback statique sur mobile/tablette).
-2. **L'application en 4 vues réelles** :
-   - Touches et profils
-   - Atelier de blocs
-   - Plugins et sécurité
-   - Assistant local et diagnostic
+1. **Hero compact (`<= 100svh`)** : titre factuel, 2 lignes de contexte, CTA principal « Télécharger 0.19.5 » + lien notes de version, scène 3D du deck à droite sans légende visible (`aria-label` accessible « Illustration 3D du FIFINE D6 », fallback statique sur mobile/tablette).
+2. **L'application en 8 vues pas-à-pas** (boutons Précédent / Suivant, onglets et points cliquables, flèches clavier, swipe tactile mobile, compteur discret `2 / 8`, transitions directionnelles sobres sans flou/rebond, hauteur stable, préchargement de l'image suivante et champ optionnel `clip` vidéo dans `shots.ts`) :
+   - Touches et profils (`v0195-main`)
+   - Atelier de blocs (`v0195-workshop`)
+   - Touches ON/OFF (`v0195-onoff`)
+   - Plugins et magasin (`v0195-store`, catalogue de démonstration)
+   - Plugins en bloc (`workshop-plugins`, capture antérieure)
+   - Assistant et journal (`v0195-assistant`)
+   - Thèmes et couleur (`v0195-main-light`)
+   - Médias et audio (`novydeck-media-crop`, capture antérieure)
 3. **Compatibilité et limites** : un tableau unique clair (matériel / système / statut vérifié / remarques).
 4. **FAQ** : éléments `<details>` natifs sans numéros décoratifs.
 5. **Téléchargement et pied de page** : lien direct vers l'installateur `v0.19.5`, notes de version, `releases/latest`, lien GitHub, mention licence MIT.

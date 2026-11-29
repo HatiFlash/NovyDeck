@@ -2,9 +2,10 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 const INSTALLER = "v0.19.5/NovyDeck-0.19.5-Setup.exe";
+const VIEW_COUNT = 8;
 
 for (const width of [320, 390, 768, 1024, 1440]) {
-  test(`responsive ${width}px: 5 sections, tabs, table, no overflow or errors`, async ({ page }) => {
+  test(`responsive ${width}px: 5 sections, 8 views, stable height, table, no overflow or errors`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -14,8 +15,9 @@ for (const width of [320, 390, 768, 1024, 1440]) {
 
     await page.goto("/", { waitUntil: "networkidle" });
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Piloter un stream deck");
+    await expect(page.locator(".stage-caption")).toHaveCount(0);
     await expect(page.locator("main section")).toHaveCount(5);
-    await expect(page.locator("[role='tab']")).toHaveCount(4);
+    await expect(page.locator("[role='tab']")).toHaveCount(VIEW_COUNT);
     await expect(page.locator(".compat-table tbody tr")).toHaveCount(6);
     await expect(page.locator("#faq details")).toHaveCount(5);
     await expect(page.locator(`a[href*='${INSTALLER}']`)).toHaveCount(3);
@@ -28,27 +30,38 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       ).toBe(true);
     }
 
-    // Verify all 4 tab screenshots load cleanly with object-fit: contain
-    const tabs = page.locator("[role='tab']");
-    for (let i = 0; i < 4; i++) {
-      await tabs.nth(i).click();
-      const img = page.locator("[role='tabpanel'] img");
+    // Step through all 8 views via Next button and check image decode + height stability
+    await page.locator("#app").scrollIntoViewIfNeeded();
+    const nextBtn = page.getByRole("button", { name: "Suivant" });
+    const heights: number[] = [];
+    for (let i = 0; i < VIEW_COUNT; i++) {
+      await expect(page.locator(".app-step-counter")).toHaveText(`${i + 1} / ${VIEW_COUNT}`);
+      const img = page.locator("[role='tabpanel'] .app-shot-button img").last();
       await expect.poll(() => img.evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
       expect(await img.evaluate((node) => getComputedStyle(node).objectFit)).toBe("contain");
+      const box = await page.locator(".app-panel").boundingBox();
+      if (box) heights.push(box.height);
+      await nextBtn.click();
     }
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(8);
 
     if (width < 900) {
       await expect(page.locator(".stage-deck canvas")).toHaveCount(0);
+      await expect(page.locator(".static-deck")).toHaveAttribute("aria-label", "Illustration 3D du FIFINE D6");
     } else {
       await page.locator("#top").scrollIntoViewIfNeeded();
       await expect(page.locator(".stage-deck canvas")).toBeVisible({ timeout: 15_000 });
+      await expect(page.locator(".stage-deck [role='img']").first()).toHaveAttribute(
+        "aria-label",
+        "Illustration 3D du FIFINE D6"
+      );
     }
 
     expect(errors).toEqual([]);
   });
 }
 
-test("language, keyboard tablist, lightbox, FAQ and axe", async ({ page }) => {
+test("language, step-by-step controls, keyboard tablist, lightbox, FAQ and axe", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/", { waitUntil: "networkidle" });
 
@@ -67,8 +80,14 @@ test("language, keyboard tablist, lightbox, FAQ and axe", async ({ page }) => {
   await page.keyboard.press("ArrowRight");
   await expect(page.locator("#tab-workshop")).toBeFocused();
   await expect(page.locator("#tab-workshop")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".app-step-counter")).toHaveText("2 / 8");
   await page.keyboard.press("End");
-  await expect(page.locator("#tab-assistant")).toBeFocused();
+  await expect(page.locator("#tab-media")).toBeFocused();
+  await expect(page.locator(".app-step-counter")).toHaveText("8 / 8");
+
+  // Previous button
+  await page.getByRole("button", { name: "Précédent" }).click();
+  await expect(page.locator(".app-step-counter")).toHaveText("7 / 8");
 
   // Lightbox
   await page.locator(".app-shot-button").click();
@@ -84,8 +103,8 @@ test("language, keyboard tablist, lightbox, FAQ and axe", async ({ page }) => {
   await page.getByRole("button", { name: /Passer en anglais/ }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Control a stream deck");
-  await page.locator("#tab-workshop").click();
-  await expect(page.locator("[role='tabpanel'] img")).toHaveAttribute("src", /v0195-workshop-en/);
+  await page.locator("#tab-onoff").click();
+  await expect(page.locator("[role='tabpanel'] .app-shot-button img").last()).toHaveAttribute("src", /v0195-onoff-en/);
 
   // Accessibility audit
   const results = await new AxeBuilder({ page })
