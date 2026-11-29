@@ -4,7 +4,7 @@ import { useState } from "react";
 import dynamic from "next/dynamic";
 import ClipPlayer from "./ClipPlayer";
 import type { StoryStepIndex } from "./DeckScene";
-import { SHOTS, type Locale } from "./shots";
+import { PROFILES_CLIP, SHOTS, type Locale } from "./shots";
 
 const DeckScene = dynamic(() => import("./DeckScene"), { ssr: false });
 
@@ -105,19 +105,20 @@ export default function StoryMedia({
   }
 
   if (stepIndex === 2) {
-    const mainShot = SHOTS.keys;
     return (
       <div className="story-media-shell" data-story-media="profiles">
-        <figure className="story-window story-window-profiles">
-          <img
-            className={isActive ? "story-kenburns-img is-active" : "story-kenburns-img"}
-            src={mainShot.src[lang]}
-            alt={mainShot.alt[lang]}
-            width={mainShot.width}
-            height={mainShot.height}
-            loading={isVisible ? "eager" : "lazy"}
+        <figure className="story-window">
+          <ClipPlayer
+            clip={PROFILES_CLIP}
+            alt={PROFILES_CLIP.ariaLabel[lang]}
+            isActive={isActive}
+            playLabel={playClipLabel}
+            pauseLabel={pauseClipLabel}
           />
         </figure>
+        {lang === "en" && (
+          <p className="story-media-note">Interface shown in French.</p>
+        )}
       </div>
     );
   }

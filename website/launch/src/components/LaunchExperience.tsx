@@ -177,8 +177,8 @@ const CONTENT: Record<Locale, LocaleContent> = {
       },
       {
         id: "profiles",
-        title: "Profils et pages qui suivent vos fenêtres",
-        body: "Organisez vos touches par application ou par page : NovyDeck change automatiquement de disposition selon la fenêtre active.",
+        title: "Profils et pages par usage",
+        body: "Organisez vos touches par profil et par page, passez de l’un à l’autre en un clic ou laissez NovyDeck changer automatiquement de disposition selon la fenêtre active.",
       },
       {
         id: "theme",
@@ -418,8 +418,8 @@ const CONTENT: Record<Locale, LocaleContent> = {
       },
       {
         id: "profiles",
-        title: "Profiles & pages follow your windows",
-        body: "Group keys by app or page: NovyDeck switches layouts automatically based on the foreground window.",
+        title: "Profiles & pages for each workflow",
+        body: "Group your keys by profile and page, switch between them in a click, or let NovyDeck change layouts automatically based on the foreground window.",
       },
       {
         id: "theme",

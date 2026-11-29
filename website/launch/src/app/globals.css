@@ -626,18 +626,6 @@ html.js-reveal-ready [data-reveal].is-revealed {
   top: calc(100% + var(--space-2));
 }
 
-.story-window-profiles {
-  overflow: hidden;
-}
-
-.story-kenburns-img {
-  transform-origin: 18% 24%;
-  will-change: transform;
-}
-
-.story-kenburns-img.is-active {
-  animation: story-profiles-kenburns 8s ease-in-out infinite alternate;
-}
 
 .story-window-theme {
   position: relative;
@@ -685,15 +673,6 @@ html.js-reveal-ready [data-reveal].is-revealed {
   }
   to {
     opacity: 0;
-  }
-}
-
-@keyframes story-profiles-kenburns {
-  0% {
-    transform: scale(1);
-  }
-  100% {
-    transform: scale(1.038);
   }
 }
 
@@ -1864,11 +1843,6 @@ html.js-reveal-ready [data-reveal].is-revealed {
   .story-stage-layer {
     transform: none;
     will-change: opacity;
-  }
-
-  .story-kenburns-img.is-active {
-    animation: none;
-    transform: none;
   }
 
   .story-theme-light,

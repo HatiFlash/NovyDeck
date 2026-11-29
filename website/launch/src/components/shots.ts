@@ -34,6 +34,18 @@ export const LOGO_SHOT = {
   height: 220,
 } as const;
 
+export const PROFILES_CLIP: ShotClip = {
+  webm: "assets/clips/v0195-profiles-fr.webm",
+  mp4: "assets/clips/v0195-profiles-fr.mp4",
+  poster: "assets/clips/v0195-profiles-fr.webp",
+  ariaLabel: {
+    fr: "Aperçu vidéo de NovyDeck 0.19.5 : changement de page et de profil (Stream, Montage vidéo, Musique).",
+    en: "Video preview of NovyDeck 0.19.5: switching pages and profiles (Stream, Video editing, Music; interface shown in French).",
+  },
+  width: 1600,
+  height: 1000,
+};
+
 /**
  * Table unique des captures et extraits vidéo de l'application (rendu hors écran FR/EN).
  */
