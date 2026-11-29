@@ -719,7 +719,7 @@ export default function LaunchExperience() {
       rafId = 0;
       const nodes = storyStepRefs.current;
       if (!nodes.length) return;
-      const focusY = window.innerHeight * 0.45;
+      const focusY = 68 + (window.innerHeight - 68) * 0.5;
       let bestIdx = 0;
       let bestDist = Number.POSITIVE_INFINITY;
       for (let i = 0; i < nodes.length; i++) {
