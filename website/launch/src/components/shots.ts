@@ -34,6 +34,13 @@ export const LOGO_SHOT = {
   height: 220,
 } as const;
 
+export interface HeroClipItem {
+  id: "profiles" | "workshop" | "onoff";
+  clip: ShotClip;
+  label: Record<Locale, string>;
+  durationSec: number;
+}
+
 export const PROFILES_CLIP: ShotClip = {
   webm: "assets/clips/v0195-profiles-fr.webm",
   mp4: "assets/clips/v0195-profiles-fr.mp4",
@@ -189,3 +196,24 @@ export const SHOTS: Record<ShotId, ShotEntry> = {
     height: 1600,
   },
 };
+
+export const HERO_CLIPS: readonly HeroClipItem[] = [
+  {
+    id: "profiles",
+    clip: PROFILES_CLIP,
+    label: { fr: "Profils et pages", en: "Profiles & pages" },
+    durationSec: 5.0,
+  },
+  {
+    id: "workshop",
+    clip: SHOTS.workshop.clip!,
+    label: { fr: "Atelier de blocs", en: "Block Workshop" },
+    durationSec: 5.13,
+  },
+  {
+    id: "onoff",
+    clip: SHOTS.onoff.clip!,
+    label: { fr: "Touches ON/OFF", en: "ON/OFF keys" },
+    durationSec: 6.0,
+  },
+];

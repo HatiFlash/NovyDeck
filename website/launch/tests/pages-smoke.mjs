@@ -403,9 +403,15 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     await page.locator("#app").scrollIntoViewIfNeeded();
     await page.waitForTimeout(400);
 
-    // Before displaying workshop/onoff: no video requests, no video loaded
-    if (videoRequests.length > 0) {
-      clipProblems.push(`video preloaded before clip view: ${videoRequests.join(", ")}`);
+    // Hero video pauses when scrolled down to #app; tabpanel has no video on initial keys view
+    const heroPausedOffscreen = await page.locator(".hero-video").evaluateAll((nodes) =>
+      nodes.every((v) => v instanceof HTMLVideoElement && v.paused)
+    );
+    if (!heroPausedOffscreen) {
+      clipProblems.push("hero video did not pause when scrolled off-screen to #app");
+    }
+    if (videoRequests.some((url) => url.includes("v0195-onoff-fr"))) {
+      clipProblems.push(`onoff clip preloaded before clip view: ${videoRequests.join(", ")}`);
     }
     if ((await page.locator("[role='tabpanel'] video").count()) !== 0) {
       clipProblems.push("video element present on non-clip initial view");
@@ -416,7 +422,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       const video = page.locator("[role='tabpanel'] video").last();
       await video.waitFor({ timeout: 5_000 });
       await video.scrollIntoViewIfNeeded();
-      await page.locator(".app-clip-toggle").focus();
+      await page.locator("[role='tabpanel'] .app-clip-toggle").focus();
       await page.keyboard.press("ArrowRight");
       if ((await page.locator(`#tab-${clipView}`).getAttribute("aria-selected")) !== "true") {
         clipProblems.push(`${clipView} keyboard arrow on clip control changed the view`);

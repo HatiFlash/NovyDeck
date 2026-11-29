@@ -379,3 +379,72 @@ test("story scroll-driven crossfade: mid-transition 1->2 shows both media with 0
   expect(op1Back).toBeGreaterThan(0);
   expect(op1Back).toBeLessThan(1);
 });
+
+test("hero motion: chains 3 real clips, updates active indicator, pauses off-screen, and respects reduced-motion", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/", { waitUntil: "networkidle" });
+
+  const heroWrap = page.locator(".hero-window-wrap");
+  await expect(heroWrap).toHaveAttribute("data-hero-clip", "profiles");
+  await expect(heroWrap).toHaveAttribute("data-hero-playing", "true");
+  await expect(page.locator("[data-hero-indicator='profiles']")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".hero-clip-label")).toHaveText("Profils et pages");
+
+  // Wait for first video to be ready and playing
+  await expect.poll(async () => {
+    return page.locator(".hero-video.is-active").count();
+  }, { timeout: 8_000 }).toBe(1);
+
+  // Automatically chains from profiles -> workshop -> onoff
+  await expect(heroWrap).toHaveAttribute("data-hero-clip", "workshop", { timeout: 10_000 });
+  await expect(page.locator("[data-hero-indicator='workshop']")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".hero-clip-label")).toHaveText("Atelier de blocs");
+
+  await expect(heroWrap).toHaveAttribute("data-hero-clip", "onoff", { timeout: 10_000 });
+  await expect(page.locator("[data-hero-indicator='onoff']")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".hero-clip-label")).toHaveText("Touches ON/OFF");
+
+  // Scrolling off-screen pauses hero playback
+  await page.locator("#compatibility").scrollIntoViewIfNeeded();
+  await expect(heroWrap).toHaveAttribute("data-hero-playing", "false");
+  const allHeroPaused = await page.locator(".hero-video").evaluateAll((nodes) =>
+    nodes.every((v) => v instanceof HTMLVideoElement && v.paused)
+  );
+  expect(allHeroPaused).toBe(true);
+
+  // Scrolling back to top resumes playback
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await expect(heroWrap).toHaveAttribute("data-hero-playing", "true");
+
+  // Clicking an indicator switches clip and EN shows French UI note
+  await page.locator("[data-hero-indicator='profiles']").click();
+  await expect(heroWrap).toHaveAttribute("data-hero-clip", "profiles");
+  await page.getByRole("button", { name: /Passer en anglais/ }).click();
+  await expect(page.locator(".hero-clip-label")).toHaveText("Profiles & pages");
+  await expect(page.locator(".hero-clip-locale")).toHaveText("French UI");
+});
+
+test("hero motion: prefers-reduced-motion keeps static poster with no autoplay or video requests", async ({ page }) => {
+  const videoRequests: string[] = [];
+  page.on("request", (req) => {
+    if (/\.(webm|mp4)(\?|$)/i.test(req.url())) videoRequests.push(req.url());
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/", { waitUntil: "networkidle" });
+  await page.waitForTimeout(800);
+
+  const heroWrap = page.locator(".hero-window-wrap");
+  await expect(heroWrap).toHaveAttribute("data-hero-playing", "false");
+  await expect(page.locator(".hero-poster")).not.toHaveClass(/is-hidden/);
+  await expect(page.locator(".hero-video.is-active")).toHaveCount(0);
+  expect(videoRequests).toEqual([]);
+
+  // Accessible play button is present and starts playback on demand
+  const playBtn = page.locator(".hero-clip-toggle");
+  await expect(playBtn).toHaveAttribute("aria-pressed", "false");
+  await playBtn.click();
+  await expect(heroWrap).toHaveAttribute("data-hero-playing", "true");
+  await expect(playBtn).toHaveAttribute("aria-pressed", "true");
+});
