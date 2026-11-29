@@ -2,8 +2,25 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { ArrowUpRight, ChevronLeft, ChevronRight, Download, Maximize2, Menu, X } from "lucide-react";
+import {
+  ArrowUpRight,
+  Blocks,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  LayoutGrid,
+  Maximize2,
+  Menu,
+  Palette,
+  SlidersHorizontal,
+  Sparkles,
+  Store,
+  ToggleRight,
+  Workflow,
+  X,
+} from "lucide-react";
 import ClipPlayer from "./ClipPlayer";
+import type { StoryStepIndex } from "./DeckScene";
 import { LOGO_SHOT, SHOTS, type Locale, type ShotId } from "./shots";
 
 const DeckScene = dynamic(() => import("./DeckScene"), { ssr: false });
@@ -26,11 +43,29 @@ const VIEW_ORDER: ShotId[] = [
   "media",
 ];
 
+const VIEW_ICONS: Record<ShotId, typeof LayoutGrid> = {
+  keys: LayoutGrid,
+  workshop: Workflow,
+  onoff: ToggleRight,
+  plugins: Store,
+  "plugin-macros": Blocks,
+  assistant: Sparkles,
+  appearance: Palette,
+  media: SlidersHorizontal,
+};
+
 type StatusKind = "tested" | "untested" | "unsupported";
+
+interface StoryStepCopy {
+  id: string;
+  title: string;
+  body: string;
+}
 
 interface AppViewCopy {
   id: ShotId;
   label: string;
+  cardDesc: string;
   title: string;
   body: string;
   points: string[];
@@ -58,12 +93,18 @@ interface LocaleContent {
   menuClose: string;
   nav: { href: string; label: string }[];
   headerCta: string;
-  heroTitle: string;
+  heroBadges: string[];
+  heroTitleLine1: string;
+  heroTitleLine2: string;
   heroIntro: string;
   heroCta: string;
-  heroNotes: string;
-  heroMeta: string;
+  heroGithub: string;
+  storyTitle: string;
+  storyLead: string;
+  storySteps: StoryStepCopy[];
   deckHint: string;
+  featuresTitle: string;
+  featuresLead: string;
   appTitle: string;
   appLead: string;
   tablistLabel: string;
@@ -85,6 +126,7 @@ interface LocaleContent {
   faqTitle: string;
   faqLead: string;
   faq: FaqItem[];
+  downloadBadge: string;
   downloadTitle: string;
   downloadLead: string;
   installerCta: string;
@@ -112,14 +154,43 @@ const CONTENT: Record<Locale, LocaleContent> = {
       { href: "#download", label: "Télécharger" },
     ],
     headerCta: "Télécharger 0.19.5",
-    heroTitle: "Piloter un stream deck sur Windows, sans le logiciel officiel.",
+    heroBadges: ["Open source · MIT", "Windows 10/11", "Écrit en Rust", "FIFINE D6"],
+    heroTitleLine1: "Piloter un stream deck sur Windows,",
+    heroTitleLine2: "sans le logiciel officiel.",
     heroIntro:
-      "Je suis Hatim. J’ai écrit NovyDeck pour mon FIFINE AmpliGame D6 : touches personnalisées, atelier de macros en blocs et plugins locaux. Ce logiciel libre (MIT) a aussi été testé sur Elgato Stream Deck.",
+      "Je suis Hatim. J’ai écrit NovyDeck pour mon FIFINE AmpliGame D6 : touches personnalisées, atelier de macros en blocs et plugins locaux — testé aussi sur Elgato Stream Deck.",
     heroCta: "Télécharger 0.19.5",
-    heroNotes: "Notes de version v0.19.5",
-    heroMeta: "Windows 10 & 11 (64 bits) · Licence MIT · Fonctionne hors ligne",
+    heroGithub: "Voir sur GitHub",
+    storyTitle: "Votre deck réagit à chaque geste",
+    storyLead:
+      "Quatre usages quotidiens sur le FIFINE D6, pilotés directement depuis Windows et hors ligne.",
+    storySteps: [
+      {
+        id: "macro",
+        title: "Une touche, une macro en blocs",
+        body: "Appuyez sur une touche pour enchaîner raccourcis, délais, conditions Si/Sinon et commandes OBS sans écrire de script.",
+      },
+      {
+        id: "onoff",
+        title: "Des touches ON/OFF à deux états",
+        body: "Configurez un premier et un second appui côte à côte : l’icône bascule sur la seule touche pressée, sans flasher le reste du deck.",
+      },
+      {
+        id: "profiles",
+        title: "Profils et pages qui suivent vos fenêtres",
+        body: "Organisez vos touches par application ou par page : NovyDeck change automatiquement de disposition selon la fenêtre active.",
+      },
+      {
+        id: "theme",
+        title: "Thème clair ou sombre, couleur du châssis",
+        body: "Adaptez l’interface et la teinte de l’aperçu du deck parmi huit nuances ou une couleur libre, avec animations désactivables.",
+      },
+    ],
     deckHint: "Illustration 3D du FIFINE D6",
-    appTitle: "L’application",
+    featuresTitle: "Tout ce que couvre NovyDeck",
+    featuresLead:
+      "Huit briques concrètes. Cliquez sur une carte pour ouvrir la vue correspondante ci-dessous.",
+    appTitle: "L’application en détail",
     appLead:
       "Huit vues de l’interface Windows, pas à pas. Utilisez Précédent / Suivant, les flèches du clavier ou cliquez sur une capture pour l’agrandir.",
     tablistLabel: "Vues de l’application NovyDeck",
@@ -137,6 +208,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
       {
         id: "keys",
         label: "Touches et profils",
+        cardDesc: "15 touches LCD, dossiers, pages et changement automatique de profil selon la fenêtre active.",
         title: "Touches, profils et aperçu du deck",
         body: "Chaque touche du D6 affiche l’image, l’icône, le GIF ou la courte vidéo que vous choisissez. J’ai organisé le tout en profils, pages et dossiers qui basculent tout seuls selon la fenêtre au premier plan. Depuis la 0.19.5, changer de sortie audio ne redessine plus que la touche audio.",
         points: [
@@ -148,6 +220,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
       {
         id: "workshop",
         label: "Atelier de blocs",
+        cardDesc: "Assemblez raccourcis, délais, conditions Si/Sinon, boucles et actions OBS par glisser-déposer.",
         title: "Macros visuelles en mode bloc",
         body: "J’ai voulu éviter d’écrire des scripts pour des automatisations simples. Dans l’Atelier, vous glissez des blocs pour enchaîner raccourcis, délais, conditions Si/Sinon, boucles et commandes OBS ou fenêtres. En 0.19.5, la sauvegarde automatique ignore les réglages identiques renvoyés par un plugin et ne reste plus bloquée.",
         points: [
@@ -159,6 +232,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
       {
         id: "onoff",
         label: "Touches ON/OFF",
+        cardDesc: "Cartes 1er appui et 2e appui côte à côte avec deux icônes distinctes et bloc Atelier dédié.",
         title: "Touches à deux états dans l’inspecteur",
         body: "Pour une bascule simple, inutile d’ouvrir l’Atelier : activez les actions ON/OFF dans l’inspecteur et remplissez les cartes 1er appui et 2e appui côte à côte. Vous pouvez associer deux visuels distincts en gardant vos icônes personnalisées. En 0.19.4, le bloc ON/OFF est aussi disponible dans l’Atelier et peut être piloté par l’action État automatique du plugin Home Assistant (non testé sur serveur réel).",
         points: [
@@ -170,6 +244,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
       {
         id: "plugins",
         label: "Plugins et magasin",
+        cardDesc: "Catalogue signé Ed25519, contrôle SHA-256, secrets chiffrés DPAPI et plugins ouverts isolés.",
         title: "Magasin signé et plugins isolés",
         body: "NovyDeck reste hors ligne tant que vous n’ouvrez pas le magasin vers GitHub. Le catalogue et les mises à jour sont vérifiés par signature Ed25519, et chaque archive est contrôlée par SHA-256 avant import. Les plugins officiels incluent Horloge, Compteur, Moniteur système, Lecture en cours, Économiseur OLED, Home Assistant (1.1.1+, non testé sur serveur réel) et Commande Google Assistant.",
         points: [
@@ -181,6 +256,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
       {
         id: "plugin-macros",
         label: "Plugins en bloc",
+        cardDesc: "Combinez les actions de plusieurs plugins installés dans une même séquence de l’Atelier.",
         title: "Enchaîner plusieurs plugins dans une macro",
         body: "La palette Plugins de l’Atelier regroupe les actions de tous vos plugins installés. Vous pouvez combiner des actions de plugins différents dans une même séquence, avec des attentes, des conditions ou des touches ON/OFF. Chaque bloc conserve ses propres réglages et démarre sa surveillance sur la page active (0.19.4).",
         points: [
@@ -192,6 +268,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
       {
         id: "assistant",
         label: "Assistant et journal",
+        cardDesc: "Règles locales sans modèle, IA facultative désactivée par défaut et journal logs/novydeck.log.",
         title: "Règles locales, IA facultative et diagnostic",
         body: "L’assistant transforme une phrase en français ou en anglais en blocs prévisualisés grâce à des règles locales sans modèle. Un modèle IA local (llama.cpp ou Ollama) reste facultatif et désactivé par défaut, et rien n’est appliqué sans votre validation. Pour comprendre un souci, le journal est écrit dans logs/novydeck.log avec rotation et secrets masqués (0.19.5).",
         points: [
@@ -203,6 +280,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
       {
         id: "appearance",
         label: "Thèmes et couleur",
+        cardDesc: "Thème sombre ou clair rendu via wgpu, huit teintes de châssis ou couleur personnalisée.",
         title: "Thème clair ou sombre et couleur du deck",
         body: "L’interface propose un thème sombre et un thème clair, avec rendu matériel wgpu. Dans Réglages › Général, vous pouvez aussi choisir la couleur du châssis dans l’aperçu parmi huit teintes ou une couleur libre (0.17.0). Les animations d’interface sont discrètes et se coupent en un clic ou via le réglage de Windows.",
         points: [
@@ -214,6 +292,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
       {
         id: "media",
         label: "Médias et audio",
+        cardDesc: "Recadrage non destructif d’images, GIF et vidéos courtes, soundboard et volume par application.",
         title: "Recadrage non destructif, vidéos et audio",
         body: "Recadrez vos images PNG, JPEG, WebP ou SVG, vos GIF en boucle et vos courtes vidéos sans modifier le fichier d’origine, avec aperçu immédiat sur la touche. Sous Windows, Media Foundation décode les vidéos courtes sans avoir besoin de FFmpeg. Côté audio, réglez le volume d’une application précise ou basculez entre casque et enceintes.",
         points: [
@@ -289,6 +368,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
         a: "Je voulais un outil léger sur Windows, sans compte, avec un atelier de macros en blocs, des journaux lisibles et un code que je peux inspecter et corriger.",
       },
     ],
+    downloadBadge: "Version 0.19.5 · Windows 10 & 11 (64 bits)",
     downloadTitle: "Télécharger NovyDeck 0.19.5",
     downloadLead:
       "La version 0.19.5 corrige le blocage de sauvegarde automatique dans l’Atelier, supprime le clignotement des autres touches au changement de sortie audio et ajoute un journal persistant dans logs/novydeck.log.",
@@ -315,14 +395,43 @@ const CONTENT: Record<Locale, LocaleContent> = {
       { href: "#download", label: "Download" },
     ],
     headerCta: "Download 0.19.5",
-    heroTitle: "Control a stream deck on Windows, without the official software.",
+    heroBadges: ["Open source · MIT", "Windows 10/11", "Written in Rust", "FIFINE D6"],
+    heroTitleLine1: "Control a stream deck on Windows,",
+    heroTitleLine2: "without the official software.",
     heroIntro:
-      "I’m Hatim. I wrote NovyDeck for my FIFINE AmpliGame D6: custom keys, a block-based macro workshop and local plugins. This open-source (MIT) software has also been tested on Elgato Stream Deck.",
+      "I’m Hatim. I wrote NovyDeck for my FIFINE AmpliGame D6: custom keys, a block-based macro workshop and local plugins — also tested on Elgato Stream Deck.",
     heroCta: "Download 0.19.5",
-    heroNotes: "v0.19.5 release notes",
-    heroMeta: "Windows 10 & 11 (64-bit) · MIT License · Works offline",
+    heroGithub: "View on GitHub",
+    storyTitle: "Your deck reacts to every press",
+    storyLead:
+      "Four everyday workflows on the FIFINE D6, running directly on Windows and offline.",
+    storySteps: [
+      {
+        id: "macro",
+        title: "One key, a block-based macro",
+        body: "Press a single key to chain shortcuts, delays, If/Else conditions and OBS actions without writing scripts.",
+      },
+      {
+        id: "onoff",
+        title: "Two-state ON/OFF keys",
+        body: "Set First press and Second press cards side by side: only the pressed key swaps icons, without flashing the rest of the deck.",
+      },
+      {
+        id: "profiles",
+        title: "Profiles & pages follow your windows",
+        body: "Group keys by app or page: NovyDeck switches layouts automatically based on the foreground window.",
+      },
+      {
+        id: "theme",
+        title: "Light or dark theme, custom deck colour",
+        body: "Match the interface and preview deck chassis from eight shades or any custom colour, with toggleable animations.",
+      },
+    ],
     deckHint: "3D illustration of the FIFINE D6",
-    appTitle: "The app",
+    featuresTitle: "Everything NovyDeck covers",
+    featuresLead:
+      "Eight focused capabilities. Click any card to jump to its detailed view below.",
+    appTitle: "The app in detail",
     appLead:
       "Eight views of the Windows interface, step by step. Use Previous / Next, arrow keys or click any screenshot to open a larger view.",
     tablistLabel: "NovyDeck application views",
@@ -340,6 +449,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
       {
         id: "keys",
         label: "Keys & profiles",
+        cardDesc: "15 LCD keys, folders, pages and automatic profile switching for the active window.",
         title: "Keys, profiles and deck preview",
         body: "Each D6 key displays the image, icon, GIF or short video you choose. Everything is organized into profiles, pages and folders that switch automatically based on the foreground window. Since 0.19.5, switching audio output redraws only the audio key.",
         points: [
@@ -351,6 +461,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
       {
         id: "workshop",
         label: "Block workshop",
+        cardDesc: "Drag blocks to chain shortcuts, delays, If/Else conditions, loops and OBS commands.",
         title: "Visual macros in block mode",
         body: "I wanted to avoid writing scripts for everyday automations. In the Workshop, drag blocks to chain shortcuts, delays, If/Else conditions, loops and OBS or window controls. In 0.19.5, autosave ignores identical plugin settings and no longer stalls.",
         points: [
@@ -362,6 +473,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
       {
         id: "onoff",
         label: "ON/OFF keys",
+        cardDesc: "Side-by-side First press and Second press cards with two custom faces and Workshop block.",
         title: "Two-state keys in the inspector",
         body: "For a simple toggle, you don’t need the Workshop: enable ON/OFF actions in the inspector and fill the side-by-side First press and Second press cards. You can assign two distinct faces while keeping custom icons. Since 0.19.4, the ON/OFF block is also in the Workshop and can be driven by the Home Assistant plugin’s Automatic state action (not tested on a live server).",
         points: [
@@ -373,6 +485,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
       {
         id: "plugins",
         label: "Plugins & store",
+        cardDesc: "Ed25519-signed catalogue, SHA-256 checks, DPAPI-encrypted secrets and isolated open plugins.",
         title: "Signed store and isolated plugins",
         body: "NovyDeck stays offline until you agree to connect the store to GitHub. Both the catalogue and app updates are verified with Ed25519 signatures, and every download is checked against SHA-256 before import. Official native plugins include Clock, Counter, System Monitor, Now Playing, OLED Saver, Home Assistant (1.1.1+, not tested on a live server) and Google Assistant Command.",
         points: [
@@ -384,6 +497,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
       {
         id: "plugin-macros",
         label: "Plugins in blocks",
+        cardDesc: "Combine actions from multiple installed plugins inside one Workshop macro sequence.",
         title: "Chain multiple plugins in one macro",
         body: "The Workshop’s Plugins palette lists actions from every installed plugin. You can combine actions from different plugins inside the same sequence alongside delays, conditions or ON/OFF blocks. Each block keeps its own settings and starts monitoring on the active page (0.19.4).",
         points: [
@@ -395,6 +509,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
       {
         id: "assistant",
         label: "Assistant & journal",
+        cardDesc: "Offline deterministic rules, optional local AI disabled by default and logs/novydeck.log.",
         title: "Local rules, optional AI and diagnostics",
         body: "The assistant turns an English or French sentence into previewed blocks using offline deterministic rules with no model. An optional local AI model (llama.cpp or Ollama) stays disabled by default, and nothing is applied without your confirmation. For troubleshooting, the journal writes to logs/novydeck.log with rotation and masked secrets (0.19.5).",
         points: [
@@ -406,6 +521,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
       {
         id: "appearance",
         label: "Themes & colour",
+        cardDesc: "Dark and light themes rendered with wgpu, eight chassis shades or any custom colour.",
         title: "Light or dark theme and deck colour",
         body: "The interface offers both dark and light themes with wgpu hardware rendering. In Settings › General, you can also pick the preview deck chassis colour from eight shades or any custom colour (0.17.0). Interface animations stay subtle and can be turned off in one click or follow Windows.",
         points: [
@@ -417,6 +533,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
       {
         id: "media",
         label: "Media & audio",
+        cardDesc: "Non-destructive image, GIF and short video cropping, built-in soundboard and per-app volume.",
         title: "Non-destructive cropping, video and audio",
         body: "Crop PNG, JPEG, WebP or SVG images, looping GIFs and short videos without altering the original file, with an instant key preview. On Windows, Media Foundation decodes short videos without requiring FFmpeg. On the audio side, control a specific app’s volume or switch between headset and speakers.",
         points: [
@@ -492,6 +609,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
         a: "I wanted a lightweight Windows tool with no account, a block-based macro workshop, readable local logs and code I can inspect and fix myself.",
       },
     ],
+    downloadBadge: "Version 0.19.5 · Windows 10 & 11 (64-bit)",
     downloadTitle: "Download NovyDeck 0.19.5",
     downloadLead:
       "Version 0.19.5 fixes Workshop autosave stalls, stops other plugin keys from flashing when switching audio output, and writes a persistent journal to logs/novydeck.log.",
@@ -510,13 +628,28 @@ const STATIC_KEYS = Array.from(
   (_, i) => `assets/key-${String(i).padStart(2, "0")}.webp`
 );
 
-function StaticDeck({ label }: { label: string }) {
+function StaticDeck({ label, activeStep }: { label: string; activeStep: StoryStepIndex }) {
+  const shift = activeStep >= 2 ? 5 : 0;
   return (
-    <div className="static-deck" role="img" aria-label={label}>
-      <div className="static-keys">
-        {STATIC_KEYS.map((src) => (
-          <img key={src} src={src} alt="" loading="eager" />
-        ))}
+    <div className="static-deck" role="img" aria-label={label} data-step={activeStep}>
+      <div className={activeStep === 3 ? "static-keys is-light-chassis" : "static-keys"}>
+        {STATIC_KEYS.map((_, i) => {
+          const src = STATIC_KEYS[(i + shift) % 15];
+          const isLit =
+            (activeStep === 0 && i === 6) ||
+            (activeStep === 1 && i === 7) ||
+            (activeStep === 2 && i < 5) ||
+            (activeStep === 3 && i === 12);
+          return (
+            <img
+              key={i}
+              src={src}
+              alt=""
+              loading="eager"
+              className={isLit ? "is-lit" : undefined}
+            />
+          );
+        })}
       </div>
     </div>
   );
@@ -527,6 +660,7 @@ export default function LaunchExperience() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [compact, setCompact] = useState(false);
   const [show3D, setShow3D] = useState(false);
+  const [activeStoryStep, setActiveStoryStep] = useState<StoryStepIndex>(0);
   const [activeView, setActiveView] = useState<ShotId>("keys");
   const [exitingView, setExitingView] = useState<ShotId | null>(null);
   const [slideDirection, setSlideDirection] = useState<1 | -1>(1);
@@ -534,6 +668,7 @@ export default function LaunchExperience() {
   const [lightboxShot, setLightboxShot] = useState<ShotId | null>(null);
 
   const tabRefs = useRef<Partial<Record<ShotId, HTMLButtonElement | null>>>({});
+  const storyStepRefs = useRef<(HTMLElement | null)[]>([]);
   const closeLightboxRef = useRef<HTMLButtonElement | null>(null);
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
   const exitTimerRef = useRef<number | null>(null);
@@ -544,6 +679,7 @@ export default function LaunchExperience() {
   const currentView = t.views[currentIndex] ?? t.views[0];
   const currentShot = SHOTS[currentView.id];
   const exitingShot = exitingView ? SHOTS[exitingView] : null;
+  const heroShot = SHOTS.keys;
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -576,6 +712,85 @@ export default function LaunchExperience() {
     };
   }, []);
 
+  // Scroll-driven active story step (4 steps) for the sticky 3D deck
+  useEffect(() => {
+    let rafId = 0;
+    const updateActiveStep = () => {
+      rafId = 0;
+      const nodes = storyStepRefs.current;
+      if (!nodes.length) return;
+      const focusY = window.innerHeight * 0.45;
+      let bestIdx = 0;
+      let bestDist = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < nodes.length; i++) {
+        const node = nodes[i];
+        if (!node) continue;
+        const rect = node.getBoundingClientRect();
+        const center = rect.top + rect.height * 0.5;
+        const dist = Math.abs(center - focusY);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = i;
+        }
+      }
+      setActiveStoryStep(bestIdx as StoryStepIndex);
+    };
+
+    const scheduleUpdate = () => {
+      if (rafId !== 0) return;
+      rafId = window.requestAnimationFrame(updateActiveStep);
+    };
+
+    updateActiveStep();
+    window.addEventListener("scroll", scheduleUpdate, { passive: true });
+    window.addEventListener("resize", scheduleUpdate, { passive: true });
+    return () => {
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", scheduleUpdate);
+      window.removeEventListener("resize", scheduleUpdate);
+    };
+  }, []);
+
+  // Progressive scroll reveal: no content is ever hidden without JS or under reduced-motion
+  useEffect(() => {
+    const reducedMq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    if (reducedMq.matches || typeof IntersectionObserver === "undefined") {
+      return;
+    }
+    const targets = Array.from(document.querySelectorAll<HTMLElement>("[data-reveal]"));
+    if (!targets.length) return;
+
+    document.documentElement.classList.add("js-reveal-ready");
+    const viewportH = window.innerHeight;
+    for (const el of targets) {
+      if (el.getBoundingClientRect().top < viewportH * 0.96) {
+        el.classList.add("is-revealed");
+      }
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-revealed");
+            observer.unobserve(entry.target);
+          }
+        }
+      },
+      { rootMargin: "0px 0px -32px 0px", threshold: 0.05 }
+    );
+    for (const el of targets) {
+      if (!el.classList.contains("is-revealed")) {
+        observer.observe(el);
+      }
+    }
+
+    return () => {
+      observer.disconnect();
+      document.documentElement.classList.remove("js-reveal-ready");
+    };
+  }, []);
+
   useEffect(() => {
     if (!lightboxShot) return;
     closeLightboxRef.current?.focus();
@@ -585,7 +800,6 @@ export default function LaunchExperience() {
         setLightboxShot(null);
         lastTriggerRef.current?.focus();
       } else if (event.key === "Tab") {
-        // The close button is the dialog's only focusable control.
         event.preventDefault();
         closeLightboxRef.current?.focus();
       }
@@ -607,6 +821,11 @@ export default function LaunchExperience() {
     );
   };
 
+  const handleDeckPointerLeave = () => {
+    if (!show3D) return;
+    window.dispatchEvent(new CustomEvent("novydeck:hero-pointer-leave"));
+  };
+
   const goToView = useCallback(
     (nextId: ShotId, explicitDir?: 1 | -1) => {
       if (nextId === activeView) return;
@@ -626,6 +845,18 @@ export default function LaunchExperience() {
       }, 400);
     },
     [activeView]
+  );
+
+  const jumpToFeatureView = useCallback(
+    (id: ShotId) => {
+      goToView(id);
+      const target = document.getElementById("app");
+      if (target) {
+        const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+      }
+    },
+    [goToView]
   );
 
   const goStep = useCallback(
@@ -739,12 +970,7 @@ export default function LaunchExperience() {
       <header className={compact ? "site-header is-compact" : "site-header"}>
         <div className="frame header-content">
           <a className="brand" href="#top">
-            <img
-              src={LOGO_SHOT.src}
-              width={28}
-              height={28}
-              alt=""
-            />
+            <img src={LOGO_SHOT.src} width={28} height={28} alt="" />
             <span>NovyDeck</span>
           </a>
 
@@ -754,11 +980,7 @@ export default function LaunchExperience() {
             aria-label={t.navLabel}
           >
             {t.nav.map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                onClick={() => setMenuOpen(false)}
-              >
+              <a key={item.href} href={item.href} onClick={() => setMenuOpen(false)}>
                 {item.label}
               </a>
             ))}
@@ -793,44 +1015,144 @@ export default function LaunchExperience() {
 
       <main id="main">
         <section id="top" className="hero" aria-labelledby="hero-title">
-          <div className="frame hero-grid">
-            <div className="hero-copy">
-              <h1 id="hero-title">{t.heroTitle}</h1>
-              <p className="hero-intro">{t.heroIntro}</p>
-              <div className="hero-actions">
-                <a className="button-primary" href={INSTALLER_URL}>
-                  <Download size={18} aria-hidden="true" />
-                  <span>{t.heroCta}</span>
-                </a>
-                <a
-                  className="text-link"
-                  href={RELEASE_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <span>{t.heroNotes}</span>
-                  <ArrowUpRight size={16} aria-hidden="true" />
-                </a>
-              </div>
-              <p className="hero-meta">{t.heroMeta}</p>
+          <div className="hero-grid-bg" aria-hidden="true" />
+          <div className="frame hero-inner">
+            <ul className="hero-badges" aria-label="NovyDeck">
+              {t.heroBadges.map((badge) => (
+                <li key={badge} className="hero-badge">
+                  {badge}
+                </li>
+              ))}
+            </ul>
+
+            <h1 id="hero-title" className="hero-title">
+              <span>{t.heroTitleLine1}</span>
+              <span className="hero-title-accent">{t.heroTitleLine2}</span>
+            </h1>
+
+            <p className="hero-intro">{t.heroIntro}</p>
+
+            <div className="hero-actions">
+              <a className="button-primary" href={INSTALLER_URL}>
+                <Download size={18} aria-hidden="true" />
+                <span>{t.heroCta}</span>
+              </a>
+              <a
+                className="button-secondary"
+                href={REPO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span>{t.heroGithub}</span>
+                <ArrowUpRight size={16} aria-hidden="true" />
+              </a>
             </div>
 
-            <div className="hero-stage" onPointerMove={handleDeckPointer}>
-              <div className="stage-deck">
-                {show3D ? <DeckScene label={t.deckHint} /> : <StaticDeck label={t.deckHint} />}
+            <div className="hero-window-wrap">
+              <div className="hero-window-glow" aria-hidden="true" />
+              <figure className="hero-window">
+                <img
+                  src={heroShot.src[lang]}
+                  alt={heroShot.alt[lang]}
+                  width={heroShot.width}
+                  height={heroShot.height}
+                  fetchPriority="high"
+                />
+              </figure>
+            </div>
+          </div>
+        </section>
+
+        <section
+          id="story"
+          className="story-section"
+          aria-labelledby="story-title"
+          data-story-step={activeStoryStep}
+        >
+          <div className="frame">
+            <div className="section-header" data-reveal="">
+              <h2 id="story-title">{t.storyTitle}</h2>
+              <p className="section-lead">{t.storyLead}</p>
+            </div>
+
+            <div className="story-layout">
+              <div
+                className="story-stage"
+                data-story-step={activeStoryStep}
+                onPointerMove={handleDeckPointer}
+                onPointerLeave={handleDeckPointerLeave}
+              >
+                <div className="stage-deck">
+                  {show3D ? (
+                    <DeckScene label={t.deckHint} activeStep={activeStoryStep} />
+                  ) : (
+                    <StaticDeck label={t.deckHint} activeStep={activeStoryStep} />
+                  )}
+                </div>
               </div>
+
+              <div className="story-steps">
+                {t.storySteps.map((step, idx) => {
+                  const isActive = activeStoryStep === idx;
+                  return (
+                    <article
+                      key={step.id}
+                      ref={(el) => {
+                        storyStepRefs.current[idx] = el;
+                      }}
+                      data-step-index={idx}
+                      className={isActive ? "story-step is-active" : "story-step"}
+                      onClick={() => setActiveStoryStep(idx as StoryStepIndex)}
+                    >
+                      <h3>{step.title}</h3>
+                      <p>{step.body}</p>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section id="features" className="features-section" aria-labelledby="features-title">
+          <div className="frame">
+            <div className="section-header" data-reveal="">
+              <h2 id="features-title">{t.featuresTitle}</h2>
+              <p className="section-lead">{t.featuresLead}</p>
+            </div>
+
+            <div className="features-grid" data-reveal="">
+              {t.views.map((view) => {
+                const Icon = VIEW_ICONS[view.id];
+                const isSelected = activeView === view.id;
+                return (
+                  <button
+                    key={view.id}
+                    type="button"
+                    className={isSelected ? "feature-card is-selected" : "feature-card"}
+                    data-feature-id={view.id}
+                    onClick={() => jumpToFeatureView(view.id)}
+                  >
+                    <span className="feature-card-head">
+                      <Icon size={18} className="feature-card-icon" aria-hidden="true" />
+                      <span className="feature-card-title">{view.label}</span>
+                    </span>
+                    <span className="feature-card-desc">{view.cardDesc}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </section>
 
         <section id="app" className="app-section" aria-labelledby="app-title">
           <div className="frame">
-            <div className="section-header">
+            <div className="section-header" data-reveal="">
               <h2 id="app-title">{t.appTitle}</h2>
               <p className="section-lead">{t.appLead}</p>
             </div>
 
-            <div className="app-showcase" onKeyDown={handleShowcaseKeyDown}>
+            <div className="app-showcase" onKeyDown={handleShowcaseKeyDown} data-reveal="">
               <div className="app-tabs" role="tablist" aria-label={t.tablistLabel}>
                 {t.views.map((view, index) => {
                   const selected = view.id === activeView;
@@ -1046,12 +1368,18 @@ export default function LaunchExperience() {
           aria-labelledby="compatibility-title"
         >
           <div className="frame">
-            <div className="section-header">
+            <div className="section-header" data-reveal="">
               <h2 id="compatibility-title">{t.compatTitle}</h2>
               <p className="section-lead">{t.compatLead}</p>
             </div>
 
-            <div className="table-wrap" tabIndex={0} role="region" aria-labelledby="compatibility-title">
+            <div
+              className="table-wrap"
+              tabIndex={0}
+              role="region"
+              aria-labelledby="compatibility-title"
+              data-reveal=""
+            >
               <table className="compat-table">
                 <thead>
                   <tr>
@@ -1063,7 +1391,9 @@ export default function LaunchExperience() {
                 <tbody>
                   {t.compatRows.map((row) => (
                     <tr key={row.item}>
-                      <th scope="row" data-label={t.compatCols[0]}>{row.item}</th>
+                      <th scope="row" data-label={t.compatCols[0]}>
+                        {row.item}
+                      </th>
                       <td data-label={t.compatCols[1]}>
                         <span className={`status-label status-${row.kind}`}>
                           <span className="status-dot" aria-hidden="true" />
@@ -1080,7 +1410,7 @@ export default function LaunchExperience() {
         </section>
 
         <section id="faq" className="faq-section" aria-labelledby="faq-title">
-          <div className="frame faq-grid">
+          <div className="frame faq-grid" data-reveal="">
             <div className="section-header">
               <h2 id="faq-title">{t.faqTitle}</h2>
               <p className="section-lead">{t.faqLead}</p>
@@ -1106,16 +1436,17 @@ export default function LaunchExperience() {
           className="download-section"
           aria-labelledby="download-title"
         >
-          <div className="frame download-grid">
-            <div>
-              <h2 id="download-title">{t.downloadTitle}</h2>
-              <p className="section-lead">{t.downloadLead}</p>
-            </div>
-            <div className="download-links">
+          <div className="frame download-centered" data-reveal="">
+            <p className="download-badge">{t.downloadBadge}</p>
+            <h2 id="download-title">{t.downloadTitle}</h2>
+            <p className="section-lead">{t.downloadLead}</p>
+            <div className="download-primary-wrap">
               <a className="button-primary" href={INSTALLER_URL}>
                 <Download size={18} aria-hidden="true" />
                 <span>{t.installerCta}</span>
               </a>
+            </div>
+            <div className="download-secondary-links">
               <a
                 className="text-link"
                 href={LATEST_URL}
