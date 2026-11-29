@@ -29,11 +29,16 @@ const Layers:React.FC<{f:number,locale:Locale}> = ({f,locale})=>{
 };
 
 const Feature:React.FC<{f:number,at:number,locale:Locale,title:string[],image?:string,video?:string,left?:boolean,crop?:string,size?:number,clipFrames?:number}> = ({f,at,locale,title,image,video,left=true,crop,size=83,clipFrames})=>{
-  const p=ramp(f,at,at+12), x=left?700:32, workshop=video==='v0195-workshop';
-  return <AbsoluteFill style={{opacity:p,clipPath:`inset(0 ${100*(1-p)}% 0 0)`}}>
+  const p=ramp(f,at,at+12), x=left?800:60;
+  return <AbsoluteFill style={{opacity:p}}>
     <Title words={title} f={f} start={at+5} left={left} size={size}/>
-    <div style={{position:'absolute',left:x,top:workshop?235:175,width:workshop?880:880,height:workshop?550:620,...frameStyle,transform:`perspective(1300px) translateY(${(1-p)*95}px) rotateY(${(left?-11:11)*(1-p)+ (left?-7:7)}deg)`}}>
-      {video ? <Sequence from={at} durationInFrames={clipFrames === undefined ? undefined : clipFrames+18}><OffthreadVideo muted src={asset(`clips/${video}-fr.mp4`)} startFrom={0} playbackRate={clipFrames === undefined ? 1 : clipFrames/(clipFrames+18)} style={{width:'100%',height:'100%',objectFit:workshop?'contain':'cover',objectPosition:'center'}} /></Sequence> : <Img src={asset(`crops/${image}-${locale}.png`)} style={{width:'100%',height:'100%',objectFit:'cover'}}/>}
+    <div style={{position:'absolute',left:x,top:270,width:740,height:463,...frameStyle,transform:`perspective(1300px) translateY(${(1-p)*35}px) rotateY(${(left?-4:4)*(1-p)}deg)`}}>
+      {video && clipFrames ? <>
+        <Sequence from={at} durationInFrames={clipFrames}>
+          <OffthreadVideo muted src={asset(`clips/${video}-fr.mp4`)} style={{width:'100%',height:'100%',objectFit:'contain',objectPosition:'center'}} />
+        </Sequence>
+        {f>=at+clipFrames && <Img src={asset(`stills/${video}-last.png`)} style={{width:'100%',height:'100%',objectFit:'contain',objectPosition:'center'}}/>}
+      </> : <Img src={asset(`crops/${image}-${locale}.png`)} style={{width:'100%',height:'100%',objectFit:'contain',objectPosition:'center'}}/>}
       {crop&&<div style={{position:'absolute',bottom:0,left:0,right:0,height:8,background:BLUE,opacity:.75}}/>}
     </div>
   </AbsoluteFill>;
@@ -43,13 +48,13 @@ export const HeroMotion:React.FC<HeroMotionProps> = ({locale='fr'})=>{
  const f=useCurrentFrame(), fr=locale==='fr';
  const intro=f<105;
  // Identical opening and final geometry, including typography and glow.
- const loopF=f>=1048 ? Math.max(0,1108-f-1) : f;
+ const loopF=f>=1168 ? Math.max(0,1228-f-1) : f;
  const drift=Math.min(loopF,80)/80;
  return <AbsoluteFill style={{background:B,color:WHITE,overflow:'hidden'}}>
  <style>{`@font-face{font-family:InterDisplay;src:url('${asset('fonts/InterDisplay-Bold.woff2')}') format('woff2');font-weight:700;font-display:block}`}</style>
  <div style={{position:'absolute',inset:0,background:'radial-gradient(ellipse 50% 55% at 67% 47%, rgba(52,120,246,.105), transparent 78%)'}}/>
  {intro&&<>
- <Title words={fr?['Votre deck,','vos règles.']:['Your deck,','your rules.']} f={40} start={0} size={86}/>
+ <Title words={fr?['Votre deck,','vos règles.']:['Your deck,','your rules.']} f={40} start={0} size={86} top={765}/>
  <Window src={asset(`images/v0195-main-${locale}.png`)} x={660} y={190} w={880} h={550} rotY={-14+8*drift} rotX={9-4*drift} scale={1+0.045*drift}/>
  </>}
  {f>=105&&f<210&&<Layers f={f} locale={locale}/>}
@@ -57,15 +62,15 @@ export const HeroMotion:React.FC<HeroMotionProps> = ({locale='fr'})=>{
  {f>=382&&f<580&&<Feature f={f} at={382} locale={locale} title={['ON /','OFF']} video='v0195-onoff' left={false} clipFrames={180}/>}
  {f>=580&&f<748&&<Feature f={f} at={580} locale={locale} title={fr?['Profils','& pages']:['Profiles','& pages']} video='v0195-profiles' left clipFrames={150}/>}
  {f>=748&&f<853&&<Feature f={f} at={748} locale={locale} title={['Plugins']} image='store-cards' left={false}/>}
- {f>=853&&f<943&&<Feature f={f} at={853} locale={locale} title={fr?['Assistant']:['Assistant']} image='assistant-panel' left/>}
- {f>=943&&f<1048&&<>
- <Title words={fr?['Thèmes.']:['Themes.']} f={f} start={949} left size={96}/>
+ {f>=853&&f<1063&&<Feature f={f} at={853} locale={locale} title={['Assistant']} video='v0195-assistant' left clipFrames={192}/>}
+ {f>=1063&&f<1186&&<>
+ <Title words={fr?['Thèmes.']:['Themes.']} f={f} start={1069} left size={96}/>
  <Window src={asset(`images/v0195-main-${locale}.png`)} x={775} y={205} w={750} h={469} rotY={-9} rotX={7}/>
- <Window src={asset(`images/v0195-main-light-${locale}.png`)} x={775} y={205} w={750} h={469} rotY={-9} rotX={7} clip={`inset(0 ${100-(f<1008?ramp(f,953,1000)*100:(1-ramp(f,1008,1041))*100)}% 0 0 round 14px)`}/>
+ <Window src={asset(`images/v0195-main-light-${locale}.png`)} x={775} y={205} w={750} h={469} rotY={-9} rotX={7} clip={`inset(0 ${100-(f<1128?ramp(f,1073,1120)*100:(1-ramp(f,1128,1161))*100)}% 0 0 round 14px)`}/>
  </>}
- {f>=1048&&<AbsoluteFill style={{opacity:ramp(f,1048,1066),background:B}}>
+ {f>=1168&&<AbsoluteFill style={{opacity:ramp(f,1168,1186),background:B}}>
  <div style={{position:'absolute',inset:0,background:'radial-gradient(ellipse 50% 55% at 67% 47%, rgba(52,120,246,.105), transparent 78%)'}}/>
- <Title words={fr?['Votre deck,','vos règles.']:['Your deck,','your rules.']} f={40} start={0} size={86}/>
+ <Title words={fr?['Votre deck,','vos règles.']:['Your deck,','your rules.']} f={40} start={0} size={86} top={765}/>
  <Window src={asset(`images/v0195-main-${locale}.png`)} x={660} y={190} w={880} h={550} rotY={-14+8*drift} rotX={9-4*drift} scale={1+0.045*drift}/>
  </AbsoluteFill>}
  </AbsoluteFill>;
