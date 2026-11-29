@@ -72,7 +72,7 @@ export const metadata: Metadata = {
   icons: { icon: `${basePath}/assets/novydeck-logo.webp` },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#080d16" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0B0F17" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
