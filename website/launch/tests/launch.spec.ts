@@ -5,7 +5,7 @@ const INSTALLER = "v0.19.5/NovyDeck-0.19.5-Setup.exe";
 const VIEW_COUNT = 8;
 
 for (const width of [320, 390, 768, 1024, 1440]) {
-  test(`responsive ${width}px: 5 sections, 8 views, stable height, table, no overflow or errors`, async ({ page }) => {
+  test(`responsive ${width}px: 7 sections, 4 story steps, 8 cards & views, stable height, table, no overflow or errors`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -16,19 +16,29 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     await page.goto("/", { waitUntil: "networkidle" });
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Piloter un stream deck");
     await expect(page.locator(".stage-caption")).toHaveCount(0);
-    await expect(page.locator("main section")).toHaveCount(5);
+    await expect(page.locator("main section")).toHaveCount(7);
+    await expect(page.locator(".hero-badge")).toHaveCount(4);
+    await expect.poll(() => page.locator(".hero-window img").evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await expect(page.locator(".story-step")).toHaveCount(4);
+    await expect(page.locator(".feature-card")).toHaveCount(VIEW_COUNT);
     await expect(page.locator("[role='tab']")).toHaveCount(VIEW_COUNT);
     await expect(page.locator(".compat-table tbody tr")).toHaveCount(6);
     await expect(page.locator("#faq details")).toHaveCount(5);
     await expect(page.locator(`a[href*='${INSTALLER}']`)).toHaveCount(3);
 
-    for (const section of ["#top", "#app", "#compatibility", "#faq", "#download"]) {
+    for (const section of ["#top", "#story", "#features", "#app", "#compatibility", "#faq", "#download"]) {
       await page.locator(section).scrollIntoViewIfNeeded();
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
         `${width}px overflow at ${section}`
       ).toBe(true);
     }
+
+    // Clicking a feature card opens its carousel view
+    await page.locator(".feature-card[data-feature-id='plugins']").scrollIntoViewIfNeeded();
+    await page.locator(".feature-card[data-feature-id='plugins']").click();
+    await expect(page.locator("#tab-plugins")).toHaveAttribute("aria-selected", "true");
+    await page.locator("#tab-keys").click();
 
     // Step through all 8 views via Next button and check media + height stability
     await page.locator("#app").scrollIntoViewIfNeeded();
@@ -56,7 +66,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       await expect(page.locator(".stage-deck canvas")).toHaveCount(0);
       await expect(page.locator(".static-deck")).toHaveAttribute("aria-label", "Illustration 3D du FIFINE D6");
     } else {
-      await page.locator("#top").scrollIntoViewIfNeeded();
+      await page.locator("#story").scrollIntoViewIfNeeded();
       await expect(page.locator(".stage-deck canvas")).toBeVisible({ timeout: 15_000 });
       await expect(page.locator(".stage-deck [role='img']").first()).toHaveAttribute(
         "aria-label",
@@ -121,24 +131,29 @@ test("language, step-by-step controls, keyboard tablist, lightbox, FAQ and axe",
   expect(results.violations.filter((v) => ["serious", "critical"].includes(v.impact ?? ""))).toEqual([]);
 });
 
-test("reduced motion keeps responsive WebGL without autonomous motion", async ({ page }) => {
+test("reduced motion keeps responsive WebGL without sticky story or autonomous motion", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/", { waitUntil: "networkidle" });
+  await page.locator("#story").scrollIntoViewIfNeeded();
   await expect(page.locator(".stage-deck canvas")).toBeVisible();
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior)).toBe("auto");
+  expect(await page.locator(".story-stage").evaluate((el) => getComputedStyle(el).position)).toBe("static");
 });
 
-test("WebGL fits the stage, hero <= 100svh and Bleu nuit button contrast", async ({ page }) => {
+test("WebGL fits sticky story stage, centered hero with app window and Bleu nuit button contrast", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/", { waitUntil: "networkidle" });
+  expect(await page.locator(".hero-inner").evaluate((el) => getComputedStyle(el).textAlign)).toBe("center");
+  const heroWindowBox = await page.locator(".hero-window").boundingBox();
+  expect(heroWindowBox?.width).toBeGreaterThan(800);
+  await page.locator("#story").scrollIntoViewIfNeeded();
+  expect(await page.locator(".story-stage").evaluate((el) => getComputedStyle(el).position)).toBe("sticky");
   const canvas = page.locator(".stage-deck canvas");
   await expect(canvas).toBeVisible();
   const box = await canvas.boundingBox();
   expect(box?.width).toBeGreaterThan(200);
   expect(box?.width).toBeLessThan(1000);
-  const heroBox = await page.locator("#top").boundingBox();
-  expect(heroBox?.height).toBeLessThanOrEqual(900);
   const button = await page.locator(".button-primary").first().evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(button).toBe("rgb(35, 100, 210)");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
