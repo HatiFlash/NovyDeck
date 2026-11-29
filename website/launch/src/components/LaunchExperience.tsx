@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import ClipPlayer from "./ClipPlayer";
 import type { StoryStepIndex } from "./DeckScene";
+import GitHubStars, { useGitHubStars } from "./GitHubStars";
 import StoryMedia from "./StoryMedia";
 import { LOGO_SHOT, SHOTS, type Locale, type ShotId } from "./shots";
 
@@ -621,8 +622,9 @@ const CONTENT: Record<Locale, LocaleContent> = {
   },
 };
 
-export default function LaunchExperience() {
+export default function LaunchExperience({ initialStars = null }: { initialStars?: number | null }) {
   const [lang, setLang] = useState<Locale>("fr");
+  const githubStars = useGitHubStars(initialStars);
   const [menuOpen, setMenuOpen] = useState(false);
   const [compact, setCompact] = useState(false);
   const [isDesktop, setIsDesktop] = useState(true);
@@ -962,6 +964,7 @@ export default function LaunchExperience() {
           </nav>
 
           <div className="header-actions">
+            <GitHubStars stars={githubStars} locale={lang} variant="nav" />
             <button
               type="button"
               className="language"
@@ -1012,15 +1015,12 @@ export default function LaunchExperience() {
                 <Download size={18} aria-hidden="true" />
                 <span>{t.heroCta}</span>
               </a>
-              <a
-                className="button-secondary"
-                href={REPO_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <span>{t.heroGithub}</span>
-                <ArrowUpRight size={16} aria-hidden="true" />
-              </a>
+              <GitHubStars
+                stars={githubStars}
+                locale={lang}
+                variant="hero"
+                label={t.heroGithub}
+              />
             </div>
 
             <div className="hero-window-wrap">
