@@ -103,17 +103,71 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     if (response?.status() !== 200) problems.push(`Document HTTP ${response?.status()}`);
     await page.locator("h1").waitFor();
 
+    // Centered hero, badges, and large app window
+    const heroAlign = await page.locator(".hero-inner").evaluate((el) => getComputedStyle(el).textAlign);
+    if (heroAlign !== "center") {
+      problems.push(`hero-inner text-align expected center, got ${heroAlign}`);
+    }
+    const badgeCount = await page.locator(".hero-badge").count();
+    if (badgeCount !== 4) {
+      problems.push(`expected 4 hero badges, got ${badgeCount}`);
+    }
+    const heroImgOk = await page.locator(".hero-window img").evaluate((node) => {
+      if (!(node instanceof HTMLImageElement)) return false;
+      return node.decode().then(() => node.naturalWidth > 0 && node.getAttribute("src")?.includes("v0195-main-fr.webp"));
+    });
+    if (!heroImgOk) problems.push("hero window image FR decode/src failed");
+
     // No visible caption under 3D deck
     if (await page.locator(".stage-caption").count()) {
       problems.push("visible stage-caption should be removed");
     }
 
-    for (const section of ["top", "app", "compatibility", "faq", "download"]) {
+    for (const section of ["top", "story", "features", "app", "compatibility", "faq", "download"]) {
       await page.locator(`#${section}`).scrollIntoViewIfNeeded();
       if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) {
         problems.push(`overflow at #${section}`);
       }
     }
+
+    // Story section: 4 steps + deck state changes on scroll/click
+    const storyStepsCount = await page.locator(".story-step").count();
+    if (storyStepsCount !== 4) {
+      problems.push(`expected 4 story steps, got ${storyStepsCount}`);
+    }
+    const seenSteps = new Set();
+    for (let idx = 0; idx < 4; idx++) {
+      const stepEl = page.locator(`.story-step[data-step-index='${idx}']`);
+      await stepEl.scrollIntoViewIfNeeded();
+      if (width < 900) {
+        await stepEl.click();
+      } else {
+        // Center step near 45% of viewport to trigger scroll observer
+        await stepEl.evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          window.scrollTo({ top: window.scrollY + rect.top + rect.height * 0.5 - window.innerHeight * 0.45, behavior: "instant" });
+        });
+        await page.waitForTimeout(120);
+      }
+      const activeStep = await page.locator("#story").getAttribute("data-story-step");
+      if (activeStep) seenSteps.add(activeStep);
+    }
+    if (seenSteps.size < 4) {
+      problems.push(`story deck did not cycle all 4 steps, saw: ${[...seenSteps].join(",")}`);
+    }
+
+    // Features 8-card grid -> opens corresponding carousel view
+    const featureCount = await page.locator(".feature-card").count();
+    if (featureCount !== EXPECTED_VIEWS.length) {
+      problems.push(`expected ${EXPECTED_VIEWS.length} feature cards, got ${featureCount}`);
+    }
+    await page.locator(".feature-card[data-feature-id='plugins']").scrollIntoViewIfNeeded();
+    await page.locator(".feature-card[data-feature-id='plugins']").click();
+    if ((await page.locator("#tab-plugins").getAttribute("aria-selected")) !== "true") {
+      problems.push("clicking feature card 'plugins' did not select #tab-plugins");
+    }
+    // Reset back to first view before step-by-step check
+    await page.locator("#tab-keys").click();
 
     if (width === 320 || width === 390) {
       await page.locator("#compatibility").scrollIntoViewIfNeeded();
@@ -206,7 +260,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
         problems.push(`unexpected static deck aria-label FR: ${staticLabel}`);
       }
     } else {
-      await page.locator("#top").scrollIntoViewIfNeeded();
+      await page.locator("#story").scrollIntoViewIfNeeded();
       await page.locator(".stage-deck canvas").waitFor({ timeout: 15_000 });
       const deckLabel = await page.locator(".stage-deck [role='img']").first().getAttribute("aria-label");
       if (deckLabel !== "Illustration 3D du FIFINE D6") {
@@ -214,9 +268,14 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       }
     }
 
-    // Switch FR -> EN and verify localized content + all 8 shots + height stability
+    // Switch FR -> EN and verify localized content + hero EN shot + all 8 shots + height stability
     await page.getByRole("button", { name: /Passer en anglais/ }).click();
     if ((await page.locator("html").getAttribute("lang")) !== "en") problems.push("EN switch failed");
+
+    const heroEnSrc = await page.locator(".hero-window img").getAttribute("src");
+    if (!heroEnSrc || !heroEnSrc.includes("v0195-main-en.webp")) {
+      problems.push(`hero window image EN mismatch: ${heroEnSrc}`);
+    }
 
     await page.locator("#app").scrollIntoViewIfNeeded();
     const enNextBtn = page.getByRole("button", { name: "Next" });
@@ -235,7 +294,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
 
     // CTA check
     const installerCount = await page.locator("a[href*='v0.19.5/NovyDeck-0.19.5-Setup.exe']").count();
-    if (installerCount < 2) problems.push(`installer links missing (${installerCount})`);
+    if (installerCount < 3) problems.push(`installer links missing (${installerCount})`);
 
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
     results.push({ width, height, frHeightDiff: Number(frHeightDiff.toFixed(1)), enHeightDiff: Number(enHeightDiff.toFixed(1)), problems });
@@ -330,6 +389,10 @@ for (const width of [320, 390, 768, 1024, 1440]) {
   page.on("pageerror", (error) => reducedProblems.push(`JS ${error.message}`));
   try {
     await page.goto(target, { waitUntil: "networkidle", timeout: 45_000 });
+    const storyStagePos = await page.locator(".story-stage").evaluate((el) => getComputedStyle(el).position);
+    if (storyStagePos !== "static") {
+      reducedProblems.push(`reduced-motion story-stage expected static, got ${storyStagePos}`);
+    }
     await page.locator("#app").scrollIntoViewIfNeeded();
     for (const clipView of ["workshop", "onoff"]) {
       await page.locator(`#tab-${clipView}`).click();
