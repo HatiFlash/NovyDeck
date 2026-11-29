@@ -34,6 +34,16 @@ export const LOGO_SHOT = {
   height: 220,
 } as const;
 
+export interface HeroMotionAsset {
+  mp4: string;
+  webm: string;
+  poster: string;
+  alt: string;
+  ariaLabel: string;
+  width: number;
+  height: number;
+}
+
 export const PROFILES_CLIP: ShotClip = {
   webm: "assets/clips/v0195-profiles-fr.webm",
   mp4: "assets/clips/v0195-profiles-fr.mp4",
@@ -187,5 +197,26 @@ export const SHOTS: Record<ShotId, ShotEntry> = {
     },
     width: 2560,
     height: 1600,
+  },
+};
+
+export const HERO_MOTION: Record<Locale, HeroMotionAsset> = {
+  fr: {
+    webm: "assets/motion/novydeck-motion-fr.webm",
+    mp4: "assets/motion/novydeck-motion-fr.mp4",
+    poster: "assets/motion/poster-fr.webp",
+    alt: "Présentation animée de NovyDeck 0.19.5 : 15 touches, Atelier de blocs, touches ON/OFF, profils, plugins, assistant local et thèmes.",
+    ariaLabel: "Vidéo de présentation de NovyDeck 0.19.5 en français.",
+    width: 1600,
+    height: 1000,
+  },
+  en: {
+    webm: "assets/motion/novydeck-motion-en.webm",
+    mp4: "assets/motion/novydeck-motion-en.mp4",
+    poster: "assets/motion/poster-en.webp",
+    alt: "Animated overview of NovyDeck 0.19.5: 15 keys, Block Workshop, ON/OFF keys, profiles, plugins, local assistant and themes.",
+    ariaLabel: "NovyDeck 0.19.5 overview video in English (app UI shown in French).",
+    width: 1600,
+    height: 1000,
   },
 };
