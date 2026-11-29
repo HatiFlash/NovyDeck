@@ -1,35 +1,37 @@
 1:"$Sreact.fragment"
-2:I[7121,[],""]
-3:I[4581,[],""]
-7:"static/chunks/313-19a695f0aec2e807.js"
-8:"static/chunks/app/page-49b5a363a530b2c6.js"
-9:I[5915,["313","$7","974","$8"],"default"]
-a:I[484,[],"OutletBoundary"]
-b:"$Sreact.suspense"
-e:"ViewportBoundary"
-f:I[484,[],"$e"]
-10:"MetadataBoundary"
-11:I[484,[],"$10"]
-:HL["/NovyDeck/_next/static/css/d8dac3efa88d1dc3.css","style"]
-5:X
-6:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$1","c",{"children":[["$","$L9",null,{}],null,["$","$La",null,{"children":["$","$b",null,{"name":"Next.MetadataOutlet","children":"$@c"}]}]]}],"p":"$@d","v":null,"s":"$5"}}]]
-0:{"t":{"t":{"s":"","h":80,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/NovyDeck/_next/static/css/d8dac3efa88d1dc3.css","precedence":"next"}]],["$","html",null,{"lang":"fr","className":"__variable_d992c4","children":["$","body",null,{"children":[["$","script",null,{"type":"application/ld+json","dangerouslySetInnerHTML":{"__html":"{\"@context\":\"https://schema.org\",\"@type\":\"SoftwareApplication\",\"name\":\"NovyDeck\",\"softwareVersion\":\"0.19.5\",\"description\":\"Logiciel libre et open source pour Windows qui pilote le FIFINE AmpliGame D6 et l'Elgato Stream Deck : touches personnalisées, macros visuelles, profils, médias et plugins.\",\"operatingSystem\":\"Windows\",\"applicationCategory\":\"UtilitiesApplication\",\"offers\":{\"@type\":\"Offer\",\"price\":\"0\",\"priceCurrency\":\"EUR\"},\"url\":\"https://hatiflash.github.io/NovyDeck/\",\"downloadUrl\":\"https://github.com/HatiFlash/NovyDeck/releases/download/v0.19.5/NovyDeck-0.19.5-Setup.exe\",\"sameAs\":\"https://github.com/HatiFlash/NovyDeck\",\"image\":\"https://hatiflash.github.io/NovyDeck/assets/og-novydeck.png\",\"license\":\"https://github.com/HatiFlash/NovyDeck/blob/main/LICENSE\"}"}}],["$","$L2",null,{"parallelRouterKey":"children","template":["$","$L3",null,{}],"notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],[]]}]]}]}]]}],"p":"$@4","v":null,"s":"$5"},"c":"$Q6"},"h":{"r":["$","$1","h",{"children":[null,["$","$Lf",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}],["$","meta","2",{"name":"theme-color","content":"#080d16"}]]}],["$","$L11",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$b",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"NovyDeck — Logiciel Windows open source pour FIFINE D6 et Stream Deck (macros, profils)"}],["$","meta","1",{"name":"description","content":"Logiciel libre et open source pour Windows qui pilote le FIFINE AmpliGame D6 et l'Elgato Stream Deck : touches personnalisées, macros visuelles, profils, médias et plugins."}],["$","meta","2",{"name":"application-name","content":"NovyDeck"}],["$","link","3",{"rel":"canonical","href":"https://hatiflash.github.io/NovyDeck/"}],["$","meta","4",{"name":"google-site-verification","content":"uI96OM25N4lrFdVJ5bBMg6raeGQZFyMtcFQXWG5ciiI"}],["$","meta","5",{"property":"og:title","content":"NovyDeck — Logiciel Windows open source pour FIFINE D6 et Stream Deck (macros, profils)"}],["$","meta","6",{"property":"og:description","content":"Logiciel libre et open source pour Windows qui pilote le FIFINE AmpliGame D6 et l'Elgato Stream Deck : touches personnalisées, macros visuelles, profils, médias et plugins."}],["$","meta","7",{"property":"og:url","content":"https://hatiflash.github.io/NovyDeck/"}],["$","meta","8",{"property":"og:site_name","content":"NovyDeck"}],["$","meta","9",{"property":"og:locale","content":"fr_FR"}],["$","meta","10",{"property":"og:image","content":"https://hatiflash.github.io/NovyDeck/assets/og-novydeck.png"}],["$","meta","11",{"property":"og:image:width","content":"1200"}],"$L12","$L13","$L14","$L15","$L16","$L17","$L18","$L19","$L1a"]}]}],null]}],"$L1b"]}],"p":"$@1c","v":null,"s":"$5"}},"a":"$@1d","u":"$@1e","b":"O1pGqjj-h-2T3lNXzqHPQ"}
-1f:I[6869,[],"IconMark"]
-c:null
-12:["$","meta","12",{"property":"og:image:height","content":"630"}]
-13:["$","meta","13",{"property":"og:image:alt","content":"Interface de NovyDeck sur Windows avec les 15 touches du FIFINE D6"}]
-14:["$","meta","14",{"property":"og:type","content":"website"}]
-15:["$","meta","15",{"name":"twitter:card","content":"summary_large_image"}]
-16:["$","meta","16",{"name":"twitter:title","content":"NovyDeck — Logiciel Windows open source pour FIFINE D6 et Stream Deck (macros, profils)"}]
-17:["$","meta","17",{"name":"twitter:description","content":"Logiciel libre et open source pour Windows qui pilote le FIFINE AmpliGame D6 et l'Elgato Stream Deck : touches personnalisées, macros visuelles, profils, médias et plugins."}]
-18:["$","meta","18",{"name":"twitter:image","content":"https://hatiflash.github.io/NovyDeck/assets/og-novydeck.png"}]
-19:["$","link","19",{"rel":"icon","href":"/NovyDeck/assets/novydeck-logo.webp"}]
-1a:["$","$L1f","20",{}]
-1b:["$","meta",null,{"name":"next-size-adjust","content":""}]
-5:300
-1e:true
-5:C
-1d:0
-4:"$undefined"
-1c:"$undefined"
-d:"$undefined"
+2:"/NovyDeck/_next/static/chunks/3qfy96eoyh-ek.js"
+3:I[39756,["$2"],"default"]
+4:I[37457,["$2"],"default"]
+8:"/NovyDeck/_next/static/chunks/0heg34e1j1l_p.js"
+9:"/NovyDeck/_next/static/chunks/1d2mo0666atfz.js"
+a:I[38154,["$2","$8","$9"],"default"]
+b:I[97367,["$2"],"OutletBoundary"]
+c:"$Sreact.suspense"
+f:"ViewportBoundary"
+10:I[97367,["$2"],"$f"]
+11:"MetadataBoundary"
+12:I[97367,["$2"],"$11"]
+:HL["/NovyDeck/_next/static/chunks/3x3942oy7wkoi.css","style"]
+6:X
+7:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$1","c",{"children":[["$","$La",null,{"initialStars":1}],[["$","script","script-0",{"src":"/NovyDeck/_next/static/chunks/0heg34e1j1l_p.js","async":true}],["$","script","script-1",{"src":"/NovyDeck/_next/static/chunks/1d2mo0666atfz.js","async":true}]],["$","$Lb",null,{"children":["$","$c",null,{"name":"Next.MetadataOutlet","children":"$@d"}]}]]}],"p":"$@e","v":null,"s":"$6"}}]]
+0:{"t":{"t":{"s":"","h":80,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/NovyDeck/_next/static/chunks/3x3942oy7wkoi.css","precedence":"next"}],["$","script","script-0",{"src":"/NovyDeck/_next/static/chunks/3qfy96eoyh-ek.js","async":true}]],["$","html",null,{"lang":"fr","className":"sfRJQa_variable","children":["$","body",null,{"children":[["$","script",null,{"type":"application/ld+json","dangerouslySetInnerHTML":{"__html":"{\"@context\":\"https://schema.org\",\"@type\":\"SoftwareApplication\",\"name\":\"NovyDeck\",\"softwareVersion\":\"0.19.5\",\"description\":\"Logiciel libre et open source pour Windows qui pilote le FIFINE AmpliGame D6 et l'Elgato Stream Deck : touches personnalisées, macros visuelles, profils, médias et plugins.\",\"operatingSystem\":\"Windows\",\"applicationCategory\":\"UtilitiesApplication\",\"offers\":{\"@type\":\"Offer\",\"price\":\"0\",\"priceCurrency\":\"EUR\"},\"url\":\"https://hatiflash.github.io/NovyDeck/\",\"downloadUrl\":\"https://github.com/HatiFlash/NovyDeck/releases/download/v0.19.5/NovyDeck-0.19.5-Setup.exe\",\"sameAs\":\"https://github.com/HatiFlash/NovyDeck\",\"image\":\"https://hatiflash.github.io/NovyDeck/assets/og-novydeck.png\",\"license\":\"https://github.com/HatiFlash/NovyDeck/blob/main/LICENSE\"}"}}],["$","$L3",null,{"parallelRouterKey":"children","template":["$","$L4",null,{}],"notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],[]]}]]}]}]]}],"p":"$@5","v":null,"s":"$6"},"c":"$Q7"},"h":{"r":["$","$1","h",{"children":[null,["$","$L10",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}],["$","meta","2",{"name":"theme-color","content":"#0B0F17"}]]}],["$","$L12",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$c",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"NovyDeck — Logiciel Windows open source pour FIFINE D6 et Stream Deck (macros, profils)"}],["$","meta","1",{"name":"description","content":"Logiciel libre et open source pour Windows qui pilote le FIFINE AmpliGame D6 et l'Elgato Stream Deck : touches personnalisées, macros visuelles, profils, médias et plugins."}],["$","meta","2",{"name":"application-name","content":"NovyDeck"}],["$","link","3",{"rel":"canonical","href":"https://hatiflash.github.io/NovyDeck/"}],["$","meta","4",{"name":"google-site-verification","content":"uI96OM25N4lrFdVJ5bBMg6raeGQZFyMtcFQXWG5ciiI"}],["$","meta","5",{"property":"og:title","content":"NovyDeck — Logiciel Windows open source pour FIFINE D6 et Stream Deck (macros, profils)"}],["$","meta","6",{"property":"og:description","content":"Logiciel libre et open source pour Windows qui pilote le FIFINE AmpliGame D6 et l'Elgato Stream Deck : touches personnalisées, macros visuelles, profils, médias et plugins."}],["$","meta","7",{"property":"og:url","content":"https://hatiflash.github.io/NovyDeck/"}],["$","meta","8",{"property":"og:site_name","content":"NovyDeck"}],["$","meta","9",{"property":"og:locale","content":"fr_FR"}],["$","meta","10",{"property":"og:image","content":"https://hatiflash.github.io/NovyDeck/assets/og-novydeck.png"}],"$L13","$L14","$L15","$L16","$L17","$L18","$L19","$L1a","$L1b","$L1c"]}]}],null]}],"$L1d"]}],"p":"$@1e","v":null,"s":"$6"}},"a":"$@1f","u":"$@20","b":"XRXY1stG_qs8QidbSgdcR"}
+21:I[27201,["$2"],"IconMark"]
+d:null
+13:["$","meta","11",{"property":"og:image:width","content":"1200"}]
+14:["$","meta","12",{"property":"og:image:height","content":"630"}]
+15:["$","meta","13",{"property":"og:image:alt","content":"Interface de NovyDeck sur Windows avec les 15 touches du FIFINE D6"}]
+16:["$","meta","14",{"property":"og:type","content":"website"}]
+17:["$","meta","15",{"name":"twitter:card","content":"summary_large_image"}]
+18:["$","meta","16",{"name":"twitter:title","content":"NovyDeck — Logiciel Windows open source pour FIFINE D6 et Stream Deck (macros, profils)"}]
+19:["$","meta","17",{"name":"twitter:description","content":"Logiciel libre et open source pour Windows qui pilote le FIFINE AmpliGame D6 et l'Elgato Stream Deck : touches personnalisées, macros visuelles, profils, médias et plugins."}]
+1a:["$","meta","18",{"name":"twitter:image","content":"https://hatiflash.github.io/NovyDeck/assets/og-novydeck.png"}]
+1b:["$","link","19",{"rel":"icon","href":"/NovyDeck/assets/novydeck-logo.webp"}]
+1c:["$","$L21","20",{}]
+1d:["$","meta",null,{"name":"next-size-adjust","content":""}]
+6:300
+20:true
+6:C
+1f:0
+5:"$undefined"
+1e:"$undefined"
+e:"$undefined"
