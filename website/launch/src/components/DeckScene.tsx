@@ -88,10 +88,10 @@ function Hardware() {
   );
 }
 
-export default function DeckScene() {
+export default function DeckScene({ label = "Illustration 3D du FIFINE D6" }: { label?: string }) {
   return (
     <Canvas
-      aria-label="Reconstitution 3D illustrative du FIFINE D6 à 15 touches"
+      aria-label={label}
       role="img"
       frameloop="always"
       dpr={[1, 1.6]}
