@@ -161,7 +161,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
     heroGithub: "Voir sur GitHub",
     storyTitle: "Votre deck réagit à chaque geste",
     storyLead:
-      "Quatre usages quotidiens sur le FIFINE D6, pilotés directement depuis Windows et hors ligne.",
+      "Quatre choses que NovyDeck fait sur le FIFINE D6, directement depuis Windows et hors ligne.",
     storySteps: [
       {
         id: "macro",
@@ -402,7 +402,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
     heroGithub: "View on GitHub",
     storyTitle: "Your deck reacts to every press",
     storyLead:
-      "Four everyday workflows on the FIFINE D6, running directly on Windows and offline.",
+      "Four things NovyDeck does on the FIFINE D6, running directly on Windows and offline.",
     storySteps: [
       {
         id: "macro",
