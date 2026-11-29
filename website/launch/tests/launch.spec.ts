@@ -154,6 +154,46 @@ test("WebGL fits sticky story stage, centered hero with app window and Bleu nuit
   const box = await canvas.boundingBox();
   expect(box?.width).toBeGreaterThan(200);
   expect(box?.width).toBeLessThan(1000);
+  await page.waitForTimeout(500);
+  const bbox = await canvas.evaluate(async (node) => {
+    const el = node as HTMLCanvasElement;
+    const img = new Image();
+    img.src = el.toDataURL("image/png");
+    await img.decode();
+    const off = document.createElement("canvas");
+    off.width = img.width;
+    off.height = img.height;
+    const ctx = off.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0);
+    const { data, width, height } = ctx.getImageData(0, 0, img.width, img.height);
+    let minX = width, minY = height, maxX = -1, maxY = -1;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (data[(y * width + x) * 4 + 3] > 8) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < minX) return null;
+    return {
+      widthPct: ((maxX - minX + 1) / width) * 100,
+      leftPct: (minX / width) * 100,
+      rightPct: ((width - 1 - maxX) / width) * 100,
+      topPct: (minY / height) * 100,
+      bottomPct: ((height - 1 - maxY) / height) * 100,
+    };
+  });
+  expect(bbox).not.toBeNull();
+  expect(bbox!.widthPct).toBeGreaterThanOrEqual(84);
+  expect(bbox!.widthPct).toBeLessThanOrEqual(91);
+  expect(bbox!.leftPct).toBeGreaterThanOrEqual(5);
+  expect(bbox!.rightPct).toBeGreaterThanOrEqual(5);
+  expect(bbox!.topPct).toBeGreaterThanOrEqual(5);
+  expect(bbox!.bottomPct).toBeGreaterThanOrEqual(5);
   const button = await page.locator(".button-primary").first().evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(button).toBe("rgb(35, 100, 210)");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);

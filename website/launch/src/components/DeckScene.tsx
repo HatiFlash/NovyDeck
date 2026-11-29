@@ -26,10 +26,14 @@ interface StepPreset {
   textureShift: number;
 }
 
+// Camera sits 12 deg above the front key-normal axis; step presets add only subtle <= 2 deg accents
+const CAMERA_ELEVATION_DEG = 12;
+const CAMERA_ELEVATION_RAD = (CAMERA_ELEVATION_DEG * Math.PI) / 180;
+
 const STEP_PRESETS: Record<StoryStepIndex, StepPreset> = {
   // 0: Macro lancée — touche centrale-gauche illuminée en bleu et enfoncée
   0: {
-    rotation: [-0.1, -0.26, -0.03],
+    rotation: [0, -0.03, 0],
     shellColor: "#16191F",
     baseColor: "#101318",
     faceColor: "#1E232C",
@@ -41,7 +45,7 @@ const STEP_PRESETS: Record<StoryStepIndex, StepPreset> = {
   },
   // 1: Touche ON/OFF — bascule d'état/icône avec accent vert vérifié
   1: {
-    rotation: [-0.13, 0.18, 0.03],
+    rotation: [0.015, 0.03, 0],
     shellColor: "#16191F",
     baseColor: "#101318",
     faceColor: "#1E232C",
@@ -53,7 +57,7 @@ const STEP_PRESETS: Record<StoryStepIndex, StepPreset> = {
   },
   // 2: Changement de profil / page — décalage des icônes et rangée active
   2: {
-    rotation: [-0.17, -0.18, -0.04],
+    rotation: [-0.015, -0.035, 0],
     shellColor: "#141B29",
     baseColor: "#0E1420",
     faceColor: "#1D273B",
@@ -65,7 +69,7 @@ const STEP_PRESETS: Record<StoryStepIndex, StepPreset> = {
   },
   // 3: Thème / couleur du châssis — finition argent clair (0.17.0)
   3: {
-    rotation: [-0.11, 0.24, 0.02],
+    rotation: [0.01, 0.03, 0],
     shellColor: "#C4CEDC",
     baseColor: "#99A6B8",
     faceColor: "#D8E0EC",
@@ -153,12 +157,12 @@ function Hardware({ activeStep }: { activeStep: StoryStepIndex }) {
     const quiet = reduced.current;
     const dt = Math.min(delta, 0.05);
     const ease = 1 - Math.exp(-dt * (quiet ? 14 : 6.2));
-    const idleRot = quiet ? 0 : Math.sin(clock.elapsedTime * 0.55) * 0.03;
-    const idleY = quiet ? 0 : Math.sin(clock.elapsedTime * 0.75) * 0.035;
+    const idleRot = quiet ? 0 : Math.sin(clock.elapsedTime * 0.55) * 0.015;
+    const idleY = quiet ? 0 : Math.sin(clock.elapsedTime * 0.75) * 0.02;
 
-    group.current.rotation.x += (preset.rotation[0] + t.y * 0.14 - group.current.rotation.x) * ease;
-    group.current.rotation.y += (preset.rotation[1] + t.x * 0.34 + idleRot - group.current.rotation.y) * ease;
-    group.current.rotation.z += (preset.rotation[2] + t.x * 0.06 - group.current.rotation.z) * ease;
+    group.current.rotation.x += (preset.rotation[0] + t.y * 0.04 - group.current.rotation.x) * ease;
+    group.current.rotation.y += (preset.rotation[1] + t.x * 0.06 + idleRot - group.current.rotation.y) * ease;
+    group.current.rotation.z += (preset.rotation[2] + t.x * 0.01 - group.current.rotation.z) * ease;
     group.current.position.y += (idleY - group.current.position.y) * ease;
 
     // Smooth chassis colour interpolation (400-600ms feel)
@@ -218,7 +222,8 @@ function Hardware({ activeStep }: { activeStep: StoryStepIndex }) {
   });
 
   return (
-    <group ref={group} rotation={[-0.1, -0.26, -0.03]} position={[0, 0, 0]}>
+    <group ref={group} rotation={[0, -0.03, 0]} position={[0, 0, 0]}>
+      <group rotation={[Math.PI / 2, 0, 0]}>
       <mesh geometry={shell} receiveShadow castShadow>
         <meshStandardMaterial ref={shellMatRef} color="#16191F" metalness={0.42} roughness={0.48} />
       </mesh>
@@ -261,6 +266,7 @@ function Hardware({ activeStep }: { activeStep: StoryStepIndex }) {
           </group>
         );
       })}
+      </group>
     </group>
   );
 }
@@ -274,16 +280,21 @@ function CameraRig() {
     const vFovRad = (camera.fov * Math.PI) / 180;
     const tanHalfFov = Math.tan(vFovRad / 2);
 
-    // Keep the full rotated chassis + 15 keys inside the canvas with ~8% margin on each edge
-    const fitHalfWidth = 3.55 / 0.82;
-    const fitHalfHeight = 2.25 / 0.82;
-    const dist = Math.max(fitHalfWidth / (tanHalfFov * aspect), fitHalfHeight / tanHalfFov);
+    // Near-frontal framing: fill ~87.5% of the column width with >= 5% margin on every edge
+    const halfWidth = 3.03;
+    const halfHeight = 2.04;
+    const frontDepth = 0.2;
+    const targetFill = 0.878;
+    const distX = frontDepth + halfWidth / (targetFill * tanHalfFov * aspect);
+    const distY = frontDepth + halfHeight / (targetFill * tanHalfFov);
+    const dist = Math.max(distX, distY);
 
-    const dirY = 4.9;
-    const dirZ = 7.4;
-    const dirLen = Math.hypot(dirY, dirZ);
-    camera.position.set(0, (dirY / dirLen) * dist, (dirZ / dirLen) * dist);
-    camera.lookAt(0, 0, 0);
+    camera.position.set(
+      0,
+      Math.sin(CAMERA_ELEVATION_RAD) * dist,
+      Math.cos(CAMERA_ELEVATION_RAD) * dist,
+    );
+    camera.lookAt(0, 0.04, 0);
     camera.updateProjectionMatrix();
   }, [camera, size.width, size.height]);
 
@@ -303,15 +314,15 @@ export default function DeckScene({
       role="img"
       frameloop="always"
       dpr={[1, 1.6]}
-      camera={{ position: [0, 6.6, 10.0], fov: 30, near: 0.1, far: 60 }}
+      camera={{ position: [0, 2.5, 11.8], fov: 30, near: 0.1, far: 60 }}
       gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: "low-power" }}
       style={{ width: "100%", height: "100%" }}
     >
       <CameraRig />
       <ambientLight intensity={1.35} />
       <hemisphereLight args={["#E8EEF6", "#0B0F17", 1.4]} />
-      <directionalLight position={[-3, 7, 6]} intensity={2.4} color="#F5F7FA" />
-      <directionalLight position={[4, 4, -4]} intensity={0.85} color="#D8E0EB" />
+      <directionalLight position={[-3, 6, 8]} intensity={2.2} color="#F5F7FA" />
+      <directionalLight position={[4, -2, 6]} intensity={0.95} color="#D8E0EB" />
       <Hardware activeStep={activeStep} />
     </Canvas>
   );
