@@ -3,7 +3,7 @@ import { Composition } from "remotion";
 import { HeroMotion, type HeroMotionProps } from "./HeroMotion";
 
 export const FPS = 30;
-export const DURATION_IN_FRAMES = 600;
+export const DURATION_IN_FRAMES = 1108;
 export const WIDTH = 1600;
 export const HEIGHT = 1000;
 
