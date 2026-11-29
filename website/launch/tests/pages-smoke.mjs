@@ -275,6 +275,11 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       const video = page.locator("[role='tabpanel'] video").last();
       await video.waitFor({ timeout: 5_000 });
       await video.scrollIntoViewIfNeeded();
+      await page.locator(".app-clip-toggle").focus();
+      await page.keyboard.press("ArrowRight");
+      if ((await page.locator(`#tab-${clipView}`).getAttribute("aria-selected")) !== "true") {
+        clipProblems.push(`${clipView} keyboard arrow on clip control changed the view`);
+      }
 
       // Wait for playback to start and advance currentTime
       const t1 = await video.evaluate((v) => {
