@@ -129,3 +129,44 @@ Tout élément ci-dessous est interdit dans le CSS et le HTML générés (`out/`
 - [ ] `node tests/pages-smoke.mjs` sur l'export `/NovyDeck/` passe sans erreur sur 320, 390, 768, 1024 et 1440 px.
 - [ ] Aucun fichier source mort ni asset orphelin ne subsiste dans `website/launch/`.
 - [ ] `docs/images/`, `main` et `gh-pages` ne sont pas touchés.
+
+---
+
+## 8. Révision v2 — mise en page inspirée de Voltius (Lot 7)
+
+Date : 2026-11-29  
+Statut : Validé par Hatim — évolution de la mise en page conservant tout le contenu actuel (8 fonctionnalités, captures 0.19.5, 2 clips vidéo, compatibilité, FAQ, téléchargement) et la palette Bleu nuit (`#0B0F17` / `#111723` / `#3478F6`). Aucun texte, logo, illustration ou marque de Voltius n’est repris : seuls les principes de composition et de rythme sont transposés.
+
+### Structure validée (dans cet ordre)
+
+1. **Navigation fixe sobre** : logo, `L’application`, `Compatibilité`, `Questions`, `Télécharger`, bouton CTA principal (`Télécharger 0.19.5`), sélecteur `FR/EN` (menu mobile sur `< 900px`).
+2. **Hero centré** :
+   - Petits badges factuels discrets vérifiés dans le dépôt : `Open source · MIT`, `Windows 10/11`, `Écrit en Rust`, `FIFINE D6`.
+   - Grand titre sur 2 lignes (`h1` ~64–72 px desktop, `letter-spacing` négatif léger) dont la 2e partie est en bleu accent `#3478F6` (couleur unie, **aucun dégradé de texte**).
+   - Une phrase d’introduction concise et 2 boutons : `Télécharger 0.19.5` (primaire) et `Voir sur GitHub` (secondaire).
+   - Grande fenêtre de l’application (capture `v0195-main` selon la langue ou aperçu vidéo `v0195-workshop`, cadre fin, rayon `14px`) qui dépasse le bas du premier écran.
+   - Une **seule** lueur bleue très légère et statique derrière cette fenêtre (opacité `<= 0.25`) et une grille de fond très discrète (opacité `<= 0.05`, masquée en fondu sur les bords). Aucune autre lueur ailleurs sur la page.
+3. **Récit au défilement avec le deck 3D (`#story`)** :
+   - Section haute (`≈ 4–5` écrans desktop) : à gauche le `DeckScene` 3D en `position: sticky`, à droite 4 étapes texte courtes qui défilent.
+   - À chaque étape active (pilotée par `IntersectionObserver` / progression de scroll, transitions douces 400–600 ms), le deck 3D réagit :
+     1. Touche illuminée / macro lancée ;
+     2. Touche ON/OFF qui bascule d’état / d’icône ;
+     3. Changement de profil / page (mise en avant d’un autre groupe de touches et orientation) ;
+     4. Changement de thème / couleur du châssis (ex. bleu nuit / graphite clair).
+   - Étape active en blanc (`--text-primary`), les autres atténuées.
+   - Sur `< 900px` et sous `prefers-reduced-motion: reduce` : deck fixe en haut de section (fallback statique sans WebGL sous 900 px) et étapes empilées sans `sticky`.
+4. **Grille des 8 fonctionnalités (`#features`)** :
+   - Cartes sobres (icône `lucide-react` en ligne, titre, 2 lignes), 4 colonnes desktop / 2 tablette / 1 mobile.
+   - Un clic sur une carte sélectionne la vue correspondante et fait défiler vers la section détaillée suivante.
+5. **« L’application en détail » (`#app`)** :
+   - Réutilisation du carrousel actuel (Précédent / Suivant, 8 vues, onglets, points, clavier, swipe, lightbox, 2 clips vidéo lus uniquement lorsque visibles).
+6. **Compatibilité (`#compatibility`), FAQ (`#faq`), Téléchargement (`#download`) et pied de page** :
+   - Tableau de compatibilité actuel (fiches empilées sous 640 px), FAQ `<details>` natifs.
+   - Grand bloc Téléchargement centré : titre, badge/mention version `0.19.5`, bouton installateur + lien ZIP portable / releases + notes de version.
+   - Pied de page sobre.
+
+### Typographie, révélations et garde-fous
+
+- Titres plus grands et serrés (`h1` ~64–72 px desktop, `h2` 36–48 px), corps `17–18 px`.
+- Apparitions au scroll : fondu + `translateY(12px)`, `600 ms`, une seule fois, désactivées sous `prefers-reduced-motion: reduce`. **Aucun contenu caché sans JavaScript** (classe d’animation ajoutée uniquement côté JS).
+- SEO (`metadata`, `canonical`, `google-site-verification`, JSON-LD, `robots`, `sitemap`), accessibilité (focus visible, contraste `>= 4,5:1`, `alt` FR/EN, axe), FR/EN complet et lecture des clips uniquement lorsqu’actifs et visibles restent inchangés.
