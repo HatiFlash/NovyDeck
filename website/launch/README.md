@@ -14,7 +14,7 @@ Le site applique la direction **Bleu nuit** issue de `docs/DESIGN.md` et la spé
 
 ## Captures centralisées
 
-Les chemins, dimensions et textes alternatifs FR/EN des quatre captures de l’application sont centralisés dans `src/components/shots.ts` (`SHOTS`). Pour basculer vers les captures `v0195-*`, il suffit de mettre à jour cette table unique. Les captures affichées proviennent de l’application réelle rendue hors écran, sans deck connecté ; le deck 3D du héros est une illustration distincte.
+Les chemins, dimensions et textes alternatifs FR/EN des huit vues de l’application sont centralisés dans `src/components/shots.ts` (`SHOTS`). Deux vues disposent aussi de clips vidéo FR avec une capture de secours ; les captures des vues « Plugins en bloc » et « Médias et audio » proviennent de versions antérieures. Les captures et clips affichés proviennent de l’application réelle rendue hors écran, sans deck connecté ; le deck 3D du héros est une illustration distincte.
 
 ## Développement et vérification
 
