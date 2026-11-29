@@ -12,15 +12,24 @@
   </p>
 </div>
 
-![Profil de démonstration NovyDeck sur les 15 touches du D6](docs/images/novydeck-main.png)
+![Interface principale NovyDeck 0.19.5 avec le profil de démonstration](docs/images/v0195-main-fr.png)
 
-<sub>Capture réelle de l'interface, rendue hors écran à 2560 × 1600 avec le profil « NovyDeck Demo / README » fourni avec l'application, sans périphérique connecté.</sub>
+<sub>Capture réelle de l'interface (v0.19.5, thème sombre), rendue hors écran à 2560 × 1600 avec le profil de démonstration, sans périphérique connecté.</sub>
 
 ## Vidéo de présentation
 
 [![Voir le film de présentation NovyDeck](docs/media/novydeck-demo-poster.png)](docs/media/novydeck-demo.mp4)
 
 Un film de présentation de 40 s en 1920 × 1080 à 60 i/s, avec son, réalisé avec Remotion et three.js. Il montre le pavé D6 en 3D, de vraies captures de l'interface et une musique synthétisée. Le film publié a été produit hors du dépôt.
+
+## Démos vidéo
+
+Courts extraits de l'interface v0.19.5 (cliquez sur un aperçu pour ouvrir la vidéo MP4).
+
+| Atelier de blocs | Touche ON/OFF | Profils et pages |
+|---|---|---|
+| [![Démo de l'atelier de blocs](docs/media/clips/v0195-workshop-fr.gif)](docs/media/clips/v0195-workshop-fr.mp4) | [![Démo de la touche ON/OFF](docs/media/clips/v0195-onoff-fr.gif)](docs/media/clips/v0195-onoff-fr.mp4) | [![Démo des profils et pages](docs/media/clips/v0195-profiles-fr.gif)](docs/media/clips/v0195-profiles-fr.mp4) |
+| Ajout d'actions et désactivation d'un bloc. | Bascule d'état et d'icône. | Changement de page et de profil (profils de démonstration). |
 
 ## Nouveautés 0.19.5
 
@@ -429,10 +438,20 @@ Fermez FIFINE Control Deck avant d'utiliser le D6 : ce logiciel conserve l'accè
 
 ## Galerie
 
-| Atelier de blocs | Assistant local |
+| Thème sombre (v0.19.5) | Thème clair (v0.19.5) |
 |---|---|
-| ![Macro de cinq blocs et propriétés du raccourci](docs/images/novydeck-block-editor.png) | ![Aperçu d'une macro conditionnelle proposée par les règles locales](docs/images/novydeck-assistant.png) |
-| Modifiez le bloc sélectionné dans le panneau de droite. | Prévisualisez une condition avant son ajout. |
+| ![Interface principale NovyDeck 0.19.5, thème sombre](docs/images/v0195-main-fr.png) | ![Interface principale NovyDeck 0.19.5, thème clair](docs/images/v0195-main-light-fr.png) |
+| Vue principale du pavé en thème sombre. | Vue principale du pavé en thème clair. |
+
+| Atelier de blocs (v0.19.5) | Magasin de plugins (v0.19.5) |
+|---|---|
+| ![Atelier de blocs NovyDeck 0.19.5](docs/images/v0195-workshop-fr.png) | ![Magasin de plugins NovyDeck 0.19.5](docs/images/v0195-store-fr.png) |
+| Composez et modifiez des automatisations par blocs visuels. | Parcourez et gérez les plugins compatibles. |
+
+| Touche ON/OFF (v0.19.5) | Assistant local (v0.19.5) |
+|---|---|
+| ![Éditeur de touche ON/OFF NovyDeck 0.19.5](docs/images/v0195-onoff-fr.png) | ![Assistant local NovyDeck 0.19.5](docs/images/v0195-assistant-fr.png) |
+| Configurez des touches à deux états avec icônes et actions distinctes. | Prévisualisez une macro conditionnelle proposée par les règles locales avant son ajout. |
 
 | Recadrage des médias | Coins arrondis des touches |
 |---|---|
