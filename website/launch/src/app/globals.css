@@ -386,10 +386,11 @@ html.js-reveal-ready [data-reveal].is-revealed {
 }
 
 .hero-title {
-  max-width: 960px;
-  font-size: clamp(36px, 4.8vw, 68px);
+  max-width: 1180px;
+  font-size: clamp(36px, 4.3vw, 62px);
   line-height: 1.06;
   letter-spacing: -0.035em;
+  text-wrap: balance;
   margin-bottom: var(--space-6);
 }
 
