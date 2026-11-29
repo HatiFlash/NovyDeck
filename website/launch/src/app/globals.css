@@ -643,6 +643,42 @@ h3 {
   background-color: var(--sunken);
 }
 
+.app-clip-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background-color: var(--sunken);
+}
+
+.app-clip-wrap video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  background-color: var(--sunken);
+}
+
+.app-clip-toggle {
+  position: absolute;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 34px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background-color: rgba(11, 15, 23, 0.88);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.app-clip-toggle:hover {
+  background-color: var(--raised);
+}
+
 @keyframes app-media-in {
   from {
     opacity: 0;
