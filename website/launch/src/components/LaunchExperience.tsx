@@ -22,6 +22,7 @@ import ClipPlayer from "./ClipPlayer";
 import type { StoryStepIndex } from "./DeckScene";
 import GitHubStars, { useGitHubStars } from "./GitHubStars";
 import StoryMedia from "./StoryMedia";
+import { computeStoryLayers, computeStoryProgress } from "./storyTransition";
 import { LOGO_SHOT, SHOTS, type Locale, type ShotId } from "./shots";
 
 const INSTALLER_URL =
@@ -628,9 +629,12 @@ export default function LaunchExperience({ initialStars = null }: { initialStars
   const [menuOpen, setMenuOpen] = useState(false);
   const [compact, setCompact] = useState(false);
   const [isDesktop, setIsDesktop] = useState(true);
+  const [reducedMotion, setReducedMotion] = useState(false);
   const [show3D, setShow3D] = useState(false);
   const [activeStoryStep, setActiveStoryStep] = useState<StoryStepIndex>(0);
-  const [storyStageSeq, setStoryStageSeq] = useState(0);
+  const [storyProgress, setStoryProgress] = useState(0);
+  const [reducedExitingStep, setReducedExitingStep] = useState<StoryStepIndex | null>(null);
+  const [storyReducedSeq, setStoryReducedSeq] = useState(0);
   const [activeView, setActiveView] = useState<ShotId>("keys");
   const [exitingView, setExitingView] = useState<ShotId | null>(null);
   const [slideDirection, setSlideDirection] = useState<1 | -1>(1);
@@ -642,6 +646,7 @@ export default function LaunchExperience({ initialStars = null }: { initialStars
   const closeLightboxRef = useRef<HTMLButtonElement | null>(null);
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
   const exitTimerRef = useRef<number | null>(null);
+  const storyReducedTimerRef = useRef<number | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const t = CONTENT[lang];
@@ -678,47 +683,49 @@ export default function LaunchExperience({ initialStars = null }: { initialStars
     sync3D();
     desktopQuery.addEventListener("change", sync3D);
 
+    const reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const syncReduced = () => setReducedMotion(reducedQuery.matches);
+    syncReduced();
+    reducedQuery.addEventListener("change", syncReduced);
+
     return () => {
       window.removeEventListener("scroll", onScroll);
       desktopQuery.removeEventListener("change", sync3D);
+      reducedQuery.removeEventListener("change", syncReduced);
+      if (storyReducedTimerRef.current !== null) {
+        window.clearTimeout(storyReducedTimerRef.current);
+      }
     };
   }, []);
 
-  // Scroll-driven active story step (4 steps) for the sticky 3D deck
+  // Scroll-driven continuous story progress (0..3) for smooth desktop crossfades
   useEffect(() => {
+    if (reducedMotion || !isDesktop) return;
     let rafId = 0;
-    const updateActiveStep = () => {
+    const updateStoryScroll = () => {
       rafId = 0;
       const nodes = storyStepRefs.current;
       if (!nodes.length) return;
       const focusY = 68 + (window.innerHeight - 68) * 0.5;
-      let bestIdx = 0;
-      let bestDist = Number.POSITIVE_INFINITY;
+      const centers: number[] = [];
       for (let i = 0; i < nodes.length; i++) {
         const node = nodes[i];
-        if (!node) continue;
+        if (!node) return;
         const rect = node.getBoundingClientRect();
-        const center = rect.top + rect.height * 0.5;
-        const dist = Math.abs(center - focusY);
-        if (dist < bestDist) {
-          bestDist = dist;
-          bestIdx = i;
-        }
+        centers.push(rect.top + rect.height * 0.5);
       }
-      setActiveStoryStep((prev) => {
-        if (prev !== bestIdx) {
-          setStoryStageSeq((seq) => seq + 1);
-        }
-        return bestIdx as StoryStepIndex;
-      });
+      const nextProgress = computeStoryProgress(centers, focusY);
+      setStoryProgress((prev) => (Math.abs(prev - nextProgress) > 0.0005 ? nextProgress : prev));
+      const nextActive = Math.round(nextProgress) as StoryStepIndex;
+      setActiveStoryStep((prev) => (prev !== nextActive ? nextActive : prev));
     };
 
     const scheduleUpdate = () => {
       if (rafId !== 0) return;
-      rafId = window.requestAnimationFrame(updateActiveStep);
+      rafId = window.requestAnimationFrame(updateStoryScroll);
     };
 
-    updateActiveStep();
+    updateStoryScroll();
     window.addEventListener("scroll", scheduleUpdate, { passive: true });
     window.addEventListener("resize", scheduleUpdate, { passive: true });
     return () => {
@@ -726,7 +733,38 @@ export default function LaunchExperience({ initialStars = null }: { initialStars
       window.removeEventListener("scroll", scheduleUpdate);
       window.removeEventListener("resize", scheduleUpdate);
     };
-  }, []);
+  }, [reducedMotion, isDesktop]);
+
+  const selectStoryStep = useCallback(
+    (stepIdx: StoryStepIndex) => {
+      if (isDesktop && !reducedMotion) {
+        const node = storyStepRefs.current[stepIdx];
+        if (node) {
+          const rect = node.getBoundingClientRect();
+          const focusY = 68 + (window.innerHeight - 68) * 0.5;
+          const targetY = window.scrollY + rect.top + rect.height * 0.5 - focusY;
+          window.scrollTo({ top: Math.max(0, targetY), behavior: "smooth" });
+        }
+        return;
+      }
+      setActiveStoryStep((prev) => {
+        if (prev === stepIdx) return prev;
+        if (reducedMotion && isDesktop) {
+          setReducedExitingStep(prev);
+          setStoryReducedSeq((seq) => seq + 1);
+          if (storyReducedTimerRef.current !== null) {
+            window.clearTimeout(storyReducedTimerRef.current);
+          }
+          storyReducedTimerRef.current = window.setTimeout(() => {
+            setReducedExitingStep(null);
+            storyReducedTimerRef.current = null;
+          }, 200);
+        }
+        return stepIdx;
+      });
+    },
+    [isDesktop, reducedMotion]
+  );
 
   // Progressive scroll reveal: no content is ever hidden without JS or under reduced-motion
   useEffect(() => {
@@ -1055,26 +1093,82 @@ export default function LaunchExperience({ initialStars = null }: { initialStars
                 <div
                   className="story-stage"
                   data-story-step={activeStoryStep}
+                  data-story-progress={reducedMotion ? String(activeStoryStep) : storyProgress.toFixed(3)}
                 >
-                  <div
-                    key={activeStoryStep}
-                    className={
-                      storyStageSeq > 0
-                        ? "story-stage-panel is-entering"
-                        : "story-stage-panel"
-                    }
-                  >
-                    <StoryMedia
-                      stepIndex={activeStoryStep}
-                      isActive
-                      lang={lang}
-                      show3D={show3D}
-                      deckHint={t.deckHint}
-                      playClipLabel={t.playClip}
-                      pauseClipLabel={t.pauseClip}
-                      onDeckPointerMove={handleDeckPointer}
-                      onDeckPointerLeave={handleDeckPointerLeave}
-                    />
+                  <div className="story-stage-viewport">
+                    {reducedMotion ? (
+                      <>
+                        {reducedExitingStep !== null && reducedExitingStep !== activeStoryStep && (
+                          <div
+                            key={`reduced-exit-${reducedExitingStep}`}
+                            className="story-stage-layer is-exiting-reduced"
+                            data-story-layer={reducedExitingStep}
+                            style={{ zIndex: 1 }}
+                          >
+                            <StoryMedia
+                              stepIndex={reducedExitingStep}
+                              isActive={false}
+                              isVisible
+                              lang={lang}
+                              show3D={show3D}
+                              deckHint={t.deckHint}
+                              playClipLabel={t.playClip}
+                              pauseClipLabel={t.pauseClip}
+                            />
+                          </div>
+                        )}
+                        <div
+                          key={`reduced-active-${activeStoryStep}`}
+                          className={
+                            storyReducedSeq > 0
+                              ? "story-stage-layer is-entering-reduced"
+                              : "story-stage-layer"
+                          }
+                          data-story-layer={activeStoryStep}
+                          style={{ zIndex: 2 }}
+                        >
+                          <StoryMedia
+                            stepIndex={activeStoryStep}
+                            isActive
+                            isVisible
+                            lang={lang}
+                            show3D={show3D}
+                            deckHint={t.deckHint}
+                            playClipLabel={t.playClip}
+                            pauseClipLabel={t.pauseClip}
+                            onDeckPointerMove={handleDeckPointer}
+                            onDeckPointerLeave={handleDeckPointerLeave}
+                          />
+                        </div>
+                      </>
+                    ) : (
+                      computeStoryLayers(storyProgress).map((layer) => (
+                        <div
+                          key={layer.stepIndex}
+                          className="story-stage-layer"
+                          data-story-layer={layer.stepIndex}
+                          style={{
+                            opacity: layer.opacity,
+                            transform: `translate3d(0, ${layer.translateY.toFixed(2)}px, 0) scale(${layer.scale.toFixed(4)})`,
+                            zIndex: layer.zIndex,
+                            pointerEvents: layer.isPrimary ? "auto" : "none",
+                          }}
+                        >
+                          <StoryMedia
+                            stepIndex={layer.stepIndex}
+                            isActive={layer.isPrimary}
+                            isVisible={layer.opacity > 0}
+                            lang={lang}
+                            show3D={show3D}
+                            deckHint={t.deckHint}
+                            playClipLabel={t.playClip}
+                            pauseClipLabel={t.pauseClip}
+                            onDeckPointerMove={layer.isPrimary ? handleDeckPointer : undefined}
+                            onDeckPointerLeave={layer.isPrimary ? handleDeckPointerLeave : undefined}
+                          />
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
               )}
@@ -1091,12 +1185,7 @@ export default function LaunchExperience({ initialStars = null }: { initialStars
                       }}
                       data-step-index={idx}
                       className={isActive ? "story-step is-active" : "story-step"}
-                      onClick={() => {
-                        setActiveStoryStep((prev) => {
-                          if (prev !== stepIdx) setStoryStageSeq((seq) => seq + 1);
-                          return stepIdx;
-                        });
-                      }}
+                      onClick={() => selectStoryStep(stepIdx)}
                     >
                       <h3>{step.title}</h3>
                       <p>{step.body}</p>

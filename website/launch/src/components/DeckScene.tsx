@@ -304,15 +304,17 @@ function CameraRig() {
 export default function DeckScene({
   label = "Illustration 3D du FIFINE D6",
   activeStep = 0,
+  paused = false,
 }: {
   label?: string;
   activeStep?: StoryStepIndex;
+  paused?: boolean;
 }) {
   return (
     <Canvas
       aria-label={label}
       role="img"
-      frameloop="always"
+      frameloop={paused ? "demand" : "always"}
       dpr={[1, 1.6]}
       camera={{ position: [0, 2.5, 11.8], fov: 30, near: 0.1, far: 60 }}
       gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: "low-power" }}
