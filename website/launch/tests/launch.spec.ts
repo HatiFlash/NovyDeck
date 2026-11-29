@@ -30,15 +30,22 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       ).toBe(true);
     }
 
-    // Step through all 8 views via Next button and check image decode + height stability
+    // Step through all 8 views via Next button and check media + height stability
     await page.locator("#app").scrollIntoViewIfNeeded();
     const nextBtn = page.getByRole("button", { name: "Suivant" });
     const heights: number[] = [];
     for (let i = 0; i < VIEW_COUNT; i++) {
       await expect(page.locator(".app-step-counter")).toHaveText(`${i + 1} / ${VIEW_COUNT}`);
-      const img = page.locator("[role='tabpanel'] .app-shot-button img").last();
-      await expect.poll(() => img.evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-      expect(await img.evaluate((node) => getComputedStyle(node).objectFit)).toBe("contain");
+      if (i === 1 || i === 2) {
+        const video = page.locator("[role='tabpanel'] video").last();
+        await expect(video).toBeVisible();
+        await expect(video).toHaveAttribute("preload", "none");
+        expect(await video.evaluate((node) => getComputedStyle(node).objectFit)).toBe("contain");
+      } else {
+        const img = page.locator("[role='tabpanel'] .app-shot-button img").last();
+        await expect.poll(() => img.evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+        expect(await img.evaluate((node) => getComputedStyle(node).objectFit)).toBe("contain");
+      }
       const box = await page.locator(".app-panel").boundingBox();
       if (box) heights.push(box.height);
       await nextBtn.click();
@@ -104,7 +111,8 @@ test("language, step-by-step controls, keyboard tablist, lightbox, FAQ and axe",
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Control a stream deck");
   await page.locator("#tab-onoff").click();
-  await expect(page.locator("[role='tabpanel'] .app-shot-button img").last()).toHaveAttribute("src", /v0195-onoff-en/);
+  await expect(page.locator("[role='tabpanel'] video").last()).toHaveAttribute("poster", /v0195-onoff-fr\.webp/);
+  await expect(page.locator(".app-provenance")).toContainText("Interface shown in French.");
 
   // Accessibility audit
   const results = await new AxeBuilder({ page })

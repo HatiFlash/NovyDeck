@@ -14,6 +14,7 @@ export interface ShotClip {
   mp4?: string;
   webm?: string;
   poster: string;
+  ariaLabel: Record<Locale, string>;
   width: number;
   height: number;
 }
@@ -34,8 +35,7 @@ export const LOGO_SHOT = {
 } as const;
 
 /**
- * Table unique des captures de l'application (rendu hors écran FR/EN).
- * Le champ optionnel `clip` reste vide tant que les clips vidéo ne sont pas livrés.
+ * Table unique des captures et extraits vidéo de l'application (rendu hors écran FR/EN).
  */
 export const SHOTS: Record<ShotId, ShotEntry> = {
   keys: {
@@ -59,6 +59,21 @@ export const SHOTS: Record<ShotId, ShotEntry> = {
       fr: "Atelier de blocs NovyDeck 0.19.5 en français avec séquences, conditions et cartes d’actions, rendu hors écran.",
       en: "NovyDeck 0.19.5 Block Workshop in English showing sequences, conditions and action cards, rendered off-screen.",
     },
+    caption: {
+      fr: "Extrait vidéo de l’app réelle, rendu hors écran.",
+      en: "Actual app clip, off-screen. Interface shown in French.",
+    },
+    clip: {
+      webm: "assets/clips/v0195-workshop-fr.webm",
+      mp4: "assets/clips/v0195-workshop-fr.mp4",
+      poster: "assets/clips/v0195-workshop-fr.webp",
+      ariaLabel: {
+        fr: "Aperçu vidéo de l’Atelier de blocs NovyDeck 0.19.5 : ajout et organisation de blocs d’actions dans une macro.",
+        en: "Video preview of the NovyDeck 0.19.5 Block Workshop: adding and arranging action blocks in a macro (interface shown in French).",
+      },
+      width: 1600,
+      height: 1000,
+    },
     width: 1920,
     height: 1080,
   },
@@ -70,6 +85,21 @@ export const SHOTS: Record<ShotId, ShotEntry> = {
     alt: {
       fr: "Éditeur de touche ON/OFF NovyDeck 0.19.5 en français avec cartes 1er appui et 2e appui, rendu hors écran.",
       en: "NovyDeck 0.19.5 ON/OFF key editor in English showing First press and Second press cards, rendered off-screen.",
+    },
+    caption: {
+      fr: "Extrait vidéo de l’app réelle, rendu hors écran.",
+      en: "Actual app clip, off-screen. Interface shown in French.",
+    },
+    clip: {
+      webm: "assets/clips/v0195-onoff-fr.webm",
+      mp4: "assets/clips/v0195-onoff-fr.mp4",
+      poster: "assets/clips/v0195-onoff-fr.webp",
+      ariaLabel: {
+        fr: "Aperçu vidéo de l’éditeur de touche ON/OFF NovyDeck 0.19.5 : configuration des cartes 1er appui et 2e appui.",
+        en: "Video preview of the NovyDeck 0.19.5 ON/OFF key editor: configuring First press and Second press cards (interface shown in French).",
+      },
+      width: 1600,
+      height: 1000,
     },
     width: 1920,
     height: 1080,

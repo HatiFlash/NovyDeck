@@ -82,6 +82,13 @@ export default function ClipPlayer({
     }
   }, [shouldPlay]);
 
+  useEffect(() => {
+    const video = videoRef.current;
+    return () => {
+      video?.pause();
+    };
+  }, []);
+
   const handleToggle = () => {
     if (reducedMotion) {
       setUserPlayingOverride((prev) => !prev);
