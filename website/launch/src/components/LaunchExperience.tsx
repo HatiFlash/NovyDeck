@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import {
   ArrowUpRight,
   Blocks,
@@ -21,9 +20,8 @@ import {
 } from "lucide-react";
 import ClipPlayer from "./ClipPlayer";
 import type { StoryStepIndex } from "./DeckScene";
+import StoryMedia from "./StoryMedia";
 import { LOGO_SHOT, SHOTS, type Locale, type ShotId } from "./shots";
-
-const DeckScene = dynamic(() => import("./DeckScene"), { ssr: false });
 
 const INSTALLER_URL =
   "https://github.com/HatiFlash/NovyDeck/releases/download/v0.19.5/NovyDeck-0.19.5-Setup.exe";
@@ -623,44 +621,14 @@ const CONTENT: Record<Locale, LocaleContent> = {
   },
 };
 
-const STATIC_KEYS = Array.from(
-  { length: 15 },
-  (_, i) => `assets/key-${String(i).padStart(2, "0")}.webp`
-);
-
-function StaticDeck({ label, activeStep }: { label: string; activeStep: StoryStepIndex }) {
-  const shift = activeStep >= 2 ? 5 : 0;
-  return (
-    <div className="static-deck" role="img" aria-label={label} data-step={activeStep}>
-      <div className={activeStep === 3 ? "static-keys is-light-chassis" : "static-keys"}>
-        {STATIC_KEYS.map((_, i) => {
-          const src = STATIC_KEYS[(i + shift) % 15];
-          const isLit =
-            (activeStep === 0 && i === 6) ||
-            (activeStep === 1 && i === 7) ||
-            (activeStep === 2 && i < 5) ||
-            (activeStep === 3 && i === 12);
-          return (
-            <img
-              key={i}
-              src={src}
-              alt=""
-              loading="eager"
-              className={isLit ? "is-lit" : undefined}
-            />
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 export default function LaunchExperience() {
   const [lang, setLang] = useState<Locale>("fr");
   const [menuOpen, setMenuOpen] = useState(false);
   const [compact, setCompact] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(true);
   const [show3D, setShow3D] = useState(false);
   const [activeStoryStep, setActiveStoryStep] = useState<StoryStepIndex>(0);
+  const [storyStageSeq, setStoryStageSeq] = useState(0);
   const [activeView, setActiveView] = useState<ShotId>("keys");
   const [exitingView, setExitingView] = useState<ShotId | null>(null);
   const [slideDirection, setSlideDirection] = useState<1 | -1>(1);
@@ -692,7 +660,9 @@ export default function LaunchExperience() {
 
     const desktopQuery = window.matchMedia("(min-width: 900px)");
     const sync3D = () => {
-      if (!desktopQuery.matches) {
+      const desktop = desktopQuery.matches;
+      setIsDesktop(desktop);
+      if (!desktop) {
         setShow3D(false);
         return;
       }
@@ -733,7 +703,12 @@ export default function LaunchExperience() {
           bestIdx = i;
         }
       }
-      setActiveStoryStep(bestIdx as StoryStepIndex);
+      setActiveStoryStep((prev) => {
+        if (prev !== bestIdx) {
+          setStoryStageSeq((seq) => seq + 1);
+        }
+        return bestIdx as StoryStepIndex;
+      });
     };
 
     const scheduleUpdate = () => {
@@ -1076,24 +1051,38 @@ export default function LaunchExperience() {
             </div>
 
             <div className="story-layout">
-              <div
-                className="story-stage"
-                data-story-step={activeStoryStep}
-                onPointerMove={handleDeckPointer}
-                onPointerLeave={handleDeckPointerLeave}
-              >
-                <div className="stage-deck">
-                  {show3D ? (
-                    <DeckScene label={t.deckHint} activeStep={activeStoryStep} />
-                  ) : (
-                    <StaticDeck label={t.deckHint} activeStep={activeStoryStep} />
-                  )}
+              {isDesktop && (
+                <div
+                  className="story-stage"
+                  data-story-step={activeStoryStep}
+                >
+                  <div
+                    key={activeStoryStep}
+                    className={
+                      storyStageSeq > 0
+                        ? "story-stage-panel is-entering"
+                        : "story-stage-panel"
+                    }
+                  >
+                    <StoryMedia
+                      stepIndex={activeStoryStep}
+                      isActive
+                      lang={lang}
+                      show3D={show3D}
+                      deckHint={t.deckHint}
+                      playClipLabel={t.playClip}
+                      pauseClipLabel={t.pauseClip}
+                      onDeckPointerMove={handleDeckPointer}
+                      onDeckPointerLeave={handleDeckPointerLeave}
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="story-steps">
                 {t.storySteps.map((step, idx) => {
-                  const isActive = activeStoryStep === idx;
+                  const stepIdx = idx as StoryStepIndex;
+                  const isActive = activeStoryStep === stepIdx;
                   return (
                     <article
                       key={step.id}
@@ -1102,10 +1091,28 @@ export default function LaunchExperience() {
                       }}
                       data-step-index={idx}
                       className={isActive ? "story-step is-active" : "story-step"}
-                      onClick={() => setActiveStoryStep(idx as StoryStepIndex)}
+                      onClick={() => {
+                        setActiveStoryStep((prev) => {
+                          if (prev !== stepIdx) setStoryStageSeq((seq) => seq + 1);
+                          return stepIdx;
+                        });
+                      }}
                     >
                       <h3>{step.title}</h3>
                       <p>{step.body}</p>
+                      {!isDesktop && (
+                        <div className="story-step-media">
+                          <StoryMedia
+                            stepIndex={stepIdx}
+                            isActive={isActive}
+                            lang={lang}
+                            show3D={false}
+                            deckHint={t.deckHint}
+                            playClipLabel={t.playClip}
+                            pauseClipLabel={t.pauseClip}
+                          />
+                        </div>
+                      )}
                     </article>
                   );
                 })}

@@ -486,6 +486,148 @@ html.js-reveal-ready [data-reveal].is-revealed {
   padding: 0;
 }
 
+.story-stage-panel {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.story-stage-panel.is-entering {
+  animation: story-stage-in 450ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.story-media-shell {
+  width: 100%;
+  max-height: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.story-window {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  max-height: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background-color: var(--sunken);
+  overflow: hidden;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+}
+
+.story-window img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  background-color: var(--sunken);
+}
+
+.story-media-note {
+  width: 100%;
+  font-size: 13px;
+  color: var(--text-tertiary);
+  text-align: left;
+}
+
+.story-window-profiles {
+  overflow: hidden;
+}
+
+.story-kenburns-img {
+  transform-origin: 18% 24%;
+  will-change: transform;
+}
+
+.story-kenburns-img.is-active {
+  animation: story-profiles-kenburns 8s ease-in-out infinite alternate;
+}
+
+.story-window-theme {
+  position: relative;
+}
+
+.story-theme-base {
+  width: 100%;
+  height: 100%;
+}
+
+.story-theme-light {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  clip-path: inset(0 100% 0 0);
+  will-change: clip-path;
+}
+
+.story-theme-light.is-active {
+  animation: story-theme-sweep 6.8s cubic-bezier(0.2, 0.7, 0.2, 1) infinite;
+}
+
+.story-theme-toggle {
+  display: none;
+}
+
+.story-step-media {
+  margin-top: var(--space-4);
+  width: 100%;
+}
+
+@keyframes story-stage-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes story-stage-reduced {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes story-profiles-kenburns {
+  0% {
+    transform: scale(1);
+  }
+  100% {
+    transform: scale(1.038);
+  }
+}
+
+@keyframes story-theme-sweep {
+  0% {
+    clip-path: inset(0 100% 0 0);
+  }
+  13.235% {
+    clip-path: inset(0 0% 0 0);
+  }
+  50% {
+    clip-path: inset(0 0% 0 0);
+  }
+  63.235% {
+    clip-path: inset(0 100% 0 0);
+  }
+  100% {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
 .stage-deck {
   width: 100%;
   max-width: 100%;
@@ -1375,22 +1517,19 @@ html.js-reveal-ready [data-reveal].is-revealed {
     display: flex;
   }
 
-  /* Mobile: static deck at top of section, stacked steps, no sticky */
+  /* Mobile: stacked steps with inline media below each step, no sticky or WebGL */
   .story-layout {
     grid-template-columns: 1fr;
-    gap: var(--space-8);
+    gap: var(--space-6);
   }
 
   .story-stage {
-    position: static;
-    height: auto;
-    min-height: 0;
-    max-height: none;
+    display: none;
   }
 
   .stage-deck {
-    height: 260px;
-    min-height: 240px;
+    height: 220px;
+    min-height: 200px;
   }
 
   .story-steps {
@@ -1594,5 +1733,46 @@ html.js-reveal-ready [data-reveal].is-revealed {
   .app-media-layer.is-entering,
   .app-panel-copy.is-entering {
     animation: app-reduced-fade 120ms ease both;
+  }
+
+  .story-stage-panel.is-entering {
+    animation: story-stage-reduced 120ms ease both;
+  }
+
+  .story-kenburns-img.is-active {
+    animation: none;
+    transform: none;
+  }
+
+  .story-theme-light,
+  .story-theme-light.is-active {
+    animation: none;
+    clip-path: none;
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+
+  .story-window-theme.is-reduced-light .story-theme-light {
+    opacity: 1;
+  }
+
+  .story-theme-toggle {
+    display: inline-flex;
+    position: absolute;
+    right: var(--space-3);
+    bottom: var(--space-3);
+    align-items: center;
+    min-height: 34px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background-color: rgba(11, 15, 23, 0.88);
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .story-theme-toggle:hover {
+    background-color: var(--raised);
   }
 }

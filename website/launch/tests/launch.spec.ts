@@ -66,7 +66,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       await expect(page.locator(".stage-deck canvas")).toHaveCount(0);
       await expect(page.locator(".static-deck")).toHaveAttribute("aria-label", "Illustration 3D du FIFINE D6");
     } else {
-      await page.locator("#story").scrollIntoViewIfNeeded();
+      await page.locator(".story-step[data-step-index='0']").scrollIntoViewIfNeeded();
       await expect(page.locator(".stage-deck canvas")).toBeVisible({ timeout: 15_000 });
       await expect(page.locator(".stage-deck [role='img']").first()).toHaveAttribute(
         "aria-label",
@@ -147,7 +147,7 @@ test("WebGL fits sticky story stage, centered hero with app window and Bleu nuit
   expect(await page.locator(".hero-inner").evaluate((el) => getComputedStyle(el).textAlign)).toBe("center");
   const heroWindowBox = await page.locator(".hero-window").boundingBox();
   expect(heroWindowBox?.width).toBeGreaterThan(800);
-  await page.locator("#story").scrollIntoViewIfNeeded();
+  await page.locator(".story-step[data-step-index='0']").scrollIntoViewIfNeeded();
   expect(await page.locator(".story-stage").evaluate((el) => getComputedStyle(el).position)).toBe("sticky");
   const canvas = page.locator(".stage-deck canvas");
   await expect(canvas).toBeVisible();

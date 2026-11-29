@@ -130,7 +130,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       }
     }
 
-    // Story section: 4 steps + deck state changes on scroll/click
+    // Story section: 4 steps + stage media switches per step (step 1 = 3D canvas, steps 2-4 = v0195 clip/captures)
     const storyStepsCount = await page.locator(".story-step").count();
     if (storyStepsCount !== 4) {
       problems.push(`expected 4 story steps, got ${storyStepsCount}`);
@@ -141,16 +141,66 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       await stepEl.scrollIntoViewIfNeeded();
       if (width < 900) {
         await stepEl.click();
+        await page.waitForTimeout(120);
       } else {
         // Center step near 45% of viewport to trigger scroll observer
         await stepEl.evaluate((el) => {
           const rect = el.getBoundingClientRect();
           window.scrollTo({ top: window.scrollY + rect.top + rect.height * 0.5 - window.innerHeight * 0.45, behavior: "instant" });
         });
-        await page.waitForTimeout(120);
+        await page.waitForTimeout(200);
       }
       const activeStep = await page.locator("#story").getAttribute("data-story-step");
       if (activeStep) seenSteps.add(activeStep);
+
+      if (width >= 900) {
+        const visibleMediaCount = await page.locator("#story .story-stage [data-story-media]").count();
+        if (visibleMediaCount !== 1) {
+          problems.push(`story step ${idx}: expected 1 media source in stage, got ${visibleMediaCount}`);
+        }
+        const canvasCount = await page.locator("#story canvas").count();
+        const videoCount = await page.locator("#story video").count();
+        if (idx === 0) {
+          await page.locator("#story .stage-deck canvas").waitFor({ timeout: 15_000 });
+          if (videoCount !== 0) problems.push(`story step 0 should not mount video, got ${videoCount}`);
+        } else if (idx === 1) {
+          if (canvasCount !== 0) problems.push(`story step 1 should unmount WebGL canvas, got ${canvasCount}`);
+          const vid = page.locator("#story [data-story-media='onoff'] video");
+          await vid.waitFor({ timeout: 5_000 });
+          const poster = (await vid.getAttribute("poster")) || "";
+          const preload = (await vid.getAttribute("preload")) || "";
+          if (!poster.includes("v0195-onoff-fr.webp") || preload !== "none") {
+            problems.push(`story step 1 unexpected video attrs: poster=${poster}, preload=${preload}`);
+          }
+        } else if (idx === 2) {
+          if (canvasCount !== 0) problems.push(`story step 2 should unmount WebGL canvas, got ${canvasCount}`);
+          if (videoCount !== 0) problems.push(`story step 2 should not have active video, got ${videoCount}`);
+          const imgSrc = (await page.locator("#story [data-story-media='profiles'] img").getAttribute("src")) || "";
+          if (!imgSrc.includes("v0195-main-fr.webp")) {
+            problems.push(`story step 2 unexpected img src: ${imgSrc}`);
+          }
+        } else if (idx === 3) {
+          if (canvasCount !== 0) problems.push(`story step 3 should unmount WebGL canvas, got ${canvasCount}`);
+          if (videoCount !== 0) problems.push(`story step 3 should not have active video, got ${videoCount}`);
+          const baseSrc = (await page.locator("#story [data-story-media='theme'] img.story-theme-base").getAttribute("src")) || "";
+          const lightSrc = (await page.locator("#story [data-story-media='theme'] img.story-theme-light").getAttribute("src")) || "";
+          if (!baseSrc.includes("v0195-main-fr.webp") || !lightSrc.includes("v0195-main-light-fr.webp")) {
+            problems.push(`story step 3 unexpected theme imgs: ${baseSrc}, ${lightSrc}`);
+          }
+        }
+      } else {
+        if (await page.locator("#story canvas").count()) {
+          problems.push(`story mobile step ${idx}: WebGL canvas should not mount`);
+        }
+        if (idx !== 1) {
+          const allPaused = await page.locator("#story video").evaluateAll((nodes) =>
+            nodes.every((v) => v instanceof HTMLVideoElement && v.paused)
+          );
+          if (!allPaused) {
+            problems.push(`story mobile step ${idx}: video should be paused outside step 2`);
+          }
+        }
+      }
     }
     if (seenSteps.size < 4) {
       problems.push(`story deck did not cycle all 4 steps, saw: ${[...seenSteps].join(",")}`);
@@ -260,7 +310,9 @@ for (const width of [320, 390, 768, 1024, 1440]) {
         problems.push(`unexpected static deck aria-label FR: ${staticLabel}`);
       }
     } else {
-      await page.locator("#story").scrollIntoViewIfNeeded();
+      const step0 = page.locator(".story-step[data-step-index='0']");
+      await step0.scrollIntoViewIfNeeded();
+      await step0.click();
       await page.locator(".stage-deck canvas").waitFor({ timeout: 15_000 });
       const deckLabel = await page.locator(".stage-deck [role='img']").first().getAttribute("aria-label");
       if (deckLabel !== "Illustration 3D du FIFINE D6") {
@@ -275,6 +327,15 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     const heroEnSrc = await page.locator(".hero-window img").getAttribute("src");
     if (!heroEnSrc || !heroEnSrc.includes("v0195-main-en.webp")) {
       problems.push(`hero window image EN mismatch: ${heroEnSrc}`);
+    }
+
+    // EN story step 2 French-UI note
+    await page.locator(".story-step[data-step-index='1']").scrollIntoViewIfNeeded();
+    await page.locator(".story-step[data-step-index='1']").click();
+    await page.waitForTimeout(120);
+    const storyEnNote = (await page.locator("#story .story-media-note").first().textContent()) || "";
+    if (!storyEnNote.includes("Interface shown in French.")) {
+      problems.push(`story EN step 2 missing French-UI note: ${storyEnNote}`);
     }
 
     await page.locator("#app").scrollIntoViewIfNeeded();
