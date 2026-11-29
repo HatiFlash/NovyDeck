@@ -334,15 +334,9 @@ const CONTENT: Record<Locale, LocaleContent> = {
       },
       {
         item: "macOS et Linux",
-        status: "Non pris en charge",
+        status: "Non pris en charge pour l’instant",
         kind: "unsupported",
         notes: "Dépendances Windows natives (HID, DPAPI, Job objects).",
-      },
-      {
-        item: "Plugins Elgato chiffrés",
-        status: "Non pris en charge",
-        kind: "unsupported",
-        notes: "Les plugins ouverts fonctionnent selon le plugin ; les archives chiffrées sont refusées.",
       },
     ],
     faqTitle: "Questions fréquentes",
@@ -575,15 +569,9 @@ const CONTENT: Record<Locale, LocaleContent> = {
       },
       {
         item: "macOS & Linux",
-        status: "Not supported",
+        status: "Not supported yet",
         kind: "unsupported",
         notes: "Relies on native Windows APIs (HID, DPAPI, Job objects).",
-      },
-      {
-        item: "Encrypted Elgato plugins",
-        status: "Not supported",
-        kind: "unsupported",
-        notes: "Open plugins work depending on the plugin; encrypted archives are rejected.",
       },
     ],
     faqTitle: "Frequently asked questions",
