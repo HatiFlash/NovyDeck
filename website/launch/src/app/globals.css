@@ -475,10 +475,9 @@ html.js-reveal-ready [data-reveal].is-revealed {
   align-items: center;
   justify-content: center;
   min-width: 0;
-  background-color: var(--surface);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-lg);
-  padding: var(--space-4);
+  background: transparent;
+  border: 0;
+  padding: 0;
 }
 
 .stage-deck {
