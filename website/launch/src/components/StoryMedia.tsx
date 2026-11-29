@@ -113,7 +113,7 @@ export default function StoryMedia({
             alt={mainShot.alt[lang]}
             width={mainShot.width}
             height={mainShot.height}
-            loading="lazy"
+            loading={isActive ? "eager" : "lazy"}
           />
         </figure>
       </div>
@@ -137,7 +137,7 @@ export default function StoryMedia({
           alt={darkShot.alt[lang]}
           width={darkShot.width}
           height={darkShot.height}
-          loading="lazy"
+          loading={isActive ? "eager" : "lazy"}
         />
         <img
           className={isActive ? "story-theme-light is-active" : "story-theme-light"}
@@ -145,7 +145,7 @@ export default function StoryMedia({
           alt={lightShot.alt[lang]}
           width={lightShot.width}
           height={lightShot.height}
-          loading="lazy"
+          loading={isActive ? "eager" : "lazy"}
         />
         <button
           type="button"
