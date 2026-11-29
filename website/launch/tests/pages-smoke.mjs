@@ -472,7 +472,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await page.emulateMedia({ reducedMotion: "reduce" });
   page.on("request", (req) => {
-    if (/\.(webm|mp4)(\?|$)/i.test(req.url())) videoRequests.push(req.url());
+    if (/assets\/clips\/.*\.(webm|mp4)(\?|$)/i.test(req.url())) videoRequests.push(req.url());
   });
   page.on("pageerror", (error) => reducedProblems.push(`JS ${error.message}`));
   try {

@@ -25,12 +25,11 @@ function getNavigatorConnection(): NetworkConnectionLike | null {
   return nav.connection ?? nav.mozConnection ?? nav.webkitConnection ?? null;
 }
 
-function selectMotionUrl(locale: Locale, video: HTMLVideoElement): string {
-  const motion = HERO_MOTION[locale];
-  if (motion.webm && video.canPlayType("video/webm") !== "") {
-    return motion.webm;
-  }
-  return motion.mp4;
+const BASE_PATH = (process.env.NEXT_PUBLIC_SITE_BASE_PATH || "").replace(/\/+$/, "");
+
+function withBasePath(assetPath: string): string {
+  const clean = assetPath.replace(/^\/+/, "");
+  return BASE_PATH ? `${BASE_PATH}/${clean}` : clean;
 }
 
 export default function HeroWindowPlayer({
@@ -39,6 +38,9 @@ export default function HeroWindowPlayer({
   pauseLabel,
 }: HeroWindowPlayerProps) {
   const motion = HERO_MOTION[locale];
+  const posterSrc = withBasePath(motion.poster);
+  const webmSrc = withBasePath(motion.webm);
+  const mp4Src = withBasePath(motion.mp4);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const loadedLocaleRef = useRef<Locale | null>(null);
@@ -51,6 +53,7 @@ export default function HeroWindowPlayer({
   const [userPaused, setUserPaused] = useState(false);
   const [userPlayingOverride, setUserPlayingOverride] = useState(false);
   const [videoReady, setVideoReady] = useState(false);
+  const [playbackBlocked, setPlaybackBlocked] = useState(false);
 
   const shouldPlayRef = useRef(false);
 
@@ -138,26 +141,43 @@ export default function HeroWindowPlayer({
       if (loadedLocaleRef.current && loadedLocaleRef.current !== locale) {
         loadedLocaleRef.current = null;
         setVideoReady(false);
+        setPlaybackBlocked(false);
       }
       return;
     }
 
     if (loadedLocaleRef.current !== locale) {
-      const nextSrc = selectMotionUrl(locale, video);
       loadedLocaleRef.current = locale;
       setVideoReady(false);
+      setPlaybackBlocked(false);
       video.preload = "auto";
-      video.src = nextSrc;
       video.load();
     }
 
+    let cancelled = false;
     const playPromise = video.play();
-    if (playPromise && typeof playPromise.catch === "function") {
-      playPromise.catch(() => {});
-    }
-    if (video.readyState >= 2) {
+    if (playPromise && typeof playPromise.then === "function") {
+      playPromise
+        .then(() => {
+          if (cancelled) return;
+          setPlaybackBlocked(false);
+          if (video.readyState >= 2) {
+            setVideoReady(true);
+          }
+        })
+        .catch((err: unknown) => {
+          if (cancelled || !shouldPlayRef.current) return;
+          console.warn("[HeroWindowPlayer] video.play() rejected:", err);
+          setPlaybackBlocked(true);
+          setVideoReady(false);
+        });
+    } else if (video.readyState >= 2) {
       setVideoReady(true);
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, [shouldPlay, locale]);
 
   // Pause video on unmount
@@ -169,75 +189,119 @@ export default function HeroWindowPlayer({
   }, []);
 
   const handleVideoReady = () => {
-    if (shouldPlayRef.current) {
+    if (shouldPlayRef.current && !videoRef.current?.paused) {
+      setPlaybackBlocked(false);
       setVideoReady(true);
     }
   };
 
+  const handleVideoError = () => {
+    if (!shouldPlayRef.current) return;
+    const mediaError = videoRef.current?.error;
+    console.warn(
+      "[HeroWindowPlayer] video playback error:",
+      mediaError?.message || mediaError?.code || "unknown"
+    );
+    setPlaybackBlocked(true);
+    setVideoReady(false);
+  };
+
   const handleTogglePlay = () => {
-    if (constrainedNetwork) return;
-    if (reducedMotion) {
+    const video = videoRef.current;
+    if (playbackBlocked) {
+      setPlaybackBlocked(false);
+      setUserPaused(false);
+      if (constrainedNetwork) {
+        setUserPlayingOverride(true);
+      }
+      if (video) {
+        video.preload = "auto";
+        if (loadedLocaleRef.current !== locale) {
+          loadedLocaleRef.current = locale;
+          video.load();
+        }
+        const playPromise = video.play();
+        if (playPromise && typeof playPromise.then === "function") {
+          playPromise
+            .then(() => {
+              setPlaybackBlocked(false);
+              if (video.readyState >= 2) {
+                setVideoReady(true);
+              }
+            })
+            .catch((err: unknown) => {
+              console.warn("[HeroWindowPlayer] video.play() rejected on click:", err);
+              setPlaybackBlocked(true);
+              setVideoReady(false);
+            });
+        }
+      }
+      return;
+    }
+    if (constrainedNetwork) {
       setUserPlayingOverride((prev) => !prev);
     } else {
       setUserPaused((prev) => !prev);
     }
   };
 
+  const isPlaying = shouldPlay && !playbackBlocked;
   const showVideoLayer =
-    videoReady && !constrainedNetwork && (!reducedMotion || userPlayingOverride);
+    videoReady && !playbackBlocked && (!constrainedNetwork || userPlayingOverride);
 
   return (
     <div
       ref={wrapRef}
       className="hero-window-wrap"
       data-hero-locale={locale}
-      data-hero-playing={shouldPlay ? "true" : "false"}
+      data-hero-playing={isPlaying ? "true" : "false"}
       data-hero-constrained={constrainedNetwork ? "true" : "false"}
+      data-hero-blocked={playbackBlocked ? "true" : "false"}
     >
       <div className="hero-window-glow" aria-hidden="true" />
       <div className="hero-window-tilt">
         <figure className="hero-window">
           <img
-            src={motion.poster}
+            src={posterSrc}
             alt={motion.alt}
             width={motion.width}
             height={motion.height}
             fetchPriority="high"
             className={showVideoLayer ? "hero-poster is-hidden" : "hero-poster"}
           />
-          {!constrainedNetwork && (
-            <video
-              ref={videoRef}
-              className={showVideoLayer ? "hero-video is-active" : "hero-video"}
-              muted
-              loop
-              playsInline
-              preload="none"
-              poster={motion.poster}
-              width={motion.width}
-              height={motion.height}
-              aria-label={motion.ariaLabel}
-              aria-hidden={!showVideoLayer}
-              onCanPlay={handleVideoReady}
-              onPlaying={handleVideoReady}
-            />
-          )}
-          {!constrainedNetwork && (
-            <button
-              type="button"
-              className="app-clip-toggle hero-clip-toggle"
-              onClick={handleTogglePlay}
-              aria-label={shouldPlay ? pauseLabel : playLabel}
-              aria-pressed={shouldPlay}
-            >
-              {shouldPlay ? (
-                <Pause size={14} aria-hidden="true" />
-              ) : (
-                <Play size={14} aria-hidden="true" />
-              )}
-              <span>{shouldPlay ? pauseLabel : playLabel}</span>
-            </button>
-          )}
+          <video
+            ref={videoRef}
+            className={showVideoLayer ? "hero-video is-active" : "hero-video"}
+            muted
+            loop
+            playsInline
+            preload="none"
+            poster={posterSrc}
+            width={motion.width}
+            height={motion.height}
+            aria-label={motion.ariaLabel}
+            aria-hidden={!showVideoLayer}
+            onCanPlay={handleVideoReady}
+            onPlaying={handleVideoReady}
+            onError={handleVideoError}
+          >
+            <source src={webmSrc} type="video/webm" />
+            <source src={mp4Src} type="video/mp4" />
+          </video>
+          <button
+            type="button"
+            className="app-clip-toggle hero-clip-toggle"
+            onClick={handleTogglePlay}
+            aria-label={isPlaying ? pauseLabel : playLabel}
+            aria-pressed={isPlaying}
+          >
+            {isPlaying ? (
+              <Pause size={14} aria-hidden="true" />
+            ) : (
+              <Play size={14} aria-hidden="true" />
+            )}
+            <span>{isPlaying ? pauseLabel : playLabel}</span>
+          </button>
         </figure>
 
         {locale === "en" && (

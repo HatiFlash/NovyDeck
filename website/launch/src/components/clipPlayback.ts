@@ -47,11 +47,16 @@ export interface HeroPlaybackState extends ClipPlaybackState {
 
 /**
  * Determines whether the hero reel should play.
- * On Save-Data or slow (2g/3g) connections, stays on the static poster only.
+ * Plays automatically even under prefers-reduced-motion: reduce (muted looping video,
+ * not UI chrome motion); only UI perspective/scroll tilt are disabled under reduced-motion.
+ * On Save-Data or slow (2g/3g) connections, disables autoplay until the user explicitly plays.
  */
 export function shouldPlayHeroClip(state: HeroPlaybackState): boolean {
-  if (state.constrainedNetwork) {
+  if (!state.isActive || !state.isVisible || state.isDocumentHidden) {
     return false;
   }
-  return shouldPlayClip(state);
+  if (state.constrainedNetwork) {
+    return state.userPlayingOverride;
+  }
+  return !state.userPaused;
 }

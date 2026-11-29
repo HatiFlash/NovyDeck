@@ -398,12 +398,25 @@ test("hero motion: plays looping motion video, supports pause/resume, pauses off
 
   // Wait for motion video to be ready and playing
   const heroVideo = page.locator(".hero-video");
+  const sources = heroVideo.locator("source");
+  await expect(sources).toHaveCount(2);
+  await expect(sources.nth(0)).toHaveAttribute("src", /assets\/motion\/novydeck-motion-fr\.webm$/);
+  await expect(sources.nth(0)).toHaveAttribute("type", "video/webm");
+  await expect(sources.nth(1)).toHaveAttribute("src", /assets\/motion\/novydeck-motion-fr\.mp4$/);
+  await expect(sources.nth(1)).toHaveAttribute("type", "video/mp4");
   await expect.poll(async () => {
     return page.locator(".hero-video.is-active").count();
   }, { timeout: 10_000 }).toBe(1);
-  await expect(heroVideo).toHaveAttribute("src", /novydeck-motion-fr\.(webm|mp4)$/);
+  await expect.poll(async () => {
+    return heroVideo.evaluate((v: HTMLVideoElement) => v.currentSrc);
+  }, { timeout: 10_000 }).toMatch(/novydeck-motion-fr\.(webm|mp4)$/);
   await expect(heroVideo).toHaveJSProperty("loop", true);
   await expect(heroVideo).toHaveJSProperty("muted", true);
+  await expect(heroVideo).toHaveJSProperty("paused", false);
+  await page.waitForTimeout(3000);
+  const normalCurrentTime = await heroVideo.evaluate((v: HTMLVideoElement) => v.currentTime);
+  console.log(`[hero-motion] normal currentTime=${normalCurrentTime.toFixed(2)}s`);
+  expect(normalCurrentTime).toBeGreaterThan(1);
 
   // Accessible pause/play toggle stops and resumes playback
   const toggleBtn = page.locator(".hero-clip-toggle");
@@ -433,30 +446,118 @@ test("hero motion: plays looping motion video, supports pause/resume, pauses off
   await page.getByRole("button", { name: /Passer en anglais/ }).click();
   await expect(heroWrap).toHaveAttribute("data-hero-locale", "en");
   await expect(page.locator(".hero-poster")).toHaveAttribute("src", /poster-en\.webp$/);
-  await expect(heroVideo).toHaveAttribute("src", /novydeck-motion-en\.(webm|mp4)$/);
+  await expect(sources.nth(0)).toHaveAttribute("src", /assets\/motion\/novydeck-motion-en\.webm$/);
+  await expect(sources.nth(1)).toHaveAttribute("src", /assets\/motion\/novydeck-motion-en\.mp4$/);
+  await expect.poll(async () => {
+    return heroVideo.evaluate((v: HTMLVideoElement) => v.currentSrc);
+  }, { timeout: 10_000 }).toMatch(/novydeck-motion-en\.(webm|mp4)$/);
   await expect(page.locator(".hero-motion-note")).toHaveText("App UI shown in French.");
 });
 
-test("hero motion: prefers-reduced-motion keeps static poster with no autoplay or video requests", async ({ page }) => {
-  const videoRequests: string[] = [];
-  page.on("request", (req) => {
-    if (/\.(webm|mp4)(\?|$)/i.test(req.url())) videoRequests.push(req.url());
-  });
+test("hero motion: prefers-reduced-motion still plays video while disabling UI motion", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/", { waitUntil: "networkidle" });
-  await page.waitForTimeout(800);
 
   const heroWrap = page.locator(".hero-window-wrap");
+  const heroVideo = page.locator(".hero-video");
+  await expect(heroWrap).toHaveAttribute("data-hero-playing", "true");
+  await expect.poll(async () => {
+    return page.locator(".hero-video.is-active").count();
+  }, { timeout: 10_000 }).toBe(1);
+  await expect(heroVideo).toHaveJSProperty("paused", false);
+
+  // UI perspective entrance and scroll tilt remain disabled
+  const uiMotion = await page.evaluate(() => {
+    const win = document.querySelector(".hero-window");
+    const tilt = document.querySelector(".hero-window-tilt");
+    return {
+      windowAnimation: win ? getComputedStyle(win).animationName : null,
+      tiltTransform: tilt ? getComputedStyle(tilt).transform : null,
+    };
+  });
+  expect(uiMotion.windowAnimation).toBe("none");
+  expect(uiMotion.tiltTransform).toBe("none");
+
+  // Playback actually advances past 1s after 3s
+  await page.waitForTimeout(3000);
+  const reducedCurrentTime = await heroVideo.evaluate((v: HTMLVideoElement) => v.currentTime);
+  console.log(`[hero-motion] reduced-motion currentTime=${reducedCurrentTime.toFixed(2)}s`);
+  expect(reducedCurrentTime).toBeGreaterThan(1);
+
+  // Pause button stays visible and accessible
+  const toggleBtn = page.locator(".hero-clip-toggle");
+  await expect(toggleBtn).toBeVisible();
+  await expect(toggleBtn).toHaveAttribute("aria-pressed", "true");
+  await toggleBtn.click();
+  await expect(heroWrap).toHaveAttribute("data-hero-playing", "false");
+  await expect(heroVideo).toHaveJSProperty("paused", true);
+});
+
+test("hero motion: rejected play() logs console.warn and keeps visible play button", async ({ page }) => {
+  const warnings: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "warning") warnings.push(msg.text());
+  });
+  await page.addInitScript(() => {
+    const origPlay = HTMLMediaElement.prototype.play;
+    let rejectedOnce = false;
+    HTMLMediaElement.prototype.play = function (...args: []) {
+      if (this.classList.contains("hero-video") && !rejectedOnce) {
+        rejectedOnce = true;
+        return Promise.reject(new DOMException("Autoplay blocked", "NotAllowedError"));
+      }
+      return origPlay.apply(this, args);
+    };
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/", { waitUntil: "networkidle" });
+
+  const heroWrap = page.locator(".hero-window-wrap");
+  const heroVideo = page.locator(".hero-video");
+  const toggleBtn = page.locator(".hero-clip-toggle");
+
+  await expect(heroWrap).toHaveAttribute("data-hero-blocked", "true");
   await expect(heroWrap).toHaveAttribute("data-hero-playing", "false");
   await expect(page.locator(".hero-poster")).not.toHaveClass(/is-hidden/);
-  await expect(page.locator(".hero-video.is-active")).toHaveCount(0);
-  expect(videoRequests).toEqual([]);
+  await expect(toggleBtn).toBeVisible();
+  await expect(toggleBtn).toHaveAttribute("aria-pressed", "false");
+  expect(warnings.some((w) => w.includes("[HeroWindowPlayer]"))).toBe(true);
 
-  // Accessible play button is present and starts playback on demand
-  const playBtn = page.locator(".hero-clip-toggle");
-  await expect(playBtn).toHaveAttribute("aria-pressed", "false");
-  await playBtn.click();
+  // Clicking the play button recovers and starts playback
+  await toggleBtn.click();
+  await expect(heroWrap).toHaveAttribute("data-hero-blocked", "false");
   await expect(heroWrap).toHaveAttribute("data-hero-playing", "true");
-  await expect(playBtn).toHaveAttribute("aria-pressed", "true");
+  await expect(heroVideo).toHaveJSProperty("paused", false);
+});
+
+test("hero motion: Save-Data keeps video and play button visible without autoplay", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "connection", {
+      configurable: true,
+      get: () => ({ saveData: true, effectiveType: "4g" }),
+    });
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/", { waitUntil: "networkidle" });
+
+  const heroWrap = page.locator(".hero-window-wrap");
+  const heroVideo = page.locator(".hero-video");
+  const toggleBtn = page.locator(".hero-clip-toggle");
+
+  await expect(heroWrap).toHaveAttribute("data-hero-constrained", "true");
+  await expect(heroWrap).toHaveAttribute("data-hero-playing", "false");
+  await expect(heroVideo).toHaveCount(1);
+  await expect(heroVideo).toHaveJSProperty("paused", true);
+  await expect(toggleBtn).toBeVisible();
+  await expect(toggleBtn).toHaveAttribute("aria-pressed", "false");
+
+  await toggleBtn.click();
+  await expect(heroWrap).toHaveAttribute("data-hero-playing", "true");
+  await expect.poll(async () => {
+    return page.locator(".hero-video.is-active").count();
+  }, { timeout: 10_000 }).toBe(1);
+  await expect(heroVideo).toHaveJSProperty("paused", false);
 });
