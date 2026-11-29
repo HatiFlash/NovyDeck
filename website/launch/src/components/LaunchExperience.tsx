@@ -681,7 +681,7 @@ export default function LaunchExperience() {
 
   const handleShowcaseKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement | null;
-    if (target?.getAttribute("role") === "tab") return;
+    if (target?.closest("[role='tab'], .app-clip-wrap, a, input, textarea, select")) return;
     if (event.key === "ArrowRight") {
       event.preventDefault();
       goStep(1);
