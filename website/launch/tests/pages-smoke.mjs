@@ -95,13 +95,22 @@ for (const width of [320, 390, 768, 1024, 1440]) {
   const problems = [];
   page.on("pageerror", (error) => problems.push(`JS ${error.message}`));
   page.on("response", (response) => {
-    if (response.status() >= 400) problems.push(`HTTP ${response.status()} ${response.url()}`);
+    if (response.status() >= 400 && !response.url().startsWith("https://api.github.com/")) {
+      problems.push(`HTTP ${response.status()} ${response.url()}`);
+    }
   });
 
   try {
     const response = await page.goto(target, { waitUntil: "networkidle", timeout: 45_000 });
     if (response?.status() !== 200) problems.push(`Document HTTP ${response?.status()}`);
     await page.locator("h1").waitFor();
+
+    // GitHub stars buttons in nav and hero
+    const navStarsCount = await page.locator(".github-stars-nav").count();
+    const heroStarsCount = await page.locator(".github-stars-hero").count();
+    if (navStarsCount !== 1 || heroStarsCount !== 1) {
+      problems.push(`expected 1 nav and 1 hero GitHubStars button, got nav=${navStarsCount}, hero=${heroStarsCount}`);
+    }
 
     // Centered hero, badges, and large app window
     const heroAlign = await page.locator(".hero-inner").evaluate((el) => getComputedStyle(el).textAlign);

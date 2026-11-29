@@ -12,8 +12,17 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     page.on("response", (response) => {
       if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`);
     });
+    await page.route("https://api.github.com/repos/HatiFlash/NovyDeck", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ stargazers_count: 1 }),
+      })
+    );
 
     await page.goto("/", { waitUntil: "networkidle" });
+    await expect(page.locator(".github-stars-nav")).toBeVisible();
+    await expect(page.locator(".github-stars-hero")).toBeVisible();
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Piloter un stream deck");
     await expect(page.locator(".stage-caption")).toHaveCount(0);
     await expect(page.locator("main section")).toHaveCount(7);
@@ -197,4 +206,86 @@ test("WebGL fits sticky story stage, centered hero with app window and Bleu nuit
   const button = await page.locator(".button-primary").first().evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(button).toBe("rgb(35, 100, 210)");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
+});
+
+test("GitHubStars: nav + hero counter, >999 format, sessionStorage cache, and blocked API fallback", async ({ page }) => {
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  // 1) Mocked >999 count: format 1,2 k (FR) / 1.2k (EN) + sessionStorage 1h cache
+  let apiCalls = 0;
+  await page.route("https://api.github.com/repos/HatiFlash/NovyDeck", (route) => {
+    apiCalls += 1;
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ stargazers_count: 1234 }),
+    });
+  });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/", { waitUntil: "networkidle" });
+
+  const navGithub = page.locator(".github-stars-nav");
+  const heroGithub = page.locator(".github-stars-hero");
+  await expect(navGithub).toHaveAttribute("aria-label", "NovyDeck sur GitHub, 1234 étoiles");
+  await expect(heroGithub).toHaveAttribute("aria-label", "Voir sur GitHub, 1234 étoiles (NovyDeck)");
+  await expect(navGithub.locator(".github-stars-count")).toHaveText("1,2 k");
+  await expect(heroGithub.locator(".github-stars-count")).toHaveText("1,2 k");
+  expect(apiCalls).toBe(1);
+
+  // Switch to EN
+  await page.getByRole("button", { name: /Passer en anglais/ }).click();
+  await expect(navGithub).toHaveAttribute("aria-label", "NovyDeck on GitHub, 1234 stars");
+  await expect(heroGithub).toHaveAttribute("aria-label", "View on GitHub, 1234 stars (NovyDeck)");
+  await expect(navGithub.locator(".github-stars-count")).toHaveText("1.2k");
+  await expect(heroGithub.locator(".github-stars-count")).toHaveText("1.2k");
+
+  // Reload uses sessionStorage cache without a second API request
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(navGithub.locator(".github-stars-count")).toHaveText("1,2 k");
+  expect(apiCalls).toBe(1);
+
+  // 2) Blocked API (403) when build value exists: silent, keeps build value
+  await page.unroute("https://api.github.com/repos/HatiFlash/NovyDeck");
+  await page.evaluate(() => window.sessionStorage.clear());
+  await page.route("https://api.github.com/repos/HatiFlash/NovyDeck", (route) =>
+    route.fulfill({
+      status: 403,
+      contentType: "application/json",
+      body: JSON.stringify({ message: "API rate limit exceeded" }),
+    })
+  );
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(navGithub).toBeVisible();
+  await expect(heroGithub).toBeVisible();
+
+  // 3) Blocked API when no build value is available: displays only "GitHub" without any number
+  await page.unroute("https://api.github.com/repos/HatiFlash/NovyDeck");
+  await page.evaluate(() => window.sessionStorage.clear());
+  await page.route("https://api.github.com/repos/HatiFlash/NovyDeck", (route) => route.abort());
+  await page.route("**/*", async (route) => {
+    const req = route.request();
+    if (req.resourceType() === "document" && new URL(req.url()).pathname === "/") {
+      const res = await route.fetch();
+      const html = (await res.text())
+        .replace(/(\\"|")initialStars(\\"|"):\d+/g, "$1initialStars$2:null")
+        .replace(/aria-label="NovyDeck sur GitHub, \d+ \u00e9toiles?"/g, 'aria-label="NovyDeck sur GitHub"')
+        .replace(/aria-label="Voir sur GitHub, \d+ \u00e9toiles? \(NovyDeck\)"/g, 'aria-label="Voir sur GitHub (NovyDeck)"')
+        .replace(/ <span class="github-stars-count"[^>]*>[\s\S]*?<\/span><\/span>/g, "")
+        .replace(/<span class="github-stars-count"[^>]*>[\s\S]*?<\/span><\/span>/g, "");
+      await route.fulfill({ response: res, body: html });
+      return;
+    }
+    await route.fallback();
+  });
+
+  await page.goto("/", { waitUntil: "networkidle" });
+  await expect(navGithub).toBeVisible();
+  await expect(navGithub).toHaveText("GitHub");
+  await expect(navGithub).toHaveAttribute("aria-label", "NovyDeck sur GitHub");
+  await expect(navGithub.locator(".github-stars-count")).toHaveCount(0);
+  await expect(heroGithub).toHaveText("Voir sur GitHub");
+  await expect(heroGithub.locator(".github-stars-count")).toHaveCount(0);
+  expect(pageErrors).toEqual([]);
 });

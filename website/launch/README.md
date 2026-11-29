@@ -20,6 +20,7 @@ Les chemins, dimensions et textes alternatifs FR/EN des huit vues de l’applica
 
 - Typecheck : `npm run typecheck`
 - Export GitHub Pages (`/NovyDeck`) : `NEXT_PUBLIC_SITE_BASE_PATH=/NovyDeck npx next build --webpack`, copier `out/` sous `<dir>/NovyDeck/`, servir sur un port libre puis exécuter `node tests/pages-smoke.mjs http://127.0.0.1:<port>/NovyDeck/`.
+- Compteur d’étoiles GitHub : la valeur initiale est récupérée au build via `https://api.github.com/repos/HatiFlash/NovyDeck` (timeout 5 s), puis rafraîchie côté client avec un cache `sessionStorage` d’une heure (silencieux en cas d’erreur ou de limite 403). En CI ou si le quota anonyme est atteint, définir `GITHUB_TOKEN` dans l’environnement de build pour authentifier l’appel (aucune modification du workflow `.github/` requise).
 - Export racine + tests E2E Playwright (avec audit axe WCAG 2.1 AA) : `NEXT_PUBLIC_SITE_BASE_PATH= npx next build --webpack && npm run test:e2e`.
 - Publication `gh-pages` : copier uniquement le contenu de `out/` dans la branche `gh-pages` avec un fichier `.nojekyll` à la racine.
 
