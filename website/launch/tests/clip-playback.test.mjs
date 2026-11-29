@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { shouldPlayClip } from "../src/components/clipPlayback.ts";
+import {
+  isConstrainedConnection,
+  shouldPlayClip,
+  shouldPlayHeroClip,
+} from "../src/components/clipPlayback.ts";
 
 test("plays when active, visible, tab visible, normal motion, not paused", () => {
   assert.equal(
@@ -78,5 +82,41 @@ test("under prefers-reduced-motion, stays paused on poster until user explicitly
       userPlayingOverride: true,
     }),
     false
+  );
+});
+
+test("isConstrainedConnection detects Save-Data and slow 2g/3g connections", () => {
+  assert.equal(isConstrainedConnection(null), false);
+  assert.equal(isConstrainedConnection({ saveData: false, effectiveType: "4g" }), false);
+  assert.equal(isConstrainedConnection({ saveData: true, effectiveType: "4g" }), true);
+  assert.equal(isConstrainedConnection({ saveData: false, effectiveType: "3g" }), true);
+  assert.equal(isConstrainedConnection({ saveData: false, effectiveType: "2g" }), true);
+  assert.equal(isConstrainedConnection({ saveData: false, effectiveType: "slow-2g" }), true);
+});
+
+test("shouldPlayHeroClip blocks playback on constrained network even with user override", () => {
+  assert.equal(
+    shouldPlayHeroClip({
+      isActive: true,
+      isVisible: true,
+      isDocumentHidden: false,
+      reducedMotion: false,
+      userPaused: false,
+      userPlayingOverride: true,
+      constrainedNetwork: true,
+    }),
+    false
+  );
+  assert.equal(
+    shouldPlayHeroClip({
+      isActive: true,
+      isVisible: true,
+      isDocumentHidden: false,
+      reducedMotion: false,
+      userPaused: false,
+      userPlayingOverride: false,
+      constrainedNetwork: false,
+    }),
+    true
   );
 });
