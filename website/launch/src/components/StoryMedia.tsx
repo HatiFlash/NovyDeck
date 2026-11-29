@@ -43,6 +43,7 @@ export function StaticDeck({ label, activeStep = 0 }: { label: string; activeSte
 export interface StoryMediaProps {
   stepIndex: StoryStepIndex;
   isActive: boolean;
+  isVisible?: boolean;
   lang: Locale;
   show3D: boolean;
   deckHint: string;
@@ -55,6 +56,7 @@ export interface StoryMediaProps {
 export default function StoryMedia({
   stepIndex,
   isActive,
+  isVisible = isActive,
   lang,
   show3D,
   deckHint,
@@ -73,8 +75,8 @@ export default function StoryMedia({
         onPointerMove={onDeckPointerMove}
         onPointerLeave={onDeckPointerLeave}
       >
-        {show3D && isActive ? (
-          <DeckScene label={deckHint} activeStep={0} />
+        {show3D && isVisible ? (
+          <DeckScene label={deckHint} activeStep={0} paused={!isVisible} />
         ) : (
           <StaticDeck label={deckHint} activeStep={0} />
         )}
@@ -113,7 +115,7 @@ export default function StoryMedia({
             alt={mainShot.alt[lang]}
             width={mainShot.width}
             height={mainShot.height}
-            loading={isActive ? "eager" : "lazy"}
+            loading={isVisible ? "eager" : "lazy"}
           />
         </figure>
       </div>
@@ -137,7 +139,7 @@ export default function StoryMedia({
           alt={darkShot.alt[lang]}
           width={darkShot.width}
           height={darkShot.height}
-          loading={isActive ? "eager" : "lazy"}
+          loading={isVisible ? "eager" : "lazy"}
         />
         <img
           className={isActive ? "story-theme-light is-active" : "story-theme-light"}
@@ -145,7 +147,7 @@ export default function StoryMedia({
           alt={lightShot.alt[lang]}
           width={lightShot.width}
           height={lightShot.height}
-          loading={isActive ? "eager" : "lazy"}
+          loading={isVisible ? "eager" : "lazy"}
         />
         <button
           type="button"

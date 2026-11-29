@@ -289,3 +289,83 @@ test("GitHubStars: nav + hero counter, >999 format, sessionStorage cache, and bl
   await expect(heroGithub.locator(".github-stars-count")).toHaveCount(0);
   expect(pageErrors).toEqual([]);
 });
+
+test("story scroll-driven crossfade: mid-transition 1->2 shows both media with 0 < opacity < 1 and symmetric 2->1", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route("https://api.github.com/repos/HatiFlash/NovyDeck", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ stargazers_count: 1 }),
+    })
+  );
+  await page.goto("/", { waitUntil: "networkidle" });
+
+  const scrollToProgress = async (targetProgress: number) => {
+    await page.evaluate((p) => {
+      const steps = Array.from(document.querySelectorAll<HTMLElement>(".story-step"));
+      const centers = steps.map((el) => {
+        const rect = el.getBoundingClientRect();
+        return window.scrollY + rect.top + rect.height * 0.5;
+      });
+      const idx = Math.min(centers.length - 2, Math.floor(p));
+      const frac = p - idx;
+      const targetCenter = centers[idx] + (centers[idx + 1] - centers[idx]) * frac;
+      const focusY = 68 + (window.innerHeight - 68) * 0.5;
+      window.scrollTo({ top: targetCenter - focusY, behavior: "instant" });
+    }, targetProgress);
+    await page.waitForTimeout(120);
+  };
+
+  // Step 0 resting: only 3D deck mounted at opacity 1
+  await scrollToProgress(0);
+  const layer0 = page.locator(".story-stage-layer[data-story-layer='0']");
+  const layer1 = page.locator(".story-stage-layer[data-story-layer='1']");
+  const layer2 = page.locator(".story-stage-layer[data-story-layer='2']");
+  await expect(layer0).toHaveCount(1);
+  await expect(layer1).toHaveCount(0);
+  await expect(page.locator("#story .stage-deck canvas")).toBeVisible({ timeout: 15_000 });
+  expect(await layer0.evaluate((el) => Number(getComputedStyle(el).opacity))).toBeCloseTo(1, 2);
+
+  // Mid-transition 1 -> 2 (progress = 0.5): both 3D deck and app window visible with 0 < opacity < 1
+  await scrollToProgress(0.5);
+  await expect(layer0).toHaveCount(1);
+  await expect(layer1).toHaveCount(1);
+  await expect(layer0.locator("[data-story-media='deck'] canvas")).toBeVisible();
+  await expect(layer1.locator("[data-story-media='onoff']")).toBeVisible();
+  const op0Mid = await layer0.evaluate((el) => Number(getComputedStyle(el).opacity));
+  const op1Mid = await layer1.evaluate((el) => Number(getComputedStyle(el).opacity));
+  expect(op0Mid).toBeGreaterThan(0);
+  expect(op0Mid).toBeLessThan(1);
+  expect(op1Mid).toBeGreaterThan(0);
+  expect(op1Mid).toBeLessThan(1);
+
+  // Step 1 resting: WebGL unmounted, only on/off app window mounted at opacity 1
+  await scrollToProgress(1);
+  await expect(layer0).toHaveCount(0);
+  await expect(layer1).toHaveCount(1);
+  await expect(page.locator("#story canvas")).toHaveCount(0);
+  expect(await layer1.evaluate((el) => Number(getComputedStyle(el).opacity))).toBeCloseTo(1, 2);
+
+  // Mid-transition 2 -> 3 (progress = 1.5): both app media crossfading
+  await scrollToProgress(1.5);
+  await expect(layer1).toHaveCount(1);
+  await expect(layer2).toHaveCount(1);
+  const op1To2 = await layer1.evaluate((el) => Number(getComputedStyle(el).opacity));
+  const op2To2 = await layer2.evaluate((el) => Number(getComputedStyle(el).opacity));
+  expect(op1To2).toBeGreaterThan(0);
+  expect(op1To2).toBeLessThan(1);
+  expect(op2To2).toBeGreaterThan(0);
+  expect(op2To2).toBeLessThan(1);
+
+  // Symmetric return 2 -> 1 (progress = 0.5)
+  await scrollToProgress(0.5);
+  await expect(layer0).toHaveCount(1);
+  await expect(layer1).toHaveCount(1);
+  const op0Back = await layer0.evaluate((el) => Number(getComputedStyle(el).opacity));
+  const op1Back = await layer1.evaluate((el) => Number(getComputedStyle(el).opacity));
+  expect(op0Back).toBeGreaterThan(0);
+  expect(op0Back).toBeLessThan(1);
+  expect(op1Back).toBeGreaterThan(0);
+  expect(op1Back).toBeLessThan(1);
+});
