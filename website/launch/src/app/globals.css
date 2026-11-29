@@ -455,9 +455,14 @@ html.js-reveal-ready [data-reveal].is-revealed {
 /* Section 2: Sticky 3D Deck Story (4-5 screens desktop) */
 
 .story-section {
-  padding: 104px 0 112px;
+  --story-stage-h: clamp(380px, 58vh, 520px);
+  padding: 88px 0 96px;
   background-color: var(--sunken);
   border-bottom: 1px solid var(--hairline);
+}
+
+.story-section .section-header {
+  margin-bottom: var(--space-8);
 }
 
 .story-layout {
@@ -469,8 +474,8 @@ html.js-reveal-ready [data-reveal].is-revealed {
 
 .story-stage {
   position: sticky;
-  top: 104px;
-  height: clamp(460px, calc(100vh - 148px), 620px);
+  top: calc(var(--header-height) + (100vh - var(--header-height) - var(--story-stage-h)) / 2);
+  height: var(--story-stage-h);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -539,42 +544,34 @@ html.js-reveal-ready [data-reveal].is-revealed {
 }
 
 .story-step {
-  min-height: 80vh;
+  min-height: var(--story-stage-h);
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: var(--space-3);
-  padding: var(--space-8) 0 var(--space-8) var(--space-6);
+  padding: var(--space-6) 0 var(--space-6) var(--space-6);
   border-left: 2px solid var(--hairline);
+  opacity: 0.35;
   cursor: pointer;
-  transition: border-color 450ms ease;
+  transition: border-color 400ms ease, opacity 400ms ease;
 }
 
 .story-step h3 {
   font-size: clamp(24px, 2.4vw, 34px);
   line-height: 1.15;
-  color: var(--text-muted-step);
-  transition: color 450ms ease;
+  color: var(--text-primary);
 }
 
 .story-step p {
   font-size: 18px;
   line-height: 1.6;
-  color: var(--text-muted-step);
+  color: var(--text-secondary);
   max-width: 480px;
-  transition: color 450ms ease;
 }
 
 .story-step.is-active {
   border-left-color: var(--accent);
-}
-
-.story-step.is-active h3 {
-  color: var(--text-primary);
-}
-
-.story-step.is-active p {
-  color: var(--text-secondary);
+  opacity: 1;
 }
 
 /* Shared sections */
@@ -1402,6 +1399,7 @@ html.js-reveal-ready [data-reveal].is-revealed {
   .story-step {
     min-height: 0;
     padding: var(--space-4) 0 var(--space-4) var(--space-4);
+    opacity: 1;
   }
 
   .story-step h3 {
@@ -1557,6 +1555,7 @@ html.js-reveal-ready [data-reveal].is-revealed {
   .story-step {
     min-height: 0;
     padding: var(--space-4) 0 var(--space-4) var(--space-6);
+    opacity: 1;
   }
 
   .story-step h3 {
