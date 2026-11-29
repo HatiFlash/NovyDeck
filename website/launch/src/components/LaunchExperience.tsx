@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { ArrowUpRight, Download, Maximize2, Menu, X } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, Download, Maximize2, Menu, X } from "lucide-react";
 import { LOGO_SHOT, SHOTS, type Locale, type ShotId } from "./shots";
 
 const DeckScene = dynamic(() => import("./DeckScene"), { ssr: false });
@@ -57,6 +57,9 @@ interface LocaleContent {
   appTitle: string;
   appLead: string;
   tablistLabel: string;
+  prevView: string;
+  nextView: string;
+  stepNavLabel: string;
   provenance: string;
   enlarge: string;
   openImage: string;
@@ -107,6 +110,9 @@ const CONTENT: Record<Locale, LocaleContent> = {
     appLead:
       "Quatre vues de l’interface Windows. Cliquez sur une capture pour l’afficher en grand.",
     tablistLabel: "Vues de l’application NovyDeck",
+    prevView: "Précédent",
+    nextView: "Suivant",
+    stepNavLabel: "Navigation pas à pas des vues de l’application",
     provenance: "Captures de l’app réelle, rendu hors écran.",
     enlarge: "Agrandir",
     openImage: "Ouvrir l’image",
@@ -260,6 +266,9 @@ const CONTENT: Record<Locale, LocaleContent> = {
     appLead:
       "Four views of the Windows interface. Click any screenshot to open a larger view.",
     tablistLabel: "NovyDeck application views",
+    prevView: "Previous",
+    nextView: "Next",
+    stepNavLabel: "Step-by-step application views navigation",
     provenance: "Actual app screenshots, rendered off-screen.",
     enlarge: "Enlarge",
     openImage: "Open image",
@@ -412,15 +421,22 @@ export default function LaunchExperience() {
   const [compact, setCompact] = useState(false);
   const [show3D, setShow3D] = useState(false);
   const [activeView, setActiveView] = useState<ShotId>("keys");
+  const [exitingView, setExitingView] = useState<ShotId | null>(null);
+  const [slideDirection, setSlideDirection] = useState<1 | -1>(1);
+  const [transitionSeq, setTransitionSeq] = useState(0);
   const [lightboxShot, setLightboxShot] = useState<ShotId | null>(null);
 
   const tabRefs = useRef<Partial<Record<ShotId, HTMLButtonElement | null>>>({});
   const closeLightboxRef = useRef<HTMLButtonElement | null>(null);
   const lastTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const exitTimerRef = useRef<number | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const t = CONTENT[lang];
-  const currentView = t.views.find((v) => v.id === activeView) ?? t.views[0];
+  const currentIndex = Math.max(0, VIEW_ORDER.indexOf(activeView));
+  const currentView = t.views[currentIndex] ?? t.views[0];
   const currentShot = SHOTS[currentView.id];
+  const exitingShot = exitingView ? SHOTS[exitingView] : null;
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -484,23 +500,106 @@ export default function LaunchExperience() {
     );
   };
 
+  const goToView = useCallback(
+    (nextId: ShotId, explicitDir?: 1 | -1) => {
+      if (nextId === activeView) return;
+      const prevIdx = VIEW_ORDER.indexOf(activeView);
+      const nextIdx = VIEW_ORDER.indexOf(nextId);
+      const dir: 1 | -1 = explicitDir ?? (nextIdx >= prevIdx ? 1 : -1);
+      setExitingView(activeView);
+      setSlideDirection(dir);
+      setActiveView(nextId);
+      setTransitionSeq((seq) => seq + 1);
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+      }
+      exitTimerRef.current = window.setTimeout(() => {
+        setExitingView(null);
+        exitTimerRef.current = null;
+      }, 400);
+    },
+    [activeView]
+  );
+
+  const goStep = useCallback(
+    (delta: 1 | -1) => {
+      const idx = VIEW_ORDER.indexOf(activeView);
+      const nextIdx = (idx + delta + VIEW_ORDER.length) % VIEW_ORDER.length;
+      goToView(VIEW_ORDER[nextIdx], delta);
+    },
+    [activeView, goToView]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const idx = VIEW_ORDER.indexOf(activeView);
+    const nextId = VIEW_ORDER[(idx + 1) % VIEW_ORDER.length];
+    const prevId = VIEW_ORDER[(idx - 1 + VIEW_ORDER.length) % VIEW_ORDER.length];
+    for (const id of [nextId, prevId]) {
+      const img = new window.Image();
+      img.src = SHOTS[id].src[lang];
+    }
+  }, [activeView, lang]);
+
   const handleTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
     let nextIndex = index;
+    let dir: 1 | -1 | undefined;
     if (event.key === "ArrowRight" || event.key === "ArrowDown") {
       nextIndex = (index + 1) % VIEW_ORDER.length;
+      dir = 1;
     } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
       nextIndex = (index - 1 + VIEW_ORDER.length) % VIEW_ORDER.length;
+      dir = -1;
     } else if (event.key === "Home") {
       nextIndex = 0;
+      dir = -1;
     } else if (event.key === "End") {
       nextIndex = VIEW_ORDER.length - 1;
+      dir = 1;
     } else {
       return;
     }
     event.preventDefault();
     const nextId = VIEW_ORDER[nextIndex];
-    setActiveView(nextId);
+    goToView(nextId, dir);
     tabRefs.current[nextId]?.focus();
+  };
+
+  const handleShowcaseKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement | null;
+    if (target?.getAttribute("role") === "tab") return;
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      goStep(1);
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      goStep(-1);
+    }
+  };
+
+  const handleTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
+    if (event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+
+  const handleTouchEnd = (event: React.TouchEvent<HTMLDivElement>) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start || event.changedTouches.length !== 1) return;
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) >= 44 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      goStep(dx < 0 ? 1 : -1);
+    }
   };
 
   const openLightbox = (shotId: ShotId, trigger: HTMLButtonElement | null) => {
@@ -624,83 +723,172 @@ export default function LaunchExperience() {
               <p className="section-lead">{t.appLead}</p>
             </div>
 
-            <div className="app-tabs" role="tablist" aria-label={t.tablistLabel}>
-              {t.views.map((view, index) => {
-                const selected = view.id === activeView;
-                return (
-                  <button
-                    key={view.id}
-                    ref={(el) => {
-                      tabRefs.current[view.id] = el;
-                    }}
-                    type="button"
-                    role="tab"
-                    id={`tab-${view.id}`}
-                    aria-selected={selected}
-                    aria-controls={`panel-${view.id}`}
-                    tabIndex={selected ? 0 : -1}
-                    className={selected ? "app-tab is-active" : "app-tab"}
-                    onClick={() => setActiveView(view.id)}
-                    onKeyDown={(event) => handleTabKeyDown(event, index)}
-                  >
-                    {view.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div
-              role="tabpanel"
-              id={`panel-${currentView.id}`}
-              aria-labelledby={`tab-${currentView.id}`}
-              className="app-panel"
-            >
-              <div className="app-panel-copy">
-                <p>{currentView.body}</p>
-                <ul className="app-points">
-                  {currentView.points.map((point) => (
-                    <li key={point}>{point}</li>
-                  ))}
-                </ul>
+            <div className="app-showcase" onKeyDown={handleShowcaseKeyDown}>
+              <div className="app-tabs" role="tablist" aria-label={t.tablistLabel}>
+                {t.views.map((view, index) => {
+                  const selected = view.id === activeView;
+                  return (
+                    <button
+                      key={view.id}
+                      ref={(el) => {
+                        tabRefs.current[view.id] = el;
+                      }}
+                      type="button"
+                      role="tab"
+                      id={`tab-${view.id}`}
+                      aria-selected={selected}
+                      aria-controls={`panel-${view.id}`}
+                      tabIndex={selected ? 0 : -1}
+                      className={selected ? "app-tab is-active" : "app-tab"}
+                      onClick={() => goToView(view.id)}
+                      onKeyDown={(event) => handleTabKeyDown(event, index)}
+                    >
+                      {view.label}
+                    </button>
+                  );
+                })}
               </div>
 
-              <figure className="app-shot-figure">
-                <button
-                  type="button"
-                  className="app-shot-button"
-                  onClick={(event) => openLightbox(currentView.id, event.currentTarget)}
-                  aria-label={`${t.enlarge} : ${currentView.label}`}
-                >
-                  <img
-                    src={currentShot.src[lang]}
-                    alt={currentShot.alt[lang]}
-                    width={currentShot.width}
-                    height={currentShot.height}
-                  />
-                </button>
-                <figcaption className="app-shot-bar">
-                  <span className="app-provenance">{currentShot.caption?.[lang] ?? t.provenance}</span>
-                  <span className="app-shot-actions">
+              <div
+                role="tabpanel"
+                id={`panel-${currentView.id}`}
+                aria-labelledby={`tab-${currentView.id}`}
+                className="app-panel"
+                style={{ "--slide-dir": slideDirection } as React.CSSProperties}
+                onTouchStart={handleTouchStart}
+                onTouchEnd={handleTouchEnd}
+              >
+                <div className="app-step-bar" role="group" aria-label={t.stepNavLabel}>
+                  <button
+                    type="button"
+                    className="app-step-btn"
+                    onClick={() => goStep(-1)}
+                    aria-label={t.prevView}
+                  >
+                    <ChevronLeft size={16} aria-hidden="true" />
+                    <span>{t.prevView}</span>
+                  </button>
+
+                  <div className="app-step-status">
+                    <span className="app-step-counter" aria-live="polite">
+                      {currentIndex + 1} / {t.views.length}
+                    </span>
+                    <div className="app-step-dots">
+                      {t.views.map((view) => {
+                        const selected = view.id === activeView;
+                        return (
+                          <button
+                            key={view.id}
+                            type="button"
+                            className={selected ? "app-step-dot is-active" : "app-step-dot"}
+                            onClick={() => goToView(view.id)}
+                            aria-label={view.label}
+                            aria-current={selected ? "step" : undefined}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="app-step-btn"
+                    onClick={() => goStep(1)}
+                    aria-label={t.nextView}
+                  >
+                    <span>{t.nextView}</span>
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </button>
+                </div>
+
+                <div className="app-copy-sizer">
+                  {t.views.map((view) => {
+                    const isCurrent = view.id === currentView.id;
+                    return (
+                      <div
+                        key={isCurrent ? `${view.id}-${transitionSeq}` : `sizer-${view.id}`}
+                        className={
+                          isCurrent
+                            ? transitionSeq > 0
+                              ? "app-panel-copy is-active is-entering"
+                              : "app-panel-copy is-active"
+                            : "app-panel-copy is-sizer"
+                        }
+                        aria-hidden={!isCurrent || undefined}
+                      >
+                        <div className="app-panel-summary">
+                          <h3>{view.title}</h3>
+                          <p>{view.body}</p>
+                        </div>
+                        <ul className="app-points">
+                          {view.points.map((point) => (
+                            <li key={point}>{point}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <figure className="app-shot-figure">
+                  <div className="app-media-stage">
+                    {exitingShot && exitingView && (
+                      <div
+                        key={`exit-${exitingView}-${transitionSeq}`}
+                        className="app-media-layer is-exiting"
+                        aria-hidden="true"
+                      >
+                        <img
+                          src={exitingShot.src[lang]}
+                          alt=""
+                          width={exitingShot.width}
+                          height={exitingShot.height}
+                        />
+                      </div>
+                    )}
                     <button
+                      key={`enter-${currentView.id}-${transitionSeq}`}
                       type="button"
-                      className="inline-action"
+                      className={
+                        transitionSeq > 0
+                          ? "app-shot-button app-media-layer is-entering"
+                          : "app-shot-button app-media-layer"
+                      }
                       onClick={(event) => openLightbox(currentView.id, event.currentTarget)}
+                      aria-label={`${t.enlarge} : ${currentView.label}`}
                     >
-                      <Maximize2 size={14} aria-hidden="true" />
-                      <span>{t.enlarge}</span>
+                      <img
+                        src={currentShot.src[lang]}
+                        alt={currentShot.alt[lang]}
+                        width={currentShot.width}
+                        height={currentShot.height}
+                      />
                     </button>
-                    <a
-                      className="inline-action"
-                      href={currentShot.src[lang]}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <span>{t.openImage}</span>
-                      <ArrowUpRight size={14} aria-hidden="true" />
-                    </a>
-                  </span>
-                </figcaption>
-              </figure>
+                  </div>
+                  <figcaption className="app-shot-bar">
+                    <span className="app-provenance">{currentShot.caption?.[lang] ?? t.provenance}</span>
+                    <span className="app-shot-actions">
+                      <button
+                        type="button"
+                        className="inline-action"
+                        onClick={(event) => openLightbox(currentView.id, event.currentTarget)}
+                      >
+                        <Maximize2 size={14} aria-hidden="true" />
+                        <span>{t.enlarge}</span>
+                      </button>
+                      <a
+                        className="inline-action"
+                        href={currentShot.src[lang]}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <span>{t.openImage}</span>
+                        <ArrowUpRight size={14} aria-hidden="true" />
+                      </a>
+                    </span>
+                  </figcaption>
+                </figure>
+              </div>
             </div>
 
             <noscript>
