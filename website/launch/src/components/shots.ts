@@ -34,11 +34,14 @@ export const LOGO_SHOT = {
   height: 220,
 } as const;
 
-export interface HeroClipItem {
-  id: "profiles" | "workshop" | "onoff";
-  clip: ShotClip;
-  label: Record<Locale, string>;
-  durationSec: number;
+export interface HeroMotionAsset {
+  mp4: string;
+  webm: string;
+  poster: string;
+  alt: string;
+  ariaLabel: string;
+  width: number;
+  height: number;
 }
 
 export const PROFILES_CLIP: ShotClip = {
@@ -197,23 +200,23 @@ export const SHOTS: Record<ShotId, ShotEntry> = {
   },
 };
 
-export const HERO_CLIPS: readonly HeroClipItem[] = [
-  {
-    id: "profiles",
-    clip: PROFILES_CLIP,
-    label: { fr: "Profils et pages", en: "Profiles & pages" },
-    durationSec: 5.0,
+export const HERO_MOTION: Record<Locale, HeroMotionAsset> = {
+  fr: {
+    webm: "assets/motion/novydeck-motion-fr.webm",
+    mp4: "assets/motion/novydeck-motion-fr.mp4",
+    poster: "assets/motion/poster-fr.webp",
+    alt: "Présentation animée de NovyDeck 0.19.5 : 15 touches, Atelier de blocs, touches ON/OFF, profils, plugins, assistant local et thèmes.",
+    ariaLabel: "Vidéo de présentation de NovyDeck 0.19.5 en français.",
+    width: 1600,
+    height: 1000,
   },
-  {
-    id: "workshop",
-    clip: SHOTS.workshop.clip!,
-    label: { fr: "Atelier de blocs", en: "Block Workshop" },
-    durationSec: 5.13,
+  en: {
+    webm: "assets/motion/novydeck-motion-en.webm",
+    mp4: "assets/motion/novydeck-motion-en.mp4",
+    poster: "assets/motion/poster-en.webp",
+    alt: "Animated overview of NovyDeck 0.19.5: 15 keys, Block Workshop, ON/OFF keys, profiles, plugins, local assistant and themes.",
+    ariaLabel: "NovyDeck 0.19.5 overview video in English (app UI shown in French).",
+    width: 1600,
+    height: 1000,
   },
-  {
-    id: "onoff",
-    clip: SHOTS.onoff.clip!,
-    label: { fr: "Touches ON/OFF", en: "ON/OFF keys" },
-    durationSec: 6.0,
-  },
-];
+};

@@ -123,7 +123,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     }
     const heroImgOk = await page.locator(".hero-window img").evaluate((node) => {
       if (!(node instanceof HTMLImageElement)) return false;
-      return node.decode().then(() => node.naturalWidth > 0 && node.getAttribute("src")?.includes("v0195-main-fr.webp"));
+      return node.decode().then(() => node.naturalWidth > 0 && node.getAttribute("src")?.includes("poster-fr.webp"));
     });
     if (!heroImgOk) problems.push("hero window image FR decode/src failed");
 
@@ -336,7 +336,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     if ((await page.locator("html").getAttribute("lang")) !== "en") problems.push("EN switch failed");
 
     const heroEnSrc = await page.locator(".hero-window img").getAttribute("src");
-    if (!heroEnSrc || !heroEnSrc.includes("v0195-main-en.webp")) {
+    if (!heroEnSrc || !heroEnSrc.includes("poster-en.webp")) {
       problems.push(`hero window image EN mismatch: ${heroEnSrc}`);
     }
 

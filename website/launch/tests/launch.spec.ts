@@ -380,30 +380,37 @@ test("story scroll-driven crossfade: mid-transition 1->2 shows both media with 0
   expect(op1Back).toBeLessThan(1);
 });
 
-test("hero motion: chains 3 real clips, updates active indicator, pauses off-screen, and respects reduced-motion", async ({ page }) => {
+test("hero motion: plays looping motion video, supports pause/resume, pauses off-screen, and switches FR/EN", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/", { waitUntil: "networkidle" });
 
   const heroWrap = page.locator(".hero-window-wrap");
-  await expect(heroWrap).toHaveAttribute("data-hero-clip", "profiles");
+  await expect(heroWrap).toHaveAttribute("data-hero-locale", "fr");
   await expect(heroWrap).toHaveAttribute("data-hero-playing", "true");
-  await expect(page.locator("[data-hero-indicator='profiles']")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".hero-clip-label")).toHaveText("Profils et pages");
+  await expect(page.locator(".hero-poster")).toHaveAttribute("src", /poster-fr\.webp$/);
+  await expect(page.locator(".hero-motion-note")).toHaveCount(0);
 
-  // Wait for first video to be ready and playing
+  // Wait for motion video to be ready and playing
+  const heroVideo = page.locator(".hero-video");
   await expect.poll(async () => {
     return page.locator(".hero-video.is-active").count();
-  }, { timeout: 8_000 }).toBe(1);
+  }, { timeout: 10_000 }).toBe(1);
+  await expect(heroVideo).toHaveAttribute("src", /novydeck-motion-fr\.(webm|mp4)$/);
+  await expect(heroVideo).toHaveJSProperty("loop", true);
+  await expect(heroVideo).toHaveJSProperty("muted", true);
 
-  // Automatically chains from profiles -> workshop -> onoff
-  await expect(heroWrap).toHaveAttribute("data-hero-clip", "workshop", { timeout: 10_000 });
-  await expect(page.locator("[data-hero-indicator='workshop']")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".hero-clip-label")).toHaveText("Atelier de blocs");
+  // Accessible pause/play toggle stops and resumes playback
+  const toggleBtn = page.locator(".hero-clip-toggle");
+  await expect(toggleBtn).toHaveAttribute("aria-pressed", "true");
+  await toggleBtn.click();
+  await expect(heroWrap).toHaveAttribute("data-hero-playing", "false");
+  await expect(toggleBtn).toHaveAttribute("aria-pressed", "false");
+  await expect(heroVideo).toHaveJSProperty("paused", true);
 
-  await expect(heroWrap).toHaveAttribute("data-hero-clip", "onoff", { timeout: 10_000 });
-  await expect(page.locator("[data-hero-indicator='onoff']")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".hero-clip-label")).toHaveText("Touches ON/OFF");
+  await toggleBtn.click();
+  await expect(heroWrap).toHaveAttribute("data-hero-playing", "true");
+  await expect(toggleBtn).toHaveAttribute("aria-pressed", "true");
 
   // Scrolling off-screen pauses hero playback
   await page.locator("#compatibility").scrollIntoViewIfNeeded();
@@ -417,12 +424,12 @@ test("hero motion: chains 3 real clips, updates active indicator, pauses off-scr
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   await expect(heroWrap).toHaveAttribute("data-hero-playing", "true");
 
-  // Clicking an indicator switches clip and EN shows French UI note
-  await page.locator("[data-hero-indicator='profiles']").click();
-  await expect(heroWrap).toHaveAttribute("data-hero-clip", "profiles");
+  // Switching to EN updates video/poster locale and shows discrete French UI note
   await page.getByRole("button", { name: /Passer en anglais/ }).click();
-  await expect(page.locator(".hero-clip-label")).toHaveText("Profiles & pages");
-  await expect(page.locator(".hero-clip-locale")).toHaveText("French UI");
+  await expect(heroWrap).toHaveAttribute("data-hero-locale", "en");
+  await expect(page.locator(".hero-poster")).toHaveAttribute("src", /poster-en\.webp$/);
+  await expect(heroVideo).toHaveAttribute("src", /novydeck-motion-en\.(webm|mp4)$/);
+  await expect(page.locator(".hero-motion-note")).toHaveText("App UI shown in French.");
 });
 
 test("hero motion: prefers-reduced-motion keeps static poster with no autoplay or video requests", async ({ page }) => {

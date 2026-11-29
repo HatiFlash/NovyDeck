@@ -1,0 +1,25 @@
+{
+  "name": "novydeck-hero-motion",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "render:fr": "remotion render src/index.ts NovyDeckHeroMotion out/novydeck-motion-fr.mp4 --props='{\"locale\":\"fr\"}'",
+    "render:en": "remotion render src/index.ts NovyDeckHeroMotion out/novydeck-motion-en.mp4 --props='{\"locale\":\"en\"}'",
+    "still:fr": "remotion still src/index.ts NovyDeckHeroMotion out/poster-fr.png --frame=0 --props='{\"locale\":\"fr\"}'",
+    "still:en": "remotion still src/index.ts NovyDeckHeroMotion out/poster-en.png --frame=0 --props='{\"locale\":\"en\"}'"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.537",
+    "@remotion/transitions": "4.0.537",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "remotion": "4.0.537"
+  },
+  "devDependencies": {
+    "@types/node": "22.15.3",
+    "@types/react": "19.1.2",
+    "@types/react-dom": "19.1.2",
+    "typescript": "5.8.3"
+  }
+}
