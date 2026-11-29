@@ -431,6 +431,28 @@ html.js-reveal-ready [data-reveal].is-revealed {
   text-align: center;
 }
 
+@keyframes hero-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes hero-window-enter {
+  from {
+    opacity: 0;
+    transform: translateY(40px) rotateX(8deg) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) rotateX(0deg) scale(1);
+  }
+}
+
 .hero-badges {
   list-style: none;
   padding: 0;
@@ -440,6 +462,7 @@ html.js-reveal-ready [data-reveal].is-revealed {
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
+  animation: hero-fade-up 600ms cubic-bezier(0.2, 0.7, 0.2, 1) 0ms both;
 }
 
 .hero-badge {
@@ -460,6 +483,7 @@ html.js-reveal-ready [data-reveal].is-revealed {
   letter-spacing: -0.035em;
   text-wrap: balance;
   margin-bottom: var(--space-6);
+  animation: hero-fade-up 600ms cubic-bezier(0.2, 0.7, 0.2, 1) 60ms both;
 }
 
 .hero-title > span {
@@ -476,6 +500,7 @@ html.js-reveal-ready [data-reveal].is-revealed {
   line-height: 1.6;
   color: var(--text-secondary);
   margin-bottom: var(--space-8);
+  animation: hero-fade-up 600ms cubic-bezier(0.2, 0.7, 0.2, 1) 120ms both;
 }
 
 .hero-actions {
@@ -485,11 +510,21 @@ html.js-reveal-ready [data-reveal].is-revealed {
   flex-wrap: wrap;
   gap: var(--space-3);
   margin-bottom: 56px;
+  animation: hero-fade-up 600ms cubic-bezier(0.2, 0.7, 0.2, 1) 180ms both;
 }
 
 .hero-window-wrap {
   position: relative;
   width: min(1080px, 100%);
+  perspective: 1200px;
+}
+
+.hero-window-tilt {
+  position: relative;
+  z-index: 1;
+  transform-origin: center top;
+  transform: translateY(var(--hero-scroll-shift, 0px)) rotateX(var(--hero-scroll-tilt, 0deg));
+  will-change: transform;
 }
 
 /* Single subtle static blue glow behind the hero app window (opacity <= 0.25) */
@@ -512,13 +547,57 @@ html.js-reveal-ready [data-reveal].is-revealed {
   background-color: var(--sunken);
   overflow: hidden;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+  transform-origin: center bottom;
+  animation: hero-window-enter 900ms cubic-bezier(0.2, 0.7, 0.2, 1) 210ms both;
 }
 
-.hero-window img {
+.hero-window img,
+.hero-poster {
+  position: relative;
+  z-index: 2;
   width: 100%;
   height: 100%;
   object-fit: contain;
   background-color: var(--sunken);
+  opacity: 1;
+  transition: opacity 600ms ease;
+}
+
+.hero-poster.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hero-video {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  background-color: var(--sunken);
+  opacity: 0;
+  transition: opacity 600ms ease;
+  pointer-events: none;
+}
+
+.hero-video.is-active {
+  z-index: 2;
+  opacity: 1;
+}
+
+.hero-window .hero-clip-toggle {
+  z-index: 3;
+}
+
+.hero-motion-note {
+  margin: var(--space-2) 0 0;
+  padding: 0 var(--space-1);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-tertiary);
+  text-align: right;
 }
 
 /* Section 2: Sticky 3D Deck Story (4-5 screens desktop) */
@@ -1640,6 +1719,10 @@ html.js-reveal-ready [data-reveal].is-revealed {
     margin-bottom: var(--space-8);
   }
 
+  .hero-motion-note {
+    text-align: center;
+  }
+
   .table-wrap {
     position: relative;
     overflow-x: hidden;
@@ -1777,6 +1860,26 @@ html.js-reveal-ready [data-reveal].is-revealed {
   html.js-reveal-ready [data-reveal] {
     opacity: 1;
     transform: none;
+    transition: none;
+  }
+
+  .hero-badges,
+  .hero-title,
+  .hero-intro,
+  .hero-actions,
+  .hero-window {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .hero-window-tilt {
+    transform: none;
+    will-change: auto;
+  }
+
+  .hero-poster,
+  .hero-video {
     transition: none;
   }
 

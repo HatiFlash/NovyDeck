@@ -21,6 +21,7 @@ import {
 import ClipPlayer from "./ClipPlayer";
 import type { StoryStepIndex } from "./DeckScene";
 import GitHubStars, { useGitHubStars } from "./GitHubStars";
+import HeroWindowPlayer from "./HeroWindowPlayer";
 import StoryMedia from "./StoryMedia";
 import { computeStoryLayers, computeStoryProgress } from "./storyTransition";
 import { LOGO_SHOT, SHOTS, type Locale, type ShotId } from "./shots";
@@ -333,15 +334,9 @@ const CONTENT: Record<Locale, LocaleContent> = {
       },
       {
         item: "macOS et Linux",
-        status: "Non pris en charge",
+        status: "Non pris en charge pour l’instant",
         kind: "unsupported",
         notes: "Dépendances Windows natives (HID, DPAPI, Job objects).",
-      },
-      {
-        item: "Plugins Elgato chiffrés",
-        status: "Non pris en charge",
-        kind: "unsupported",
-        notes: "Les plugins ouverts fonctionnent selon le plugin ; les archives chiffrées sont refusées.",
       },
     ],
     faqTitle: "Questions fréquentes",
@@ -574,15 +569,9 @@ const CONTENT: Record<Locale, LocaleContent> = {
       },
       {
         item: "macOS & Linux",
-        status: "Not supported",
+        status: "Not supported yet",
         kind: "unsupported",
         notes: "Relies on native Windows APIs (HID, DPAPI, Job objects).",
-      },
-      {
-        item: "Encrypted Elgato plugins",
-        status: "Not supported",
-        kind: "unsupported",
-        notes: "Open plugins work depending on the plugin; encrypted archives are rejected.",
       },
     ],
     faqTitle: "Frequently asked questions",
@@ -654,7 +643,6 @@ export default function LaunchExperience({ initialStars = null }: { initialStars
   const currentView = t.views[currentIndex] ?? t.views[0];
   const currentShot = SHOTS[currentView.id];
   const exitingShot = exitingView ? SHOTS[exitingView] : null;
-  const heroShot = SHOTS.keys;
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -1061,18 +1049,11 @@ export default function LaunchExperience({ initialStars = null }: { initialStars
               />
             </div>
 
-            <div className="hero-window-wrap">
-              <div className="hero-window-glow" aria-hidden="true" />
-              <figure className="hero-window">
-                <img
-                  src={heroShot.src[lang]}
-                  alt={heroShot.alt[lang]}
-                  width={heroShot.width}
-                  height={heroShot.height}
-                  fetchPriority="high"
-                />
-              </figure>
-            </div>
+            <HeroWindowPlayer
+              locale={lang}
+              playLabel={t.playClip}
+              pauseLabel={t.pauseClip}
+            />
           </div>
         </section>
 

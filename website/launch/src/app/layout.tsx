@@ -22,7 +22,7 @@ const softwareApplicationJsonLd = {
   name: "NovyDeck",
   softwareVersion: "0.19.5",
   description: SITE_DESCRIPTION,
-  operatingSystem: "Windows",
+  operatingSystem: "Windows 10, Windows 11",
   applicationCategory: "UtilitiesApplication",
   offers: {
     "@type": "Offer",
