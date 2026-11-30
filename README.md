@@ -12,15 +12,24 @@ English · [Français](README.fr.md)
   </p>
 </div>
 
-![NovyDeck demo profile filling all 15 D6 keys](docs/images/novydeck-main.png)
+![NovyDeck 0.19.5 main interface with demo profile](docs/images/v0195-main-en.png)
 
-<sub>Actual interface capture rendered off-screen at 2560 × 1600 with the included “NovyDeck Demo / README” profile; no device connected.</sub>
+<sub>Actual interface capture (v0.19.5, dark theme) rendered off-screen at 2560 × 1600 with the demo profile; no device connected.</sub>
 
 ## Presentation video
 
 [![Watch the NovyDeck presentation film](docs/media/novydeck-demo-poster.png)](docs/media/novydeck-demo.mp4)
 
 A 40-second presentation film in 1920 × 1080 at 60 fps with sound, made with Remotion and three.js. It features a 3D D6 deck, actual interface captures and synthesized music. The published film was produced outside this repository.
+
+## Demo clips
+
+Short captures of the v0.19.5 interface (French UI; click any preview to open the MP4 video).
+
+| Block workshop (French UI) | ON/OFF key (French UI) | Profiles and pages (French UI) |
+|---|---|---|
+| [![Block workshop demo clip (French UI)](docs/media/clips/v0195-workshop-fr.gif)](docs/media/clips/v0195-workshop-fr.mp4) | [![ON/OFF key demo clip (French UI)](docs/media/clips/v0195-onoff-fr.gif)](docs/media/clips/v0195-onoff-fr.mp4) | [![Profiles and pages demo clip (French UI)](docs/media/clips/v0195-profiles-fr.gif)](docs/media/clips/v0195-profiles-fr.mp4) |
+| Adding actions and disabling a block. | Toggling state and icon. | Switching pages and profiles (demo profiles). |
 
 ## What's new in 0.19.5
 
@@ -429,10 +438,20 @@ Close FIFINE Control Deck before using the D6: it holds exclusive USB access to 
 
 ## Gallery
 
-| Block editor | Local assistant |
+| Dark theme (v0.19.5) | Light theme (v0.19.5) |
 |---|---|
-| ![Five-block macro with shortcut properties](docs/images/novydeck-block-editor.png) | ![Preview of a conditional macro proposed by local rules](docs/images/novydeck-assistant.png) |
-| Edit the selected block in the right panel. | Preview a conditional action before adding it. |
+| ![NovyDeck 0.19.5 main interface, dark theme](docs/images/v0195-main-en.png) | ![NovyDeck 0.19.5 main interface, light theme](docs/images/v0195-main-light-en.png) |
+| Main deck view in dark theme. | Main deck view in light theme. |
+
+| Block workshop (v0.19.5) | Plugin store (v0.19.5) |
+|---|---|
+| ![NovyDeck 0.19.5 block workshop](docs/images/v0195-workshop-en.png) | ![NovyDeck 0.19.5 plugin store](docs/images/v0195-store-en.png) |
+| Compose and edit automation blocks visually. | Browse and manage compatible plugins. |
+
+| ON/OFF key (v0.19.5) | Local assistant (v0.19.5) |
+|---|---|
+| ![NovyDeck 0.19.5 ON/OFF key editor](docs/images/v0195-onoff-en.png) | ![NovyDeck 0.19.5 local assistant](docs/images/v0195-assistant-en.png) |
+| Configure two-state keys with distinct icons and actions. | Preview a conditional macro proposed by local rules before adding it. |
 
 | Media cropping | Rounded key corners |
 |---|---|
