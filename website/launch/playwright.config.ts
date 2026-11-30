@@ -1,10 +1,13 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const port = process.env.PLAYWRIGHT_PORT || "8766";
+const baseURL = `http://127.0.0.1:${port}`;
+
 export default defineConfig({
   testDir: "./tests",
   timeout: 60_000,
   expect: { timeout: 10_000 },
-  use: { baseURL: "http://127.0.0.1:8766", trace: "retain-on-failure" },
+  use: { baseURL, trace: "retain-on-failure" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: { command: "python3 -m http.server 8766 --directory out --bind 127.0.0.1", url: "http://127.0.0.1:8766", reuseExistingServer: true, timeout: 15_000 },
+  webServer: { command: `python3 -m http.server ${port} --directory out --bind 127.0.0.1`, url: baseURL, reuseExistingServer: true, timeout: 15_000 },
 });
