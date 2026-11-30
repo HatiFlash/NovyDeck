@@ -308,6 +308,7 @@ impl Monitor {
                     &self.last.output
                 };
                 if current.is_empty()
+                    && !prior.is_empty()
                     && next
                         .devices
                         .iter()
@@ -402,19 +403,20 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
         };
         let missing = snapshot.confirmed
             && [first, second].iter().any(|id| {
-                !snapshot
-                    .devices
-                    .iter()
-                    .any(|d| d.input == *input && d.id == **id)
+                !id.is_empty()
+                    && !snapshot
+                        .devices
+                        .iter()
+                        .any(|d| d.input == *input && d.id == **id)
             });
         let (label, icon, kind) = if missing {
             shown.image.clear();
             shown.display_kind = Some(if *input { 28 } else { 27 });
             shown.label = "Audio indisponible".into();
             return shown;
-        } else if active == first {
+        } else if !first.is_empty() && active == first {
             (first_label, first_icon, if *input { 28 } else { 26 })
-        } else if active == second {
+        } else if !second.is_empty() && active == second {
             (second_label, second_icon, if *input { 28 } else { 27 })
         } else {
             if active.is_empty() {
@@ -628,5 +630,82 @@ pub(crate) mod tests {
             .unwrap_or_else(|| monitor.last.clone());
         assert_eq!(restored.output, "headset");
         assert_ne!(present_key(&key, &restored).label, "Audio indisponible");
+    }
+    #[test]
+    fn unconfigured_audio_switch_is_not_marked_unavailable() {
+        let key = crate::catalog::action(13, "Bureau");
+        let confirmed = Snapshot {
+            output: "headset".into(),
+            devices: vec![Endpoint {
+                id: "headset".into(),
+                name: "headset".into(),
+                input: false,
+            }],
+            confirmed: true,
+            ..Default::default()
+        };
+        assert_ne!(present_key(&key, &confirmed).label, "Audio indisponible");
+        let empty_default = Snapshot {
+            confirmed: true,
+            ..Default::default()
+        };
+        let shown = present_key(&key, &empty_default);
+        assert_ne!(shown.label, "Audio indisponible");
+        assert_eq!(shown.label, key.label);
+    }
+    #[test]
+    fn input_microphone_switch_follows_confirmation_and_recovery_rules() {
+        let mut key = crate::catalog::action(13, "Bureau");
+        if let Step::AudioSwitch {
+            first,
+            second,
+            input,
+            first_label,
+            second_label,
+            ..
+        } = &mut key.steps[0]
+        {
+            *first = "mic-a".into();
+            *second = "mic-b".into();
+            *input = true;
+            *first_label = "Micro A".into();
+            *second_label = "Micro B".into();
+        }
+        let mut monitor = Monitor::default();
+        let both = Snapshot {
+            input: "mic-a".into(),
+            devices: ["mic-a", "mic-b"]
+                .into_iter()
+                .map(|id| Endpoint {
+                    id: id.into(),
+                    name: id.into(),
+                    input: true,
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let first = monitor.observe(Ok(both.clone())).unwrap();
+        assert_eq!(present_key(&key, &first).label, "Micro A");
+        assert_eq!(present_key(&key, &first).display_kind, Some(28));
+        let failed = monitor
+            .observe(Err(anyhow::anyhow!("COM 0x80010108")))
+            .unwrap();
+        assert_eq!(present_key(&key, &failed).label, "Micro A");
+        let missing = Snapshot {
+            devices: vec![both.devices[0].clone()],
+            ..both.clone()
+        };
+        for _ in 0..2 {
+            let transient = monitor
+                .observe(Ok(missing.clone()))
+                .unwrap_or_else(|| monitor.last.clone());
+            assert_ne!(present_key(&key, &transient).label, "Audio indisponible");
+        }
+        let absent = monitor.observe(Ok(missing)).unwrap();
+        assert_eq!(present_key(&key, &absent).label, "Audio indisponible");
+        assert_eq!(present_key(&key, &absent).display_kind, Some(28));
+        let repaired = monitor.observe(Ok(both)).unwrap();
+        assert_eq!(present_key(&key, &repaired).label, "Micro A");
+        assert_eq!(present_key(&key, &repaired).display_kind, Some(28));
     }
 }
