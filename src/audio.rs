@@ -20,6 +20,10 @@ pub struct Snapshot {
     pub output: String,
     pub input: String,
     pub error: String,
+    /// A complete enumeration has succeeded repeatedly; only then may a missing
+    /// configured endpoint be diagnosed from `devices`.
+    #[serde(skip)]
+    pub confirmed: bool,
 }
 struct Com;
 impl Com {
@@ -265,16 +269,66 @@ fn restore_role(target: &str, role: ERole) -> Result<()> {
         Ok(())
     }
 }
+/// Polling uses a fresh COM apartment and enumerator on every attempt. A failed
+/// call never becomes an empty device list; three complete reads are needed to
+/// declare a configured endpoint missing. The next valid read repairs the face.
+#[derive(Default)]
+struct Monitor {
+    last: Snapshot,
+    successes: u8,
+}
+impl Monitor {
+    fn observe(&mut self, result: Result<Snapshot>) -> Option<Snapshot> {
+        let mut next = match result {
+            Ok(s) => {
+                // A changed device list starts a new confirmation window; a
+                // single temporarily missing endpoint must not change its face.
+                if s.devices != self.last.devices {
+                    self.successes = 0;
+                }
+                self.successes = self.successes.saturating_add(1);
+                s
+            }
+            Err(e) => {
+                self.successes = 0;
+                let mut retained = self.last.clone();
+                retained.error = format!("{e:#}");
+                retained
+            }
+        };
+        if next.error.is_empty() {
+            next.confirmed =
+                self.successes >= 3 || (self.last.confirmed && next.devices == self.last.devices);
+            // Some drivers momentarily return no default despite active endpoints.
+            // Keep the previous default only while that same endpoint remains listed.
+            for (input, current) in [(false, &mut next.output), (true, &mut next.input)] {
+                let prior = if input {
+                    &self.last.input
+                } else {
+                    &self.last.output
+                };
+                if current.is_empty()
+                    && next
+                        .devices
+                        .iter()
+                        .any(|d| d.input == input && d.id == *prior)
+                {
+                    *current = prior.clone();
+                }
+            }
+        }
+        if next == self.last {
+            return None;
+        }
+        self.last = next.clone();
+        Some(next)
+    }
+}
 pub fn spawn(tx: Sender<crate::Event>) {
     std::thread::spawn(move || {
-        let mut last = Snapshot::default();
+        let mut monitor = Monitor::default();
         loop {
-            let s = snapshot().unwrap_or_else(|e| Snapshot {
-                error: e.to_string(),
-                ..Default::default()
-            });
-            if s != last {
-                last = s.clone();
+            if let Some(s) = monitor.observe(snapshot()) {
                 if tx.send(crate::Event::Audio(s)).is_err() {
                     break;
                 }
@@ -346,16 +400,30 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
         } else {
             &snapshot.output
         };
-        let (label, icon, kind) = if active == first {
+        let missing = snapshot.confirmed
+            && [first, second].iter().any(|id| {
+                !snapshot
+                    .devices
+                    .iter()
+                    .any(|d| d.input == *input && d.id == **id)
+            });
+        let (label, icon, kind) = if missing {
+            shown.image.clear();
+            shown.display_kind = Some(if *input { 28 } else { 27 });
+            shown.label = "Audio indisponible".into();
+            return shown;
+        } else if active == first {
             (first_label, first_icon, if *input { 28 } else { 26 })
         } else if active == second {
             (second_label, second_icon, if *input { 28 } else { 27 })
         } else {
+            if active.is_empty() {
+                // No default is not evidence that either configured device is absent.
+                // Keep the configured face until a complete poll can identify one.
+                return shown;
+            }
             shown.image.clear();
             shown.display_kind = Some(if *input { 28 } else { 27 });
-            if active.is_empty() {
-                shown.label = "Audio indisponible".into();
-            }
             return shown;
         };
         if !label.is_empty() {
@@ -461,5 +529,104 @@ pub(crate) mod tests {
         let extra = key().steps.remove(0);
         k.steps.push(extra);
         assert!(single_switch(&k.steps).is_none());
+    }
+    #[test]
+    fn transient_com_failure_preserves_face_and_recovers_without_press() {
+        let key = key();
+        let mut monitor = Monitor::default();
+        let good = Snapshot {
+            output: "headset".into(),
+            devices: ["headset", "speakers"]
+                .into_iter()
+                .map(|id| Endpoint {
+                    id: id.into(),
+                    name: id.into(),
+                    input: false,
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let first = monitor.observe(Ok(good.clone())).unwrap();
+        assert_eq!(present_key(&key, &first).display_kind, Some(26));
+        let failed = monitor
+            .observe(Err(anyhow::anyhow!("RPC_E_DISCONNECTED 0x80010108")))
+            .unwrap();
+        assert!(failed.error.contains("0x80010108"));
+        assert_eq!(present_key(&key, &failed).display_kind, Some(26));
+        assert_ne!(present_key(&key, &failed).label, "Audio indisponible");
+        let recovered = monitor
+            .observe(Ok(Snapshot {
+                output: "speakers".into(),
+                ..good
+            }))
+            .unwrap();
+        assert!(recovered.error.is_empty());
+        assert_eq!(present_key(&key, &recovered).display_kind, Some(27));
+    }
+    #[test]
+    fn only_repeated_complete_absence_shows_unavailable_and_reconnection_repairs_it() {
+        let key = key();
+        let mut monitor = Monitor::default();
+        let both = Snapshot {
+            output: "headset".into(),
+            devices: ["headset", "speakers"]
+                .into_iter()
+                .map(|id| Endpoint {
+                    id: id.into(),
+                    name: id.into(),
+                    input: false,
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let mut present = both.clone();
+        for _ in 0..3 {
+            present = monitor
+                .observe(Ok(both.clone()))
+                .unwrap_or_else(|| monitor.last.clone());
+        }
+        assert!(present.confirmed);
+        let missing = Snapshot {
+            devices: vec![both.devices[0].clone()],
+            ..both.clone()
+        };
+        for _ in 0..2 {
+            let transient = monitor
+                .observe(Ok(missing.clone()))
+                .unwrap_or_else(|| monitor.last.clone());
+            assert_ne!(present_key(&key, &transient).label, "Audio indisponible");
+        }
+        let absent = monitor.observe(Ok(missing)).unwrap();
+        assert_eq!(present_key(&key, &absent).label, "Audio indisponible");
+        let failed = monitor
+            .observe(Err(anyhow::anyhow!("COM 0x80010108")))
+            .unwrap();
+        assert_eq!(present_key(&key, &failed).label, "Audio indisponible");
+        let repaired = monitor.observe(Ok(both)).unwrap();
+        assert_eq!(present_key(&key, &repaired).display_kind, Some(26));
+    }
+    #[test]
+    fn missing_default_does_not_diagnose_existing_configured_devices_as_absent() {
+        let key = key();
+        let mut monitor = Monitor::default();
+        let mut s = Snapshot {
+            output: "headset".into(),
+            devices: ["headset", "speakers"]
+                .into_iter()
+                .map(|id| Endpoint {
+                    id: id.into(),
+                    name: id.into(),
+                    input: false,
+                })
+                .collect(),
+            ..Default::default()
+        };
+        monitor.observe(Ok(s.clone()));
+        s.output.clear();
+        let restored = monitor
+            .observe(Ok(s))
+            .unwrap_or_else(|| monitor.last.clone());
+        assert_eq!(restored.output, "headset");
+        assert_ne!(present_key(&key, &restored).label, "Audio indisponible");
     }
 }

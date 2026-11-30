@@ -1449,8 +1449,40 @@ impl App {
                     self.engine.stop();
                 }
                 Event::Audio(snapshot) => {
-                    let changed =
-                        self.audio.output != snapshot.output || self.audio.input != snapshot.input;
+                    if self.audio.error.is_empty() != snapshot.error.is_empty() {
+                        let reason = if snapshot.error.is_empty() {
+                            "Lecture audio rétablie".to_owned()
+                        } else {
+                            format!(
+                                "Lecture audio transitoire échouée (état conservé) : {}",
+                                snapshot.error
+                            )
+                        };
+                        self.journal
+                            .event(self.started.elapsed().as_secs_f32(), &reason);
+                    }
+                    for (index, key) in self.config.keys().iter().enumerate() {
+                        if crate::audio::single_switch(&key.steps).is_none() {
+                            continue;
+                        }
+                        let was = crate::audio::present_key(key, &self.audio).label
+                            == "Audio indisponible";
+                        let now =
+                            crate::audio::present_key(key, &snapshot).label == "Audio indisponible";
+                        if was != now {
+                            let message = if now {
+                                format!("Audio touche {index} : indisponible (périphérique configuré absent de trois énumérations complètes)")
+                            } else {
+                                format!("Audio touche {index} : périphériques rétablis")
+                            };
+                            self.journal
+                                .event(self.started.elapsed().as_secs_f32(), &message);
+                        }
+                    }
+                    let changed = self.audio.output != snapshot.output
+                        || self.audio.input != snapshot.input
+                        || self.audio.confirmed != snapshot.confirmed
+                        || self.audio.devices != snapshot.devices;
                     self.audio = snapshot;
                     if changed {
                         self.refresh_audio_faces();
