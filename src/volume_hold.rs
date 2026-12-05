@@ -296,6 +296,7 @@ mod tests {
             Some(Direction::Down)
         );
         hold.cancel();
-        assert_eq!(hold.up(), None);
+        hold.up();
+        assert_eq!(hold.next_deadline(), None);
     }
 }
