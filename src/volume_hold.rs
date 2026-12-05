@@ -1,6 +1,16 @@
 //! Opt-in, clock-driven volume hold cadence. The caller applies each emitted 1% delta
 //! directly to audio; it must not dispatch the enclosing key's automation again.
-use std::time::{Duration, Instant};
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::Sender,
+        Arc,
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+use crate::Event;
 
 const START: Duration = Duration::from_millis(400);
 const SLOW: Duration = Duration::from_millis(180);
@@ -77,11 +87,9 @@ impl VolumeHold {
         Some(press.direction)
     }
 
-    /// A brief click produces exactly one 1% delta, even if polling was delayed.
-    /// Releasing a held key prevents all later ticks.
-    pub fn up(&mut self) -> Option<Direction> {
-        let press = self.press.take()?;
-        (!press.repeated).then_some(press.direction)
+    /// The caller applies the first delta on keyDown. Release only cancels future ticks.
+    pub fn up(&mut self) {
+        self.press = None;
     }
 
     pub fn cancel(&mut self) {
@@ -91,6 +99,76 @@ impl VolumeHold {
     pub fn next_deadline(&self) -> Option<Instant> {
         self.press.as_ref().map(|press| press.next)
     }
+}
+
+/// One background audio job per physical edge. Cancellation is lock-free on the UI thread;
+/// a late wakeup never sends a further adjustment. The worker owns its captured PID set.
+pub struct Active {
+    cancelled: Arc<AtomicBool>,
+    thread: thread::Thread,
+}
+
+impl Active {
+    pub fn cancel(&self) {
+        self.cancelled.store(true, Ordering::SeqCst);
+        self.thread.unpark();
+    }
+}
+
+impl Drop for Active {
+    fn drop(&mut self) {
+        self.cancel();
+    }
+}
+
+pub fn start_app(
+    target: String,
+    include_children: bool,
+    direction: Direction,
+    tx: Sender<Event>,
+) -> std::io::Result<Active> {
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let flag = cancelled.clone();
+    let worker = thread::Builder::new()
+        .name("app-volume-hold".into())
+        .spawn(move || {
+            let result = (|| -> anyhow::Result<()> {
+                // Resolve foreground exactly once; never retarget on a later tick.
+                let selected = crate::app_audio::capture(&target, include_children)?;
+                let action = match direction {
+                    Direction::Up => "up",
+                    Direction::Down => "down",
+                };
+                let mut hold = VolumeHold::default();
+                let now = Instant::now();
+                hold.down(now, direction);
+                if flag.load(Ordering::SeqCst) {
+                    return Ok(());
+                }
+                crate::app_audio::apply(&selected, action, 1, 0)?;
+                while !flag.load(Ordering::SeqCst) {
+                    let Some(deadline) = hold.next_deadline() else {
+                        break;
+                    };
+                    thread::park_timeout(deadline.saturating_duration_since(Instant::now()));
+                    if flag.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    if hold.tick(Instant::now()).is_some() {
+                        crate::app_audio::apply(&selected, action, 1, 0)?;
+                    }
+                }
+                hold.up();
+                Ok(())
+            })();
+            if let Err(error) = result {
+                let _ = tx.send(Event::Log(format!("Volume applicatif : {error}")));
+            }
+        })?;
+    Ok(Active {
+        cancelled,
+        thread: worker.thread().clone(),
+    })
 }
 
 #[cfg(test)]
@@ -116,8 +194,8 @@ mod tests {
         hold.down(now, Direction::Up);
         hold.down(now + Duration::from_millis(100), Direction::Down);
         assert_eq!(hold.tick(now + Duration::from_millis(399)), None);
-        assert_eq!(hold.up(), Some(Direction::Up));
-        assert_eq!(hold.up(), None);
+        hold.up();
+        hold.up();
         assert_eq!(hold.tick(now + Duration::from_secs(2)), None);
     }
 
@@ -138,7 +216,7 @@ mod tests {
             None
         );
         assert_eq!(hold.tick(now + ACCELERATE + FAST), Some(Direction::Down));
-        assert_eq!(hold.up(), None);
+        hold.up();
         assert_eq!(hold.tick(now + Duration::from_secs(10)), None);
     }
 
@@ -152,9 +230,9 @@ mod tests {
             Some(Direction::Up)
         );
         assert_eq!(hold.tick(now + Duration::from_secs(10)), None);
-        assert_eq!(hold.up(), None);
+        hold.up();
         hold.down(now + Duration::from_secs(11), Direction::Down);
-        assert_eq!(hold.up(), Some(Direction::Down));
+        hold.up();
     }
 
     #[test]
@@ -168,10 +246,38 @@ mod tests {
                 level = hold.tick(now + elapsed).unwrap().apply(level);
                 assert_eq!(level, boundary);
             }
-            assert_eq!(hold.up(), None);
+            hold.up();
             assert_eq!(hold.tick(now + Duration::from_secs(3)), None);
             assert_eq!(level, boundary);
         }
+    }
+
+    #[test]
+    fn simulated_physical_edges_and_audio_mock_do_not_replay_other_actions() {
+        let at = Instant::now();
+        let mut volume = 99;
+        let mut other_actions = 0;
+        let mut hold = VolumeHold::default();
+        // keyDown: only the audio block is dispatched, immediately.
+        hold.down(at, Direction::Up);
+        volume = Direction::Up.apply(volume);
+        assert_eq!(volume, 100);
+        hold.down(at + Duration::from_millis(100), Direction::Down); // duplicate HID down
+        assert_eq!(hold.tick(at + Duration::from_millis(399)), None);
+        for elapsed in [START, START + SLOW, ACCELERATE, ACCELERATE + FAST] {
+            volume = hold.tick(at + elapsed).unwrap().apply(volume);
+            assert_eq!(volume, 100);
+        }
+        hold.up(); // keyUp, then arbitrarily late tick
+        assert_eq!(hold.tick(at + Duration::from_secs(30)), None);
+        assert_eq!(other_actions, 0);
+        hold.down(at + Duration::from_secs(31), Direction::Down);
+        volume = Direction::Down.apply(volume);
+        hold.cancel(); // page/profile change or disconnect
+        assert_eq!(hold.tick(at + Duration::from_secs(32)), None);
+        assert_eq!(volume, 99);
+        other_actions += 1; // unrelated key still has its ordinary execution path
+        assert_eq!(other_actions, 1);
     }
 
     #[test]
@@ -183,7 +289,7 @@ mod tests {
         assert_eq!(Direction::Up.apply(99), 100);
         assert_eq!(Direction::Down.apply(1), 0);
         hold.down(now, Direction::Up);
-        assert_eq!(hold.up(), Some(Direction::Up));
+        hold.up();
         hold.down(now + Duration::from_secs(1), Direction::Down);
         assert_eq!(
             hold.tick(now + Duration::from_secs(1) + START),

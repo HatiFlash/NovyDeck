@@ -1635,6 +1635,15 @@ pub fn validate_key(key: &Key, config: &Config) -> Result<()> {
     if steps_have_hold_accelerate(&key.steps) && !key.long_steps.is_empty() {
         bail!("Le volume progressif au maintien est incompatible avec l’appui long");
     }
+    if steps_have_hold_accelerate(&key.steps) {
+        anyhow::ensure!(
+            key.steps.len() == 1
+                && key.repeat == 1
+                && matches!(&key.steps[0], Step::AppVolume { hold_accelerate: true, step: 1, .. }
+                    | Step::DeviceVolume { hold_accelerate: true, .. }),
+            "Le volume progressif exige un seul bloc direct, sans répétition de touche (pas applicatif : 1 %)"
+        );
+    }
     if steps_have_hold_accelerate(&key.long_steps) {
         bail!("Le volume progressif au maintien ne peut pas être utilisé dans l’appui long");
     }
@@ -2919,6 +2928,40 @@ mod tests {
                 &cfg
             )
             .is_err());
+        }
+    }
+    #[test]
+    fn hold_app_requires_one_direct_point_without_other_blocks() {
+        let cfg = Config::default();
+        let app: Step = serde_json::from_str(
+            r#"{"type":"app_volume","action":"down","step":1,"hold_accelerate":true}"#,
+        )
+        .unwrap();
+        let key = |steps: Vec<Step>, repeat| Key {
+            steps,
+            repeat,
+            ..Key::default()
+        };
+        assert!(validate_key(&key(vec![app.clone()], 1), &cfg).is_ok());
+        for invalid in [
+            key(vec![app.clone(), Step::Delay { ms: 10 }], 1),
+            key(
+                vec![Step::Repeat {
+                    count: 2,
+                    steps: vec![app.clone()],
+                }],
+                1,
+            ),
+            key(vec![app.clone()], 2),
+            key(
+                vec![serde_json::from_str::<Step>(
+                    r#"{"type":"app_volume","action":"down","step":5,"hold_accelerate":true}"#,
+                )
+                .unwrap()],
+                1,
+            ),
+        ] {
+            assert!(validate_key(&invalid, &cfg).is_err());
         }
     }
     #[test]
