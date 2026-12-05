@@ -78,6 +78,28 @@ pub fn snapshot() -> Result<Snapshot> {
         Ok(s)
     }
 }
+/// Resolve the endpoint for a hold once, on its audio worker thread.
+/// Subsequent adjustments use this ID, never the moving Windows default.
+pub fn capture_device(device: &str, input: bool) -> Result<String> {
+    let _com = Com::new()?;
+    unsafe {
+        let e = enumerator()?;
+        let flow = if input { eCapture } else { eRender };
+        if device == "default" {
+            id(&e
+                .GetDefaultAudioEndpoint(flow, eConsole)
+                .context("Aucun périphérique audio par défaut actif")?)
+        } else {
+            let active = e.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE)?;
+            for i in 0..active.GetCount()? {
+                if id(&active.Item(i)?)? == device {
+                    return Ok(device.to_owned());
+                }
+            }
+            anyhow::bail!("Périphérique audio déconnecté ou indisponible")
+        }
+    }
+}
 /// Volume du périphérique (capture ou rendu), jamais le volume d'une session.
 pub fn device_volume(
     device: &str,
