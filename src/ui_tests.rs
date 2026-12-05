@@ -1146,6 +1146,45 @@ ws.addEventListener('message',m=>{const v=JSON.parse(m.data);if(v.event==='keyDo
     );
 }
 #[test]
+fn volume_holds_cancel_on_pause_stop_and_navigation_without_upload() {
+    let mut h = Harness::new();
+    let arm = |app: &mut App| {
+        let hold = crate::volume_hold::start_device(
+            "missing-test-device".into(),
+            false,
+            crate::volume_hold::Direction::Up,
+            app.hold_events.clone(),
+        )
+        .unwrap();
+        app.app_holds.insert(0, hold);
+    };
+    arm(&mut h.app);
+    h.app.stop_macros_and_pause();
+    assert!(h.app.app_holds.is_empty());
+    arm(&mut h.app);
+    h.app.pause_keys();
+    assert!(h.app.app_holds.is_empty());
+    h.app.create_page(false);
+    h.app.gate.invalid = true;
+    arm(&mut h.app);
+    h.app.navigate(Step::PagePrevious);
+    assert!(h.app.app_holds.is_empty());
+    let mut second = h.app.config.profiles[0].clone();
+    second.name = "Other".into();
+    h.app.config.profiles.push(second);
+    arm(&mut h.app);
+    h.app.select_profile(1);
+    assert!(h.app.app_holds.is_empty());
+    h.app.config.active = 0;
+    h.app.base_profile = 0;
+    h.app.config.auto_profile = true;
+    h.app.config.profiles[1].apps = vec!["test.exe".into()];
+    h.app.foreground = Some("test.exe".into());
+    arm(&mut h.app);
+    h.app.update_auto_profile();
+    assert!(h.app.app_holds.is_empty());
+}
+#[test]
 fn page_management_preserves_other_pages_and_removes_dangling_folder_keys() {
     let mut h = Harness::new();
     h.app.create_page(false);

@@ -1637,11 +1637,15 @@ pub fn validate_key(key: &Key, config: &Config) -> Result<()> {
     }
     if steps_have_hold_accelerate(&key.steps) {
         anyhow::ensure!(
+            key.plugin.is_none(),
+            "Le volume progressif au maintien est incompatible avec une touche plugin"
+        );
+        anyhow::ensure!(
             key.steps.len() == 1
                 && key.repeat == 1
                 && matches!(&key.steps[0], Step::AppVolume { hold_accelerate: true, step: 1, .. }
-                    | Step::DeviceVolume { hold_accelerate: true, .. }),
-            "Le volume progressif exige un seul bloc direct, sans répétition de touche (pas applicatif : 1 %)"
+                    | Step::DeviceVolume { hold_accelerate: true, step: 1, .. }),
+            "Le volume progressif exige un seul bloc direct, sans répétition de touche (pas applicatif ou périphérique : 1 %)"
         );
     }
     if steps_have_hold_accelerate(&key.long_steps) {
@@ -2928,6 +2932,44 @@ mod tests {
                 &cfg
             )
             .is_err());
+        }
+    }
+    #[test]
+    fn device_hold_requires_one_percent_and_plugin_hold_is_rejected() {
+        let cfg = Config::default();
+        let device: Step = serde_json::from_str(
+            r#"{"type":"device_volume","action":"up","step":1,"hold_accelerate":true}"#,
+        )
+        .unwrap();
+        let key = Key {
+            steps: vec![device.clone()],
+            ..Key::default()
+        };
+        assert!(validate_key(&key, &cfg).is_ok());
+        for raw in [
+            r#"{"type":"device_volume","action":"up","step":5,"hold_accelerate":true}"#,
+            r#"{"type":"device_volume","action":"up","hold_accelerate":true}"#,
+        ] {
+            let mut invalid = key.clone();
+            invalid.steps = vec![serde_json::from_str(raw).unwrap()];
+            assert!(validate_key(&invalid, &cfg).is_err(), "{raw}");
+        }
+        for step in [
+            device,
+            serde_json::from_str::<Step>(
+                r#"{"type":"app_volume","action":"up","step":1,"hold_accelerate":true}"#,
+            )
+            .unwrap(),
+        ] {
+            let mut invalid = key.clone();
+            invalid.steps = vec![step];
+            invalid.plugin = Some(PluginBinding {
+                plugin: "example".into(),
+                action: "press".into(),
+                settings: serde_json::Value::Null,
+                state: 0,
+            });
+            assert!(validate_key(&invalid, &cfg).is_err());
         }
     }
     #[test]
