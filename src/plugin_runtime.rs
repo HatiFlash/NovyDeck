@@ -1,5 +1,8 @@
 //! Cycle de vie des actions Stream Deck visibles (aucun I/O dans le verrou App).
 use crate::{model::Config, plugin_host::Host, plugins::Plugin};
+#[path = "plugin_folder.rs"]
+mod plugin_folder;
+pub use plugin_folder::Folder;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::{
@@ -255,6 +258,8 @@ enum Request {
     Key(String, bool),
     Title(String, String),
     Send(String, Value),
+    SelectFolder(String, u64, usize, String),
+    CloseFolder(String, u64),
     Open(String),
     Catalog(Vec<Plugin>),
     Pause(
@@ -497,6 +502,7 @@ impl PluginControl {
 pub struct Manager {
     tx: Sender<Request>,
     pub rx: Receiver<Reply>,
+    folder: std::sync::Arc<std::sync::Mutex<Option<Folder>>>,
     visible: HashMap<String, Visible>,
     titles: HashMap<String, String>,
     pub catalog: Vec<Plugin>,
@@ -512,18 +518,40 @@ impl Manager {
         let (reply, rx) = mpsc::channel();
         let catalog = plugins.clone();
         let inventory = std::sync::Arc::new(plugins.clone());
-        thread::spawn(move || run(plugins, requests, reply, config_path));
+        let folder = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let worker_folder = folder.clone();
+        thread::spawn(move || run(plugins, requests, reply, config_path, worker_folder));
         if let Ok(mut sender) = virtual_sender().lock() {
             *sender = Some(tx.clone());
         }
         Self {
             tx,
             rx,
+            folder,
             visible: HashMap::new(),
             titles: HashMap::new(),
             catalog,
             inventory,
         }
+    }
+    /// Snapshot sans I/O, à consommer par une future UI ; jamais persisté.
+    pub fn folder(&self) -> Option<Folder> {
+        self.folder.lock().ok()?.clone()
+    }
+    /// Demande de sélection : l'acteur runtime revalide l'instance et la connexion.
+    pub fn select_folder(&self, folder_id: &str, generation: u64, index: usize, item_id: &str) {
+        let _ = self.tx.send(Request::SelectFolder(
+            folder_id.into(),
+            generation,
+            index,
+            item_id.into(),
+        ));
+    }
+    /// Fermeture explicitement utilisable par la future UI (retour, profil, page).
+    pub fn close_folder(&self, folder_id: &str, generation: u64) {
+        let _ = self
+            .tx
+            .send(Request::CloseFolder(folder_id.into(), generation));
     }
     pub fn control(&self) -> PluginControl {
         PluginControl {
@@ -636,7 +664,9 @@ fn run(
     requests: Receiver<Request>,
     reply: Sender<Reply>,
     config_path: Option<std::path::PathBuf>,
+    folder: std::sync::Arc<std::sync::Mutex<Option<Folder>>>,
 ) {
+    let mut generation: u64 = 0;
     let mut hosts: HashMap<String, Host> = HashMap::new();
     let mut current: HashMap<String, Visible> = HashMap::new();
     let mut configured: HashMap<String, Visible> = HashMap::new();
@@ -656,12 +686,22 @@ fn run(
             break;
         }
         match requests.recv_timeout(Duration::from_millis(50)) {
-            Ok(Request::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            Ok(Request::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                *folder.lock().unwrap() = None;
+                break;
+            }
             Ok(Request::Pause(id, ack, cancelled)) => {
                 if cancelled.load(std::sync::atomic::Ordering::SeqCst) {
                     continue;
                 }
                 paused.insert(id.clone());
+                {
+                    let mut opened = folder.lock().unwrap();
+                    if opened.as_ref().is_some_and(|f| f.plugin == id) {
+                        *opened = None;
+                        generation = generation.wrapping_add(1);
+                    }
+                }
                 drafts.retain(|_, v| v.plugin != id);
                 current.retain(|ctx, v| {
                     !ctx.starts_with("novydeck-inspector-block-") || v.plugin != id
@@ -837,6 +877,12 @@ fn run(
                 }
             }
             Ok(Request::CloseVirtualInspector(context)) => {
+                {
+                    let mut opened = folder.lock().unwrap();
+                    if opened.as_ref().is_some_and(|f| f.context == context) {
+                        *opened = None;
+                    }
+                }
                 if let Some(v) = drafts.remove(&context) {
                     if let Some(host) = hosts.get(&v.plugin) {
                         for (id, _) in inspectors
@@ -892,6 +938,17 @@ fn run(
                     origin.as_ref().map(|(id, from_pi)| (id.as_str(), *from_pi)),
                 );
                 let (gone, added) = diff(&current, &next);
+                {
+                    let mut opened = folder.lock().unwrap();
+                    if opened.as_ref().is_some_and(|f| {
+                        !next
+                            .get(&f.context)
+                            .is_some_and(|v| v.plugin == f.plugin && v.action == f.action)
+                            || gone.iter().any(|v| v.context == f.context)
+                    }) {
+                        *opened = None;
+                    }
+                }
                 for v in gone {
                     if let Some(host) = hosts.get(&v.plugin) {
                         let _ = host.send(event("willDisappear", &v, &device));
@@ -1099,6 +1156,55 @@ fn run(
                     }
                 }
             }
+            Ok(Request::SelectFolder(id, requested_generation, index, item_id)) => {
+                let current_folder = folder.lock().unwrap().clone();
+                let selected = current_folder.and_then(|f| {
+                    let v = current.get(&f.context)?;
+                    if drafts.contains_key(&f.context)
+                        || paused.contains(&f.plugin)
+                        || !hosts.contains_key(&f.plugin)
+                        || !plugins.iter().any(|p| {
+                            p.uuid == f.plugin && p.actions.iter().any(|a| a.uuid == f.action)
+                        })
+                    {
+                        return None;
+                    }
+                    let message = f.selection(
+                        &v.plugin,
+                        &v.context,
+                        &v.action,
+                        requested_generation,
+                        &id,
+                        index,
+                        &item_id,
+                    )?;
+                    Some((f, message))
+                });
+                if let Some((f, message)) = selected {
+                    if hosts
+                        .get(&f.plugin)
+                        .is_some_and(|host| host.send(message).is_ok())
+                        && f.close_on_select
+                    {
+                        let mut opened = folder.lock().unwrap();
+                        if opened
+                            .as_ref()
+                            .is_some_and(|cur| cur.id == f.id && cur.generation == f.generation)
+                        {
+                            *opened = None;
+                        }
+                    }
+                }
+            }
+            Ok(Request::CloseFolder(id, requested_generation)) => {
+                let mut open = folder.lock().unwrap();
+                if open
+                    .as_ref()
+                    .is_some_and(|f| f.id == id && f.generation == requested_generation)
+                {
+                    *open = None;
+                }
+            }
             Ok(Request::Send(plugin, value)) => {
                 if let Some(host) = hosts.get(&plugin) {
                     if value["__pi"].as_str() == Some("*") {
@@ -1115,6 +1221,16 @@ fn run(
                 }
             }
             Ok(Request::Catalog(next)) => {
+                {
+                    let mut opened = folder.lock().unwrap();
+                    if opened.as_ref().is_some_and(|f| {
+                        !next.iter().any(|p| {
+                            p.uuid == f.plugin && p.actions.iter().any(|a| a.uuid == f.action)
+                        })
+                    }) {
+                        *opened = None;
+                    }
+                }
                 plugins = next;
                 // Une touche liée avant l'import démarre maintenant, avec son willAppear.
                 let waiting = current
@@ -1181,6 +1297,8 @@ fn run(
                         | "showOk"
                         | "showAlert"
                         | "novydeckTrigger"
+                        | "novydeckOpenFolder"
+                        | "novydeckCloseFolder"
                         | "setSettings"
                         | "getSettings"
                         | "setGlobalSettings"
@@ -1196,6 +1314,71 @@ fn run(
                         plugin.clone(),
                         format!("Evenement plugin non pris en charge : {name}"),
                     ));
+                    continue;
+                }
+                if matches!(name.as_str(), "novydeckOpenFolder" | "novydeckCloseFolder") {
+                    let context = value["context"].as_str().unwrap_or("");
+                    let owner = current.get(context).filter(|v| {
+                        v.plugin == *plugin
+                            && !drafts.contains_key(context)
+                            && plugins.iter().any(|p| {
+                                p.uuid == *plugin && p.actions.iter().any(|a| a.uuid == v.action)
+                            })
+                            && value
+                                .get("action")
+                                .is_none_or(|a| a.as_str() == Some(&v.action))
+                            && value.get("__pi").is_none()
+                    });
+                    if let Some(v) = owner {
+                        if name == "novydeckOpenFolder" {
+                            let foreign_active = folder
+                                .lock()
+                                .unwrap()
+                                .as_ref()
+                                .is_some_and(|f| f.plugin != *plugin);
+                            if foreign_active {
+                                let _ = reply.send(Reply::Error(
+                                    plugin.clone(),
+                                    "Dossier actif détenu par un autre plugin".into(),
+                                ));
+                            } else {
+                                let next_gen = generation.wrapping_add(1);
+                                match Folder::parse(plugin, &v.action, context, next_gen, &value) {
+                                    Ok(opened) => {
+                                        generation = next_gen;
+                                        *folder.lock().unwrap() = Some(opened);
+                                    }
+                                    Err(reason) => {
+                                        let _ =
+                                            reply.send(Reply::Error(plugin.clone(), reason.into()));
+                                    }
+                                }
+                            }
+                        } else {
+                            let valid_root = value.as_object().is_some_and(|obj| {
+                                obj.keys().all(|k| {
+                                    matches!(k.as_str(), "event" | "context" | "action" | "payload")
+                                })
+                            });
+                            let mut opened = folder.lock().unwrap();
+                            if valid_root
+                                && value["payload"].as_object().is_some_and(|p| p.len() == 1)
+                                && opened.as_ref().is_some_and(|f| {
+                                    f.plugin == *plugin
+                                        && f.context == context
+                                        && f.action == v.action
+                                        && value["payload"]["folderId"].as_str() == Some(&f.id)
+                                })
+                            {
+                                *opened = None;
+                            }
+                        }
+                    } else {
+                        let _ = reply.send(Reply::Error(
+                            plugin.clone(),
+                            "Contexte ou action de dossier étranger".into(),
+                        ));
+                    }
                     continue;
                 }
                 if let Some(id) = value["__pi"].as_str().map(str::to_owned) {
@@ -1400,6 +1583,12 @@ fn run(
             })
             .collect::<Vec<_>>();
         for id in exited {
+            {
+                let mut opened = folder.lock().unwrap();
+                if opened.as_ref().is_some_and(|f| f.plugin == id) {
+                    *opened = None;
+                }
+            }
             hosts.remove(&id);
             inspectors.retain(|_, v| v.plugin != id);
             let attempts = restarts.entry(id.clone()).or_default();
@@ -1483,6 +1672,15 @@ fn run(
                 .is_some_and(|t| t.elapsed() >= Duration::from_secs(30))
         });
         idle.retain(|id, _| hosts.contains_key(id));
+        {
+            let mut opened = folder.lock().unwrap();
+            if opened
+                .as_ref()
+                .is_some_and(|f| !hosts.contains_key(&f.plugin))
+            {
+                *opened = None;
+            }
+        }
     }
     // Host::drop termine tout l'arbre de chaque processus.
 }
@@ -1493,6 +1691,199 @@ mod native_pi_tests;
 mod tests {
     use super::*;
     use crate::model::{Config, PluginBinding};
+    #[test]
+    fn folder_ws_routes_only_live_owner_and_exact_selection() {
+        let source =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sdplugin");
+        let mut plugin = crate::plugins::parse(
+            &source,
+            &std::fs::read(source.join("manifest.json")).unwrap(),
+        )
+        .unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let script = temp.path().join("folder.js");
+        std::fs::write(&script, r#"
+const args=process.argv.slice(2), get=k=>args[args.indexOf(k)+1];
+const ws=new WebSocket('ws://127.0.0.1:'+get('-port'));
+ws.onopen=()=>ws.send(JSON.stringify({event:get('-registerEvent'),uuid:get('-pluginUUID')}));
+ws.onmessage=e=>{let m=JSON.parse(e.data);
+ if(m.event==='willAppear') {
+  const payload={folderId:'folder:1',title:'Été',items:[{id:'0',label:'Soirée'}]};
+  ws.send(JSON.stringify({event:'novydeckOpenFolder',context:'foreign',payload}));
+  ws.send(JSON.stringify({event:'novydeckOpenFolder',context:m.context,action:'foreign',payload}));
+  ws.send(JSON.stringify({event:'novydeckOpenFolder',context:m.context,payload}));
+ }
+ if(m.event==='novydeckFolderSelect')ws.send(JSON.stringify({event:'logMessage',context:m.context,payload:{message:JSON.stringify(m)}}));
+};
+"#).unwrap();
+        plugin.folder = temp.path().into();
+        plugin.runtime = crate::plugins::Runtime::Node(script);
+        let manager = Manager::new(vec![plugin.clone()]);
+        let mut config = Config::default();
+        config.keys_mut()[0].plugin = Some(PluginBinding {
+            plugin: plugin.uuid.clone(),
+            action: plugin.actions[0].uuid.clone(),
+            settings: json!({}),
+            state: 0,
+        });
+        let mut manager = manager;
+        manager.sync(&config);
+        let deadline = Instant::now() + Duration::from_secs(12);
+        let opened = loop {
+            if let Some(f) = manager.folder() {
+                break f;
+            }
+            assert!(Instant::now() < deadline, "folder not opened");
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        assert_eq!(opened.items[0].label, "Soirée");
+        manager.select_folder("folder:1", opened.generation.wrapping_add(1), 0, "0");
+        manager.select_folder("old", opened.generation, 0, "0");
+        manager.select_folder("folder:1", opened.generation, 0, "forged");
+        manager.select_folder("folder:1", opened.generation, 0, "0");
+        let deadline = Instant::now() + Duration::from_secs(12);
+        let mut selections = 0;
+        while Instant::now() < deadline {
+            match manager.rx.recv_timeout(Duration::from_millis(100)) {
+                Ok(Reply::Message(_, v)) if v["event"] == "logMessage" => {
+                    let routed: Value =
+                        serde_json::from_str(v["payload"]["message"].as_str().unwrap()).unwrap();
+                    assert_eq!(
+                        routed["payload"],
+                        json!({"folderId":"folder:1","itemId":"0","index":0})
+                    );
+                    assert_eq!(routed["context"], opened.context);
+                    selections += 1;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(selections, 1);
+        assert!(manager.folder().is_none());
+    }
+    #[test]
+    fn folder_ws_isolates_foreign_plugin_and_bumps_generation_on_reopen() {
+        let source =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sdplugin");
+        let mut plugin_a = crate::plugins::parse(
+            &source,
+            &std::fs::read(source.join("manifest.json")).unwrap(),
+        )
+        .unwrap();
+        let mut plugin_b = plugin_a.clone();
+        plugin_b.uuid = "com.novydeck.test.foreign".into();
+        plugin_b.actions[0].uuid = "com.novydeck.test.foreign.action".into();
+        let temp = tempfile::tempdir().unwrap();
+        let script_a = temp.path().join("folder_a.js");
+        std::fs::write(&script_a, r#"
+const args=process.argv.slice(2), get=k=>args[args.indexOf(k)+1];
+const ws=new WebSocket('ws://127.0.0.1:'+get('-port'));
+ws.onopen=()=>ws.send(JSON.stringify({event:get('-registerEvent'),uuid:get('-pluginUUID')}));
+ws.onmessage=e=>{let m=JSON.parse(e.data);
+ if(m.event==='willAppear'){
+  ws.send(JSON.stringify({event:'novydeckOpenFolder',context:m.context,payload:{folderId:'ha-folder:1',title:'Salon',closeOnSelect:true,maxItems:200,items:[{id:'0',label:'Soirée',active:false}]}}));
+ }
+ if(m.event==='novydeckFolderSelect')ws.send(JSON.stringify({event:'logMessage',context:m.context,payload:{message:JSON.stringify(m)}}));
+};
+"#).unwrap();
+        let script_b = temp.path().join("folder_b.js");
+        std::fs::write(&script_b, r#"
+const args=process.argv.slice(2), get=k=>args[args.indexOf(k)+1];
+const ws=new WebSocket('ws://127.0.0.1:'+get('-port'));
+ws.onopen=()=>ws.send(JSON.stringify({event:get('-registerEvent'),uuid:get('-pluginUUID')}));
+ws.onmessage=e=>{let m=JSON.parse(e.data);
+ if(m.event==='willAppear'){
+  ws.send(JSON.stringify({event:'novydeckCloseFolder',context:m.context,payload:{folderId:'ha-folder:1'}}));
+  ws.send(JSON.stringify({event:'novydeckOpenFolder',context:m.context,payload:{folderId:'b:1',title:'Foreign',items:[{id:'0',label:'Hijack'}]}}));
+  setTimeout(()=>process.exit(0),150);
+ }
+};
+"#).unwrap();
+        plugin_a.folder = temp.path().into();
+        plugin_a.runtime = crate::plugins::Runtime::Node(script_a);
+        plugin_b.folder = temp.path().into();
+        plugin_b.runtime = crate::plugins::Runtime::Node(script_b);
+        let mut manager = Manager::new(vec![plugin_a.clone(), plugin_b.clone()]);
+        let mut config_a = Config::default();
+        config_a.keys_mut()[0].plugin = Some(PluginBinding {
+            plugin: plugin_a.uuid.clone(),
+            action: plugin_a.actions[0].uuid.clone(),
+            settings: json!({}),
+            state: 0,
+        });
+        manager.sync(&config_a);
+        let deadline = Instant::now() + Duration::from_secs(12);
+        let opened_a = loop {
+            if let Some(f) = manager.folder() {
+                break f;
+            }
+            assert!(Instant::now() < deadline, "folder_a not opened");
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        let mut config_ab = config_a.clone();
+        config_ab.keys_mut()[1].plugin = Some(PluginBinding {
+            plugin: plugin_b.uuid.clone(),
+            action: plugin_b.actions[0].uuid.clone(),
+            settings: json!({}),
+            state: 0,
+        });
+        manager.sync(&config_ab);
+        let deadline = Instant::now() + Duration::from_secs(12);
+        let (mut saw_rejected, mut saw_exited) = (false, false);
+        while Instant::now() < deadline && !(saw_rejected && saw_exited) {
+            if let Ok(Reply::Error(pid, msg)) = manager.rx.recv_timeout(Duration::from_millis(100))
+            {
+                if pid == plugin_b.uuid && msg.contains("autre plugin") {
+                    saw_rejected = true;
+                }
+                if pid == plugin_b.uuid && msg.contains("terminé") {
+                    saw_exited = true;
+                }
+            }
+        }
+        assert!(saw_rejected, "foreign plugin open was not rejected");
+        assert!(saw_exited, "foreign plugin exit not observed");
+        assert_eq!(manager.folder(), Some(opened_a.clone()));
+        manager.sync(&Config::default());
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline && manager.folder().is_some() {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(manager.folder().is_none());
+        manager.sync(&config_a);
+        let deadline = Instant::now() + Duration::from_secs(12);
+        let reopened_a = loop {
+            if let Some(f) = manager.folder() {
+                break f;
+            }
+            assert!(Instant::now() < deadline, "folder_a not reopened");
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        assert!(reopened_a.generation > opened_a.generation);
+        manager.close_folder("ha-folder:1", opened_a.generation);
+        manager.select_folder("ha-folder:1", opened_a.generation, 0, "0");
+        manager.select_folder("ha-folder:1", reopened_a.generation, 0, "0");
+        let deadline = Instant::now() + Duration::from_secs(12);
+        let mut selections = 0;
+        while Instant::now() < deadline {
+            match manager.rx.recv_timeout(Duration::from_millis(100)) {
+                Ok(Reply::Message(_, v)) if v["event"] == "logMessage" => {
+                    let routed: Value =
+                        serde_json::from_str(v["payload"]["message"].as_str().unwrap()).unwrap();
+                    assert_eq!(
+                        routed["payload"],
+                        json!({"folderId":"ha-folder:1","itemId":"0","index":0})
+                    );
+                    selections += 1;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(selections, 1);
+        assert!(manager.folder().is_none());
+    }
     #[test]
     fn shutdown_and_restart_budget_prevent_plugin_respawn() {
         assert!(may_restart(false, 0));
