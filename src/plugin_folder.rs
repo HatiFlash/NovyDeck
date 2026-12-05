@@ -351,6 +351,23 @@ mod tests {
             view.previous();
             assert_eq!(view.page(), 0);
             assert_eq!(view.slot(15), None);
+            if count == 200 {
+                assert_eq!(
+                    view.press(14),
+                    Some(FolderSlot::Next),
+                    "page suivante toujours réservée à la navigation"
+                );
+                view.set_page(16);
+                assert_eq!(
+                    view.slot(8),
+                    Some(FolderSlot::Item {
+                        index: 199,
+                        item_id: "item-199"
+                    })
+                );
+                assert_eq!(view.slot(9), None);
+                assert_eq!(view.slot(13), Some(FolderSlot::Previous));
+            }
         }
     }
     #[test]
