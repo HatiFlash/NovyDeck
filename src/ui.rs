@@ -1800,7 +1800,7 @@ impl App {
                     }
                     self.physical_down[index] = false;
                     if let Some(hold) = self.app_holds.remove(&index) {
-                        hold.cancel();
+                        hold.release();
                     }
                     let plugin_press = self.plugin_presses[index].take();
                     if self.hardware_test.as_ref().is_some_and(|t| t.active) {
@@ -4448,6 +4448,8 @@ impl App {
                     let has_navigation = key.steps.iter().any(|step| matches!(step.active(),
                         Step::Page { .. } | Step::Folder { .. } | Step::Back | Step::PageNext |
                         Step::PagePrevious | Step::Profile { .. }));
+                    let key_long_empty = key.long_steps.is_empty();
+                    let key_repeat = key.repeat;
                     let steps = if long_editor { &mut key.long_steps } else { &mut key.steps };
                     if long_editor { ui.label(RichText::new(tr("L’atelier de blocs modifie uniquement l’appui court. Pour un fichier, renseigne son chemin dans l’action.")).small().color(p.muted)); }
                     ui.horizontal(|ui|{
@@ -4489,7 +4491,8 @@ impl App {
                                     });
                                 });
                                 if matches!(step,Step::AutoHotkey{..}) {ui.label(RichText::new(tr("Pas besoin d’écrire du code : compose tes actions dans l’Atelier de blocs")).small().color(p.muted));if ui.button(tr("Ouvrir l’Atelier de blocs")).clicked(){open_workflow=true;}}
-                                let mut record=false;let mut audio_icon=None;changed|=edit_step(ui,step,&names,&pages,&mut record,&self.audio,&mut audio_icon,&dialog_tx,&(active,page_id.clone(),selected,vec![i]));if let Some(state)=audio_icon{pick_audio=Some((vec![i],state));}if record && !long_editor {record_step=Some(vec![i]);}
+                                let hold_eligible = !long_editor && count == 1 && key_long_empty && key_repeat == 1;
+                                let mut record=false;let mut audio_icon=None;changed|=edit_step(ui,step,&names,&pages,&mut record,&self.audio,&mut audio_icon,&dialog_tx,&(active,page_id.clone(),selected,vec![i]),hold_eligible);if let Some(state)=audio_icon{pick_audio=Some((vec![i],state));}if record && !long_editor {record_step=Some(vec![i]);}
                             });
                         });}
                     });
@@ -5642,7 +5645,7 @@ impl App {
                     self.engine.stop();
                     self.gate.enabled=false;
                     self.cancel_app_holds();
-        self.long_press.clear();
+                    self.long_press.clear();
                     let grid=self.grid();
                     self.hardware_test=Some(crate::devices::test_assistant::Session::new(grid.keys,grid.cols));
                     if self.device.send(Command::TestStart).is_err() { self.fail(tr("Service HID arrêté").into()); if let Some(t)=&mut self.hardware_test { t.active=false; } }
@@ -7658,6 +7661,7 @@ fn onoff_branch_ui(
                 &mut audio_icon,
                 tx,
                 &(target.0, target.1.clone(), target.2, path.clone()),
+                false,
             )
         })
         .inner;
@@ -7681,6 +7685,7 @@ fn edit_step(
     pick_audio_icon: &mut Option<usize>,
     tx: &Sender<Option<DialogEffect>>,
     target: &StepTarget,
+    allow_hold_accelerate: bool,
 ) -> bool {
     let mut changed = false;
     match step {
@@ -8073,7 +8078,7 @@ fn edit_step(
             step,
             level,
             include_children,
-            ..
+            hold_accelerate,
         } => {
             ui.label(tr("Cible"));
             let mut foreground = target == "foreground";
@@ -8126,10 +8131,41 @@ fn edit_step(
                         changed |= ui.selectable_value(action, id.into(), label).changed();
                     }
                 });
-            if action == "up" || action == "down" {
-                changed |= ui
-                    .add(egui::Slider::new(step, 1..=100).text(tr("Pas (points)")))
-                    .changed();
+            let relative = action == "up" || action == "down";
+            if !relative && *hold_accelerate {
+                *hold_accelerate = false;
+                changed = true;
+            }
+            if relative {
+                if allow_hold_accelerate || *hold_accelerate {
+                    let mut hold = *hold_accelerate;
+                    if theme::checkbox(ui, &mut hold, tr("Maintenir pour ajuster progressivement"))
+                        .changed()
+                    {
+                        *hold_accelerate = hold;
+                        if *hold_accelerate {
+                            *step = 1;
+                        }
+                        changed = true;
+                    }
+                }
+                if *hold_accelerate {
+                    if *step != 1 {
+                        *step = 1;
+                        changed = true;
+                    }
+                    ui.label(
+                        RichText::new(tr(
+                            "Clic : 1 % · Maintien : accélération progressive · Relâchement : arrêt immédiat",
+                        ))
+                        .small()
+                        .color(theme::palette(ui.ctx()).muted),
+                    );
+                } else {
+                    changed |= ui
+                        .add(egui::Slider::new(step, 1..=100).text(tr("Pas (points)")))
+                        .changed();
+                }
             }
             if action == "set" {
                 changed |= ui

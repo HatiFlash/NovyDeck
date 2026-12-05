@@ -2,7 +2,7 @@
 //! directly to audio; it must not dispatch the enclosing key's automation again.
 use std::{
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicU8, Ordering},
         mpsc::Sender,
         Arc,
     },
@@ -101,24 +101,90 @@ impl VolumeHold {
     }
 }
 
+const STATE_RUNNING: u8 = 0;
+const STATE_RELEASED: u8 = 1;
+const STATE_CANCELLED: u8 = 2;
+
 /// One background audio job per physical edge. Cancellation is lock-free on the UI thread;
 /// a late wakeup never sends a further adjustment. The worker owns its captured PID set.
 pub struct Active {
-    cancelled: Arc<AtomicBool>,
+    state: Arc<AtomicU8>,
     thread: thread::Thread,
 }
 
 impl Active {
+    /// Physical keyUp: preserves the initial 1% click if capture is still running,
+    /// and stops all future repeat ticks immediately.
+    pub fn release(&self) {
+        let _ = self.state.compare_exchange(
+            STATE_RUNNING,
+            STATE_RELEASED,
+            Ordering::SeqCst,
+            Ordering::SeqCst,
+        );
+        self.thread.unpark();
+    }
+
+    /// Lifecycle cancellation (disconnect, page/profile switch, focus loss, exit):
+    /// aborts immediately, even before the initial click if not yet applied.
     pub fn cancel(&self) {
-        self.cancelled.store(true, Ordering::SeqCst);
+        self.state.store(STATE_CANCELLED, Ordering::SeqCst);
         self.thread.unpark();
     }
 }
 
 impl Drop for Active {
     fn drop(&mut self) {
-        self.cancel();
+        let _ = self.state.compare_exchange(
+            STATE_RUNNING,
+            STATE_CANCELLED,
+            Ordering::SeqCst,
+            Ordering::SeqCst,
+        );
+        self.thread.unpark();
     }
+}
+
+fn run_hold_worker<T, FCapture, FApply>(
+    state: &AtomicU8,
+    direction: Direction,
+    capture: FCapture,
+    mut apply: FApply,
+) -> anyhow::Result<()>
+where
+    FCapture: FnOnce() -> anyhow::Result<T>,
+    FApply: FnMut(&T, &'static str) -> anyhow::Result<()>,
+{
+    if state.load(Ordering::SeqCst) == STATE_CANCELLED {
+        return Ok(());
+    }
+    // Resolve foreground exactly once; never retarget on a later tick.
+    let selected = capture()?;
+    let action = match direction {
+        Direction::Up => "up",
+        Direction::Down => "down",
+    };
+    let mut hold = VolumeHold::default();
+    let now = Instant::now();
+    hold.down(now, direction);
+    if state.load(Ordering::SeqCst) == STATE_CANCELLED {
+        return Ok(());
+    }
+    apply(&selected, action)?;
+    while state.load(Ordering::SeqCst) == STATE_RUNNING {
+        let Some(deadline) = hold.next_deadline() else {
+            break;
+        };
+        thread::park_timeout(deadline.saturating_duration_since(Instant::now()));
+        if state.load(Ordering::SeqCst) != STATE_RUNNING {
+            break;
+        }
+        if hold.tick(Instant::now()).is_some() {
+            apply(&selected, action)?;
+        }
+    }
+    hold.up();
+    Ok(())
 }
 
 pub fn start_app(
@@ -127,46 +193,23 @@ pub fn start_app(
     direction: Direction,
     tx: Sender<Event>,
 ) -> std::io::Result<Active> {
-    let cancelled = Arc::new(AtomicBool::new(false));
-    let flag = cancelled.clone();
+    let state = Arc::new(AtomicU8::new(STATE_RUNNING));
+    let flag = state.clone();
     let worker = thread::Builder::new()
         .name("app-volume-hold".into())
         .spawn(move || {
-            let result = (|| -> anyhow::Result<()> {
-                // Resolve foreground exactly once; never retarget on a later tick.
-                let selected = crate::app_audio::capture(&target, include_children)?;
-                let action = match direction {
-                    Direction::Up => "up",
-                    Direction::Down => "down",
-                };
-                let mut hold = VolumeHold::default();
-                let now = Instant::now();
-                hold.down(now, direction);
-                if flag.load(Ordering::SeqCst) {
-                    return Ok(());
-                }
-                crate::app_audio::apply(&selected, action, 1, 0)?;
-                while !flag.load(Ordering::SeqCst) {
-                    let Some(deadline) = hold.next_deadline() else {
-                        break;
-                    };
-                    thread::park_timeout(deadline.saturating_duration_since(Instant::now()));
-                    if flag.load(Ordering::SeqCst) {
-                        break;
-                    }
-                    if hold.tick(Instant::now()).is_some() {
-                        crate::app_audio::apply(&selected, action, 1, 0)?;
-                    }
-                }
-                hold.up();
-                Ok(())
-            })();
+            let result = run_hold_worker(
+                &flag,
+                direction,
+                || crate::app_audio::capture(&target, include_children),
+                |selected, action| crate::app_audio::apply(selected, action, 1, 0).map(|_| ()),
+            );
             if let Err(error) = result {
                 let _ = tx.send(Event::Log(format!("Volume applicatif : {error}")));
             }
         })?;
     Ok(Active {
-        cancelled,
+        state,
         thread: worker.thread().clone(),
     })
 }
@@ -298,5 +341,54 @@ mod tests {
         hold.cancel();
         hold.up();
         assert_eq!(hold.next_deadline(), None);
+    }
+
+    #[test]
+    fn fast_release_during_capture_still_applies_single_click_and_no_extra_ticks() {
+        let state = Arc::new(AtomicU8::new(STATE_RUNNING));
+        let mut applied = Vec::new();
+        let state_ref = state.clone();
+        let res = run_hold_worker(
+            &state,
+            Direction::Up,
+            || {
+                // Simulate keyUp arriving while foreground capture is still in flight.
+                let _ = state_ref.compare_exchange(
+                    STATE_RUNNING,
+                    STATE_RELEASED,
+                    Ordering::SeqCst,
+                    Ordering::SeqCst,
+                );
+                Ok("chrome.exe")
+            },
+            |target, action| {
+                applied.push((*target, action));
+                Ok(())
+            },
+        );
+        assert!(res.is_ok());
+        assert_eq!(applied, vec![("chrome.exe", "up")]);
+    }
+
+    #[test]
+    fn cancel_during_capture_aborts_without_applying() {
+        let state = Arc::new(AtomicU8::new(STATE_RUNNING));
+        let mut applied = 0usize;
+        let state_ref = state.clone();
+        let res = run_hold_worker(
+            &state,
+            Direction::Down,
+            || {
+                // Simulate disconnect / page change during capture.
+                state_ref.store(STATE_CANCELLED, Ordering::SeqCst);
+                Ok("chrome.exe")
+            },
+            |_, _| {
+                applied += 1;
+                Ok(())
+            },
+        );
+        assert!(res.is_ok());
+        assert_eq!(applied, 0);
     }
 }

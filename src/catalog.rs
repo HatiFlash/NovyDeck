@@ -37,6 +37,10 @@ pub fn display_name(name: &str) -> &str {
         "App −5 %" => crate::i18n::tr("App −5 %"),
         "App muette" => crate::i18n::tr("App muette"),
         "App à 50 %" => crate::i18n::tr("App à 50 %"),
+        "Volume application + (progressif)" => crate::i18n::tr("Volume application + (progressif)"),
+        "Volume application − (progressif)" => {
+            crate::i18n::tr("Volume application − (progressif)")
+        }
         "Micro muet / rétabli" => crate::i18n::tr("Micro muet / rétabli"),
         "Micro +5 %" => crate::i18n::tr("Micro +5 %"),
         "Micro −5 %" => crate::i18n::tr("Micro −5 %"),
@@ -130,6 +134,7 @@ pub fn display_description(text: &str) -> &str {
         "Met en majuscules la variable texte pendant cette macro." => crate::i18n::tr("Met en majuscules la variable texte pendant cette macro."),
         "Calcule la valeur numérique du compteur pendant cette macro." => crate::i18n::tr("Calcule la valeur numérique du compteur pendant cette macro."),
         "Volume de l’application active, sans modifier le volume général." => crate::i18n::tr("Volume de l’application active, sans modifier le volume général."),
+        "Volume de l’application active : clic 1 %, maintien accéléré, arrêt au relâchement." => crate::i18n::tr("Volume de l’application active : clic 1 %, maintien accéléré, arrêt au relâchement."),
         "Volume du périphérique audio par défaut, différent du volume d'une application." => crate::i18n::tr("Volume du périphérique audio par défaut, différent du volume d'une application."),
         "Copier la sélection dans la fenêtre active." => crate::i18n::tr("Copier la sélection dans la fenêtre active."),
         "Coller le presse-papiers dans la fenêtre active." => crate::i18n::tr("Coller le presse-papiers dans la fenêtre active."),
@@ -364,6 +369,25 @@ pub fn presets() -> Vec<Preset> {
                 level,
                 include_children: true,
                 hold_accelerate: false,
+            }],
+        );
+    }
+    for (label, action) in [
+        ("Volume application + (progressif)", "up"),
+        ("Volume application − (progressif)", "down"),
+    ] {
+        add(
+            "Audio",
+            label,
+            "Volume de l’application active : clic 1 %, maintien accéléré, arrêt au relâchement.",
+            [76, 166, 137],
+            vec![Step::AppVolume {
+                target: "foreground".into(),
+                action: action.into(),
+                step: 1,
+                level: 0,
+                include_children: true,
+                hold_accelerate: true,
             }],
         );
     }
@@ -1037,13 +1061,57 @@ mod tests {
     #[test]
     fn every_preset_and_action_is_executable_with_valid_configuration() {
         let c = Config::default();
-        assert_eq!(presets().len(), 82);
+        assert_eq!(presets().len(), 84);
         for p in presets() {
             validate_key(&p.key, &c).unwrap();
             assert!(!p.key.steps.is_empty());
         }
         for i in 0..12 {
             validate_key(&action(i, "Bureau"), &c).unwrap();
+        }
+    }
+    #[test]
+    fn progressive_app_volume_presets_are_discoverable_and_valid() {
+        let c = Config::default();
+        let list = presets();
+        for (label, expected_action) in [
+            ("Volume application + (progressif)", "up"),
+            ("Volume application − (progressif)", "down"),
+        ] {
+            let p = list
+                .iter()
+                .find(|p| p.key.label == label)
+                .expect("progressive app volume preset missing");
+            assert_eq!(p.category, "Audio");
+            validate_key(&p.key, &c).unwrap();
+            assert_eq!(p.key.steps.len(), 1);
+            assert!(matches!(
+                &p.key.steps[0],
+                Step::AppVolume {
+                    target,
+                    action,
+                    step: 1,
+                    hold_accelerate: true,
+                    ..
+                } if target == "foreground" && action == expected_action
+            ));
+            let json = serde_json::to_string(&p.key).unwrap();
+            assert_eq!(
+                serde_json::from_str::<Key>(&json).unwrap().steps,
+                p.key.steps
+            );
+        }
+        // Existing 5% presets remain intact with hold_accelerate = false.
+        for label in ["App +5 %", "App −5 %"] {
+            let p = list.iter().find(|p| p.key.label == label).unwrap();
+            assert!(matches!(
+                &p.key.steps[0],
+                Step::AppVolume {
+                    step: 5,
+                    hold_accelerate: false,
+                    ..
+                }
+            ));
         }
     }
     #[test]
