@@ -505,6 +505,259 @@ fn grids_render_without_overflow_or_touching_hardware() {
         }
     }
 }
+#[test]
+fn folder_overlay_consumes_hid_navigation_without_running_profile_or_holds() {
+    use crate::plugin_runtime::{Folder, FolderSlot};
+    use serde_json::json;
+    let mut h = Harness::new();
+    h.app.create_page(false);
+    h.app.config.page.clear();
+    h.app.config.keys_mut()[1].steps = vec![Step::AppVolume {
+        target: "foreground".into(),
+        action: "up".into(),
+        step: 1,
+        level: 0,
+        include_children: true,
+        hold_accelerate: true,
+    }];
+    h.app.config.keys_mut()[12].steps = vec![Step::PageNext];
+    h.app.config.keys_mut()[14].steps = h.app.config.keys()[1].steps.clone();
+    h.app.applied = h.app.config.clone();
+    h.app.wanted = true;
+    h.app.gate.connected = true;
+    h.app.gate.invalid = false;
+    h.app.gate.inspect = false;
+    h.app.gate.enabled = true;
+    h.app.gate.dirty = false;
+    h.app.gate.applied = Some(h.app.gate.revision);
+    assert_eq!(h.app.gate.decision(), Decision::Execute);
+    let (dev_tx, dev_rx) = std::sync::mpsc::channel();
+    h.app.device = dev_tx;
+    let items = (0..13)
+        .map(|i| json!({"id": format!("item-{i}"), "label": format!("Item {i}")}))
+        .collect::<Vec<_>>();
+    let folder = Folder::parse(
+        "plugin",
+        "action",
+        "ctx",
+        1,
+        &json!({
+            "event": "novydeckOpenFolder",
+            "context": "ctx",
+            "payload": {"folderId": "folder:1", "title": "Folder", "items": items}
+        }),
+    )
+    .unwrap();
+    let initial = h.app.config.clone();
+    h.app.folder_overlay = Some((folder.clone(), 0));
+    let press = |app: &mut App, index| {
+        app.hold_events
+            .send(Event::Key(index, Instant::now()))
+            .unwrap();
+        app.events();
+        app.hold_events
+            .send(Event::KeyRelease(index, Instant::now()))
+            .unwrap();
+        app.events();
+    };
+    // Next page (slot 14 has a volume hold in profile: must NOT start hold).
+    press(&mut h.app, 14);
+    assert_eq!(h.app.folder_overlay.as_ref().unwrap().1, 1);
+    assert!(h.app.app_holds.is_empty());
+    let mut view = crate::plugin_runtime::FolderPage::new(&folder);
+    view.set_page(h.app.folder_overlay.as_ref().unwrap().1);
+    assert_eq!(
+        view.slot(1),
+        Some(FolderSlot::Item {
+            index: 12,
+            item_id: "item-12"
+        })
+    );
+    // Empty slot on page 1 is a no-op.
+    press(&mut h.app, 2);
+    assert_eq!(h.app.folder_overlay.as_ref().unwrap().1, 1);
+    // Previous page.
+    press(&mut h.app, 13);
+    assert_eq!(h.app.folder_overlay.as_ref().unwrap().1, 0);
+    // Item slots (slot 1 volume hold, slot 12 PageNext): neither profile action nor hold executes.
+    press(&mut h.app, 1);
+    press(&mut h.app, 12);
+    assert!(h.app.folder_overlay.is_some());
+    assert!(h.app.app_holds.is_empty());
+    assert!(h.app.last_key.is_none());
+    assert!(h.app.config.page.is_empty());
+    while dev_rx.try_recv().is_ok() {}
+    // Back (slot 0) closes overlay and restores all 15 profile faces.
+    press(&mut h.app, 0);
+    assert!(h.app.folder_overlay.is_none());
+    assert!(h.app.app_holds.is_empty());
+    let mut restored = Vec::new();
+    while let Ok(cmd) = dev_rx.try_recv() {
+        if let Command::KeyImage(idx, _) = cmd {
+            restored.push(idx);
+        }
+    }
+    assert_eq!(restored, (0..15).collect::<Vec<_>>());
+    assert_eq!(
+        serde_json::to_value(&h.app.config).unwrap(),
+        serde_json::to_value(&initial).unwrap()
+    );
+    // After closing, normal HID profile keys work again.
+    press(&mut h.app, 12);
+    assert!(h.app.last_key.is_some());
+    // Closing paths: pause, tray toggle, page navigation, profile change, disconnect.
+    h.app.folder_overlay = Some((folder.clone(), 0));
+    h.app.pause_keys();
+    assert!(h.app.folder_overlay.is_none());
+    h.app.folder_overlay = Some((folder.clone(), 0));
+    h.app.hold_events.send(Event::Toggle).unwrap();
+    h.app.events();
+    assert!(h.app.folder_overlay.is_none());
+    h.app.folder_overlay = Some((folder.clone(), 0));
+    h.app.navigate(Step::PageNext);
+    assert!(h.app.folder_overlay.is_none());
+    let mut second = h.app.config.profiles[0].clone();
+    second.name = "Other".into();
+    h.app.config.profiles.push(second);
+    h.app.folder_overlay = Some((folder.clone(), 0));
+    h.app.select_profile(1);
+    assert!(h.app.folder_overlay.is_none());
+    h.app.folder_overlay = Some((folder, 0));
+    h.app
+        .hold_events
+        .send(Event::Device(false, "Déconnecté".into()))
+        .unwrap();
+    h.app.events();
+    assert!(h.app.folder_overlay.is_none());
+}
+
+#[test]
+fn folder_overlay_routes_item_selection_to_runtime_and_restores_faces() {
+    use crate::model::PluginBinding;
+    use crate::plugin_runtime::{Manager, Reply};
+    use serde_json::{json, Value};
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sdplugin");
+    let mut plugin = crate::plugins::parse(
+        &source,
+        &std::fs::read(source.join("manifest.json")).unwrap(),
+    )
+    .unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let script = temp.path().join("folder_ui.js");
+    std::fs::write(
+        &script,
+        r#"
+const args=process.argv.slice(2), get=k=>args[args.indexOf(k)+1];
+const ws=new WebSocket('ws://127.0.0.1:'+get('-port'));
+ws.onopen=()=>ws.send(JSON.stringify({event:get('-registerEvent'),uuid:get('-pluginUUID')}));
+ws.onmessage=e=>{let m=JSON.parse(e.data);
+ if(m.event==='willAppear') {
+  const items=Array.from({length:13},(_,i)=>({id:'item-'+i,label:'Item '+i}));
+  ws.send(JSON.stringify({event:'novydeckOpenFolder',context:m.context,payload:{folderId:'folder:1',title:'Scènes',items,closeOnSelect:true}}));
+ }
+ if(m.event==='novydeckFolderSelect')ws.send(JSON.stringify({event:'logMessage',context:m.context,payload:{message:JSON.stringify(m)}}));
+};
+"#
+    )
+    .unwrap();
+    plugin.folder = temp.path().into();
+    plugin.runtime = crate::plugins::Runtime::Node(script);
+
+    let mut h = Harness::new();
+    h.app.config.keys_mut()[0].plugin = Some(PluginBinding {
+        plugin: plugin.uuid.clone(),
+        action: plugin.actions[0].uuid.clone(),
+        settings: json!({}),
+        state: 0,
+    });
+    h.app.applied = h.app.config.clone();
+    h.app.wanted = true;
+    h.app.gate.connected = true;
+    h.app.gate.invalid = false;
+    h.app.gate.inspect = false;
+    h.app.gate.enabled = true;
+    h.app.gate.dirty = false;
+    h.app.gate.applied = Some(h.app.gate.revision);
+    let (dev_tx, dev_rx) = std::sync::mpsc::channel();
+    h.app.device = dev_tx;
+    let mut manager = Manager::new(vec![plugin]);
+    manager.sync(&h.app.applied);
+    h.app.plugins = Some(manager);
+
+    let deadline = Instant::now() + Duration::from_secs(12);
+    while h.app.folder_overlay.is_none() {
+        h.app.poll_folder_overlay();
+        assert!(Instant::now() < deadline, "folder overlay did not open");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let mut drawn = Vec::new();
+    while let Ok(cmd) = dev_rx.try_recv() {
+        if let Command::KeyImage(idx, _) = cmd {
+            drawn.push(idx);
+        }
+    }
+    assert_eq!(drawn, (0..15).collect::<Vec<_>>());
+    let initial = h.app.config.clone();
+
+    let press = |app: &mut App, index| {
+        app.hold_events
+            .send(Event::Key(index, Instant::now()))
+            .unwrap();
+        app.events();
+        app.hold_events
+            .send(Event::KeyRelease(index, Instant::now()))
+            .unwrap();
+        app.events();
+    };
+    // Navigate to page 1 (slot 14) and select slot 1 -> item 12 (item-12).
+    press(&mut h.app, 14);
+    assert_eq!(h.app.folder_overlay.as_ref().unwrap().1, 1);
+    while dev_rx.try_recv().is_ok() {}
+    press(&mut h.app, 1);
+
+    let deadline = Instant::now() + Duration::from_secs(12);
+    let mut routed: Option<Value> = None;
+    while Instant::now() < deadline && routed.is_none() {
+        if let Some(manager) = &h.app.plugins {
+            if let Ok(Reply::Message(_, v)) = manager.rx.recv_timeout(Duration::from_millis(50)) {
+                if v["event"] == "logMessage" {
+                    routed = Some(
+                        serde_json::from_str(v["payload"]["message"].as_str().unwrap()).unwrap(),
+                    );
+                }
+            }
+        }
+    }
+    let routed = routed.expect("expected novydeckFolderSelect delivered to plugin");
+    assert_eq!(routed["event"], "novydeckFolderSelect");
+    assert_eq!(
+        routed["payload"],
+        json!({"folderId": "folder:1", "itemId": "item-12", "index": 12})
+    );
+
+    // Runtime closed the folder (closeOnSelect: true); poll restores all 15 profile faces.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while h.app.folder_overlay.is_some() {
+        h.app.poll_folder_overlay();
+        assert!(
+            Instant::now() < deadline,
+            "folder overlay did not close after closeOnSelect"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let mut restored = Vec::new();
+    while let Ok(cmd) = dev_rx.try_recv() {
+        if let Command::KeyImage(idx, _) = cmd {
+            restored.push(idx);
+        }
+    }
+    assert_eq!(restored, (0..15).collect::<Vec<_>>());
+    assert_eq!(
+        serde_json::to_value(&h.app.config).unwrap(),
+        serde_json::to_value(&initial).unwrap()
+    );
+}
+
 struct Harness {
     ctx: egui::Context,
     app: App,
