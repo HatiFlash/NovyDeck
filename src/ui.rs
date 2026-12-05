@@ -2122,8 +2122,7 @@ impl App {
         }
     }
     fn import(&mut self) {
-        self.gate.enabled = false;
-        self.engine.stop();
+        self.stop_macros_and_pause();
         self.start_dialog(|| {
             let path = rfd::FileDialog::new()
                 .add_filter(
@@ -2185,7 +2184,7 @@ impl App {
         });
     }
     fn export(&mut self) {
-        self.gate.enabled = false;
+        self.stop_macros_and_pause();
         // S-07 : « Exporter sans secrets » (coché par défaut) retire le mot de passe OBS et les réglages de plugin.
         let config = if self.export_without_secrets {
             self.config.without_secrets()
@@ -2944,7 +2943,7 @@ impl App {
                             }
                         });
                         // Visible seulement pendant une exécution (Ctrl + Alt + F12 reste toujours actif).
-                        if self.engine.running.load(Ordering::SeqCst)
+                        if (self.engine.running.load(Ordering::SeqCst) || !self.app_holds.is_empty())
                             && ui
                             .add(
                                 theme::danger_button(
@@ -3129,7 +3128,7 @@ impl App {
                             self.save_preferences();
                         }
                         // Visible seulement pendant une exécution (Ctrl + Alt + F12 reste toujours actif).
-                        if self.engine.running.load(Ordering::SeqCst)
+                        if (self.engine.running.load(Ordering::SeqCst) || !self.app_holds.is_empty())
                             && ui
                             .add(
                                 theme::danger_button(
