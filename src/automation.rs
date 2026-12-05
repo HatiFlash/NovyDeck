@@ -106,6 +106,7 @@ pub fn step(kind: usize) -> Step {
             action: "up".into(),
             step: 5,
             level: 50,
+            hold_accelerate: false,
         },
         37 => Step::AppVolume {
             target: "foreground".into(),
@@ -113,6 +114,7 @@ pub fn step(kind: usize) -> Step {
             step: 5,
             level: 50,
             include_children: true,
+            hold_accelerate: false,
         },
         13 => Step::AudioSwitch {
             first: String::new(),

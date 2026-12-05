@@ -139,6 +139,7 @@ pub fn profile(photo: &Path, animation: &Path) -> Profile {
                 action: "toggle_mute".into(),
                 step: 5,
                 level: 50,
+                hold_accelerate: false,
             }],
         ),
         key("Page 2", vec![Step::PageNext]),

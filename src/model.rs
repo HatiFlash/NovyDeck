@@ -82,6 +82,8 @@ pub enum Step {
         level: u8,
         #[serde(default = "default_background")]
         include_children: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        hold_accelerate: bool,
     },
     WindowOp {
         #[serde(default = "default_app_target")]
@@ -120,6 +122,8 @@ pub enum Step {
         step: u8,
         #[serde(default = "default_device_level")]
         level: u8,
+        #[serde(default, skip_serializing_if = "is_false")]
+        hold_accelerate: bool,
     },
     Notify {
         #[serde(default = "default_notify_title")]
@@ -522,6 +526,7 @@ impl Step {
             action,
             step,
             level,
+            ..
         } = self
         else {
             return None;
@@ -1433,6 +1438,7 @@ pub fn focus_audio_step(step: &Step) -> Option<Step> {
         step,
         level,
         include_children: true,
+        hold_accelerate: false,
     })
 }
 /// Replaces every legacy FocusAudio step, including inside conditions, repeats and toggles.
@@ -1578,6 +1584,35 @@ pub fn parse_hotkey(text: &str) -> Result<Vec<u16>> {
     }
     Ok(keys)
 }
+fn steps_have_hold_accelerate(steps: &[Step]) -> bool {
+    steps.iter().any(|step| match step {
+        Step::Disabled { .. } => false,
+        Step::AppVolume {
+            hold_accelerate, ..
+        }
+        | Step::DeviceVolume {
+            hold_accelerate, ..
+        } => *hold_accelerate,
+        Step::Repeat { steps, .. } => steps_have_hold_accelerate(steps),
+        Step::Toggle { a, b } => steps_have_hold_accelerate(a) || steps_have_hold_accelerate(b),
+        Step::IfCondition {
+            then_steps,
+            else_steps,
+            ..
+        }
+        | Step::IfWindow {
+            then_steps,
+            else_steps,
+            ..
+        }
+        | Step::IfVariable {
+            then_steps,
+            else_steps,
+            ..
+        } => steps_have_hold_accelerate(then_steps) || steps_have_hold_accelerate(else_steps),
+        _ => false,
+    })
+}
 pub fn validate_key(key: &Key, config: &Config) -> Result<()> {
     anyhow::ensure!(key.debounce_ms <= 60_000, "Anti-rebond : 60 000 ms maximum");
     if let Some(display) = &key.state_display {
@@ -1596,6 +1631,12 @@ pub fn validate_key(key: &Key, config: &Config) -> Result<()> {
             crate::plugin_state_display::target_valid(key, target),
             "Source d'état plugin invalide"
         );
+    }
+    if steps_have_hold_accelerate(&key.steps) && !key.long_steps.is_empty() {
+        bail!("Le volume progressif au maintien est incompatible avec l’appui long");
+    }
+    if steps_have_hold_accelerate(&key.long_steps) {
+        bail!("Le volume progressif au maintien ne peut pas être utilisé dans l’appui long");
     }
     if !key.long_steps.is_empty() {
         let mut long = key.clone();
@@ -1819,19 +1860,25 @@ pub fn validate_key(key: &Key, config: &Config) -> Result<()> {
                 action,
                 step,
                 level,
+                hold_accelerate,
                 ..
-            } if (target != "foreground"
-                && (target.len() > 260
-                    || !target.to_ascii_lowercase().ends_with(".exe")
-                    || target.contains(['/', '\\'])
-                    || target.chars().any(char::is_control)
-                    || target.trim() != target))
-                || !["up", "down", "set", "mute", "unmute", "toggle_mute"]
-                    .contains(&action.as_str())
-                || !(1..=100).contains(step)
-                || *level > 100 =>
-            {
-                bail!("Cible, action ou niveau de volume d’application invalide")
+            } => {
+                if (target != "foreground"
+                    && (target.len() > 260
+                        || !target.to_ascii_lowercase().ends_with(".exe")
+                        || target.contains(['/', '\\'])
+                        || target.chars().any(char::is_control)
+                        || target.trim() != target))
+                    || !["up", "down", "set", "mute", "unmute", "toggle_mute"]
+                        .contains(&action.as_str())
+                    || !(1..=100).contains(step)
+                    || *level > 100
+                {
+                    bail!("Cible, action ou niveau de volume d’application invalide");
+                }
+                if *hold_accelerate && !matches!(action.as_str(), "up" | "down") {
+                    bail!("Le volume progressif au maintien exige une action augmenter ou baisser");
+                }
             }
             Step::WindowOp {
                 target,
@@ -1859,16 +1906,22 @@ pub fn validate_key(key: &Key, config: &Config) -> Result<()> {
                 action,
                 step,
                 level,
+                hold_accelerate,
                 ..
-            } if device.trim().is_empty()
-                || device.len() > 512
-                || device.chars().any(char::is_control)
-                || !["up", "down", "set", "mute", "unmute", "toggle_mute"]
-                    .contains(&action.as_str())
-                || !(1..=100).contains(step)
-                || *level > 100 =>
-            {
-                bail!("Périphérique, action ou niveau de volume invalide")
+            } => {
+                if device.trim().is_empty()
+                    || device.len() > 512
+                    || device.chars().any(char::is_control)
+                    || !["up", "down", "set", "mute", "unmute", "toggle_mute"]
+                        .contains(&action.as_str())
+                    || !(1..=100).contains(step)
+                    || *level > 100
+                {
+                    bail!("Périphérique, action ou niveau de volume invalide");
+                }
+                if *hold_accelerate && !matches!(action.as_str(), "up" | "down") {
+                    bail!("Le volume progressif au maintien exige une action augmenter ou baisser");
+                }
             }
             // Une touche peut être posée avant le choix des deux périphériques (réglés ensuite dans
             // l'inspecteur) ; seul un même périphérique choisi deux fois est refusé.
@@ -2563,6 +2616,7 @@ mod tests {
             step,
             level,
             include_children: true,
+            hold_accelerate: false,
         };
         assert_eq!(
             focus_audio_step(&legacy(&["up", "5"])),
@@ -2686,7 +2740,8 @@ mod tests {
                 device: "default".into(),
                 action: "up".into(),
                 step: 5,
-                level: 50
+                level: 50,
+                hold_accelerate: false,
             }
         );
         assert_eq!(
@@ -2702,6 +2757,7 @@ mod tests {
                 action: "up".into(),
                 step: 0,
                 level: 50,
+                hold_accelerate: false,
             },
             Step::DeviceVolume {
                 input: false,
@@ -2709,6 +2765,7 @@ mod tests {
                 action: "up".into(),
                 step: 5,
                 level: 50,
+                hold_accelerate: false,
             },
         ] {
             assert!(validate_key(
@@ -2717,6 +2774,149 @@ mod tests {
                     ..Key::default()
                 },
                 &Config::default()
+            )
+            .is_err());
+        }
+    }
+    #[test]
+    fn hold_accelerate_defaults_and_preserves_legacy_keys() {
+        let legacy_app: Step = serde_json::from_str(r#"{"type":"app_volume"}"#).unwrap();
+        let legacy_dev: Step = serde_json::from_str(r#"{"type":"device_volume"}"#).unwrap();
+        assert!(matches!(
+            legacy_app,
+            Step::AppVolume {
+                hold_accelerate: false,
+                ..
+            }
+        ));
+        assert!(matches!(
+            legacy_dev,
+            Step::DeviceVolume {
+                hold_accelerate: false,
+                ..
+            }
+        ));
+        let mut cfg = Config::default();
+        cfg.keys_mut()[0].steps = vec![legacy_app.clone(), legacy_dev.clone()];
+        let raw = serde_json::to_value(&cfg).unwrap();
+        let raw_steps = raw["profiles"][0]["keys"][0]["steps"].as_array().unwrap();
+        assert!(raw_steps[0].get("hold_accelerate").is_none());
+        assert!(raw_steps[1].get("hold_accelerate").is_none());
+        let restored: Config = serde_json::from_value(raw).unwrap();
+        assert_eq!(restored.keys()[0].steps, vec![legacy_app, legacy_dev]);
+
+        let hold_app: Step = serde_json::from_str(
+            r#"{"type":"app_volume","action":"up","step":1,"hold_accelerate":true}"#,
+        )
+        .unwrap();
+        let hold_dev: Step = serde_json::from_str(
+            r#"{"type":"device_volume","action":"down","step":1,"hold_accelerate":true}"#,
+        )
+        .unwrap();
+        cfg.keys_mut()[1].steps = vec![hold_app.clone()];
+        cfg.keys_mut()[2].steps = vec![hold_dev.clone()];
+        let json = serde_json::to_string(&cfg).unwrap();
+        let roundtrip: Config = serde_json::from_str(&json).unwrap();
+        assert_eq!(roundtrip.keys()[1].steps, vec![hold_app]);
+        assert_eq!(roundtrip.keys()[2].steps, vec![hold_dev]);
+    }
+    #[test]
+    fn hold_accelerate_validation_rejects_impossible_actions_and_long_steps() {
+        let cfg = Config::default();
+        let app = |action: &str, hold_accelerate: bool| Step::AppVolume {
+            target: "foreground".into(),
+            action: action.into(),
+            step: 1,
+            level: 50,
+            include_children: true,
+            hold_accelerate,
+        };
+        let dev = |action: &str, hold_accelerate: bool| Step::DeviceVolume {
+            input: false,
+            device: "default".into(),
+            action: action.into(),
+            step: 1,
+            level: 50,
+            hold_accelerate,
+        };
+        for action in ["up", "down"] {
+            assert!(validate_key(
+                &Key {
+                    steps: vec![app(action, true)],
+                    ..Key::default()
+                },
+                &cfg
+            )
+            .is_ok());
+            assert!(validate_key(
+                &Key {
+                    steps: vec![dev(action, true)],
+                    ..Key::default()
+                },
+                &cfg
+            )
+            .is_ok());
+        }
+        for action in ["set", "mute", "unmute", "toggle_mute"] {
+            assert!(validate_key(
+                &Key {
+                    steps: vec![app(action, true)],
+                    ..Key::default()
+                },
+                &cfg
+            )
+            .is_err());
+            assert!(validate_key(
+                &Key {
+                    steps: vec![dev(action, true)],
+                    ..Key::default()
+                },
+                &cfg
+            )
+            .is_err());
+            assert!(validate_key(
+                &Key {
+                    steps: vec![app(action, false)],
+                    long_steps: vec![Step::Delay { ms: 10 }],
+                    ..Key::default()
+                },
+                &cfg
+            )
+            .is_ok());
+            assert!(validate_key(
+                &Key {
+                    steps: vec![dev(action, false)],
+                    long_steps: vec![Step::Delay { ms: 10 }],
+                    ..Key::default()
+                },
+                &cfg
+            )
+            .is_ok());
+        }
+        for step in [
+            app("up", true),
+            dev("down", true),
+            Step::Repeat {
+                count: 2,
+                steps: vec![app("up", true)],
+            },
+        ] {
+            assert!(validate_key(
+                &Key {
+                    steps: vec![step.clone()],
+                    long_steps: vec![Step::Delay { ms: 10 }],
+                    ..Key::default()
+                },
+                &cfg
+            )
+            .is_err());
+            assert!(validate_key(
+                &Key {
+                    steps: vec![Step::Delay { ms: 10 }],
+                    long_steps: vec![step],
+                    ..Key::default()
+                },
+                &cfg
             )
             .is_err());
         }

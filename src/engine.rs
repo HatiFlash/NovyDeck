@@ -1225,6 +1225,7 @@ fn run_steps(
                 action,
                 step,
                 level,
+                ..
             } => {
                 let message = crate::audio::device_volume(device, *input, action, *step, *level)?;
                 let _ = tx.send(Event::Log(message));
@@ -1235,6 +1236,7 @@ fn run_steps(
                 step,
                 level,
                 include_children,
+                ..
             } => {
                 let selected = if target == "foreground" {
                     foreground
