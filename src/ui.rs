@@ -262,6 +262,9 @@ pub struct App {
     long_press: LongPress,
     /// Physical edges survive a page apply; a release must not trigger the new page.
     physical_down: [bool; 32],
+    app_holds: HashMap<usize, crate::volume_hold::Active>,
+    hold_events: Sender<Event>,
+    had_focus: bool,
     /// Only release a plugin gesture to the same visible binding and applied generation.
     plugin_presses: [Option<(u64, crate::plugin_runtime::Visible)>; 32],
     plugin_generation: u64,
@@ -655,6 +658,7 @@ impl App {
         } else {
             crate::state_display::spawn(tx.clone())
         };
+        let hold_events = tx.clone();
         let engine = Engine::new(tx);
         let mut gate = InputGate::default();
         let ui_test = isolated || std::env::args().any(|a| a == "--ui-test");
@@ -697,6 +701,9 @@ impl App {
             gate,
             long_press: LongPress::default(),
             physical_down: [false; 32],
+            app_holds: HashMap::new(),
+            hold_events,
+            had_focus: false,
             plugin_presses: std::array::from_fn(|_| None),
             plugin_generation: 0,
             long_editor: false,
@@ -1129,6 +1136,7 @@ impl App {
         self.plugin_states.retain(&self.config);
         self.send_edited_plugin_face(self.selected);
         self.sync_state_display();
+        self.cancel_app_holds();
         self.long_press.clear();
         self.gate.dirty = true;
         self.last_edit = Instant::now();
@@ -1139,6 +1147,7 @@ impl App {
         }
     }
     fn upload(&mut self, connect: bool) {
+        self.cancel_app_holds();
         self.long_press.clear();
         let revision = self.gate.request_apply();
         let mut deployed = match self.config.deployment() {
@@ -1345,11 +1354,43 @@ impl App {
         let c = self.config.clone();
         self.execute_key(key, dry, !dry, &c);
     }
+    fn cancel_app_holds(&mut self) {
+        for (_, hold) in self.app_holds.drain() {
+            hold.cancel();
+        }
+    }
     fn execute_physical(&mut self, index: usize, long: bool) {
         if self.gate.decision() != Decision::Execute {
             return;
         }
         let c = self.applied.clone();
+        if !long && validate_key(&c.keys()[index], &c).is_ok() {
+            if let [Step::AppVolume {
+                target,
+                action,
+                include_children,
+                hold_accelerate: true,
+                step: 1,
+                ..
+            }] = c.keys()[index].steps.as_slice()
+            {
+                if let Some(direction) = crate::volume_hold::repeat_direction(action, true) {
+                    self.toggle_key_face(index);
+                    match crate::volume_hold::start_app(
+                        target.clone(),
+                        *include_children,
+                        direction,
+                        self.hold_events.clone(),
+                    ) {
+                        Ok(hold) => {
+                            self.app_holds.insert(index, hold);
+                        }
+                        Err(error) => self.fail(format!("Volume applicatif : {error}")),
+                    }
+                    return;
+                }
+            }
+        }
         // Only the short action toggles: for long-press keys this happens on release,
         // never at press time or when a long action has been selected.
         if !long {
@@ -1439,12 +1480,14 @@ impl App {
                     }
                 }
                 Event::Quit => {
+                    self.cancel_app_holds();
                     crate::plugin_runtime::set_shutting_down(true);
                     self.plugins.take();
                     self.quitting = true;
                     self.engine.stop();
                 }
                 Event::Toggle => {
+                    self.cancel_app_holds();
                     self.gate.enabled = !self.gate.enabled;
                     self.engine.stop();
                 }
@@ -1639,6 +1682,7 @@ impl App {
                         }
                         self.device_model = None;
                         self.selected = self.selected.min(14);
+                        self.cancel_app_holds();
                         self.long_press.clear();
                         self.physical_down.fill(false);
                         self.plugin_presses.fill(None);
@@ -1651,6 +1695,7 @@ impl App {
                 Event::Applied(revision) => {
                     if self.gate.applied(revision) {
                         self.plugin_generation = self.plugin_generation.wrapping_add(1);
+                        self.cancel_app_holds();
                         self.long_press.clear();
                         if let Some((r, c)) = self.pending.take() {
                             if r == revision {
@@ -1706,6 +1751,7 @@ impl App {
                     let wake = self.sleep.press(Instant::now());
                     if wake {
                         self.wake_display();
+                        self.cancel_app_holds();
                         self.long_press.clear();
                         continue;
                     }
@@ -1753,6 +1799,9 @@ impl App {
                         continue;
                     }
                     self.physical_down[index] = false;
+                    if let Some(hold) = self.app_holds.remove(&index) {
+                        hold.cancel();
+                    }
                     let plugin_press = self.plugin_presses[index].take();
                     if self.hardware_test.as_ref().is_some_and(|t| t.active) {
                         continue;
@@ -5592,7 +5641,8 @@ impl App {
                 if ui.add_enabled(self.gate.connected && !active,theme::secondary_button(tr("Lancer le test"))).clicked() {
                     self.engine.stop();
                     self.gate.enabled=false;
-                    self.long_press.clear();
+                    self.cancel_app_holds();
+        self.long_press.clear();
                     let grid=self.grid();
                     self.hardware_test=Some(crate::devices::test_assistant::Session::new(grid.keys,grid.cols));
                     if self.device.send(Command::TestStart).is_err() { self.fail(tr("Service HID arrêté").into()); if let Some(t)=&mut self.hardware_test { t.active=false; } }
@@ -6214,11 +6264,17 @@ impl eframe::App for App {
             self.hide_frames -= 1;
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
         }
+        let focused = ctx.input(|i| i.focused);
+        if self.had_focus && !focused {
+            self.cancel_app_holds();
+        }
+        self.had_focus = focused;
         let start = Instant::now();
         self.frame(ctx);
         self.diagnostic_sample(ctx, start);
     }
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.cancel_app_holds();
         if let Some(session) = &self.flicker {
             session.stop();
         }
