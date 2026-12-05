@@ -4816,6 +4816,7 @@ fn app_volume_hold_ui_toggle_rules_and_legacy_keys() {
     }];
     h.app.config.keys_mut()[0].long_steps.clear();
     h.app.config.keys_mut()[0].repeat = 1;
+    h.warm(size);
     h.ctx
         .data_mut(|d| d.insert_temp(egui::Id::new("workshop_path"), vec![0usize]));
     let out = h.warm(size);
