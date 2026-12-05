@@ -4800,12 +4800,11 @@ fn fixed_windows_resist_title_drag_and_stay_onscreen() {
 
 #[test]
 fn app_volume_hold_ui_toggle_rules_and_legacy_keys() {
-    let _g = crate::i18n::test_lock();
-    crate::i18n::set_language(crate::i18n::Language::Fr);
+    crate::i18n::set_language("fr");
     let size = vec2(1380.0, 900.0);
     let mut h = Harness::new();
     h.app.selected = 0;
-    h.app.tab = Tab::Actions;
+    h.app.show_workflow = true;
     // 1. Legacy AppVolume key (hold_accelerate = false, step = 5): checkbox visible, slider visible.
     h.app.config.keys_mut()[0].steps = vec![Step::AppVolume {
         target: "foreground".into(),
@@ -4817,6 +4816,8 @@ fn app_volume_hold_ui_toggle_rules_and_legacy_keys() {
     }];
     h.app.config.keys_mut()[0].long_steps.clear();
     h.app.config.keys_mut()[0].repeat = 1;
+    h.ctx
+        .data_mut(|d| d.insert_temp(egui::Id::new("workshop_path"), vec![0usize]));
     let out = h.warm(size);
     let toggle_pos = text_position(&out.shapes, "Maintenir pour ajuster progressivement")
         .expect("progressive hold checkbox must be visible for single AppVolume up/down");
@@ -4848,7 +4849,7 @@ fn app_volume_hold_ui_toggle_rules_and_legacy_keys() {
     }
 
     // 3. EN translation works.
-    crate::i18n::set_language(crate::i18n::Language::En);
+    crate::i18n::set_language("en");
     let out_en = h.warm(size);
     assert!(text_position(&out_en.shapes, "Hold to adjust progressively").is_some());
     assert!(text_position(
@@ -4856,7 +4857,7 @@ fn app_volume_hold_ui_toggle_rules_and_legacy_keys() {
         "Click: 1% · Hold: smooth acceleration · Release: immediate stop"
     )
     .is_some());
-    crate::i18n::set_language(crate::i18n::Language::Fr);
+    crate::i18n::set_language("fr");
 
     // 4. Mute / Set: option hidden and hold_accelerate cleared.
     for action in ["mute", "set"] {
