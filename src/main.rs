@@ -69,6 +69,8 @@ mod token_equal;
 mod ui;
 mod ui_media_crop;
 mod video_mf;
+#[allow(dead_code)] // Cadence opt-in : branchement HID/audio dans la tranche suivante.
+mod volume_hold;
 mod workshop_journal;
 mod workshop_ops;
 
