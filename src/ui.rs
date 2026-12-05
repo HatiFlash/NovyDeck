@@ -1365,30 +1365,48 @@ impl App {
         }
         let c = self.applied.clone();
         if !long && validate_key(&c.keys()[index], &c).is_ok() {
-            if let [Step::AppVolume {
-                target,
-                action,
-                include_children,
-                hold_accelerate: true,
-                step: 1,
-                ..
-            }] = c.keys()[index].steps.as_slice()
-            {
-                if let Some(direction) = crate::volume_hold::repeat_direction(action, true) {
-                    self.toggle_key_face(index);
-                    match crate::volume_hold::start_app(
+            let held = match c.keys()[index].steps.as_slice() {
+                [Step::AppVolume {
+                    target,
+                    action,
+                    include_children,
+                    hold_accelerate: true,
+                    step: 1,
+                    ..
+                }] => crate::volume_hold::repeat_direction(action, true).map(|direction| {
+                    crate::volume_hold::start_app(
                         target.clone(),
                         *include_children,
                         direction,
                         self.hold_events.clone(),
-                    ) {
-                        Ok(hold) => {
-                            self.app_holds.insert(index, hold);
-                        }
-                        Err(error) => self.fail(format!("Volume applicatif : {error}")),
+                    )
+                }),
+                [Step::DeviceVolume {
+                    device,
+                    input,
+                    action,
+                    hold_accelerate: true,
+                    step: 1,
+                    ..
+                }] => crate::volume_hold::repeat_direction(action, true).map(|direction| {
+                    crate::volume_hold::start_device(
+                        device.clone(),
+                        *input,
+                        direction,
+                        self.hold_events.clone(),
+                    )
+                }),
+                _ => None,
+            };
+            if let Some(held) = held {
+                self.toggle_key_face(index);
+                match held {
+                    Ok(hold) => {
+                        self.app_holds.insert(index, hold);
                     }
-                    return;
+                    Err(error) => self.fail(format!("Volume progressif : {error}")),
                 }
+                return;
             }
         }
         // Only the short action toggles: for long-press keys this happens on release,

@@ -187,6 +187,37 @@ where
     Ok(())
 }
 
+/// Capture one endpoint ID on keyDown; the same resolved ID is used for every tick.
+/// If the endpoint disappears, the audio error ends the worker without falling back.
+pub fn start_device(
+    device: String,
+    input: bool,
+    direction: Direction,
+    tx: Sender<Event>,
+) -> std::io::Result<Active> {
+    let state = Arc::new(AtomicU8::new(STATE_RUNNING));
+    let flag = state.clone();
+    let worker = thread::Builder::new()
+        .name("device-volume-hold".into())
+        .spawn(move || {
+            let result = run_hold_worker(
+                &flag,
+                direction,
+                || crate::audio::capture_device(&device, input),
+                |selected, action| {
+                    crate::audio::device_volume(selected, input, action, 1, 0).map(|_| ())
+                },
+            );
+            if let Err(error) = result {
+                let _ = tx.send(Event::Log(format!("Volume du périphérique : {error}")));
+            }
+        })?;
+    Ok(Active {
+        state,
+        thread: worker.thread().clone(),
+    })
+}
+
 pub fn start_app(
     target: String,
     include_children: bool,
@@ -368,6 +399,38 @@ mod tests {
         );
         assert!(res.is_ok());
         assert_eq!(applied, vec![("chrome.exe", "up")]);
+    }
+
+    #[test]
+    fn device_hold_pins_default_for_output_and_input_and_stops_on_release() {
+        for input in [false, true] {
+            let flag = Arc::new(AtomicU8::new(STATE_RUNNING));
+            let current_default = std::cell::Cell::new(if input { "mic-a" } else { "speaker-a" });
+            let captured = std::cell::Cell::new(0);
+            let mut applied = Vec::new();
+            let flag_for_apply = flag.clone();
+            run_hold_worker(
+                &flag,
+                Direction::Down,
+                || {
+                    captured.set(captured.get() + 1);
+                    Ok(current_default.get().to_owned())
+                },
+                |selected, action| {
+                    applied.push((selected.clone(), action));
+                    current_default.set(if input { "mic-b" } else { "speaker-b" });
+                    // A release during the first audio operation cannot schedule a second one.
+                    flag_for_apply.store(STATE_RELEASED, Ordering::SeqCst);
+                    Ok(())
+                },
+            )
+            .unwrap();
+            assert_eq!(captured.get(), 1);
+            assert_eq!(
+                applied,
+                vec![(if input { "mic-a" } else { "speaker-a" }.to_owned(), "down")]
+            );
+        }
     }
 
     #[test]
