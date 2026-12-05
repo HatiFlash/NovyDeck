@@ -687,6 +687,7 @@ fn parse_one(text: &str) -> (Option<Step>, Option<Status>, Vec<String>) {
                     step: p,
                     level: p,
                     include_children: true,
+                    hold_accelerate: false,
                 }
             } else {
                 Step::DeviceVolume {
@@ -695,6 +696,7 @@ fn parse_one(text: &str) -> (Option<Step>, Option<Status>, Vec<String>) {
                     action: action.into(),
                     step: p,
                     level: p,
+                    hold_accelerate: false,
                 }
             }
         }

@@ -363,6 +363,7 @@ pub fn presets() -> Vec<Preset> {
                 step: 5,
                 level,
                 include_children: true,
+                hold_accelerate: false,
             }],
         );
     }
@@ -384,6 +385,7 @@ pub fn presets() -> Vec<Preset> {
                 action: action.into(),
                 step: 5,
                 level: 50,
+                hold_accelerate: false,
             }],
         );
     }

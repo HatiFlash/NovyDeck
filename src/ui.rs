@@ -7825,6 +7825,7 @@ fn edit_step(
             action,
             step,
             level,
+            ..
         } => {
             ui.label(tr("Volume du périphérique (pas celui d'une application)"));
             changed |= theme::checkbox(ui, input, tr("Microphone (sinon sortie)")).changed();
@@ -8016,6 +8017,7 @@ fn edit_step(
             step,
             level,
             include_children,
+            ..
         } => {
             ui.label(tr("Cible"));
             let mut foreground = target == "foreground";

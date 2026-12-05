@@ -282,7 +282,7 @@ mod tests {
         use crate::model::{validate_key, Config, Key, Step};
         let step: Step = serde_json::from_str(r#"{"type":"app_volume"}"#).unwrap();
         assert!(
-            matches!(&step, Step::AppVolume { target, action, step: 5, level: 0, include_children: true } if target == "foreground" && action == "up")
+            matches!(&step, Step::AppVolume { target, action, step: 5, level: 0, include_children: true, hold_accelerate: false } if target == "foreground" && action == "up")
         );
         assert_eq!(
             step.app_volume_summary().unwrap(),

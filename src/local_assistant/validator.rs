@@ -102,7 +102,7 @@ pub fn explain(step: &Step) -> (String, Vec<Missing>) {
         Step::Hotkey { keys } => format!("Fonction : envoie un raccourci à la fenêtre active.\nParamètre : touches = {keys}.\nExemple : Ctrl+Shift+M ; vérifie le raccourci dans l’application cible avant un test réel."),
         Step::Repeat { count, steps } => format!("Répète {} sous-bloc(s) {count} fois ; ajoute les actions dans RÉPÉTER (ex. attente puis raccourci).", steps.len()),
         Step::AppVolume { target, action, step, level, .. } => format!("Volume applicatif : cible {target}, opération {action}, pas {step} %, niveau {level} %. Choisis l'application ou la fenêtre active (ex. baisser de 10 %)."),
-        Step::DeviceVolume { device, input, action, step, level } => format!("Volume {} : périphérique {device}, opération {action}, pas {step} %, niveau {level} %. Exemple : baisser les haut-parleurs de 10 %.", if *input { "microphone" } else { "sortie" }),
+        Step::DeviceVolume { device, input, action, step, level, .. } => format!("Volume {} : périphérique {device}, opération {action}, pas {step} %, niveau {level} %. Exemple : baisser les haut-parleurs de 10 %.", if *input { "microphone" } else { "sortie" }),
         Step::IfCondition { condition, then_steps, else_steps } => format!("Évalue {} ; exécute ALORS ({} blocs) ou SINON ({} blocs). Ajoute par exemple une notification dans une branche.", condition.summary(), then_steps.len(), else_steps.len()),
         Step::IfWindow { title, then_steps, else_steps } => format!("Teste la présence de la fenêtre « {title} » ; ALORS : {} blocs, SINON : {} blocs. Renseigne un titre de fenêtre existant.", then_steps.len(), else_steps.len()),
         Step::IfVariable { name, value, then_steps, else_steps } => format!("Compare la variable {name} à {value} ; ALORS : {} blocs, SINON : {} blocs. Définis d'abord la variable.", then_steps.len(), else_steps.len()),
@@ -134,6 +134,7 @@ mod explanation_tests {
             step: 10,
             level: 50,
             include_children: true,
+            hold_accelerate: false,
         });
         assert!(volume.contains("foreground") && volume.contains("10 %"));
         let (branch, _) = explain(&Step::IfWindow {
