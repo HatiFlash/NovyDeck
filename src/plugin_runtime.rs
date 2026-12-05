@@ -2,7 +2,7 @@
 use crate::{model::Config, plugin_host::Host, plugins::Plugin};
 #[path = "plugin_folder.rs"]
 mod plugin_folder;
-pub use plugin_folder::Folder;
+pub use plugin_folder::{Folder, FolderPage, FolderSlot};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::{
@@ -534,7 +534,10 @@ impl Manager {
             inventory,
         }
     }
-    /// Snapshot sans I/O, à consommer par une future UI ; jamais persisté.
+    /// Snapshot sans I/O ; `None` signifie verrou momentanément occupé.
+    pub fn try_folder(&self) -> Option<Option<Folder>> {
+        Some(self.folder.try_lock().ok()?.clone())
+    }
     pub fn folder(&self) -> Option<Folder> {
         self.folder.lock().ok()?.clone()
     }

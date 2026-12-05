@@ -268,6 +268,9 @@ pub struct App {
     /// Only release a plugin gesture to the same visible binding and applied generation.
     plugin_presses: [Option<(u64, crate::plugin_runtime::Visible)>; 32],
     plugin_generation: u64,
+    folder_overlay: Option<(crate::plugin_runtime::Folder, usize)>,
+    folder_keys_down: [bool; 32],
+    closing_folder: Option<(String, u64)>,
     long_editor: bool,
     wanted: bool,
     status: String,
@@ -706,6 +709,9 @@ impl App {
             had_focus: false,
             plugin_presses: std::array::from_fn(|_| None),
             plugin_generation: 0,
+            folder_overlay: None,
+            folder_keys_down: [false; 32],
+            closing_folder: None,
             long_editor: false,
             wanted: false,
             status: tr("Aucun périphérique").into(),
@@ -1050,9 +1056,15 @@ impl App {
         }
     }
     fn send_state_face(&self, index: usize) {
-        if !self.wanted
+        if self.gate.dirty {
+            return;
+        }
+        self.send_applied_face(index);
+    }
+    fn send_applied_face(&self, index: usize) {
+        if self.folder_overlay.is_some()
+            || !self.wanted
             || !self.gate.connected
-            || self.gate.dirty
             || self.pending.is_some()
             || self.sleep.sleeping
             || index >= self.device_keys()
@@ -1080,7 +1092,8 @@ impl App {
         }
     }
     fn send_edited_plugin_face(&self, index: usize) {
-        if !self.wanted
+        if self.folder_overlay.is_some()
+            || !self.wanted
             || !self.gate.connected
             || self.pending.is_some()
             || self.sleep.sleeping
@@ -1359,7 +1372,117 @@ impl App {
             hold.cancel();
         }
     }
+    fn restore_folder_overlay_faces(&self) {
+        for index in 0..self.device_keys().min(self.applied.keys().len()) {
+            self.send_applied_face(index);
+        }
+    }
+    fn close_folder_overlay(&mut self) {
+        if let Some((folder, _)) = self.folder_overlay.take() {
+            if let Some(manager) = &self.plugins {
+                self.closing_folder = Some((folder.id.clone(), folder.generation));
+                manager.close_folder(&folder.id, folder.generation);
+            } else {
+                self.closing_folder = None;
+            }
+            self.restore_folder_overlay_faces();
+        }
+    }
+    fn poll_folder_overlay(&mut self) {
+        let Some(snapshot) = self.plugins.as_ref().and_then(|m| m.try_folder()) else {
+            return;
+        };
+        if let Some((id, generation)) = &self.closing_folder {
+            if snapshot
+                .as_ref()
+                .is_some_and(|f| f.id == *id && f.generation == *generation)
+            {
+                return;
+            }
+            self.closing_folder = None;
+        }
+        if let Some(folder) = snapshot {
+            let same = self
+                .folder_overlay
+                .as_ref()
+                .is_some_and(|(current, _)| current == &folder);
+            if !same {
+                self.cancel_app_holds();
+                self.long_press.clear();
+                self.folder_keys_down = self.physical_down;
+                self.plugin_presses.fill(None);
+                self.folder_overlay = Some((folder, 0));
+                self.draw_folder_overlay();
+            }
+        } else if self.folder_overlay.take().is_some() {
+            self.restore_folder_overlay_faces();
+        }
+    }
+    fn draw_folder_overlay(&self) {
+        if !self.wanted || !self.gate.connected || self.sleep.sleeping {
+            return;
+        }
+        let Some((folder, page)) = &self.folder_overlay else {
+            return;
+        };
+        let mut view = crate::plugin_runtime::FolderPage::new(folder);
+        view.set_page(*page);
+        let Ok(font) = crate::key_render::font() else {
+            return;
+        };
+        for index in 0..15.min(self.device_keys()) {
+            let label = match view.slot(index) {
+                Some(crate::plugin_runtime::FolderSlot::Back) => "← Retour".to_owned(),
+                Some(crate::plugin_runtime::FolderSlot::Previous) => "‹".to_owned(),
+                Some(crate::plugin_runtime::FolderSlot::Next) => "›".to_owned(),
+                Some(crate::plugin_runtime::FolderSlot::Item { index, .. }) => {
+                    folder.items[index].label.chars().take(24).collect()
+                }
+                None => String::new(),
+            };
+            let key = Key {
+                label,
+                ..Key::default()
+            };
+            if let Ok(jpeg) =
+                crate::key_render::for_plugin(&key, self.applied.image_size, &font, None, None)
+            {
+                let _ = self.device.send(Command::KeyImage(index, jpeg));
+            }
+        }
+    }
+    fn press_folder_overlay(&mut self, index: usize) {
+        let Some((folder, page)) = &self.folder_overlay else {
+            return;
+        };
+        let mut view = crate::plugin_runtime::FolderPage::new(folder);
+        view.set_page(*page);
+        let slot = view.slot(index);
+        match slot {
+            Some(crate::plugin_runtime::FolderSlot::Back) => self.close_folder_overlay(),
+            Some(crate::plugin_runtime::FolderSlot::Previous) => {
+                if let Some((_, page)) = &mut self.folder_overlay {
+                    *page = page.saturating_sub(1);
+                }
+                self.draw_folder_overlay();
+            }
+            Some(crate::plugin_runtime::FolderSlot::Next) => {
+                if let Some((_, page)) = &mut self.folder_overlay {
+                    *page = (*page + 1).min(view.page_count() - 1);
+                }
+                self.draw_folder_overlay();
+            }
+            Some(crate::plugin_runtime::FolderSlot::Item { index, item_id }) => {
+                if let Some(manager) = &self.plugins {
+                    manager.select_folder(&folder.id, folder.generation, index, item_id);
+                }
+                // The runtime closes only after validating and delivering the selection.
+            }
+            None => {}
+        }
+    }
     fn pause_keys(&mut self) {
+        self.close_folder_overlay();
         self.cancel_app_holds();
         self.engine.stop();
     }
@@ -1513,6 +1636,7 @@ impl App {
                     self.engine.stop();
                 }
                 Event::Toggle => {
+                    self.close_folder_overlay();
                     self.cancel_app_holds();
                     self.gate.enabled = !self.gate.enabled;
                     self.engine.stop();
@@ -1699,6 +1823,7 @@ impl App {
                     }
                     self.status = message;
                     if !connected {
+                        self.close_folder_overlay();
                         if let Some(test) = &mut self.hardware_test {
                             test.active = false;
                             test.brightness = tr("ÉCHEC : périphérique déconnecté").into();
@@ -1711,6 +1836,7 @@ impl App {
                         self.cancel_app_holds();
                         self.long_press.clear();
                         self.physical_down.fill(false);
+                        self.folder_keys_down.fill(false);
                         self.plugin_presses.fill(None);
                         self.gate.disconnect();
                         self.engine.stop();
@@ -1753,6 +1879,9 @@ impl App {
                                 self.send_state_face(index);
                             }
                         }
+                        if self.folder_overlay.is_some() {
+                            self.draw_folder_overlay();
+                        }
                         self.log(trf(
                             "{device} synchronisé. Les touches suivent le mode affiché en haut.",
                             &[("device", &self.device_name())],
@@ -1771,6 +1900,11 @@ impl App {
                     }
                     self.physical_down[index] = true;
                     self.plugin_presses[index] = None;
+                    if self.folder_overlay.is_some() {
+                        self.folder_keys_down[index] = true;
+                        self.press_folder_overlay(index);
+                        continue;
+                    }
                     if self.hardware_test.as_ref().is_some_and(|t| t.active) {
                         continue;
                     }
@@ -1825,6 +1959,13 @@ impl App {
                         continue;
                     }
                     self.physical_down[index] = false;
+                    if std::mem::take(&mut self.folder_keys_down[index])
+                        || self.folder_overlay.is_some()
+                    {
+                        self.plugin_presses[index] = None;
+                        self.long_press.clear();
+                        continue;
+                    }
                     if let Some(hold) = self.app_holds.remove(&index) {
                         hold.release();
                     }
@@ -1870,6 +2011,7 @@ impl App {
     fn navigate(&mut self, step: Step) {
         match self.config.navigate(&step) {
             Ok(()) => {
+                self.close_folder_overlay();
                 self.cancel_app_holds();
                 self.last_field = None;
                 self.selected = 0;
@@ -1995,6 +2137,7 @@ impl App {
         self.base_profile = index;
         self.auto_active = false;
         if index != self.config.active {
+            self.close_folder_overlay();
             self.cancel_app_holds();
             self.last_field = None;
             self.engine.stop();
@@ -2011,6 +2154,7 @@ impl App {
         let target = choose_profile(&self.config, self.foreground.as_deref(), self.base_profile);
         self.auto_active = self.config.auto_profile && target != self.base_profile;
         if target != self.config.active {
+            self.close_folder_overlay();
             self.cancel_app_holds();
             self.last_field = None;
             self.config.active = target;
@@ -5667,6 +5811,7 @@ impl App {
                 ui.label(tr("Ce test met les macros en pause et remplace temporairement les images. Ferme Elgato / Stream Dock / FIFINE Control Deck avant de commencer."));
                 let active=self.hardware_test.as_ref().is_some_and(|t|t.active);
                 if ui.add_enabled(self.gate.connected && !active,theme::secondary_button(tr("Lancer le test"))).clicked() {
+                    self.close_folder_overlay();
                     self.engine.stop();
                     self.gate.enabled=false;
                     self.cancel_app_holds();
@@ -6080,8 +6225,10 @@ impl App {
         self.management_poll(ctx);
         self.record_trigger(ctx);
         self.record_events(ctx);
+        self.poll_folder_overlay();
         self.events();
         self.plugin_events();
+        self.poll_folder_overlay();
         self.housekeeping();
         self.assistant_events();
         let management_modal = self.plugin_management.confirmation.is_some()
@@ -6475,7 +6622,8 @@ impl App {
         key
     }
     fn send_plugin_face(&self, index: usize) {
-        if !self.wanted
+        if self.folder_overlay.is_some()
+            || !self.wanted
             || !self.gate.connected
             || self.gate.dirty
             || self.pending.is_some()
@@ -7096,8 +7244,10 @@ impl App {
             );
             self.send_plugin_face(index);
         }
+        self.poll_folder_overlay();
         self.events();
         self.plugin_events();
+        self.poll_folder_overlay();
         self.housekeeping();
         let due = self
             .long_press
