@@ -573,7 +573,9 @@ impl Step {
         let args: &[(&str, &dyn std::fmt::Display)] =
             &[("who", &who), ("step", step), ("level", level)];
         Some(match action.as_str() {
+            "up" if *step == 1 => trf("Augmenter le volume de {who} de {step} point", args),
             "up" => trf("Augmenter le volume de {who} de {step} points", args),
+            "down" if *step == 1 => trf("Diminuer le volume de {who} de {step} point", args),
             "down" => trf("Diminuer le volume de {who} de {step} points", args),
             "set" => trf("Régler le volume de {who} à {level} %", args),
             "mute" => trf("Couper le son de {who}", args),
@@ -2742,6 +2744,36 @@ mod tests {
             )
             .is_err());
         }
+    }
+    #[test]
+    fn app_volume_summary_agrees_with_step_in_french_and_english() {
+        let mut step: Step = serde_json::from_str(r#"{"type":"app_volume"}"#).unwrap();
+        for (locale, singular, plural) in
+            [("fr", "1 point", "2 points"), ("en", "1 point", "2 points")]
+        {
+            crate::i18n::set_language(locale);
+            for (action, prefix) in [("up", "Increase"), ("down", "Decrease")] {
+                if let Step::AppVolume {
+                    action: current,
+                    step: amount,
+                    ..
+                } = &mut step
+                {
+                    *current = action.into();
+                    *amount = 1;
+                }
+                let summary = step.app_volume_summary().unwrap();
+                assert!(summary.contains(singular));
+                if locale == "en" {
+                    assert!(summary.starts_with(prefix));
+                }
+                if let Step::AppVolume { step: amount, .. } = &mut step {
+                    *amount = 2;
+                }
+                assert!(step.app_volume_summary().unwrap().contains(plural));
+            }
+        }
+        crate::i18n::set_language("fr");
     }
     #[test]
     fn device_volume_defaults_roundtrip_and_validation() {
