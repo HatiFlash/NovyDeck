@@ -1457,6 +1457,7 @@ impl App {
         };
         let mut view = crate::plugin_runtime::FolderPage::new(folder);
         view.set_page(*page);
+        let page_count = view.page_count();
         let slot = view.slot(index);
         match slot {
             Some(crate::plugin_runtime::FolderSlot::Back) => self.close_folder_overlay(),
@@ -1468,7 +1469,7 @@ impl App {
             }
             Some(crate::plugin_runtime::FolderSlot::Next) => {
                 if let Some((_, page)) = &mut self.folder_overlay {
-                    *page = (*page + 1).min(view.page_count() - 1);
+                    *page = (*page + 1).min(page_count.saturating_sub(1));
                 }
                 self.draw_folder_overlay();
             }
