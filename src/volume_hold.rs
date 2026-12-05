@@ -419,18 +419,40 @@ mod tests {
                 |selected, action| {
                     applied.push((selected.clone(), action));
                     current_default.set(if input { "mic-b" } else { "speaker-b" });
-                    // A release during the first audio operation cannot schedule a second one.
-                    flag_for_apply.store(STATE_RELEASED, Ordering::SeqCst);
+                    if applied.len() == 2 {
+                        flag_for_apply.store(STATE_RELEASED, Ordering::SeqCst);
+                    }
                     Ok(())
                 },
             )
             .unwrap();
             assert_eq!(captured.get(), 1);
+            let original = if input { "mic-a" } else { "speaker-a" }.to_owned();
             assert_eq!(
                 applied,
-                vec![(if input { "mic-a" } else { "speaker-a" }.to_owned(), "down")]
+                vec![(original.clone(), "down"), (original, "down")]
             );
         }
+    }
+
+    #[test]
+    fn lost_device_ends_hold_without_falling_back_to_current_default() {
+        let state = AtomicU8::new(STATE_RUNNING);
+        let mut calls = Vec::new();
+        let result = run_hold_worker(
+            &state,
+            Direction::Up,
+            || Ok("original-device".to_owned()),
+            |selected, _| {
+                calls.push(selected.clone());
+                if calls.len() == 2 {
+                    anyhow::bail!("endpoint disconnected");
+                }
+                Ok(())
+            },
+        );
+        assert!(result.is_err());
+        assert_eq!(calls, ["original-device", "original-device"]);
     }
 
     #[test]
