@@ -1359,12 +1359,20 @@ impl App {
             hold.cancel();
         }
     }
+    fn pause_keys(&mut self) {
+        self.cancel_app_holds();
+        self.engine.stop();
+    }
+    fn stop_macros_and_pause(&mut self) {
+        self.pause_keys();
+        self.gate.enabled = false;
+    }
     fn execute_physical(&mut self, index: usize, long: bool) {
         if self.gate.decision() != Decision::Execute {
             return;
         }
         let c = self.applied.clone();
-        if !long && validate_key(&c.keys()[index], &c).is_ok() {
+        if !long && c.keys()[index].plugin.is_none() && validate_key(&c.keys()[index], &c).is_ok() {
             let held = match c.keys()[index].steps.as_slice() {
                 [Step::AppVolume {
                     target,
@@ -1862,6 +1870,7 @@ impl App {
     fn navigate(&mut self, step: Step) {
         match self.config.navigate(&step) {
             Ok(()) => {
+                self.cancel_app_holds();
                 self.last_field = None;
                 self.selected = 0;
                 self.save();
@@ -1986,6 +1995,7 @@ impl App {
         self.base_profile = index;
         self.auto_active = false;
         if index != self.config.active {
+            self.cancel_app_holds();
             self.last_field = None;
             self.engine.stop();
             self.config.active = index;
@@ -2001,6 +2011,7 @@ impl App {
         let target = choose_profile(&self.config, self.foreground.as_deref(), self.base_profile);
         self.auto_active = self.config.auto_profile && target != self.base_profile;
         if target != self.config.active {
+            self.cancel_app_holds();
             self.last_field = None;
             self.config.active = target;
             self.config.reset_navigation();
@@ -2352,8 +2363,7 @@ impl App {
                 Ok(json!({"status":"simulation_requested","effects_on_pc":false}))
             }
             "deckforge_stop_macro" => {
-                self.engine.stop();
-                self.gate.enabled = false;
+                self.stop_macros_and_pause();
                 Ok(json!({"status":"stop_requested","physical_keys_paused":true}))
             }
             "deckforge_proposal_status" => self.proposals.status(args),
@@ -2926,7 +2936,7 @@ impl App {
                                     self.wanted = false;
                                     let _ = self.device.send(Command::Disconnect);
                                     self.gate.disconnect();
-                                    self.engine.stop();
+                                    self.pause_keys();
                                 } else {
                                     self.connect();
                                 }
@@ -2947,13 +2957,12 @@ impl App {
                             .on_hover_text(tr("Arrête les macros en cours et met les touches en pause (Ctrl + Alt + F12). Les applications déjà ouvertes restent ouvertes."))
                             .clicked()
                         {
-                            self.engine.stop();
-                            self.gate.enabled = false;
+                            self.stop_macros_and_pause();
                             self.log(tr("Macros arrêtées. Touches en pause.").into());
                         }
                         if theme::toggle(ui, &mut self.gate.enabled).changed() {
                             if !self.gate.enabled {
-                                self.engine.stop();
+                                self.pause_keys();
                             } else {
                                 self.gate.inspect = false;
                             }
@@ -3092,7 +3101,7 @@ impl App {
                                     self.wanted = false;
                                     let _ = self.device.send(Command::Disconnect);
                                     self.gate.disconnect();
-                                    self.engine.stop();
+                                    self.pause_keys();
                                 } else {
                                     self.connect();
                                 }
@@ -3133,13 +3142,12 @@ impl App {
                             .on_hover_text(tr("Arrête les macros en cours et met les touches en pause (Ctrl + Alt + F12). Les applications déjà ouvertes restent ouvertes."))
                             .clicked()
                         {
-                            self.engine.stop();
-                            self.gate.enabled = false;
+                            self.stop_macros_and_pause();
                             self.log(tr("Macros arrêtées. Touches en pause.").into());
                         }
                         if theme::toggle(ui, &mut self.gate.enabled).changed() {
                             if !self.gate.enabled {
-                                self.engine.stop();
+                                self.pause_keys();
                             } else {
                                 self.gate.inspect = false;
                             }
@@ -4547,7 +4555,7 @@ impl App {
             match advanced { Some(0)=>self.copy_key(), Some(1)=>self.paste_key(self.selected), Some(2)=>self.duplicate_key(self.selected), _=>{} }
             if open_workflow || open_model || open_assistant { self.show_workflow = true; }
             if open_assistant { self.workshop_chat.open = true; self.pending_chat_focus = true; }
-            if let Some(path)=record_step {self.recording=Some((active,self.config.page.clone(),self.selected,path,self.gate.enabled));self.recording_error.clear();self.gate.enabled=false;self.engine.stop();self.refresh_hotkeys();}
+            if let Some(path)=record_step {self.recording=Some((active,self.config.page.clone(),self.selected,path,self.gate.enabled));self.recording_error.clear();self.gate.enabled=false;self.pause_keys();self.refresh_hotkeys();}
             if changed {self.edited(); if removed_step {self.log(tr("Étape retirée — Ctrl+Z pour annuler").into());}}
             if open_icons{self.open_icon_gallery(None);}
             if recrop {
