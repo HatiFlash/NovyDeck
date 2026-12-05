@@ -1133,6 +1133,13 @@ pub(super) fn block_editor(
                                 changed |= ui.text_edit_singleline(title).changed();
                             }
                             _ => {
+                                let hold_eligible = path.len() == 1
+                                    && step_count == 1
+                                    && config.keys().get(target.2).is_some_and(|k| {
+                                        k.long_steps.is_empty()
+                                            && k.repeat == 1
+                                            && k.steps.len() == 1
+                                    });
                                 changed |= edit_step(
                                     ui,
                                     step.active_mut(),
@@ -1143,6 +1150,7 @@ pub(super) fn block_editor(
                                     &mut icon,
                                     tx,
                                     &(target.0, target.1.clone(), target.2, path.clone()),
+                                    hold_eligible,
                                 );
                             }
                         }
@@ -2839,6 +2847,12 @@ impl App {
                         egui::ScrollArea::vertical()
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
+                                let hold_eligible = path.len() == 1
+                                    && self.config.keys().get(selected).is_some_and(|k| {
+                                        k.long_steps.is_empty()
+                                            && k.repeat == 1
+                                            && k.steps.len() == 1
+                                    });
                                 if let Some(step) =
                                     step_mut(&mut self.config.keys_mut()[selected].steps, &path)
                                 {
@@ -2877,6 +2891,7 @@ impl App {
                                         &mut icon,
                                         &dialog_tx,
                                         &(target.0, target.1.clone(), target.2, path.clone()),
+                                        hold_eligible,
                                     );
                                     if matches!(step.active(), Step::PluginAction { .. }) {
                                         changed |= plugin_fields(

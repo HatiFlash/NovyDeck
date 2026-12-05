@@ -4797,3 +4797,112 @@ fn fixed_windows_resist_title_drag_and_stay_onscreen() {
         }
     }
 }
+
+#[test]
+fn app_volume_hold_ui_toggle_rules_and_legacy_keys() {
+    let _g = crate::i18n::test_lock();
+    crate::i18n::set_language(crate::i18n::Language::Fr);
+    let size = vec2(1380.0, 900.0);
+    let mut h = Harness::new();
+    h.app.selected = 0;
+    h.app.tab = Tab::Actions;
+    // 1. Legacy AppVolume key (hold_accelerate = false, step = 5): checkbox visible, slider visible.
+    h.app.config.keys_mut()[0].steps = vec![Step::AppVolume {
+        target: "foreground".into(),
+        action: "up".into(),
+        step: 5,
+        level: 0,
+        include_children: true,
+        hold_accelerate: false,
+    }];
+    h.app.config.keys_mut()[0].long_steps.clear();
+    h.app.config.keys_mut()[0].repeat = 1;
+    let out = h.warm(size);
+    let toggle_pos = text_position(&out.shapes, "Maintenir pour ajuster progressivement")
+        .expect("progressive hold checkbox must be visible for single AppVolume up/down");
+    assert!(text_position(&out.shapes, "Pas (points)").is_some());
+    assert!(text_position(&out.shapes, "Clic : 1 %").is_none());
+
+    // 2. Click checkbox -> hold_accelerate = true, step = 1, explanation visible, slider hidden.
+    h.click(size, toggle_pos);
+    let out = h.warm(size);
+    assert!(matches!(
+        &h.app.config.keys()[0].steps[0],
+        Step::AppVolume {
+            step: 1,
+            hold_accelerate: true,
+            ..
+        }
+    ));
+    assert!(text_position(
+        &out.shapes,
+        "Clic : 1 % · Maintien : accélération progressive · Relâchement : arrêt immédiat"
+    )
+    .is_some());
+    assert!(text_position(&out.shapes, "Pas (points)").is_none());
+    crate::model::validate_key(&h.app.config.keys()[0], &h.app.config).unwrap();
+    if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
+        let path = PathBuf::from(dir).join("app-volume-hold-fr.png");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        h.png(size, out, &path);
+    }
+
+    // 3. EN translation works.
+    crate::i18n::set_language(crate::i18n::Language::En);
+    let out_en = h.warm(size);
+    assert!(text_position(&out_en.shapes, "Hold to adjust progressively").is_some());
+    assert!(text_position(
+        &out_en.shapes,
+        "Click: 1% · Hold: smooth acceleration · Release: immediate stop"
+    )
+    .is_some());
+    crate::i18n::set_language(crate::i18n::Language::Fr);
+
+    // 4. Mute / Set: option hidden and hold_accelerate cleared.
+    for action in ["mute", "set"] {
+        h.app.config.keys_mut()[0].steps = vec![Step::AppVolume {
+            target: "foreground".into(),
+            action: action.into(),
+            step: 1,
+            level: 50,
+            include_children: true,
+            hold_accelerate: true,
+        }];
+        let out = h.warm(size);
+        assert!(text_position(&out.shapes, "Maintenir pour ajuster progressivement").is_none());
+        assert!(matches!(
+            &h.app.config.keys()[0].steps[0],
+            Step::AppVolume {
+                hold_accelerate: false,
+                ..
+            }
+        ));
+    }
+
+    // 5. Multiple blocks: option hidden.
+    h.app.config.keys_mut()[0].steps = vec![
+        Step::AppVolume {
+            target: "foreground".into(),
+            action: "up".into(),
+            step: 5,
+            level: 0,
+            include_children: true,
+            hold_accelerate: false,
+        },
+        Step::Delay { ms: 50 },
+    ];
+    let out = h.warm(size);
+    assert!(text_position(&out.shapes, "Maintenir pour ajuster progressivement").is_none());
+
+    // 6. DeviceVolume must NOT expose the progressive hold option.
+    h.app.config.keys_mut()[0].steps = vec![Step::DeviceVolume {
+        input: false,
+        device: "default".into(),
+        action: "up".into(),
+        step: 5,
+        level: 50,
+        hold_accelerate: false,
+    }];
+    let out = h.warm(size);
+    assert!(text_position(&out.shapes, "Maintenir pour ajuster progressivement").is_none());
+}
