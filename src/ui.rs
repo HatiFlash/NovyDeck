@@ -3550,8 +3550,7 @@ impl App {
         }
     }
     fn import_elgato(&mut self) {
-        self.gate.enabled = false;
-        self.engine.stop();
+        self.stop_macros_and_pause();
         self.start_dialog(|| {
             let path = rfd::FileDialog::new()
                 .add_filter(
@@ -3675,8 +3674,7 @@ impl App {
         }
     }
     fn import_binds(&mut self) {
-        self.gate.enabled = false;
-        self.engine.stop();
+        self.stop_macros_and_pause();
         self.start_dialog(|| {
             let path = rfd::FileDialog::new()
                 .add_filter(tr("Pack NovyDeck"), &["json"])
@@ -3711,8 +3709,7 @@ impl App {
         });
     }
     fn export_binds(&mut self) {
-        self.gate.enabled = false;
-        self.engine.stop();
+        self.stop_macros_and_pause();
         let library = self.preferences.library.clone();
         self.start_dialog(move || {
             let path = rfd::FileDialog::new()
@@ -6146,7 +6143,7 @@ impl App {
                             ui.separator();
                             iconset::heading(ui, Ico::Keyboard, RichText::new(tr("Diagnostic des touches")).size(17.0).strong());
                             if theme::checkbox(ui, &mut self.gate.inspect, tr("Sélectionner les touches sans exécuter d’action")).changed() {
-                                self.engine.stop();
+                                self.pause_keys();
                             }
                             ui.label(help(tr("Le mode actif est indiqué dans la barre supérieure.")));
                         }

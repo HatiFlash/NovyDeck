@@ -1401,6 +1401,25 @@ ws.addEventListener('message',m=>{const v=JSON.parse(m.data);if(v.event==='keyDo
     );
 }
 #[test]
+fn volume_holds_cancel_on_import_export_even_with_dialog_pending() {
+    let mut h = Harness::new();
+    h.app.dialog_pending = true; // No OS file dialog in this headless test.
+    for pause in [App::import_elgato, App::import_binds, App::export_binds] {
+        let hold = crate::volume_hold::start_device(
+            "missing-test-device".into(),
+            false,
+            crate::volume_hold::Direction::Up,
+            h.app.hold_events.clone(),
+        )
+        .unwrap();
+        h.app.app_holds.insert(0, hold);
+        h.app.gate.enabled = true;
+        pause(&mut h.app);
+        assert!(h.app.app_holds.is_empty());
+        assert!(!h.app.gate.enabled);
+    }
+}
+#[test]
 fn volume_holds_cancel_on_pause_stop_and_navigation_without_upload() {
     let mut h = Harness::new();
     let arm = |app: &mut App| {
