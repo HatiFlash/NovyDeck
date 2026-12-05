@@ -22,6 +22,19 @@ impl Direction {
     }
 }
 
+/// The hold scheduler is only for opted-in relative adjustments. Set and mute
+/// continue through their existing one-shot execution paths.
+pub fn repeat_direction(action: &str, hold_accelerate: bool) -> Option<Direction> {
+    if !hold_accelerate {
+        return None;
+    }
+    match action {
+        "up" => Some(Direction::Up),
+        "down" => Some(Direction::Down),
+        _ => None,
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct VolumeHold {
     press: Option<Press>,
@@ -85,6 +98,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_opted_in_relative_volume_actions_repeat() {
+        assert_eq!(repeat_direction("up", true), Some(Direction::Up));
+        assert_eq!(repeat_direction("down", true), Some(Direction::Down));
+        for action in ["up", "down", "set", "mute", "unmute", "toggle_mute"] {
+            assert_eq!(repeat_direction(action, false), None);
+        }
+        for action in ["set", "mute", "unmute", "toggle_mute"] {
+            assert_eq!(repeat_direction(action, true), None);
+        }
+    }
+
+    #[test]
     fn click_and_duplicate_down() {
         let now = Instant::now();
         let mut hold = VolumeHold::default();
@@ -130,6 +155,23 @@ mod tests {
         assert_eq!(hold.up(), None);
         hold.down(now + Duration::from_secs(11), Direction::Down);
         assert_eq!(hold.up(), Some(Direction::Down));
+    }
+
+    #[test]
+    fn bounds_during_hold_and_release_do_not_emit_extra_adjustment() {
+        let now = Instant::now();
+        for (direction, boundary) in [(Direction::Down, 0), (Direction::Up, 100)] {
+            let mut hold = VolumeHold::default();
+            hold.down(now, direction);
+            let mut level = boundary;
+            for elapsed in [START, START + SLOW, ACCELERATE, ACCELERATE + FAST] {
+                level = hold.tick(now + elapsed).unwrap().apply(level);
+                assert_eq!(level, boundary);
+            }
+            assert_eq!(hold.up(), None);
+            assert_eq!(hold.tick(now + Duration::from_secs(3)), None);
+            assert_eq!(level, boundary);
+        }
     }
 
     #[test]
