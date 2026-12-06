@@ -53,6 +53,7 @@ mod plugin_management;
 #[allow(dead_code)]
 mod plugin_runtime;
 mod plugin_state_display;
+mod plugin_state_triggers;
 #[allow(dead_code)]
 mod plugin_states;
 mod plugin_validation;

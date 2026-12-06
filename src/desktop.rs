@@ -102,6 +102,15 @@ impl Trigger {
                 (1..=1440).contains(&self.minutes),
                 "Minuteur : 1 à 1440 minutes"
             ),
+            "plugin_state" => anyhow::ensure!(
+                self.keys.is_empty()
+                    && self.value.is_empty()
+                    && self.days.is_empty()
+                    && self.minutes == 0
+                    && !self.input
+                    && self.legacy_ha.is_none(),
+                "Déclencheur d'état de plugin invalide"
+            ),
             _ => anyhow::bail!("Type de déclencheur inconnu"),
         }
         Ok(())
@@ -126,6 +135,7 @@ impl Trigger {
                 }
             ),
             "timer" => format!("toutes les {} minutes", self.minutes),
+            "plugin_state" => "changement d'état d'un plugin".into(),
             _ => format!("raccourci {}", self.keys),
         }
     }
@@ -405,7 +415,11 @@ pub fn spawn(tx: Sender<Event>, ctx: eframe::egui::Context) -> Desktop {
                     Command::Triggers(next) => {
                         triggers = next
                             .into_iter()
-                            .filter(|t| t.kind != "hotkey" && t.validate().is_ok())
+                            .filter(|t| {
+                                t.kind != "hotkey"
+                                    && t.kind != "plugin_state"
+                                    && t.validate().is_ok()
+                            })
                             .collect();
                         baselines = vec![None; triggers.len()];
                         timers = vec![Instant::now(); triggers.len()];
