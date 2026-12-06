@@ -1552,6 +1552,13 @@ mod tests {
             !registry.lock().unwrap().contains_key(&token),
             "token must be single use"
         );
+        // Older plugins may ignore this optional host capability announcement.
+        let capabilities =
+            serde_json::from_str::<Value>(&page.read().unwrap().to_string()).unwrap();
+        assert_eq!(
+            capabilities,
+            json!({"event":"novydeckCapabilities","payload":{"pluginStates":1}})
+        );
         tx.send(json!({"event":"keyDown","context":"c"})).unwrap();
         assert_eq!(
             serde_json::from_str::<Value>(&page.read().unwrap().to_string()).unwrap()["event"],
@@ -1999,6 +2006,13 @@ mod tests {
             rx.recv_timeout(Duration::from_secs(3)).unwrap()["event"],
             "registerPlugin"
         );
+        // An older client can safely ignore the capability and still receive key events.
+        let capabilities =
+            serde_json::from_str::<Value>(&peer.read().unwrap().to_string()).unwrap();
+        assert_eq!(
+            capabilities,
+            json!({"event":"novydeckCapabilities","payload":{"pluginStates":1}})
+        );
         let device = crate::plugin_runtime::Device::virtual_device();
         for (context, index, name) in [
             ("ctx-a", 0, "keyDown"),
@@ -2112,6 +2126,12 @@ mod tests {
         assert_eq!(
             rx.recv_timeout(Duration::from_secs(3)).unwrap()["event"],
             "registerPlugin"
+        );
+        let capabilities =
+            serde_json::from_str::<Value>(&plugin.read().unwrap().to_string()).unwrap();
+        assert_eq!(
+            capabilities,
+            json!({"event":"novydeckCapabilities","payload":{"pluginStates":1}})
         );
         let (mut pi, _) = tungstenite::connect(format!("ws://127.0.0.1:{port}")).unwrap();
         pi.send(tungstenite::Message::Text(

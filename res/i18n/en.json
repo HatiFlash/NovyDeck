@@ -1386,6 +1386,7 @@
     "État confirmé": "Confirmed state",
     "État inconnu": "Unknown state",
     "État local": "Local state",
+    "État d'un plugin": "Plugin state",
     "État estimé : NovyDeck ne lit pas l'état réel du micro ni du casque dans Discord.": "Estimated state: NovyDeck cannot read the actual mic or headphone state in Discord.",
     "État {state} · {label}": "State {state} · {label}",
     "État {state}{active}": "State {state}{active}",

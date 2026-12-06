@@ -1,6 +1,6 @@
 //! Tray, startup registration and global hotkeys. No administrator rights required.
 use crate::{model::parse_hotkey, Event};
-use anyhow::{bail, Context, Result};
+use anyhow::{bail, Result};
 use std::{
     sync::mpsc::{self, Sender},
     time::{Duration, Instant},
