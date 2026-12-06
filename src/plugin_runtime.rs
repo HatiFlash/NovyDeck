@@ -1,5 +1,99 @@
 //! Cycle de vie des actions Stream Deck visibles (aucun I/O dans le verrou App).
-use crate::{model::Config, plugin_host::Host, plugins::Plugin};
+use crate::{
+    conditions::Condition,
+    model::{Config, Step},
+    plugin_host::Host,
+    plugin_states::PluginStateRegistry,
+    plugins::Plugin,
+};
+use std::sync::{Arc, Mutex};
+
+// Dépendances de toutes les pages et profils : les conditions inactives à l'écran
+// doivent quand même garder leur capteur disponible.
+type StateSubscriptions = HashMap<(String, String), HashSet<String>>;
+fn condition_states(condition: &Condition, out: &mut StateSubscriptions) {
+    match condition {
+        Condition::PluginState {
+            plugin,
+            key,
+            instance,
+            ..
+        } => {
+            out.entry((plugin.clone(), key.clone()))
+                .or_default()
+                .insert(instance.clone());
+        }
+        Condition::Not { condition } => condition_states(condition, out),
+        Condition::All { conditions } | Condition::Any { conditions } => {
+            for condition in conditions {
+                condition_states(condition, out);
+            }
+        }
+        _ => {}
+    }
+}
+fn step_states(steps: &[Step], out: &mut StateSubscriptions) {
+    for step in steps {
+        match step {
+            Step::WaitUntil { condition, .. } => condition_states(condition, out),
+            Step::IfCondition {
+                condition,
+                then_steps,
+                else_steps,
+            } => {
+                condition_states(condition, out);
+                step_states(then_steps, out);
+                step_states(else_steps, out);
+            }
+            Step::IfWindow {
+                then_steps,
+                else_steps,
+                ..
+            }
+            | Step::IfVariable {
+                then_steps,
+                else_steps,
+                ..
+            } => {
+                step_states(then_steps, out);
+                step_states(else_steps, out);
+            }
+            Step::Repeat { steps, .. } => step_states(steps, out),
+            _ => {}
+        }
+    }
+}
+fn config_states(config: &Config) -> StateSubscriptions {
+    let mut out = StateSubscriptions::new();
+    for profile in &config.profiles {
+        for key in profile
+            .keys
+            .iter()
+            .chain(profile.pages.iter().flat_map(|p| &p.keys))
+        {
+            if let Some(display) = &key.state_display {
+                condition_states(&display.condition, &mut out);
+            }
+            step_states(&key.steps, &mut out);
+            step_states(&key.long_steps, &mut out);
+        }
+    }
+    out
+}
+fn sync_state_subscriptions(
+    states: &Arc<Mutex<PluginStateRegistry>>,
+    subscriptions: &StateSubscriptions,
+    hosts: &HashMap<String, Host>,
+) {
+    let mut registry = states.lock().unwrap();
+    for ((plugin, key), instances) in subscriptions {
+        if let Some(event) = registry.set_subscriptions(plugin, key, instances.iter().cloned()) {
+            if let Some(host) = hosts.get(plugin) {
+                let _ = host.send(event);
+            }
+        }
+    }
+}
 #[path = "plugin_folder.rs"]
 mod plugin_folder;
 pub use plugin_folder::{Folder, FolderPage, FolderSlot};
@@ -246,6 +340,7 @@ enum Request {
         HashMap<String, (String, String, Value)>,
         Option<(String, bool)>,
     ),
+    Subscriptions(StateSubscriptions),
     Virtual(Visible),
     VirtualSettings(String, Value),
     OpenVirtualInspector(Visible),
@@ -507,6 +602,7 @@ pub struct Manager {
     titles: HashMap<String, String>,
     pub catalog: Vec<Plugin>,
     inventory: std::sync::Arc<Vec<Plugin>>,
+    states: Arc<Mutex<PluginStateRegistry>>,
 }
 impl Manager {
     #[cfg(test)]
@@ -520,7 +616,22 @@ impl Manager {
         let inventory = std::sync::Arc::new(plugins.clone());
         let folder = std::sync::Arc::new(std::sync::Mutex::new(None));
         let worker_folder = folder.clone();
-        thread::spawn(move || run(plugins, requests, reply, config_path, worker_folder));
+        let mut registry = PluginStateRegistry::new();
+        for plugin in &plugins {
+            registry.register_plugin(plugin);
+        }
+        let states = Arc::new(Mutex::new(registry));
+        let worker_states = states.clone();
+        thread::spawn(move || {
+            run(
+                plugins,
+                requests,
+                reply,
+                config_path,
+                worker_folder,
+                worker_states,
+            )
+        });
         if let Ok(mut sender) = virtual_sender().lock() {
             *sender = Some(tx.clone());
         }
@@ -532,7 +643,12 @@ impl Manager {
             titles: HashMap::new(),
             catalog,
             inventory,
+            states,
         }
+    }
+    /// Registre partagé pour l'évaluateur ; ne pas tenir le verrou pendant une opération hôte.
+    pub fn state_registry(&self) -> Arc<Mutex<PluginStateRegistry>> {
+        self.states.clone()
     }
     /// Snapshot sans I/O ; `None` signifie verrou momentanément occupé.
     pub fn try_folder(&self) -> Option<Option<Folder>> {
@@ -590,6 +706,7 @@ impl Manager {
     fn sync_with_origin(&mut self, config: &Config, origin: Option<(String, bool)>) {
         let next = visible(config);
         let bindings = virtual_bindings(config);
+        let _ = self.tx.send(Request::Subscriptions(config_states(config)));
         if next != self.visible || !bindings.is_empty() {
             self.visible = next.clone();
             let _ = self.tx.send(Request::Sync(next.clone(), bindings, origin));
@@ -668,7 +785,9 @@ fn run(
     reply: Sender<Reply>,
     config_path: Option<std::path::PathBuf>,
     folder: std::sync::Arc<std::sync::Mutex<Option<Folder>>>,
+    states: Arc<Mutex<PluginStateRegistry>>,
 ) {
+    let mut subscriptions = StateSubscriptions::new();
     let mut generation: u64 = 0;
     let mut hosts: HashMap<String, Host> = HashMap::new();
     let mut current: HashMap<String, Visible> = HashMap::new();
@@ -690,8 +809,29 @@ fn run(
         }
         match requests.recv_timeout(Duration::from_millis(50)) {
             Ok(Request::Stop) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                states
+                    .lock()
+                    .unwrap()
+                    .clone_from(&PluginStateRegistry::new());
                 *folder.lock().unwrap() = None;
                 break;
+            }
+            Ok(Request::Subscriptions(next)) => {
+                if next != subscriptions {
+                    let mut merged = next.clone();
+                    for key in subscriptions.keys() {
+                        merged.entry(key.clone()).or_default();
+                    }
+                    sync_state_subscriptions(&states, &merged, &hosts);
+                    subscriptions = next;
+                    for plugin in hosts.keys() {
+                        if subscriptions.keys().any(|(id, _)| id == plugin)
+                            || current.values().any(|v| &v.plugin == plugin)
+                        {
+                            idle.remove(plugin);
+                        }
+                    }
+                }
             }
             Ok(Request::Pause(id, ack, cancelled)) => {
                 if cancelled.load(std::sync::atomic::Ordering::SeqCst) {
@@ -713,6 +853,7 @@ fn run(
                 inspectors.retain(|_, v| v.plugin != id);
                 monitored.remove(&id);
                 idle.remove(&id);
+                states.lock().unwrap().mark_disconnected(&id);
                 restarts.remove(&id);
                 drop(hosts.remove(&id)); // Targeted child and inspectors only.
                 if ack.send(Ok(())).is_err() || cancelled.load(std::sync::atomic::Ordering::SeqCst)
@@ -1018,7 +1159,9 @@ fn run(
                     }
                 }
                 for plugin in hosts.keys() {
-                    if current.values().any(|v| &v.plugin == plugin) {
+                    if current.values().any(|v| &v.plugin == plugin)
+                        || subscriptions.keys().any(|(id, _)| id == plugin)
+                    {
                         idle.remove(plugin);
                     } else {
                         idle.entry(plugin.clone()).or_insert_with(Instant::now);
@@ -1234,8 +1377,27 @@ fn run(
                         *opened = None;
                     }
                 }
+                let previous = plugins
+                    .iter()
+                    .map(|p| p.uuid.clone())
+                    .collect::<HashSet<_>>();
+                let remaining = next.iter().map(|p| p.uuid.clone()).collect::<HashSet<_>>();
+                {
+                    let mut registry = states.lock().unwrap();
+                    for id in previous.difference(&remaining) {
+                        registry.unregister_plugin(id);
+                    }
+                    for plugin in &next {
+                        registry.register_plugin(plugin);
+                    }
+                }
+                for id in previous.difference(&remaining) {
+                    hosts.remove(id);
+                    idle.remove(id);
+                    retry_at.remove(id);
+                }
+                sync_state_subscriptions(&states, &subscriptions, &hosts);
                 plugins = next;
-                // Une touche liée avant l'import démarre maintenant, avec son willAppear.
                 let waiting = current
                     .values()
                     .filter(|v| {
@@ -1321,6 +1483,31 @@ fn run(
                         format!("Evenement plugin non pris en charge : {name}"),
                     ));
                     continue;
+                }
+                if name == "registerPlugin" {
+                    let mut registry = states.lock().unwrap();
+                    registry.mark_connected(plugin);
+                    for event in registry.subscription_events_for_plugin(plugin) {
+                        let _ = host.send(event);
+                    }
+                }
+                if name == "__pluginDisconnected" {
+                    states.lock().unwrap().mark_disconnected(plugin);
+                }
+                if name == "setPluginState" {
+                    if value.get("__pi").is_none() {
+                        let now_utc = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|d| d.as_secs().min(i64::MAX as u64) as i64)
+                            .unwrap_or_default();
+                        states.lock().unwrap().handle_set_plugin_state(
+                            plugin,
+                            &value,
+                            Instant::now(),
+                            now_utc,
+                        );
+                    }
+                    continue; // Ne jamais transmettre ni journaliser la valeur observée.
                 }
                 if matches!(name.as_str(), "novydeckOpenFolder" | "novydeckCloseFolder") {
                     let context = value["context"].as_str().unwrap_or("");
@@ -1581,7 +1768,10 @@ fn run(
         let exited = hosts
             .iter_mut()
             .filter_map(|(id, host)| {
-                if current.values().any(|v| v.plugin == *id) && host.exited() {
+                if (current.values().any(|v| v.plugin == *id)
+                    || subscriptions.keys().any(|(plugin, _)| plugin == id))
+                    && host.exited()
+                {
                     Some(id.clone())
                 } else {
                     None
@@ -1596,6 +1786,7 @@ fn run(
                 }
             }
             hosts.remove(&id);
+            states.lock().unwrap().mark_disconnected(&id);
             inspectors.retain(|_, v| v.plugin != id);
             let attempts = restarts.entry(id.clone()).or_default();
             attempts.retain(|when| when.elapsed() < Duration::from_secs(300));
@@ -1621,7 +1812,10 @@ fn run(
             .collect::<Vec<_>>();
         for id in ready {
             retry_at.remove(&id);
-            if shutting_down() || paused.contains(&id) || !current.values().any(|v| v.plugin == id)
+            if shutting_down()
+                || paused.contains(&id)
+                || !(current.values().any(|v| v.plugin == id)
+                    || subscriptions.keys().any(|(plugin, _)| plugin == &id))
             {
                 continue;
             }
@@ -1639,6 +1833,37 @@ fn run(
                             id.clone(),
                             format!("Erreur : redémarrage impossible : {e}"),
                         ));
+                    }
+                }
+            }
+        }
+        // Un plugin cité par une condition fonctionne sans touche/plugin visible.
+        let needed = subscriptions
+            .keys()
+            .map(|(id, _)| id.clone())
+            .collect::<HashSet<_>>();
+        for id in needed {
+            if paused.contains(&id)
+                || hosts.contains_key(&id)
+                || retry_at.contains_key(&id)
+                || restarts.get(&id).is_some_and(|a| {
+                    a.len() >= 3
+                        && a.last()
+                            .is_some_and(|t| t.elapsed() < Duration::from_secs(300))
+                })
+            {
+                continue;
+            }
+            if let Some(plugin) = plugins.iter().find(|p| p.uuid == id) {
+                match Host::start_with_config(plugin, &device, config_path.as_deref()) {
+                    Ok(host) => {
+                        let _ = host.send(device.event("deviceDidConnect"));
+                        hosts.insert(id.clone(), host);
+                        idle.remove(&id);
+                    }
+                    Err(e) => {
+                        let _ = reply.send(Reply::Error(id.clone(), e.to_string()));
+                        retry_at.insert(id, Instant::now() + Duration::from_secs(5));
                     }
                 }
             }
@@ -1672,11 +1897,15 @@ fn run(
                 }
             }
         }
-        hosts.retain(|id, _| {
-            !idle
-                .get(id)
-                .is_some_and(|t| t.elapsed() >= Duration::from_secs(30))
-        });
+        let evicted = idle
+            .iter()
+            .filter(|(id, at)| hosts.contains_key(*id) && at.elapsed() >= Duration::from_secs(30))
+            .map(|(id, _)| id.clone())
+            .collect::<Vec<_>>();
+        for id in evicted {
+            hosts.remove(&id);
+            states.lock().unwrap().mark_disconnected(&id);
+        }
         idle.retain(|id, _| hosts.contains_key(id));
         {
             let mut opened = folder.lock().unwrap();
@@ -1697,6 +1926,76 @@ mod native_pi_tests;
 mod tests {
     use super::*;
     use crate::model::{Config, PluginBinding};
+
+    #[test]
+    fn condition_subscriptions_cover_nested_steps_and_remove_instances() {
+        let mut config = Config::default();
+        let state = |instance: &str| Condition::PluginState {
+            plugin: "plugin-a".into(),
+            key: "ha.entity".into(),
+            instance: instance.into(),
+            op: "equals".into(),
+            value: json!("on"),
+            for_seconds: 0,
+        };
+        config.keys_mut()[0].steps.push(Step::IfCondition {
+            condition: Condition::All {
+                conditions: vec![state("one")],
+            },
+            then_steps: vec![Step::WaitUntil {
+                condition: Condition::Not {
+                    condition: Box::new(state("two")),
+                },
+                timeout_ms: 1000,
+                poll_ms: 100,
+            }],
+            else_steps: vec![],
+        });
+        let first = config_states(&config);
+        assert_eq!(first[&("plugin-a".into(), "ha.entity".into())].len(), 2);
+        config.keys_mut()[0].steps.clear();
+        assert!(config_states(&config).is_empty());
+    }
+
+    #[test]
+    fn registry_is_shared_and_catalog_removal_clears_declarations() {
+        let source =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sdplugin");
+        let mut plugin = crate::plugins::parse(
+            &source,
+            &std::fs::read(source.join("manifest.json")).unwrap(),
+        )
+        .unwrap();
+        plugin.states = vec![crate::plugin_states::PluginStateDecl {
+            key: "presence".into(),
+            value_type: crate::plugin_states::PluginStateType::Bool,
+            label: crate::plugin_states::PluginStateLabel {
+                fr: "Présence".into(),
+                en: "Presence".into(),
+            },
+            unit: None,
+            instance_selector: None,
+        }];
+        let id = plugin.uuid.clone();
+        let mut manager = Manager::new(vec![plugin]);
+        let shared = manager.state_registry();
+        assert!(shared
+            .lock()
+            .unwrap()
+            .declaration(&id, "presence")
+            .is_some());
+        manager.set_catalog(vec![]);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while shared
+            .lock()
+            .unwrap()
+            .declaration(&id, "presence")
+            .is_some()
+        {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
     #[test]
     fn folder_ws_routes_only_live_owner_and_exact_selection() {
         let source =
