@@ -2627,6 +2627,7 @@ mod tests {
                         message["context"],
                         message["payload"]["title"]
                     );
+                    assert_ne!(event, "showAlert", "plugin reported an action error");
                 }
             }
             folder
@@ -2663,17 +2664,21 @@ mod tests {
             eprintln!("LAB {} host->plugin keyUp index={index}", stamp());
             host.send(crate::plugin_runtime::event("keyUp", &visible, &device))
                 .unwrap();
-            if let Some(message) = drain(Duration::from_secs(2)) {
-                if std::env::var("DECKFORGE_TEST_FOLDER_SELECT").as_deref() == Ok("1") {
-                    let folder_id = &message["payload"]["folderId"];
-                    eprintln!(
-                        "LAB {} host->plugin novydeckFolderSelect folderId={folder_id}",
-                        stamp()
-                    );
-                    host.send(json!({"event":"novydeckFolderSelect", "action":visible.action,
-                        "context":visible.context, "payload":{"folderId":folder_id,"itemId":"0","index":0}})).unwrap();
-                    drain(Duration::from_secs(2));
-                }
+            if std::env::var("DECKFORGE_TEST_FOLDER_SELECT").as_deref() == Ok("1") {
+                let message = drain(Duration::from_secs(2)).expect("no novydeckOpenFolder");
+                let folder_id = &message["payload"]["folderId"];
+                assert!(message["payload"]["items"]
+                    .as_array()
+                    .is_some_and(|v| !v.is_empty()));
+                eprintln!(
+                    "LAB {} host->plugin novydeckFolderSelect folderId={folder_id}",
+                    stamp()
+                );
+                host.send(json!({"event":"novydeckFolderSelect", "action":visible.action,
+                    "context":visible.context, "payload":{"folderId":folder_id,"itemId":"0","index":0}})).unwrap();
+                drain(Duration::from_secs(2));
+            } else {
+                drain(Duration::from_secs(2));
             }
         }
     }
