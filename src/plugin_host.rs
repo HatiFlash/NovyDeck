@@ -2546,6 +2546,137 @@ mod tests {
             "no visible reaction: {seen:?}"
         );
     }
+    /// Banc local uniquement : vrai hôte + plugin externe, faux HA sur loopback.
+    #[test]
+    #[ignore = "requires isolated Windows lab, local fake HA and DECKFORGE_TEST_PLUGIN_* variables"]
+    fn external_plugin_lab_press() {
+        let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
+        let folder = std::path::PathBuf::from(var("DECKFORGE_TEST_PLUGIN_DIR"));
+        let action = var("DECKFORGE_TEST_PLUGIN_ACTION");
+        let settings: Value = serde_json::from_str(&var("DECKFORGE_TEST_PLUGIN_SETTINGS_JSON"))
+            .expect("settings JSON");
+        assert!(settings.is_object(), "settings must be an object");
+        let plan = var("DECKFORGE_TEST_PRESS_PLAN");
+        let presses: Vec<Duration> = plan
+            .split(',')
+            .map(|part| {
+                if part == "tap" {
+                    Duration::from_millis(80)
+                } else {
+                    Duration::from_millis(
+                        part.strip_prefix("hold:")
+                            .expect("tap or hold:milliseconds")
+                            .parse::<u64>()
+                            .expect("milliseconds"),
+                    )
+                }
+            })
+            .collect();
+        assert!(!presses.is_empty());
+        let appdata = var("APPDATA");
+        assert!(
+            appdata.to_ascii_lowercase().contains("labo\\e2e5\\appdata"),
+            "isolated lab APPDATA required"
+        );
+        let plugin = crate::plugins::parse(
+            &folder,
+            &std::fs::read(folder.join("manifest.json")).unwrap(),
+        )
+        .unwrap();
+        assert!(plugin.actions.iter().any(|a| a.uuid == action));
+        let device = crate::plugin_runtime::Device::virtual_device();
+        let host = Host::start(&plugin, &device).expect("plugin start");
+        assert_eq!(
+            host.incoming
+                .recv_timeout(Duration::from_secs(20))
+                .expect("registerPlugin")["event"],
+            "registerPlugin"
+        );
+        let visible = crate::plugin_runtime::Visible {
+            context: "lab-context".into(),
+            plugin: plugin.uuid.clone(),
+            action,
+            index: 0,
+            settings,
+            state: 0,
+        };
+        let stamp = || {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis()
+        };
+        let mut drain = |wait: Duration| -> Option<Value> {
+            let deadline = Instant::now() + wait;
+            let mut folder = None;
+            while let Ok(message) = host
+                .incoming
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            {
+                assert_ne!(message["event"], "__hostError", "{message}");
+                // setImage contains a large base64 frame: retain only the event and context.
+                let event = message["event"].as_str().unwrap_or("");
+                if event == "novydeckOpenFolder" {
+                    eprintln!("LAB {} plugin->host {}", stamp(), message);
+                    folder = Some(message);
+                } else {
+                    eprintln!(
+                        "LAB {} plugin->host {} context={} title={}",
+                        stamp(),
+                        event,
+                        message["context"],
+                        message["payload"]["title"]
+                    );
+                }
+            }
+            folder
+        };
+        host.send(
+            json!({"event":"deviceDidConnect","device":device.id,"deviceInfo":device.info()}),
+        )
+        .unwrap();
+        host.send(crate::plugin_runtime::event(
+            "willAppear",
+            &visible,
+            &device,
+        ))
+        .unwrap();
+        // Home Assistant 1.1 stores connection + DPAPI token via the normal inspector command.
+        // A sandboxed APPDATA must be set by the lab runner before the plugin starts.
+        let payload: Value =
+            serde_json::from_str(&var("DECKFORGE_TEST_PLUGIN_GLOBAL_JSON")).expect("global JSON");
+        assert_eq!(payload["op"], "saveConnection");
+        assert_eq!(payload["url"], "http://127.0.0.1:8123", "loopback only");
+        assert!(payload["token"].as_str().is_some_and(|s| !s.is_empty()));
+        host.send(json!({"event":"sendToPlugin", "action":visible.action,
+            "context":visible.context, "payload":payload}))
+            .unwrap();
+        drain(Duration::from_secs(2));
+        for (index, hold) in presses.iter().enumerate() {
+            if index > 0 {
+                std::thread::sleep(Duration::from_secs(1));
+            }
+            eprintln!("LAB {} host->plugin keyDown index={index}", stamp());
+            host.send(crate::plugin_runtime::event("keyDown", &visible, &device))
+                .unwrap();
+            drain(*hold);
+            eprintln!("LAB {} host->plugin keyUp index={index}", stamp());
+            host.send(crate::plugin_runtime::event("keyUp", &visible, &device))
+                .unwrap();
+            if let Some(message) = drain(Duration::from_secs(2)) {
+                if std::env::var("DECKFORGE_TEST_FOLDER_SELECT").as_deref() == Ok("1") {
+                    let folder_id = &message["payload"]["folderId"];
+                    eprintln!(
+                        "LAB {} host->plugin novydeckFolderSelect folderId={folder_id}",
+                        stamp()
+                    );
+                    host.send(json!({"event":"novydeckFolderSelect", "action":visible.action,
+                        "context":visible.context, "payload":{"folderId":folder_id,"itemId":"0","index":0}})).unwrap();
+                    drain(Duration::from_secs(2));
+                }
+            }
+        }
+    }
     /// Strict matrix: drain willAppear until idle before pressing the virtual key.
     #[test]
     #[ignore = "set DECKFORGE_TEST_PLUGIN_DIR and DECKFORGE_TEST_PLUGIN_ACTION; starts third-party code"]
