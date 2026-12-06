@@ -7554,6 +7554,9 @@ fn edit_condition(
         C::HomeAssistantState { .. } => {
             ui.colored_label(egui::Color32::from_rgb(220, 150, 40), tr("Condition Home Assistant retirée : utilise le plugin Home Assistant (bloc « Quand l’état du plugin change »)."));
         }
+        C::PluginState { .. } => {
+            ui.label(tr("État d'un plugin"));
+        }
         C::Not { condition } => {
             ui.indent("not_condition", |ui| {
                 changed |= edit_condition(ui, condition, audio, depth + 1);

@@ -50,8 +50,11 @@ mod plugin_import;
 mod plugin_inspector;
 mod plugin_inspector_proxy;
 mod plugin_management;
+#[allow(dead_code)]
 mod plugin_runtime;
 mod plugin_state_display;
+#[allow(dead_code)]
+mod plugin_states;
 mod plugin_validation;
 #[cfg(test)]
 #[allow(dead_code)]
