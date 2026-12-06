@@ -833,25 +833,25 @@ impl PluginStateRegistry {
         mut tracker: Option<(&mut ConditionHoldTracker, &str)>,
     ) -> TriState {
         let Some(entry) = self.get_fresh_entry(plugin_uuid, key, instance, now) else {
-            if let Some((t, id)) = tracker.as_deref_mut() {
+            if let Some((ref mut t, id)) = tracker {
                 t.clear(id);
             }
             return TriState::Unknown;
         };
         let PluginStateStatus::Known(ref actual) = entry.status else {
-            if let Some((t, id)) = tracker.as_deref_mut() {
+            if let Some((ref mut t, id)) = tracker {
                 t.clear(id);
             }
             return TriState::Unknown;
         };
         let Some(matched) = compare_plugin_state_value(actual, op, expected) else {
-            if let Some((t, id)) = tracker.as_deref_mut() {
+            if let Some((ref mut t, id)) = tracker {
                 t.clear(id);
             }
             return TriState::Unknown;
         };
         if !matched {
-            if let Some((t, id)) = tracker.as_deref_mut() {
+            if let Some((ref mut t, id)) = tracker {
                 t.clear(id);
             }
             return TriState::False;
