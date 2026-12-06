@@ -324,6 +324,7 @@ pub struct App {
     block_inspector_nonce: u64,
     plugin_faces: HashMap<String, PluginFace>,
     plugin_states: crate::plugin_state_display::Cache,
+    plugin_state_triggers: crate::plugin_state_triggers::Evaluator,
     plugin_errors: HashMap<String, String>,
     /// Demandes externes capturées dans une App de validation ; jamais exécutées.
     plugin_external_effects: Option<Vec<String>>,
@@ -757,6 +758,7 @@ impl App {
             key_previews: key_preview::Cache::default(),
             plugin_faces: HashMap::new(),
             plugin_states: Default::default(),
+            plugin_state_triggers: Default::default(),
             block_inspector: None,
             block_inspector_nonce: 0,
             plugin_errors: HashMap::new(),
@@ -6226,6 +6228,7 @@ impl App {
         self.poll_folder_overlay();
         self.events();
         self.plugin_events();
+        self.plugin_automation_tick();
         self.poll_folder_overlay();
         self.housekeeping();
         self.assistant_events();
@@ -7179,6 +7182,48 @@ impl App {
             _ => {}
         }
     }
+    fn plugin_automation_tick(&mut self) {
+        let Some(manager) = &self.plugins else { return };
+        if !self.gate.enabled || self.gate.invalid || self.gate.dirty || self.pending.is_some() {
+            self.plugin_state_triggers.clear();
+            return;
+        }
+        let now = Instant::now();
+        let registry = manager.state_registry();
+        let actions = {
+            let states = registry.lock().unwrap_or_else(|e| e.into_inner());
+            self.preferences
+                .triggers
+                .iter()
+                .filter_map(|trigger| {
+                    if trigger.kind != "plugin_state" {
+                        return None;
+                    }
+                    let key = self
+                        .applied
+                        .profiles
+                        .iter()
+                        .find(|p| p.name == trigger.profile)?
+                        .keys_at(&trigger.page)?
+                        .get(trigger.key)?;
+                    let on = self
+                        .plugin_state_triggers
+                        .tick(trigger, key, &states, now)?;
+                    let mut action = crate::plugin_state_triggers::Evaluator::branch(key, on)?;
+                    action.runtime_id = Some(crate::engine::identity(
+                        &trigger.profile,
+                        &trigger.page,
+                        trigger.key,
+                    ));
+                    Some(action)
+                })
+                .collect::<Vec<_>>()
+        };
+        for action in actions {
+            let config = self.applied.clone();
+            self.execute_key(action, false, false, &config);
+        }
+    }
     fn background_tick(&mut self) {
         self.replay_plugin_settings();
         self.flush_plugin_save(Instant::now(), false);
@@ -7245,6 +7290,7 @@ impl App {
         self.poll_folder_overlay();
         self.events();
         self.plugin_events();
+        self.plugin_automation_tick();
         self.poll_folder_overlay();
         self.housekeeping();
         let due = self
