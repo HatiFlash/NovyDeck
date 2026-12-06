@@ -6,7 +6,7 @@
   <p>Logiciel libre pour Windows qui pilote les stream decks : touches, macros, médias et plugins, sans le logiciel officiel. Testé sur le FIFINE AmpliGame D6 et l'Elgato Stream Deck.</p>
   <p><a href="https://hatiflash.github.io/NovyDeck/">Découvrir le site NovyDeck</a></p>
   <p>
-    <img src="https://img.shields.io/badge/Développement-v0.19.6-3478F6.svg" alt="Développement v0.19.6">
+    <img src="https://img.shields.io/badge/Développement-v0.20.0-3478F6.svg" alt="Développement v0.20.0">
     <a href="LICENSE"><img src="https://img.shields.io/badge/Licence-MIT-22C58B.svg" alt="Licence MIT"></a>
     <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-555.svg" alt="Windows 10/11">
   </p>
@@ -30,6 +30,10 @@ Courts extraits de l'interface v0.19.5 (cliquez sur un aperçu pour ouvrir la vi
 |---|---|---|
 | [![Démo de l'atelier de blocs](docs/media/clips/v0195-workshop-fr.gif)](docs/media/clips/v0195-workshop-fr.mp4) | [![Démo de la touche ON/OFF](docs/media/clips/v0195-onoff-fr.gif)](docs/media/clips/v0195-onoff-fr.mp4) | [![Démo des profils et pages](docs/media/clips/v0195-profiles-fr.gif)](docs/media/clips/v0195-profiles-fr.mp4) |
 | Ajout d'actions et désactivation d'un bloc. | Bascule d'état et d'icône. | Changement de page et de profil (profils de démonstration). |
+
+## Nouveautés 0.20.0
+
+L'option « Maintenir pour accélérer » permet, pour le Volume d'application et le Volume de périphérique, un clic de 1 %, puis une accélération pendant le maintien et un arrêt au relâchement. La cible est figée au début du maintien ; arrêt, pause, changement de page ou de profil, déconnexion et import/export annulent le maintien. Les anciennes touches restent inchangées tant que l'option n'est pas cochée. Les plugins peuvent ouvrir des dossiers dynamiques temporaires : Retour sur la touche 1, jusqu'à 12 choix par page, Précédent/Suivant et 200 choix au maximum ; le profil d'origine est restauré à la sortie. Ces fonctions sont nécessaires au plugin Home Assistant 1.3.0 (luminosité ±1 % avec maintien, choix d'effet, d'option ou de scène, et dossier de scènes). Validation par tests automatisés, CI Windows et banc VM avec Home Assistant simulé ; pas encore testé sur deck physique ni avec un vrai Home Assistant. Voir les [notes de version 0.20.0](docs/RELEASE-0.20.0.md).
 
 ## Nouveautés 0.19.6
 
