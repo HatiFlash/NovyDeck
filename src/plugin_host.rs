@@ -209,6 +209,8 @@ fn supported_command(message: &Value) -> bool {
                 | "setTitle"
                 | "setImage"
                 | "setState"
+                | "setPluginState"
+                | "novydeckStateOptions"
                 | "showOk"
                 | "showAlert"
                 | "novydeckTrigger"
@@ -284,6 +286,10 @@ fn event_label(name: &str) -> String {
             | "setTitle"
             | "setImage"
             | "setState"
+            | "setPluginState"
+            | "novydeckCapabilities"
+            | "novydeckStateSubscriptions"
+            | "novydeckStateOptions"
             | "showOk"
             | "showAlert"
             | "novydeckTrigger"
@@ -1094,7 +1100,11 @@ fn socket_loop_guarded(
                                 }
                                 register_count += 1;
                                 trace_stage(&mut trace, "register_html_runtime");
-                                plugin = Some(pending.swap_remove(i).ws);
+                                let mut ws = pending.swap_remove(i).ws;
+                                let cap = crate::plugin_states::capabilities_event();
+                                if send_traced(&mut ws, &cap, &messages, &mut trace) {
+                                    plugin = Some(ws);
+                                }
                                 removed = true;
                                 let mut value = value;
                                 if let Some(o) = value.as_object_mut() {
@@ -1117,7 +1127,11 @@ fn socket_loop_guarded(
                                 register_count += 1;
                                 trace_stage(&mut trace, "register_plugin");
                                 trace_message(&mut trace, "plugin->host", &value, false);
-                                plugin = Some(pending.swap_remove(i).ws);
+                                let mut ws = pending.swap_remove(i).ws;
+                                let cap = crate::plugin_states::capabilities_event();
+                                if send_traced(&mut ws, &cap, &messages, &mut trace) {
+                                    plugin = Some(ws);
+                                }
                                 removed = true;
                                 let _ = messages.send(value);
                             }
@@ -1216,6 +1230,7 @@ fn socket_loop_guarded(
             } else if let Some(ws) = plugin.as_mut() {
                 if !send_traced(ws, &cmd, &messages, &mut trace) {
                     plugin = None;
+                    let _ = messages.send(json!({"event":"__pluginDisconnected"}));
                 }
             }
         }
@@ -1243,6 +1258,7 @@ fn socket_loop_guarded(
                 Ok(tungstenite::Message::Close(_)) => {
                     trace_stage(&mut trace, "socket_closed_plugin");
                     plugin = None;
+                    let _ = messages.send(json!({"event":"__pluginDisconnected"}));
                 }
                 Err(tungstenite::Error::Io(ref e))
                     if matches!(
@@ -1252,6 +1268,7 @@ fn socket_loop_guarded(
                 Err(e) => {
                     trace_ws_error(&mut trace, "socket_error_plugin", &e);
                     plugin = None;
+                    let _ = messages.send(json!({"event":"__pluginDisconnected"}));
                 }
                 _ => {}
             }
@@ -2843,5 +2860,122 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let p = crate::plugins::parse(d.path(), b"ELGATO\x01payload").unwrap();
         assert!(Host::start(&p, &crate::plugin_runtime::Device::virtual_device()).is_err());
+    }
+    #[test]
+    fn plugin_host_capabilities_and_state_protocol_with_node_fixture() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = json!({
+            "UUID": "test.deckforge.states",
+            "Name": "Test States",
+            "Version": "1.0.0",
+            "CodePath": "plugin.js",
+            "Actions": [{"UUID": "test.deckforge.states.action", "Name": "Test"}],
+            "novydeckStates": [
+                {
+                    "key": "ha.entity",
+                    "type": "text",
+                    "label": {"fr": "État", "en": "State"},
+                    "unit": null,
+                    "instanceSelector": "home_assistant_entity"
+                }
+            ]
+        });
+        std::fs::write(
+            dir.path().join("manifest.json"),
+            serde_json::to_vec(&manifest).unwrap(),
+        )
+        .unwrap();
+        let script = r#"const args = process.argv.slice(2);
+const value = k => args[args.indexOf(k) + 1];
+const ws = new WebSocket(`ws://127.0.0.1:${value('-port')}`);
+let capsOk = false;
+ws.addEventListener('open', () => ws.send(JSON.stringify({event: value('-registerEvent'), uuid: value('-pluginUUID')})));
+ws.addEventListener('message', m => {
+  const data = JSON.parse(m.data);
+  if (data.event === 'novydeckCapabilities' && data.payload && data.payload.pluginStates === 1) {
+    capsOk = true;
+  } else if (data.event === 'novydeckStateOptions' && capsOk) {
+    ws.send(JSON.stringify({
+      event: 'novydeckStateOptions',
+      payload: {
+        key: data.payload.key,
+        requestId: data.payload.requestId,
+        options: [{id: 'binary_sensor.presence', label: 'Présence bureau'}]
+      }
+    }));
+  } else if (data.event === 'novydeckStateSubscriptions' && capsOk) {
+    for (const inst of data.payload.instances || []) {
+      ws.send(JSON.stringify({
+        event: 'setPluginState',
+        payload: {
+          key: data.payload.key,
+          instance: inst,
+          status: 'known',
+          value: 'off',
+          observedAt: new Date().toISOString()
+        }
+      }));
+    }
+  }
+});
+"#;
+        std::fs::write(dir.path().join("plugin.js"), script).unwrap();
+        let p = crate::plugins::parse(
+            dir.path(),
+            &std::fs::read(dir.path().join("manifest.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(p.states.len(), 1);
+
+        let mut reg = crate::plugin_states::PluginStateRegistry::new();
+        reg.register_plugin(&p);
+
+        let host = Host::start(&p, &crate::plugin_runtime::Device::virtual_device())
+            .expect("Failed to start states fixture");
+        let register = host.incoming.recv_timeout(Duration::from_secs(15)).unwrap();
+        assert_eq!(register["event"], "registerPlugin");
+        reg.mark_connected(&p.uuid);
+
+        host.send(crate::plugin_states::state_options_request_event(
+            "ha.entity",
+            "r1",
+        ))
+        .unwrap();
+        let opts_msg = host.incoming.recv_timeout(Duration::from_secs(15)).unwrap();
+        let opts = reg
+            .parse_state_options_response(&p.uuid, &opts_msg)
+            .expect("valid novydeckStateOptions response");
+        assert_eq!(opts.request_id, "r1");
+        assert_eq!(opts.options.len(), 1);
+        assert_eq!(opts.options[0].id, "binary_sensor.presence");
+
+        let sub = reg
+            .set_subscriptions(&p.uuid, "ha.entity", ["binary_sensor.presence"])
+            .unwrap();
+        host.send(sub).unwrap();
+        let state_msg = host.incoming.recv_timeout(Duration::from_secs(15)).unwrap();
+        let now = Instant::now();
+        assert_eq!(
+            reg.handle_set_plugin_state(
+                &p.uuid,
+                &state_msg,
+                now,
+                crate::plugin_states::current_utc_secs()
+            ),
+            crate::plugin_states::StateUpdateOutcome::Changed
+        );
+        let cond = crate::conditions::Condition::PluginState {
+            plugin: p.uuid.clone(),
+            key: "ha.entity".into(),
+            instance: "binary_sensor.presence".into(),
+            op: "equals".into(),
+            value: json!("off"),
+            for_seconds: 0,
+        };
+        assert_eq!(
+            cond.evaluate_tri_state(&std::collections::BTreeMap::new(), &reg, now, None)
+                .unwrap(),
+            crate::plugin_states::TriState::True
+        );
     }
 }

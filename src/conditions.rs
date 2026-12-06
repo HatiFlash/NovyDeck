@@ -85,6 +85,20 @@ pub enum Condition {
         #[serde(default)]
         value: String,
     },
+    PluginState {
+        #[serde(default)]
+        plugin: String,
+        #[serde(default)]
+        key: String,
+        #[serde(default)]
+        instance: String,
+        #[serde(default = "default_equals")]
+        op: String,
+        #[serde(default)]
+        value: serde_json::Value,
+        #[serde(default, rename = "forSeconds")]
+        for_seconds: u64,
+    },
     Not {
         condition: Box<Condition>,
     },
@@ -257,6 +271,7 @@ impl Condition {
             Self::DefaultOutputIs { .. } => "default_output_is",
             Self::VariableCompare { .. } => "variable_compare",
             Self::HomeAssistantState { .. } => "home_assistant_state",
+            Self::PluginState { .. } => "plugin_state",
             Self::Not { .. } => "not",
             Self::All { .. } => "all",
             Self::Any { .. } => "any",
@@ -276,6 +291,7 @@ impl Condition {
             Self::DefaultOutputIs { .. } => "Sortie audio par défaut",
             Self::VariableCompare { .. } => "Comparer une variable",
             Self::HomeAssistantState { .. } => "Condition Home Assistant retirée",
+            Self::PluginState { .. } => "État d'un plugin",
             Self::Not { .. } => "NON",
             Self::All { .. } => "Toutes (ET)",
             Self::Any { .. } => "Au moins une (OU)",
@@ -330,6 +346,25 @@ impl Condition {
                 if attribute.is_empty() { "" } else { "." },
                 attribute
             ),
+            Self::PluginState {
+                plugin,
+                key,
+                instance,
+                op,
+                value,
+                for_seconds,
+            } => {
+                let suffix = if *for_seconds > 0 {
+                    format!(" depuis ≥ {for_seconds} s")
+                } else {
+                    String::new()
+                };
+                if instance.is_empty() {
+                    format!("{plugin} {key} {op} {value}{suffix}")
+                } else {
+                    format!("{plugin} {key}[{instance}] {op} {value}{suffix}")
+                }
+            }
             Self::Not { condition } => format!("NON ({})", condition.summary()),
             Self::All { conditions } => format!("toutes les {} conditions", conditions.len()),
             Self::Any { conditions } => format!("une des {} conditions", conditions.len()),
@@ -383,6 +418,23 @@ impl Condition {
                 "Comparaison de variable invalide"
             ),
             Self::HomeAssistantState { .. } => bail!(LEGACY_HA_CONDITION),
+            Self::PluginState {
+                plugin,
+                key,
+                instance,
+                op,
+                value,
+                for_seconds,
+            } => {
+                anyhow::ensure!(
+                    crate::plugin_states::valid_plugin_uuid(plugin)
+                        && crate::plugin_states::valid_state_key(key)
+                        && crate::plugin_states::valid_instance(instance)
+                        && crate::plugin_states::valid_condition_op_and_value(op, value)
+                        && *for_seconds <= 86_400 * 30,
+                    "Condition d'état de plugin invalide"
+                );
+            }
             Self::Not { condition } => condition.validate_at(depth + 1)?,
             Self::All { conditions } | Self::Any { conditions } => {
                 anyhow::ensure!(
@@ -411,6 +463,7 @@ impl Condition {
                 value,
             )),
             Self::HomeAssistantState { .. } => bail!(LEGACY_HA_CONDITION),
+            Self::PluginState { .. } => Ok(false),
             Self::Not { condition } => Ok(decide_not(condition.evaluate(vars)?)),
             Self::All { conditions } => {
                 let mut values = Vec::new();
@@ -463,6 +516,90 @@ impl Condition {
                 op,
                 f32::from(*value),
             )),
+        }
+    }
+    /// Évalue la condition en logique à trois valeurs (`True` / `False` / `Unknown`) avec le
+    /// registre d'états de plugins. `NON ? = ?`, `ET` : F domine puis `?`, `OU` : V domine puis `?`.
+    pub fn evaluate_tri_state(
+        &self,
+        vars: &BTreeMap<String, String>,
+        states: &crate::plugin_states::PluginStateRegistry,
+        now: std::time::Instant,
+        mut tracker: Option<&mut crate::plugin_states::ConditionHoldTracker>,
+    ) -> Result<crate::plugin_states::TriState> {
+        self.evaluate_tri_state_at(vars, states, now, tracker.as_deref_mut(), "root")
+    }
+    fn evaluate_tri_state_at(
+        &self,
+        vars: &BTreeMap<String, String>,
+        states: &crate::plugin_states::PluginStateRegistry,
+        now: std::time::Instant,
+        mut tracker: Option<&mut crate::plugin_states::ConditionHoldTracker>,
+        path: &str,
+    ) -> Result<crate::plugin_states::TriState> {
+        use crate::plugin_states::TriState;
+        match self {
+            Self::HomeAssistantState { .. } => bail!(LEGACY_HA_CONDITION),
+            Self::PluginState {
+                plugin,
+                key,
+                instance,
+                op,
+                value,
+                for_seconds,
+            } => Ok(states.evaluate_condition(
+                plugin,
+                key,
+                instance,
+                op,
+                value,
+                *for_seconds,
+                now,
+                tracker.map(|t| (t, path)),
+            )),
+            Self::Not { condition } => {
+                let child_path = format!("{path}.not");
+                Ok(condition
+                    .evaluate_tri_state_at(vars, states, now, tracker, &child_path)?
+                    .not())
+            }
+            Self::All { conditions } => {
+                let mut result = TriState::True;
+                for (idx, c) in conditions.iter().enumerate() {
+                    let child_path = format!("{path}.all.{idx}");
+                    let val = c.evaluate_tri_state_at(
+                        vars,
+                        states,
+                        now,
+                        tracker.as_deref_mut(),
+                        &child_path,
+                    )?;
+                    result = result.and(val);
+                    if result == TriState::False {
+                        return Ok(TriState::False);
+                    }
+                }
+                Ok(result)
+            }
+            Self::Any { conditions } => {
+                let mut result = TriState::False;
+                for (idx, c) in conditions.iter().enumerate() {
+                    let child_path = format!("{path}.any.{idx}");
+                    let val = c.evaluate_tri_state_at(
+                        vars,
+                        states,
+                        now,
+                        tracker.as_deref_mut(),
+                        &child_path,
+                    )?;
+                    result = result.or(val);
+                    if result == TriState::True {
+                        return Ok(TriState::True);
+                    }
+                }
+                Ok(result)
+            }
+            _ => Ok(TriState::from(self.evaluate(vars)?)),
         }
     }
 }
@@ -653,5 +790,174 @@ mod tests {
         }
         .validate()
         .is_err());
+    }
+    #[test]
+    fn plugin_state_condition_serde_validation_tristate_and_legacy_ha() {
+        use crate::plugin_states::{
+            parse_manifest_states, parse_rfc3339_utc_secs, ConditionHoldTracker,
+            PluginStateRegistry, TriState,
+        };
+        use serde_json::json;
+        use std::time::{Duration, Instant};
+
+        // Contract JSON roundtrip + optional fields defaults.
+        let raw = r#"{"kind":"plugin_state","plugin":"com.novydeck.pcactivity","key":"input.idle_seconds","instance":"","op":"greater_equal","value":300,"forSeconds":0}"#;
+        let parsed: Condition = serde_json::from_str(raw).unwrap();
+        assert!(parsed.validate().is_ok());
+        assert_eq!(parsed.kind(), "plugin_state");
+        let back = serde_json::to_string(&parsed).unwrap();
+        assert_eq!(parsed, serde_json::from_str::<Condition>(&back).unwrap());
+
+        // Optional instance & forSeconds omitted => defaults cleanly.
+        let minimal = r#"{"kind":"plugin_state","plugin":"com.novydeck.pcactivity","key":"game.fullscreen","op":"equals","value":true}"#;
+        let min_cond: Condition = serde_json::from_str(minimal).unwrap();
+        assert!(min_cond.validate().is_ok());
+
+        // Invalid operator for bool or text is rejected.
+        assert!(serde_json::from_str::<Condition>(
+            r#"{"kind":"plugin_state","plugin":"com.novydeck.pcactivity","key":"game.fullscreen","op":"greater","value":true}"#
+        )
+        .unwrap()
+        .validate()
+        .is_err());
+
+        // Legacy HA condition remains refused cleanly.
+        let legacy_ha = Condition::HomeAssistantState {
+            entity: "binary_sensor.presence".into(),
+            attribute: String::new(),
+            op: "equals".into(),
+            value: "off".into(),
+        };
+        assert!(legacy_ha.validate().is_err());
+        assert!(legacy_ha
+            .evaluate_tri_state(
+                &BTreeMap::new(),
+                &PluginStateRegistry::new(),
+                Instant::now(),
+                None
+            )
+            .is_err());
+
+        // Universal recipe (ET / OU / NON) with three-valued logic & unknown safety.
+        let mut reg = PluginStateRegistry::new();
+        let pc_manifest = json!({
+            "novydeckStates": [
+                {"key": "input.idle_seconds", "type": "number", "label": {"fr": "Inactivité", "en": "Idle"}, "unit": "s"},
+                {"key": "game.fullscreen", "type": "bool", "label": {"fr": "Jeu", "en": "Game"}, "unit": null}
+            ]
+        });
+        let ha_manifest = json!({
+            "novydeckStates": [
+                {"key": "ha.entity", "type": "text", "label": {"fr": "Entité", "en": "Entity"}, "unit": null, "instanceSelector": "home_assistant_entity"}
+            ]
+        });
+        reg.register_plugin_decls(
+            "com.novydeck.pcactivity",
+            parse_manifest_states(&pc_manifest),
+        );
+        reg.register_plugin_decls("com.novydeck.ha", parse_manifest_states(&ha_manifest));
+        reg.mark_connected("com.novydeck.pcactivity");
+        reg.mark_connected("com.novydeck.ha");
+        reg.set_subscriptions("com.novydeck.ha", "ha.entity", ["binary_sensor.presence"]);
+
+        let recipe = Condition::All {
+            conditions: vec![
+                Condition::PluginState {
+                    plugin: "com.novydeck.ha".into(),
+                    key: "ha.entity".into(),
+                    instance: "binary_sensor.presence".into(),
+                    op: "equals".into(),
+                    value: json!("off"),
+                    for_seconds: 0,
+                },
+                Condition::PluginState {
+                    plugin: "com.novydeck.pcactivity".into(),
+                    key: "input.idle_seconds".into(),
+                    instance: String::new(),
+                    op: "greater_equal".into(),
+                    value: json!(300),
+                    for_seconds: 10,
+                },
+                Condition::Not {
+                    condition: Box::new(Condition::PluginState {
+                        plugin: "com.novydeck.pcactivity".into(),
+                        key: "game.fullscreen".into(),
+                        instance: String::new(),
+                        op: "equals".into(),
+                        value: json!(true),
+                        for_seconds: 0,
+                    }),
+                },
+            ],
+        };
+        assert!(recipe.validate().is_ok());
+
+        let t0 = Instant::now();
+        let utc = parse_rfc3339_utc_secs("2026-12-06T21:40:00Z").unwrap();
+        let mut tracker = ConditionHoldTracker::new();
+        let vars = BTreeMap::new();
+
+        // All unknown at startup => Unknown (never activates OLED ON).
+        let r0 = recipe
+            .evaluate_tri_state(&vars, &reg, t0, Some(&mut tracker))
+            .unwrap();
+        assert_eq!(r0, TriState::Unknown);
+        assert!(!r0.is_definitely_true());
+
+        // HA off + idle >= 300 (0s held) + game unknown => False (forSeconds not met yet, F dominates ?).
+        reg.handle_set_plugin_state(
+            "com.novydeck.ha",
+            &json!({"event":"setPluginState","payload":{"key":"ha.entity","instance":"binary_sensor.presence","status":"known","value":"off","observedAt":"2026-12-06T21:40:00Z"}}),
+            t0,
+            utc,
+        );
+        reg.handle_set_plugin_state(
+            "com.novydeck.pcactivity",
+            &json!({"event":"setPluginState","payload":{"key":"input.idle_seconds","instance":"","status":"known","value":300,"observedAt":"2026-12-06T21:40:00Z"}}),
+            t0,
+            utc,
+        );
+        assert_eq!(
+            recipe
+                .evaluate_tri_state(&vars, &reg, t0, Some(&mut tracker))
+                .unwrap(),
+            TriState::False
+        );
+
+        // At t+10s with idle refreshed (still >= 300) but game.fullscreen still unknown => NON ? = ? => Unknown.
+        let t5 = t0 + Duration::from_secs(5);
+        reg.handle_set_plugin_state(
+            "com.novydeck.pcactivity",
+            &json!({"event":"setPluginState","payload":{"key":"input.idle_seconds","instance":"","status":"known","value":305,"observedAt":"2026-12-06T21:40:05Z"}}),
+            t5,
+            utc + 5,
+        );
+        let t10 = t0 + Duration::from_secs(10);
+        reg.handle_set_plugin_state(
+            "com.novydeck.pcactivity",
+            &json!({"event":"setPluginState","payload":{"key":"input.idle_seconds","instance":"","status":"known","value":310,"observedAt":"2026-12-06T21:40:10Z"}}),
+            t10,
+            utc + 10,
+        );
+        assert_eq!(
+            recipe
+                .evaluate_tri_state(&vars, &reg, t10, Some(&mut tracker))
+                .unwrap(),
+            TriState::Unknown
+        );
+
+        // Once game.fullscreen = false is known => True!
+        reg.handle_set_plugin_state(
+            "com.novydeck.pcactivity",
+            &json!({"event":"setPluginState","payload":{"key":"game.fullscreen","instance":"","status":"known","value":false,"observedAt":"2026-12-06T21:40:10Z"}}),
+            t10,
+            utc + 10,
+        );
+        assert_eq!(
+            recipe
+                .evaluate_tri_state(&vars, &reg, t10, Some(&mut tracker))
+                .unwrap(),
+            TriState::True
+        );
     }
 }

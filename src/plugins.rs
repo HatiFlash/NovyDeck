@@ -33,6 +33,7 @@ pub struct Plugin {
     pub node_version: Option<String>,
     pub prerequisite: Option<String>,
     pub applications: Vec<String>,
+    pub states: Vec<crate::plugin_states::PluginStateDecl>,
 }
 fn safe(folder: &Path, name: &str) -> Option<PathBuf> {
     let p = Path::new(name);
@@ -168,6 +169,7 @@ pub fn parse(folder: &Path, bytes: &[u8]) -> anyhow::Result<Plugin> {
             node_version: None,
             prerequisite: Some("Manifeste protégé".into()),
             applications: vec![],
+            states: vec![],
         });
     }
     let v: Value = serde_json::from_slice(bytes.strip_prefix(&[239, 187, 191]).unwrap_or(bytes))?;
@@ -257,6 +259,7 @@ pub fn parse(folder: &Path, bytes: &[u8]) -> anyhow::Result<Plugin> {
             u
         }
     };
+    let states = crate::plugin_states::parse_manifest_states(&v);
     Ok(Plugin {
         uuid,
         name: field("Name"),
@@ -273,6 +276,7 @@ pub fn parse(folder: &Path, bytes: &[u8]) -> anyhow::Result<Plugin> {
         node_version,
         prerequisite,
         applications,
+        states,
     })
 }
 pub fn discover() -> Vec<Plugin> {

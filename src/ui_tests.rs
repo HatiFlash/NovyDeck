@@ -3083,6 +3083,7 @@ fn plugin_cards_keep_an_import_button_visible_inside_the_library_on_small_window
             node_version: None,
             prerequisite: None,
             applications: vec![],
+            states: vec![],
         };
         h.app.plugin_inventory = Some(std::sync::Arc::new(super::plugin_store_ui::Inventory {
             available: vec![plugin],
