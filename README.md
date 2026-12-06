@@ -6,7 +6,7 @@ English · [Français](README.fr.md)
   <p>Open-source Windows software for stream decks: keys, macros, media and plugins, without the official software. Tested on the FIFINE AmpliGame D6 and the Elgato Stream Deck.</p>
   <p><a href="https://hatiflash.github.io/NovyDeck/">Explore the NovyDeck website</a></p>
   <p>
-    <img src="https://img.shields.io/badge/Development-v0.19.6-3478F6.svg" alt="Development v0.19.6">
+    <img src="https://img.shields.io/badge/Development-v0.20.0-3478F6.svg" alt="Development v0.20.0">
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-22C58B.svg" alt="MIT license"></a>
     <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-555.svg" alt="Windows 10/11">
   </p>
@@ -30,6 +30,10 @@ Short captures of the v0.19.5 interface (French UI; click any preview to open th
 |---|---|---|
 | [![Block workshop demo clip (French UI)](docs/media/clips/v0195-workshop-fr.gif)](docs/media/clips/v0195-workshop-fr.mp4) | [![ON/OFF key demo clip (French UI)](docs/media/clips/v0195-onoff-fr.gif)](docs/media/clips/v0195-onoff-fr.mp4) | [![Profiles and pages demo clip (French UI)](docs/media/clips/v0195-profiles-fr.gif)](docs/media/clips/v0195-profiles-fr.mp4) |
 | Adding actions and disabling a block. | Toggling state and icon. | Switching pages and profiles (demo profiles). |
+
+## What's new in 0.20.0
+
+Opt in to “Hold to accelerate” on app and device volume keys: a click changes volume by 1%, holding accelerates and releasing stops the adjustment. The target is captured when the hold begins; stopping, pausing, navigating away, changing profiles, disconnecting, or importing/exporting cancels it. Existing keys behave as before until this option is enabled. Plugins can now open temporary dynamic folders with Back on key 1, up to 12 choices per page, Previous/Next navigation and a maximum of 200 choices; the original profile is restored on exit. These capabilities are needed for Home Assistant plugin 1.3.0 (±1% brightness on hold, effect/option/scene choices and scene folders). Validated with automated tests, Windows CI and a VM bench with simulated Home Assistant; not yet tested on a physical deck or a real Home Assistant server. See the [0.20.0 release notes](docs/RELEASE-0.20.0.md).
 
 ## What's new in 0.19.6
 
