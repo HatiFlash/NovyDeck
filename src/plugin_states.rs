@@ -381,7 +381,8 @@ pub fn capabilities_event() -> Value {
     json!({
         "event": "novydeckCapabilities",
         "payload": {
-            "pluginStates": CAPABILITY_PLUGIN_STATES_VERSION
+            "pluginStates": CAPABILITY_PLUGIN_STATES_VERSION,
+            "actionAck": 1
         }
     })
 }

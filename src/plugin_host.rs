@@ -211,6 +211,8 @@ fn supported_command(message: &Value) -> bool {
                 | "setState"
                 | "setPluginState"
                 | "novydeckStateOptions"
+                | "novydeckCapabilities"
+                | "novydeckActionAck"
                 | "showOk"
                 | "showAlert"
                 | "novydeckTrigger"
@@ -995,6 +997,8 @@ fn socket_loop_guarded(
     // Browser Origin is mandatory and exact; native/Node clients have no Origin.
     let _ = listener.set_nonblocking(true);
     let mut plugin: Option<tungstenite::WebSocket<std::net::TcpStream>> = None;
+    // Monotonic per Host instance: a reconnect cannot ACK an earlier socket's action.
+    let mut session = 0u64;
     let mut pending: Vec<Pending> = Vec::new();
     let (mut tcp_count, mut handshake_count, mut register_count) = (0u32, 0u32, 0u32);
     let mut queued: std::collections::VecDeque<(Instant, Value)> =
@@ -1103,14 +1107,16 @@ fn socket_loop_guarded(
                                 let mut ws = pending.swap_remove(i).ws;
                                 let cap = crate::plugin_states::capabilities_event();
                                 if send_traced(&mut ws, &cap, &messages, &mut trace) {
+                                    session = session.wrapping_add(1);
                                     plugin = Some(ws);
+                                    let mut registered = value;
+                                    if let Some(o) = registered.as_object_mut() {
+                                        o.remove("uuid");
+                                        o.insert("__session".into(), json!(session));
+                                    }
+                                    let _ = messages.send(registered);
                                 }
                                 removed = true;
-                                let mut value = value;
-                                if let Some(o) = value.as_object_mut() {
-                                    o.remove("uuid");
-                                }
-                                let _ = messages.send(value);
                             }
                             Some("registerPlugin")
                                 if plugin.is_none()
@@ -1130,10 +1136,16 @@ fn socket_loop_guarded(
                                 let mut ws = pending.swap_remove(i).ws;
                                 let cap = crate::plugin_states::capabilities_event();
                                 if send_traced(&mut ws, &cap, &messages, &mut trace) {
+                                    session = session.wrapping_add(1);
                                     plugin = Some(ws);
+                                    let mut registered = value;
+                                    if let Some(o) = registered.as_object_mut() {
+                                        o.remove("uuid");
+                                        o.insert("__session".into(), json!(session));
+                                    }
+                                    let _ = messages.send(registered);
                                 }
                                 removed = true;
-                                let _ = messages.send(value);
                             }
                             Some("registerPropertyInspector") => {
                                 if let Some(id) = value["uuid"].as_str().filter(|id| {
@@ -1230,7 +1242,8 @@ fn socket_loop_guarded(
             } else if let Some(ws) = plugin.as_mut() {
                 if !send_traced(ws, &cmd, &messages, &mut trace) {
                     plugin = None;
-                    let _ = messages.send(json!({"event":"__pluginDisconnected"}));
+                    let _ =
+                        messages.send(json!({"event":"__pluginDisconnected","__session":session}));
                 }
             }
         }
@@ -1241,6 +1254,7 @@ fn socket_loop_guarded(
                         Ok(mut value) => {
                             if let Some(obj) = value.as_object_mut() {
                                 obj.remove("__pi");
+                                obj.insert("__session".into(), json!(session));
                             }
                             trace_message(
                                 &mut trace,
@@ -1258,7 +1272,8 @@ fn socket_loop_guarded(
                 Ok(tungstenite::Message::Close(_)) => {
                     trace_stage(&mut trace, "socket_closed_plugin");
                     plugin = None;
-                    let _ = messages.send(json!({"event":"__pluginDisconnected"}));
+                    let _ =
+                        messages.send(json!({"event":"__pluginDisconnected","__session":session}));
                 }
                 Err(tungstenite::Error::Io(ref e))
                     if matches!(
@@ -1268,7 +1283,8 @@ fn socket_loop_guarded(
                 Err(e) => {
                     trace_ws_error(&mut trace, "socket_error_plugin", &e);
                     plugin = None;
-                    let _ = messages.send(json!({"event":"__pluginDisconnected"}));
+                    let _ =
+                        messages.send(json!({"event":"__pluginDisconnected","__session":session}));
                 }
                 _ => {}
             }
