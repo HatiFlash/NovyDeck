@@ -25,6 +25,7 @@ pub(super) struct PluginStateUiContext {
     pub registry: Option<Arc<Mutex<PluginStateRegistry>>>,
     pub options: HashMap<(String, String), Vec<StateOption>>,
     pub loading: HashSet<(String, String)>,
+    pub errors: HashSet<(String, String)>,
     pub requests: Arc<Mutex<Vec<(String, String, bool)>>>,
 }
 
@@ -269,7 +270,7 @@ pub(super) fn edit_plugin_state_condition(
         let opt_key = (plugin.clone(), key.clone());
         let cached = state_ctx.options.get(&opt_key);
         let is_loading = state_ctx.loading.contains(&opt_key);
-        if connected && cached.is_none() && !is_loading {
+        if cached.is_none() && !is_loading && !state_ctx.errors.contains(&opt_key) {
             state_ctx.request_options(plugin, key, false);
         }
 
@@ -283,7 +284,7 @@ pub(super) fn edit_plugin_state_condition(
 
         ui.horizontal(|ui| {
             ui.label(tr("Entité / instance"));
-            if ui.small_button(tr("Actualiser")).clicked() && connected {
+            if ui.small_button(tr("Actualiser")).clicked() {
                 state_ctx.request_options(plugin, key, true);
             }
         });
@@ -321,7 +322,14 @@ pub(super) fn edit_plugin_state_condition(
                 }
             });
         if options.is_empty() {
-            if !connected {
+            if state_ctx.errors.contains(&opt_key) {
+                ui.colored_label(
+                    warn_color,
+                    tr("Connexion ou chargement impossible. Actualiser pour réessayer."),
+                );
+            } else if !connected && is_loading {
+                ui.label(tr("Connexion en cours…"));
+            } else if !connected {
                 ui.colored_label(
                     warn_color,
                     tr("Plugin déconnecté : impossible de charger les options."),

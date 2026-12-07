@@ -356,6 +356,7 @@ enum Request {
     Key(String, bool),
     Title(String, String),
     Send(String, Value),
+    StateOptions(String, String, Value),
     SelectFolder(String, u64, usize, String),
     CloseFolder(String, u64),
     Open(String),
@@ -747,6 +748,12 @@ impl Manager {
     pub fn send(&self, plugin: &str, value: Value) {
         let _ = self.tx.send(Request::Send(plugin.to_owned(), value));
     }
+    /// Demande d'options de l'Atelier : démarre uniquement le plugin concerné et attend son enregistrement.
+    pub fn request_state_options(&self, plugin: &str, key: &str, value: Value) {
+        let _ = self
+            .tx
+            .send(Request::StateOptions(plugin.into(), key.into(), value));
+    }
     pub fn virtual_settings(&self, context: &str, settings: Value) {
         let _ = self
             .tx
@@ -793,6 +800,8 @@ fn run(
     let mut subscriptions = StateSubscriptions::new();
     let mut generation: u64 = 0;
     let mut hosts: HashMap<String, Host> = HashMap::new();
+    // Une seule requête récente par état ; les requêtes ne sont pas envoyées avant registerPlugin.
+    let mut options_waiting: HashMap<(String, String), (Value, Instant)> = HashMap::new();
     let mut current: HashMap<String, Visible> = HashMap::new();
     let mut configured: HashMap<String, Visible> = HashMap::new();
     let mut drafts: HashMap<String, Visible> = HashMap::new();
@@ -1354,6 +1363,29 @@ fn run(
                     *open = None;
                 }
             }
+            Ok(Request::StateOptions(plugin, key, value)) => {
+                // Ne jamais lancer un plugin arbitraire depuis l'Atelier : état dynamique déclaré seulement.
+                let valid = plugins.iter().any(|p| {
+                    p.uuid == plugin && p.states.iter().any(|s| s.key == key && s.is_dynamic())
+                });
+                if valid {
+                    if let Some(host) = hosts
+                        .get(&plugin)
+                        .filter(|_| states.lock().unwrap().is_connected(&plugin))
+                    {
+                        if host.send(value.clone()).is_ok() {
+                            options_waiting.remove(&(plugin.clone(), key.clone()));
+                            if !current.values().any(|v| v.plugin == plugin)
+                                && !subscriptions.keys().any(|(id, _)| id == &plugin)
+                            {
+                                idle.insert(plugin.clone(), Instant::now());
+                            }
+                            continue;
+                        }
+                    }
+                    options_waiting.insert((plugin, key), (value, Instant::now()));
+                }
+            }
             Ok(Request::Send(plugin, value)) => {
                 if let Some(host) = hosts.get(&plugin) {
                     if value["__pi"].as_str() == Some("*") {
@@ -1398,6 +1430,7 @@ fn run(
                     hosts.remove(id);
                     idle.remove(id);
                     retry_at.remove(id);
+                    options_waiting.retain(|(plugin, _), _| plugin != id);
                 }
                 sync_state_subscriptions(&states, &subscriptions, &hosts);
                 plugins = next;
@@ -1492,6 +1525,17 @@ fn run(
                     registry.mark_connected(plugin);
                     for event in registry.subscription_events_for_plugin(plugin) {
                         let _ = host.send(event);
+                    }
+                    drop(registry);
+                    options_waiting.retain(|(id, _), (request, _)| {
+                        id != plugin || host.send(request.clone()).is_err()
+                    });
+                    if !current.values().any(|v| v.plugin == *plugin)
+                        && !subscriptions.keys().any(|(id, _)| id == plugin)
+                    {
+                        idle.insert(plugin.clone(), Instant::now());
+                    } else {
+                        idle.remove(plugin);
                     }
                 }
                 if name == "__pluginDisconnected" {
@@ -1818,7 +1862,8 @@ fn run(
             if shutting_down()
                 || paused.contains(&id)
                 || !(current.values().any(|v| v.plugin == id)
-                    || subscriptions.keys().any(|(plugin, _)| plugin == &id))
+                    || subscriptions.keys().any(|(plugin, _)| plugin == &id)
+                    || options_waiting.keys().any(|(plugin, _)| plugin == &id))
             {
                 continue;
             }
@@ -1841,9 +1886,12 @@ fn run(
             }
         }
         // Un plugin cité par une condition fonctionne sans touche/plugin visible.
+        // Une requête en attente ne doit ni survivre à l'écran ni garder un hôte indéfiniment.
+        options_waiting.retain(|_, (_, at)| at.elapsed() < Duration::from_secs(10));
         let needed = subscriptions
             .keys()
             .map(|(id, _)| id.clone())
+            .chain(options_waiting.keys().map(|(id, _)| id.clone()))
             .collect::<HashSet<_>>();
         for id in needed {
             if paused.contains(&id)
@@ -1929,6 +1977,109 @@ mod native_pi_tests;
 mod tests {
     use super::*;
     use crate::model::{Config, PluginBinding};
+
+    #[test]
+    fn atelier_options_start_only_selected_plugin_and_wait_for_registration() {
+        let source =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sdplugin");
+        let mut ha = crate::plugins::parse(
+            &source,
+            &std::fs::read(source.join("manifest.json")).unwrap(),
+        )
+        .unwrap();
+        let mut other = ha.clone();
+        other.uuid = "test.deckforge.unrelated".into();
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("ha-options.js");
+        std::fs::write(&script, r#"
+const args=process.argv.slice(2), get=k=>args[args.indexOf(k)+1];
+const ws=new WebSocket('ws://127.0.0.1:'+get('-port'));
+let ready=false;
+ws.onopen=()=>ws.send(JSON.stringify({event:get('-registerEvent'),uuid:get('-pluginUUID')}));
+ws.onmessage=e=>{const m=JSON.parse(e.data);
+ if(m.event==='novydeckCapabilities' && m.payload.pluginStates===1)ready=true;
+ if(m.event==='novydeckStateOptions' && ready)
+  ws.send(JSON.stringify({event:'novydeckStateOptions',payload:{key:m.payload.key,requestId:m.payload.requestId,options:[{id:'binary_sensor.presence',label:'Présence bureau'}]}}));
+};
+"#).unwrap();
+        ha.folder = dir.path().into();
+        ha.runtime = crate::plugins::Runtime::Node(script);
+        ha.states = vec![crate::plugin_states::PluginStateDecl {
+            key: "ha.entity".into(),
+            value_type: crate::plugin_states::PluginStateType::Text,
+            label: crate::plugin_states::PluginStateLabel {
+                fr: "État".into(),
+                en: "State".into(),
+            },
+            unit: None,
+            instance_selector: Some("home_assistant_entity".into()),
+        }];
+        let id = ha.uuid.clone();
+        let manager = Manager::new(vec![ha, other]);
+        let registry = manager.state_registry();
+        assert!(!registry.lock().unwrap().is_connected(&id));
+        manager.request_state_options(
+            &id,
+            "ha.entity",
+            crate::plugin_states::state_options_request_event("ha.entity", "atelier-1"),
+        );
+        let deadline = Instant::now() + Duration::from_secs(8);
+        let mut registered = false;
+        loop {
+            assert!(
+                Instant::now() < deadline,
+                "options lost before registration"
+            );
+            match manager.rx.recv_timeout(Duration::from_millis(200)) {
+                Ok(Reply::Message(plugin, value)) if plugin == id => {
+                    if value["event"] == "registerPlugin" {
+                        registered = true;
+                    }
+                    if value["event"] == "novydeckStateOptions" {
+                        assert!(registered);
+                        assert_eq!(value["payload"]["requestId"], "atelier-1");
+                        assert_eq!(
+                            value["payload"]["options"][0]["id"],
+                            "binary_sensor.presence"
+                        );
+                        assert!(registry.lock().unwrap().is_connected(&id));
+                        break;
+                    }
+                }
+                Ok(Reply::Error(_, error)) => panic!("plugin startup: {error}"),
+                _ => {}
+            }
+        }
+        // No visible binding, no saved profile and no subscription were necessary.
+        assert!(manager.visible().is_empty());
+        assert!(!registry
+            .lock()
+            .unwrap()
+            .is_connected("test.deckforge.unrelated"));
+        assert!(registry.lock().unwrap().is_connected(&id));
+        manager.control().pause_plugin(&id).unwrap();
+        assert!(!registry.lock().unwrap().is_connected(&id));
+        manager.control().resume_plugin(&id).unwrap();
+        manager.request_state_options(
+            &id,
+            "ha.entity",
+            crate::plugin_states::state_options_request_event("ha.entity", "atelier-2"),
+        );
+        let deadline = Instant::now() + Duration::from_secs(8);
+        loop {
+            assert!(Instant::now() < deadline, "reconnect options lost");
+            match manager.rx.recv_timeout(Duration::from_millis(200)) {
+                Ok(Reply::Message(plugin, value))
+                    if plugin == id && value["event"] == "novydeckStateOptions" =>
+                {
+                    assert_eq!(value["payload"]["requestId"], "atelier-2");
+                    break;
+                }
+                Ok(Reply::Error(_, error)) => panic!("reconnect: {error}"),
+                _ => {}
+            }
+        }
+    }
 
     #[test]
     fn condition_subscriptions_cover_nested_steps_and_remove_instances() {

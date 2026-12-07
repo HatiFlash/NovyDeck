@@ -5383,8 +5383,7 @@ fn plugin_state_condition_workshop_ui_and_live_preview() {
         h.png(size, out, &dir.join("plugin-state-condition.png"));
     }
 
-    // 3. HA dynamic state + novydeckStateOptions interception.
-    registry.lock().unwrap().mark_connected("com.novydeck.ha");
+    // 3. HA dynamic state: a disconnected plugin still triggers startup/options.
     h.app.config.keys_mut()[0].steps = vec![Step::IfCondition {
         condition: Condition::PluginState {
             plugin: "com.novydeck.ha".into(),
@@ -5399,12 +5398,13 @@ fn plugin_state_condition_workshop_ui_and_live_preview() {
     }];
     let out = h.warm(size);
     assert!(text_position(&out.shapes, "Entité / instance").is_some());
-    assert!(text_position(&out.shapes, "Chargement des options…").is_some());
+    let out = h.warm(size);
+    assert!(text_position(&out.shapes, "Connexion en cours…").is_some());
     let request_id = h
         .app
         .plugin_state_options_pending
         .get(&("com.novydeck.ha".into(), "ha.entity".into()))
-        .expect("the entity picker must request options from a connected plugin")
+        .expect("the entity picker must request options from a disconnected plugin")
         .0
         .clone();
     h.app.plugin_message(

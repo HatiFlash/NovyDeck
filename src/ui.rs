@@ -329,6 +329,7 @@ pub struct App {
     plugin_state_triggers: crate::plugin_state_triggers::Evaluator,
     plugin_state_options: HashMap<(String, String), Vec<crate::plugin_states::StateOption>>,
     plugin_state_options_pending: HashMap<(String, String), (String, Instant)>,
+    plugin_state_options_errors: HashSet<(String, String)>,
     plugin_state_options_nonce: u64,
     plugin_errors: HashMap<String, String>,
     /// Demandes externes capturées dans une App de validation ; jamais exécutées.
@@ -766,6 +767,7 @@ impl App {
             plugin_state_triggers: Default::default(),
             plugin_state_options: HashMap::new(),
             plugin_state_options_pending: HashMap::new(),
+            plugin_state_options_errors: HashSet::new(),
             plugin_state_options_nonce: 0,
             block_inspector: None,
             block_inspector_nonce: 0,
@@ -6248,8 +6250,14 @@ impl App {
         self.events();
         self.plugin_events();
         self.plugin_automation_tick();
-        self.plugin_state_options_pending
-            .retain(|_, (_, at)| at.elapsed() < Duration::from_secs(10));
+        self.plugin_state_options_pending.retain(|pair, (_, at)| {
+            if at.elapsed() < Duration::from_secs(10) {
+                true
+            } else {
+                self.plugin_state_options_errors.insert(pair.clone());
+                false
+            }
+        });
         let state_option_requests = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         plugin_conditions::install_context(
             ctx,
@@ -6262,6 +6270,7 @@ impl App {
                 registry: self.plugins.as_ref().map(|m| m.state_registry()),
                 options: self.plugin_state_options.clone(),
                 loading: self.plugin_state_options_pending.keys().cloned().collect(),
+                errors: self.plugin_state_options_errors.clone(),
                 requests: state_option_requests.clone(),
             },
         );
@@ -6962,6 +6971,9 @@ impl App {
     }
     fn request_plugin_state_options(&mut self, plugin: &str, key: &str, force: bool) {
         let pair = (plugin.to_owned(), key.to_owned());
+        if !force && self.plugin_state_options_errors.contains(&pair) {
+            return;
+        }
         if !force
             && self
                 .plugin_state_options_pending
@@ -6975,10 +6987,12 @@ impl App {
         };
         self.plugin_state_options_nonce = self.plugin_state_options_nonce.wrapping_add(1);
         let request_id = format!("opt-{}", self.plugin_state_options_nonce);
+        self.plugin_state_options_errors.remove(&pair);
         self.plugin_state_options_pending
             .insert(pair, (request_id.clone(), Instant::now()));
-        manager.send(
+        manager.request_state_options(
             plugin,
+            key,
             crate::plugin_states::state_options_request_event(key, &request_id),
         );
     }
