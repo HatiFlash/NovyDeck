@@ -1554,6 +1554,8 @@ impl App {
         // Only the short action toggles: for long-press keys this happens on release,
         // never at press time or when a long action has been selected.
         if !long {
+            self.plugin_state_triggers
+                .manual_press(&c.profiles[c.active].name, &c.page, index);
             self.toggle_key_face(index);
         }
         let mut key = c.keys()[index].clone();
@@ -1573,6 +1575,15 @@ impl App {
                 break;
             };
             match event {
+                Event::PluginAutomationFinished {
+                    profile,
+                    page,
+                    index,
+                    on,
+                    ok,
+                } => self
+                    .plugin_state_triggers
+                    .finished(&profile, &page, index, on, ok),
                 Event::Log(s) => {
                     self.workshop_journal.log(&s);
                     self.log(s);
@@ -7281,6 +7292,12 @@ impl App {
                         .plugin_state_triggers
                         .tick(trigger, key, &states, now)?;
                     let mut action = crate::plugin_state_triggers::Evaluator::branch(key, on)?;
+                    action.runtime_auto = Some((
+                        trigger.profile.clone(),
+                        trigger.page.clone(),
+                        trigger.key,
+                        on,
+                    ));
                     action.runtime_id = Some(crate::engine::identity(
                         &trigger.profile,
                         &trigger.page,

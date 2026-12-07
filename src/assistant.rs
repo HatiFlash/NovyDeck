@@ -183,11 +183,13 @@ impl Proposals {
                     plugin: a.plugin.or_else(|| old.plugin.clone()),
                     plugin_state: old.plugin_state.clone(),
                     steps: a.steps,
+                    automatic_steps: old.automatic_steps.clone(),
                     state_display: a.state_display.or_else(|| old.state_display.clone()),
                     long_steps: a.long_steps.unwrap_or_else(|| old.long_steps.clone()),
                     display_kind: None,
                     runtime_badge: None,
                     runtime_id: None,
+                    runtime_auto: None,
                 };
                 next.validate_structure().map_err(|e| e.to_string())?;
                 crate::model::validate_key_in_profile(

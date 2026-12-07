@@ -404,6 +404,15 @@ impl Engine {
                     run(&key, dry, &cancel, &tx, &obs, foreground.as_ref(), &held)
                 }));
                 drop(cleanup);
+                if let Some((profile, page, index, on)) = &key.runtime_auto {
+                    let _ = tx.send(Event::PluginAutomationFinished {
+                        profile: profile.clone(),
+                        page: page.clone(),
+                        index: *index,
+                        on: *on,
+                        ok: matches!(&result, Ok(Ok(()))),
+                    });
+                }
                 let message = match result {
                     Ok(Ok(())) => "Macro terminée".into(),
                     Ok(Err(e)) => format!("Macro arrêtée : {e}"),

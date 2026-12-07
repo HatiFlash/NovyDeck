@@ -94,6 +94,13 @@ pub enum Event {
         elapsed: std::time::Duration,
         message: String,
     },
+    PluginAutomationFinished {
+        profile: String,
+        page: String,
+        index: usize,
+        on: bool,
+        ok: bool,
+    },
     D6Brightness(String, u8),
     D6Sleep,
     ToggleVisual,
