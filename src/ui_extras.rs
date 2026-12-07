@@ -3062,6 +3062,10 @@ impl App {
                                 self.workshop_chat.open = true;
                             }
                         } else {
+                            // Give the first card breathing room below the section heading.
+                            // In short viewports this also keeps the next nested row from
+                            // appearing only half-visible at the bottom of the scroll area.
+                            ui.add_space(16.0);
                             sequence_cards(
                                 ui,
                                 steps,
