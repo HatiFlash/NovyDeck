@@ -6,7 +6,7 @@ English · [Français](README.fr.md)
   <p>Open-source Windows software for stream decks: keys, macros, media and plugins, without the official software. Tested on the FIFINE AmpliGame D6 and the Elgato Stream Deck.</p>
   <p><a href="https://hatiflash.github.io/NovyDeck/">Explore the NovyDeck website</a></p>
   <p>
-    <img src="https://img.shields.io/badge/Development-v0.20.0-3478F6.svg" alt="Development v0.20.0">
+    <img src="https://img.shields.io/badge/Development-v0.21.0-3478F6.svg" alt="Development v0.21.0">
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-22C58B.svg" alt="MIT license"></a>
     <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-555.svg" alt="Windows 10/11">
   </p>
@@ -30,6 +30,10 @@ Short captures of the v0.19.5 interface (French UI; click any preview to open th
 |---|---|---|
 | [![Block workshop demo clip (French UI)](docs/media/clips/v0195-workshop-fr.gif)](docs/media/clips/v0195-workshop-fr.mp4) | [![ON/OFF key demo clip (French UI)](docs/media/clips/v0195-onoff-fr.gif)](docs/media/clips/v0195-onoff-fr.mp4) | [![Profiles and pages demo clip (French UI)](docs/media/clips/v0195-profiles-fr.gif)](docs/media/clips/v0195-profiles-fr.mp4) |
 | Adding actions and disabling a block. | Toggling state and icon. | Switching pages and profiles (demo profiles). |
+
+## What's new in 0.21.0 (in development)
+
+Plugins can now declare typed live states (boolean, number or text), with searchable entity choices, freshness handling and a live `True` / `False` / `Unknown` preview in the Workshop's `Plugin state` condition. The Workshop separates **On press** (manual steps) from **Automatically** (an independent `If… else` rule); the `When a plugin state changes` trigger uses the automatic path, running ON when the rule becomes true and OFF after a successful automatic ON when it becomes false or unknown. Unknown never starts ON, and automatic OFF does not undo a manually owned state. For a conditional OLED Saver setup, install the OLED Saver and a compatible state-reporting plugin separately if available, select the reporting plugin's declared state in the automatic condition, put compatible OLED Saver ON and OFF actions in the two branches if the installed plugin exposes them, then add the plugin-state-change trigger. Keep any manual toggle in **On press**. Plugin availability and setup depend on the plugin; no particular plugin archive or version is implied. Automated unit and headless UI tests cover these software paths; physical hardware and real plugin behavior have not been tested for 0.21.0, and Windows CI is still in progress. This is not a published release. See the [0.21.0 release notes](docs/RELEASE-0.21.0.md).
 
 ## What's new in 0.20.0
 
@@ -439,7 +443,7 @@ Close FIFINE Control Deck before using the D6: it holds exclusive USB access to 
 
 ## Quick start / installation
 
-1. Download **`NovyDeck-0.9.3-Setup.exe`** from the [latest release](https://github.com/HatiFlash/NovyDeck/releases/latest) and run it without administrator rights, or extract `NovyDeck-0.9.3-Windows.zip`. A fresh installation uses `%LOCALAPPDATA%\Programs\NovyDeck`.
+1. Download the `NovyDeck-<version>-Setup.exe` asset from the [latest published release](https://github.com/HatiFlash/NovyDeck/releases/latest) and run it without administrator rights, or extract the matching `NovyDeck-<version>-Windows.zip`. Use the version actually listed on that page; 0.21.0 is still in development. A fresh installation uses `%LOCALAPPDATA%\Programs\NovyDeck`.
 2. For updates, the installer updates an existing installation while preserving profiles, media and plugins. For a portable installation, close the app and replace the executables without deleting `config.json`, preferences, `assets` or `plugins`.
 3. Launch NovyDeck from the Start menu (or the portable folder) and connect the D6. To explore without changing your profiles, choose **Profiles → ••• → Demo profile (15 keys)**. The same command resets the demo profile; you can also delete it like any other profile.
 4. Drag an action from the library onto a key, or open the block editor.
@@ -554,7 +558,7 @@ NovyDeck works offline. Local AI stays on your PC and is optional and disabled b
 
 [Visual design (French)](docs/DESIGN.md) · [MCP and AI (French)](docs/MCP.md) · [Plugin architecture (French)](docs/PLUGINS-ARCHITECTURE.md) · [Plugin compatibility (French)](docs/PLUGINS-COMPATIBILITE.md) · [Elgato import (French)](docs/ELGATO.md) · [Device tests (French)](docs/TEST-PERIPHERIQUES.md) · [Media guide (French)](scripts/media/README.md)
 
-## Latest release
+## Earlier release history
 
 - **0.15.0:** clearer deck header and Templates/Saved library labels; roomier key inspector; assistant conversations with structured, reviewable proposals and plugin clarification.
 - **0.14.0:** direct block editing and drag-and-drop in the Workshop; clearer What's New cards and update progress; assistant proposals for installed plugin actions.
@@ -582,7 +586,7 @@ git clone https://github.com/HatiFlash/NovyDeck.git
 cd NovyDeck
 cargo build --release --locked
 cargo test --locked
-powershell -ExecutionPolicy Bypass -File tools\Build-Installer.ps1 -Version 0.9.3 -Build
+powershell -ExecutionPolicy Bypass -File tools\Build-Installer.ps1 -Version 0.21.0 -Build
 ```
 
 ## License & credits
