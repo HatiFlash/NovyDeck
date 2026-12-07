@@ -6986,12 +6986,16 @@ impl App {
                 .plugin_state_options_pending
                 .get(&(plugin.to_owned(), key_hint.to_owned()))
                 .map(|(id, _)| id.as_str());
-            if let Some(resp) =
-                crate::plugin_states::parse_state_options_response(message, expected_id)
-            {
-                let pair = (plugin.to_owned(), resp.key);
-                self.plugin_state_options_pending.remove(&pair);
-                self.plugin_state_options.insert(pair, resp.options);
+            if let (Some(expected_id), Some(manager)) = (expected_id, self.plugins.as_ref()) {
+                let parsed =
+                    manager.state_registry().lock().ok().and_then(|registry| {
+                        registry.parse_state_options_response(plugin, message)
+                    });
+                if let Some(resp) = parsed.filter(|resp| resp.request_id == expected_id) {
+                    let pair = (resp.plugin, resp.key);
+                    self.plugin_state_options_pending.remove(&pair);
+                    self.plugin_state_options.insert(pair, resp.options);
+                }
             }
             return;
         }
