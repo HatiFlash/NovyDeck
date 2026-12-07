@@ -310,6 +310,18 @@ pub(crate) mod tests {
             "{} texte(s) sans traduction anglaise dans res/i18n/en.json : {missing:#?}",
             missing.len()
         );
+        for (french, english) in [
+            ("Automatiquement", "Automatically"),
+            ("Chemin :", "Path:"),
+            ("Connexion en cours…", "Connecting…"),
+            (
+                "Connexion ou chargement impossible. Actualiser pour réessayer.",
+                "Could not connect or load. Refresh to try again.",
+            ),
+            ("À l'appui", "On press"),
+        ] {
+            assert_eq!(en.strings.get(french).map(String::as_str), Some(english));
+        }
         let unused: Vec<_> = en.strings.keys().filter(|k| !keys.contains(*k)).collect();
         assert!(
             unused.is_empty(),
