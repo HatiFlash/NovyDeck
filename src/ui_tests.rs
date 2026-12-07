@@ -5384,17 +5384,7 @@ fn plugin_state_condition_workshop_ui_and_live_preview() {
     }
 
     // 3. HA dynamic state + novydeckStateOptions interception.
-    h.app.plugin_message(
-        "com.novydeck.ha",
-        &serde_json::json!({
-            "event": "novydeckStateOptions",
-            "payload": {
-                "key": "ha.entity",
-                "requestId": "opt-1",
-                "options": [{"id": "binary_sensor.presence", "label": "Présence bureau"}]
-            }
-        }),
-    );
+    registry.lock().unwrap().mark_connected("com.novydeck.ha");
     h.app.config.keys_mut()[0].steps = vec![Step::IfCondition {
         condition: Condition::PluginState {
             plugin: "com.novydeck.ha".into(),
@@ -5409,6 +5399,26 @@ fn plugin_state_condition_workshop_ui_and_live_preview() {
     }];
     let out = h.warm(size);
     assert!(text_position(&out.shapes, "Entité / instance").is_some());
+    assert!(text_position(&out.shapes, "Chargement des options…").is_some());
+    let request_id = h
+        .app
+        .plugin_state_options_pending
+        .get(&("com.novydeck.ha".into(), "ha.entity".into()))
+        .expect("the entity picker must request options from a connected plugin")
+        .0
+        .clone();
+    h.app.plugin_message(
+        "com.novydeck.ha",
+        &serde_json::json!({
+            "event": "novydeckStateOptions",
+            "payload": {
+                "key": "ha.entity",
+                "requestId": request_id,
+                "options": [{"id": "binary_sensor.presence", "label": "Présence bureau"}]
+            }
+        }),
+    );
+    let out = h.warm(size);
     assert!(text_position(&out.shapes, "Présence bureau (binary_sensor.presence)").is_some());
 
     // 4. Missing plugin & legacy plugin messages.
