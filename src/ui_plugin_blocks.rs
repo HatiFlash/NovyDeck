@@ -8,6 +8,7 @@ pub(super) struct BlockInspector {
     pub page: String,
     pub key: usize,
     pub path: Vec<usize>,
+    pub automatic: bool,
     pub plugin: String,
     pub action: String,
     pub tree: serde_json::Value,
@@ -46,14 +47,15 @@ impl App {
         let Some(key) = self.config.keys().get(s.key) else {
             return false;
         };
+        let steps = super::extras::workshop_steps(key, s.automatic);
         let Some(Step::PluginAction { plugin, action, .. }) =
-            extras::step_mut(&mut key.steps.clone(), &s.path).cloned()
+            extras::step_mut(&mut steps.to_vec(), &s.path).cloned()
         else {
             return false;
         };
-        plugin == s.plugin && action == s.action && structure(&key.steps) == s.tree
+        plugin == s.plugin && action == s.action && structure(steps) == s.tree
     }
-    pub(super) fn block_inspector_open(&mut self, path: Vec<usize>) {
+    pub(super) fn block_inspector_open(&mut self, path: Vec<usize>, automatic: bool) {
         self.block_inspector_close();
         let Some(key) = self.config.keys().get(self.selected) else {
             return;
@@ -63,7 +65,11 @@ impl App {
             action,
             settings,
             ..
-        }) = extras::step_mut(&mut key.steps.clone(), &path).cloned()
+        }) = extras::step_mut(
+            &mut super::extras::workshop_steps(key, automatic).to_vec(),
+            &path,
+        )
+        .cloned()
         else {
             return;
         };
@@ -92,9 +98,10 @@ impl App {
             page: self.config.page.clone(),
             key: self.selected,
             path,
+            automatic,
             plugin: plugin.clone(),
             action: action.clone(),
-            tree: structure(&key.steps),
+            tree: structure(super::extras::workshop_steps(key, automatic)),
         };
         let visible = crate::plugin_runtime::Visible {
             context,
@@ -144,9 +151,12 @@ impl App {
             return false;
         }
         if name == "getSettings" {
-            let Some(Step::PluginAction { settings, .. }) =
-                extras::step_mut(&mut self.config.keys()[s.key].steps.clone(), &s.path).cloned()
-            else {
+            let Some(Step::PluginAction { settings, .. }) = extras::step_mut(
+                &mut super::extras::workshop_steps(&self.config.keys()[s.key], s.automatic)
+                    .to_vec(),
+                &s.path,
+            )
+            .cloned() else {
                 return true;
             };
             let v = crate::plugin_runtime::Visible {
@@ -174,12 +184,14 @@ impl App {
             };
             let settings = serde_json::Value::Object(payload.clone());
             let s = self.block_inspector.as_ref().unwrap();
-            let (key, path) = (s.key, s.path.clone());
+            let (key, path, automatic) = (s.key, s.path.clone(), s.automatic);
             let before = self.config.clone();
             if let Some(Step::PluginAction {
                 settings: target, ..
-            }) = extras::step_mut(&mut self.config.keys_mut()[key].steps, &path)
-            {
+            }) = extras::step_mut(
+                super::extras::workshop_steps_mut(&mut self.config.keys_mut()[key], automatic),
+                &path,
+            ) {
                 if *target == settings {
                     return true;
                 }
@@ -195,7 +207,10 @@ impl App {
                         manager.virtual_settings(context, settings);
                     }
                     if let Some(session) = &mut self.block_inspector {
-                        session.tree = structure(&self.config.keys()[key].steps);
+                        session.tree = structure(super::extras::workshop_steps(
+                            &self.config.keys()[key],
+                            automatic,
+                        ));
                     }
                     self.edited();
                 }

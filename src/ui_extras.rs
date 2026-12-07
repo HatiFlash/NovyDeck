@@ -2296,6 +2296,23 @@ enum WorkshopAction {
     Edit(crate::workshop_ops::Edit),
     Remove(Vec<usize>),
 }
+
+pub(super) fn workshop_steps(key: &Key, automatic: bool) -> &[Step] {
+    if automatic {
+        key.automatic_steps.as_deref().unwrap_or(&[])
+    } else {
+        &key.steps
+    }
+}
+
+pub(super) fn workshop_steps_mut(key: &mut Key, automatic: bool) -> &mut Vec<Step> {
+    if automatic {
+        key.automatic_steps.get_or_insert_with(Vec::new)
+    } else {
+        &mut key.steps
+    }
+}
+
 impl App {
     pub(super) fn automation_prompt(&self) -> String {
         let profile = &self.config.profiles[self.config.active].name;
@@ -2398,10 +2415,17 @@ impl App {
         self.show_saved_variables = open;
     }
     pub(super) fn start_workshop_run(&mut self, dry: bool) {
+        self.start_workshop_run_path(dry, false);
+    }
+    pub(super) fn start_workshop_run_path(&mut self, dry: bool, automatic: bool) {
         if self.engine.running.load(Ordering::SeqCst) {
             return;
         }
         let mut key = self.config.keys()[self.selected].clone();
+        if automatic {
+            key.steps = key.automatic_steps.take().unwrap_or_default();
+            key.plugin = None;
+        }
         if key.steps.is_empty() && key.plugin.is_none() {
             self.fail(crate::i18n::tr("Ajoute un bloc avant de tester.").into());
             return;
@@ -2446,12 +2470,18 @@ impl App {
         let trace_id = egui::Id::new("workshop_trace");
         let context_id = egui::Id::new("workshop_context");
         let current = (self.config.active, self.config.page.clone(), self.selected);
+        let automatic_id = egui::Id::new("workshop_automatic_path");
+        let mut automatic = ctx
+            .data(|d| d.get_temp::<bool>(automatic_id))
+            .unwrap_or(false);
         if ctx
             .data(|d| d.get_temp::<(usize, String, usize)>(context_id))
             .as_ref()
             != Some(&current)
         {
+            automatic = false;
             ctx.data_mut(|d| {
+                d.insert_temp(automatic_id, false);
                 d.insert_temp(context_id, current.clone());
                 d.remove::<Vec<usize>>(egui::Id::new("workshop_path"));
                 d.remove::<usize>(egui::Id::new("workshop_selected"));
@@ -2461,7 +2491,11 @@ impl App {
         let path_id = egui::Id::new("workshop_path");
         let mut selection = ctx.data(|d| d.get_temp::<Vec<usize>>(path_id));
         if selection.as_ref().is_some_and(|path| {
-            step_mut(&mut self.config.keys_mut()[self.selected].steps, path).is_none()
+            step_mut(
+                workshop_steps_mut(&mut self.config.keys_mut()[self.selected], automatic),
+                path,
+            )
+            .is_none()
         }) {
             selection = None;
         }
@@ -2493,7 +2527,8 @@ impl App {
             if let Some(path) = selection.clone() {
                 let index = *path.last().unwrap();
                 let len = {
-                    let mut tree = self.config.keys()[self.selected].steps.clone();
+                    let mut tree =
+                        workshop_steps(&self.config.keys()[self.selected], automatic).to_vec();
                     let mut p = path.clone();
                     p.pop();
                     if !p.is_empty() {
@@ -2599,8 +2634,27 @@ impl App {
                 if self.preferences.workshop_advanced && ui.button(crate::i18n::tr("Exporter AHK")).clicked() { export = true; }
                 if ui.add(egui::Button::new(crate::i18n::tr("Enregistrer")).fill(accent())).clicked() { self.save(); }
             });
+            ui.horizontal(|ui| {
+                ui.label(crate::i18n::tr("Chemin :"));
+                let manual = ui.selectable_label(!automatic, crate::i18n::tr("À l'appui"));
+                let auto = ui.selectable_label(automatic, crate::i18n::tr("Automatiquement"));
+                if (manual.clicked() && automatic) || (auto.clicked() && !automatic) {
+                    automatic = auto.clicked();
+                    selection = None;
+                    insert_at = None;
+                    template_choice = None;
+                    self.block_inspector_close();
+                    ctx.data_mut(|d| {
+                        d.insert_temp(automatic_id, automatic);
+                        d.remove::<Vec<usize>>(egui::Id::new("workshop_path"));
+                        d.remove::<Vec<usize>>(egui::Id::new("workshop_drag"));
+                        d.remove::<Vec<usize>>(egui::Id::new("workshop_drop_at"));
+                        d.remove::<usize>(pending_id);
+                    });
+                }
+            });
             if let Some(index) = template_choice {
-                let existing = self.config.keys()[self.selected].steps.len();
+                let existing = workshop_steps(&self.config.keys()[self.selected], automatic).len();
                 if existing == 0 { template_action = Some((index, false)); }
                 else {
                     ui.label(crate::i18n::tr("Cette touche contient déjà des blocs. Choisis comment utiliser le modèle :"));
@@ -2746,7 +2800,7 @@ impl App {
                     ))
                     .clicked()
                 {
-                    self.start_workshop_run(true);
+                    self.start_workshop_run_path(true, automatic);
                 }
                 if ui
                     .add_enabled(
@@ -2848,14 +2902,19 @@ impl App {
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
                                 let hold_eligible = path.len() == 1
+                                    && !automatic
                                     && self.config.keys().get(selected).is_some_and(|k| {
                                         k.long_steps.is_empty()
                                             && k.repeat == 1
                                             && k.steps.len() == 1
                                     });
-                                if let Some(step) =
-                                    step_mut(&mut self.config.keys_mut()[selected].steps, &path)
-                                {
+                                if let Some(step) = step_mut(
+                                    workshop_steps_mut(
+                                        &mut self.config.keys_mut()[selected],
+                                        automatic,
+                                    ),
+                                    &path,
+                                ) {
                                     ui.label(
                                         RichText::new(crate::i18n::tr("Propriétés du bloc"))
                                             .strong(),
@@ -2920,13 +2979,13 @@ impl App {
         if self.workshop_journal.confirm_real {
             crate::theme::fixed_window(crate::i18n::tr("Confirmer l'exécution réelle")).collapsible(false).resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
-                    ui.label(crate::i18n::trf("Ceci va réellement exécuter {count} blocs sur ce PC.", &[("count", &(self.config.keys()[selected].steps.len()))] ));
+                    ui.label(crate::i18n::trf("Ceci va réellement exécuter {count} blocs sur ce PC.", &[("count", &(workshop_steps(&self.config.keys()[selected], automatic).len()))] ));
                     ui.label(crate::i18n::tr("Les actions peuvent modifier les applications, le son et les périphériques."));
                     ui.horizontal(|ui| {
                         if ui.button(crate::i18n::tr("Annuler")).clicked() { self.workshop_journal.confirm_real = false; }
                         if ui.add(theme::danger_button(crate::i18n::tr("Confirmer l'exécution réelle"))).clicked() {
                             self.workshop_journal.confirm_real = false;
-                            self.start_workshop_run(false);
+                            self.start_workshop_run_path(false, automatic);
                         }
                     });
                 });
@@ -2953,7 +3012,7 @@ impl App {
                     .show(ui, |ui| {
                         changed |= block_editor(
                             ui,
-                            &mut self.config.keys_mut()[selected].steps,
+                            workshop_steps_mut(&mut self.config.keys_mut()[selected], automatic),
                             &profiles,
                             &pages,
                             &self.audio,
@@ -2978,7 +3037,7 @@ impl App {
                         ctx.data_mut(|d| {
                             d.insert_temp(egui::Id::new("workshop_scroll_clip"), clip)
                         });
-                        let steps = &self.config.keys()[selected].steps;
+                        let steps = &workshop_steps(&self.config.keys()[selected], automatic);
                         if steps.is_empty() {
                             ui.add_space(24.0);
                             ui.label(
@@ -3081,14 +3140,14 @@ impl App {
         }
         if let Some(kind) = add {
             let mut at = insert_at.take().unwrap_or_else(|| {
-                let steps = &self.config.keys()[selected].steps;
+                let steps = &workshop_steps(&self.config.keys()[selected], automatic);
                 vec![selection
                     .as_ref()
                     .and_then(|path| path.first())
                     .map_or(steps.len(), |i| (i + 1).min(steps.len()))]
             });
             if let Some(new_path) = crate::workshop_ops::apply(
-                &mut self.config.keys_mut()[selected].steps,
+                workshop_steps_mut(&mut self.config.keys_mut()[selected], automatic),
                 crate::workshop_ops::Edit::Insert(
                     std::mem::take(&mut at),
                     new_block(kind, &profiles),
@@ -3100,14 +3159,14 @@ impl App {
         }
         if let Some(new_step) = add_plugin {
             let mut at = insert_at.take().unwrap_or_else(|| {
-                let steps = &self.config.keys()[selected].steps;
+                let steps = &workshop_steps(&self.config.keys()[selected], automatic);
                 vec![selection
                     .as_ref()
                     .and_then(|path| path.first())
                     .map_or(steps.len(), |i| (i + 1).min(steps.len()))]
             });
             if let Some(new_path) = crate::workshop_ops::apply(
-                &mut self.config.keys_mut()[selected].steps,
+                workshop_steps_mut(&mut self.config.keys_mut()[selected], automatic),
                 crate::workshop_ops::Edit::Insert(std::mem::take(&mut at), new_step),
             ) {
                 selection = Some(new_path);
@@ -3117,10 +3176,10 @@ impl App {
         if to_end {
             // Double-clic dans la bibliothèque : le premier clic a ajouté et sélectionné le bloc ; il part en fin de séquence.
             if let Some(path) = selection.clone().filter(|path| path.len() == 1) {
-                let len = self.config.keys()[selected].steps.len();
+                let len = workshop_steps(&self.config.keys()[selected], automatic).len();
                 if path[0] + 1 < len {
                     if let Some(moved) = crate::workshop_ops::apply(
-                        &mut self.config.keys_mut()[selected].steps,
+                        workshop_steps_mut(&mut self.config.keys_mut()[selected], automatic),
                         crate::workshop_ops::Edit::Move(path, len - 1),
                     ) {
                         selection = Some(moved);
@@ -3133,7 +3192,7 @@ impl App {
             match operation {
                 WorkshopAction::Edit(edit) => {
                     if let Some(path) = crate::workshop_ops::apply(
-                        &mut self.config.keys_mut()[selected].steps,
+                        workshop_steps_mut(&mut self.config.keys_mut()[selected], automatic),
                         edit,
                     ) {
                         selection = Some(path);
@@ -3142,7 +3201,7 @@ impl App {
                 }
                 WorkshopAction::Remove(path) => {
                     if crate::workshop_ops::remove(
-                        &mut self.config.keys_mut()[selected].steps,
+                        workshop_steps_mut(&mut self.config.keys_mut()[selected], automatic),
                         &path,
                     ) {
                         selection = None;
@@ -3193,7 +3252,7 @@ impl App {
                 {
                     let copy = ctx.input(|i| i.modifiers.ctrl || i.events.iter().any(|event| matches!(event, egui::Event::PointerButton { pressed: false, modifiers, .. } if modifiers.ctrl)));
                     if let Some(path) = crate::workshop_ops::apply(
-                        &mut self.config.keys_mut()[selected].steps,
+                        workshop_steps_mut(&mut self.config.keys_mut()[selected], automatic),
                         crate::workshop_ops::Edit::Drop { from, at, copy },
                     ) {
                         selection = Some(path);
@@ -3203,7 +3262,7 @@ impl App {
                     ctx.data(|d| d.get_temp::<usize>(egui::Id::new("workshop_palette_drag")))
                 {
                     if let Some(path) = crate::workshop_ops::apply(
-                        &mut self.config.keys_mut()[selected].steps,
+                        workshop_steps_mut(&mut self.config.keys_mut()[selected], automatic),
                         crate::workshop_ops::Edit::Insert(at, new_block(kind, &profiles)),
                     ) {
                         selection = Some(path);
@@ -3214,7 +3273,7 @@ impl App {
                 }) {
                     if let Some(step) = palette_plugin_step(&installed_plugins, &uuid, &action) {
                         if let Some(path) = crate::workshop_ops::apply(
-                            &mut self.config.keys_mut()[selected].steps,
+                            workshop_steps_mut(&mut self.config.keys_mut()[selected], automatic),
                             crate::workshop_ops::Edit::Insert(at, step),
                         ) {
                             selection = Some(path);
@@ -3251,7 +3310,7 @@ impl App {
             }
         });
         if let Some((index, replace)) = template_action {
-            let steps = &mut self.config.keys_mut()[self.selected].steps;
+            let steps = workshop_steps_mut(&mut self.config.keys_mut()[self.selected], automatic);
             let model = template(index);
             if replace {
                 steps.clear();
@@ -3288,7 +3347,7 @@ impl App {
                 && (self.preferences.workshop_advanced
                     || ctx.data(|d| d.get_temp::<Vec<usize>>(path_id)).as_ref() == Some(&path))
             {
-                self.block_inspector_open(path);
+                self.block_inspector_open(path, automatic);
             }
         } else if self.block_inspector.is_some() {
             let selected_path = ctx.data(|d| d.get_temp::<Vec<usize>>(path_id));
