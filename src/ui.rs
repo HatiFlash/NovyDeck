@@ -13,7 +13,7 @@ use crate::{
 };
 use eframe::egui::{self, Color32, RichText, Vec2};
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     path::PathBuf,
     sync::{
         atomic::Ordering,
