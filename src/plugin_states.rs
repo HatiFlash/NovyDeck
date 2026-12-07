@@ -681,10 +681,19 @@ impl PluginStateRegistry {
         }
         let raw_options = payload.get("options")?.as_array()?;
         let mut options = Vec::with_capacity(raw_options.len().min(MAX_STATE_OPTIONS));
+        let mut seen = HashSet::new();
         for item in raw_options.iter().take(MAX_STATE_OPTIONS) {
-            let id = item.get("id").and_then(Value::as_str)?;
-            let label = item.get("label").and_then(Value::as_str)?;
-            if id.is_empty() || !valid_instance(id) || !valid_label_text(label, 256) {
+            let Some(id) = item.get("id").and_then(Value::as_str) else {
+                continue;
+            };
+            let Some(label) = item.get("label").and_then(Value::as_str) else {
+                continue;
+            };
+            if id.is_empty()
+                || !valid_instance(id)
+                || !valid_label_text(label, 256)
+                || !seen.insert(id)
+            {
                 continue;
             }
             options.push(StateOption {
@@ -1159,6 +1168,52 @@ mod tests {
         assert_eq!(parsed.request_id, "r1");
         assert_eq!(parsed.options.len(), 1);
         assert_eq!(parsed.options[0].id, "binary_sensor.presence");
+    }
+
+    #[test]
+    fn state_options_rejects_bad_envelope_and_filters_bounded_ids() {
+        let mut reg = PluginStateRegistry::new();
+        let decls = parse_manifest_states(&sample_manifest());
+        reg.register_plugin_decls("ha", vec![decls[2].clone()]);
+        let response = json!({
+            "event": "novydeckStateOptions",
+            "payload": {
+                "key": "ha.entity", "requestId": "r2",
+                "options": [
+                    {"id": "sensor.good", "label": "Good"},
+                    {"id": "sensor.good", "label": "Duplicate"},
+                    {"id": "bad\nname", "label": "Invalid"},
+                    {"id": "", "label": "Empty"},
+                    {"id": "sensor.missing_label"},
+                    {"id": "sensor.second", "label": "Second"}
+                ]
+            }
+        });
+        let parsed = reg.parse_state_options_response("ha", &response).unwrap();
+        assert_eq!(parsed.plugin, "ha");
+        assert_eq!(parsed.request_id, "r2");
+        assert_eq!(parsed.options.len(), 2);
+        assert_eq!(parsed.options[1].id, "sensor.second");
+        assert!(reg
+            .parse_state_options_response("other", &response)
+            .is_none());
+        let mut invalid = response.clone();
+        invalid["payload"]["requestId"] = json!("");
+        assert!(reg.parse_state_options_response("ha", &invalid).is_none());
+        invalid = response.clone();
+        invalid["payload"]["key"] = json!("missing");
+        assert!(reg.parse_state_options_response("ha", &invalid).is_none());
+        invalid = response.clone();
+        invalid["payload"]["options"] = json!((0..MAX_STATE_OPTIONS + 5)
+            .map(|i| json!({"id": format!("sensor.{i}"), "label": "OK"}))
+            .collect::<Vec<_>>());
+        assert_eq!(
+            reg.parse_state_options_response("ha", &invalid)
+                .unwrap()
+                .options
+                .len(),
+            MAX_STATE_OPTIONS
+        );
     }
 
     #[test]
