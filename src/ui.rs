@@ -47,6 +47,8 @@ pub(crate) use plugin_validation_harness::{validate_restart_persistence, validat
 
 #[path = "ui_plugin_blocks.rs"]
 mod plugin_blocks;
+#[path = "ui_plugin_conditions.rs"]
+mod plugin_conditions;
 #[path = "ui_plugin_state.rs"]
 mod ui_plugin_state;
 #[path = "ui_workshop_chat.rs"]
@@ -325,6 +327,9 @@ pub struct App {
     plugin_faces: HashMap<String, PluginFace>,
     plugin_states: crate::plugin_state_display::Cache,
     plugin_state_triggers: crate::plugin_state_triggers::Evaluator,
+    plugin_state_options: HashMap<(String, String), Vec<crate::plugin_states::StateOption>>,
+    plugin_state_options_pending: HashMap<(String, String), (String, Instant)>,
+    plugin_state_options_nonce: u64,
     plugin_errors: HashMap<String, String>,
     /// Demandes externes capturées dans une App de validation ; jamais exécutées.
     plugin_external_effects: Option<Vec<String>>,
@@ -759,6 +764,9 @@ impl App {
             plugin_faces: HashMap::new(),
             plugin_states: Default::default(),
             plugin_state_triggers: Default::default(),
+            plugin_state_options: HashMap::new(),
+            plugin_state_options_pending: HashMap::new(),
+            plugin_state_options_nonce: 0,
             block_inspector: None,
             block_inspector_nonce: 0,
             plugin_errors: HashMap::new(),
@@ -6229,6 +6237,23 @@ impl App {
         self.events();
         self.plugin_events();
         self.plugin_automation_tick();
+        self.plugin_state_options_pending
+            .retain(|_, (_, at)| at.elapsed() < Duration::from_secs(10));
+        let state_option_requests = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        plugin_conditions::install_context(
+            ctx,
+            plugin_conditions::PluginStateUiContext {
+                plugins: self
+                    .plugins
+                    .as_ref()
+                    .map(|m| m.inventory())
+                    .unwrap_or_else(|| std::sync::Arc::new(Vec::new())),
+                registry: self.plugins.as_ref().map(|m| m.state_registry()),
+                options: self.plugin_state_options.clone(),
+                loading: self.plugin_state_options_pending.keys().cloned().collect(),
+                requests: state_option_requests.clone(),
+            },
+        );
         self.poll_folder_overlay();
         self.housekeeping();
         self.assistant_events();
@@ -6390,6 +6415,11 @@ impl App {
         self.windows(ctx);
         self.assistant_window(ctx);
         self.management_modal(ctx);
+        if let Ok(mut pending) = state_option_requests.lock() {
+            for (plugin, key, force) in pending.drain(..) {
+                self.request_plugin_state_options(&plugin, &key, force);
+            }
+        }
         self.key_previews.end_frame(ctx);
         self.record_history(history_before, ctx);
         self.autosave_if_due();
@@ -6919,6 +6949,28 @@ impl App {
             }
         }
     }
+    fn request_plugin_state_options(&mut self, plugin: &str, key: &str, force: bool) {
+        let pair = (plugin.to_owned(), key.to_owned());
+        if !force
+            && self
+                .plugin_state_options_pending
+                .get(&pair)
+                .is_some_and(|(_, at)| at.elapsed() < Duration::from_secs(5))
+        {
+            return;
+        }
+        let Some(manager) = self.plugins.as_ref() else {
+            return;
+        };
+        self.plugin_state_options_nonce = self.plugin_state_options_nonce.wrapping_add(1);
+        let request_id = format!("opt-{}", self.plugin_state_options_nonce);
+        self.plugin_state_options_pending
+            .insert(pair, (request_id.clone(), Instant::now()));
+        manager.send(
+            plugin,
+            crate::plugin_states::state_options_request_event(key, &request_id),
+        );
+    }
     fn plugin_message(&mut self, plugin: &str, message: &serde_json::Value) {
         if self.block_inspector_message(plugin, message) {
             return;
@@ -6926,6 +6978,21 @@ impl App {
         let name = message["event"].as_str().unwrap_or("");
         if name == "novydeckTrigger" {
             self.plugin_trigger(plugin, message);
+            return;
+        }
+        if name == "novydeckStateOptions" {
+            let key_hint = message["payload"]["key"].as_str().unwrap_or("").trim();
+            let expected_id = self
+                .plugin_state_options_pending
+                .get(&(plugin.to_owned(), key_hint.to_owned()))
+                .map(|(id, _)| id.as_str());
+            if let Some(resp) =
+                crate::plugin_states::parse_state_options_response(message, expected_id)
+            {
+                let pair = (plugin.to_owned(), resp.key);
+                self.plugin_state_options_pending.remove(&pair);
+                self.plugin_state_options.insert(pair, resp.options);
+            }
             return;
         }
         let state_message = matches!(name, "setState" | "novydeckStateUnknown");
@@ -7419,6 +7486,7 @@ fn edit_condition(
         ("audio_device_present", tr("Périphérique audio actif")),
         ("default_output_is", tr("Sortie par défaut")),
         ("variable_compare", tr("Variable")),
+        ("plugin_state", tr("État d'un plugin")),
         ("not", tr("NON")),
         ("all", tr("Toutes (ET)")),
         ("any", tr("Au moins une (OU)")),
@@ -7485,6 +7553,7 @@ fn edit_condition(
                 op: "equals".into(),
                 value: String::new(),
             },
+            "plugin_state" => plugin_conditions::default_condition(ui.ctx()),
             "not" => C::Not {
                 condition: Box::new(C::default()),
             },
@@ -7600,8 +7669,24 @@ fn edit_condition(
         C::HomeAssistantState { .. } => {
             ui.colored_label(egui::Color32::from_rgb(220, 150, 40), tr("Condition Home Assistant retirée : utilise le plugin Home Assistant (bloc « Quand l’état du plugin change »)."));
         }
-        C::PluginState { .. } => {
-            ui.label(tr("État d'un plugin"));
+        C::PluginState {
+            plugin,
+            key,
+            instance,
+            op,
+            value,
+            for_seconds,
+        } => {
+            changed |= plugin_conditions::edit_plugin_state_condition(
+                ui,
+                plugin,
+                key,
+                instance,
+                op,
+                value,
+                for_seconds,
+                depth,
+            );
         }
         C::Not { condition } => {
             ui.indent("not_condition", |ui| {

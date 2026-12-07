@@ -45,6 +45,14 @@ impl PluginStateType {
             Self::Text => "text",
         }
     }
+
+    /// Opérateurs autorisés par le contrat pour ce type strict.
+    pub fn allowed_ops(self) -> &'static [&'static str] {
+        match self {
+            Self::Bool | Self::Text => &["equals", "not_equals"],
+            Self::Number => &["equals", "not_equals", "less", "greater", "greater_equal"],
+        }
+    }
 }
 
 /// Libellés localisés (FR/EN) d'un état déclaré.
@@ -52,6 +60,23 @@ impl PluginStateType {
 pub struct PluginStateLabel {
     pub fr: String,
     pub en: String,
+}
+
+impl PluginStateLabel {
+    /// Retourne le libellé adapté au code langue actif (repli FR/EN garanti).
+    pub fn for_lang(&self, lang: &str) -> &str {
+        if lang.eq_ignore_ascii_case("fr") {
+            if !self.fr.is_empty() {
+                &self.fr
+            } else {
+                &self.en
+            }
+        } else if !self.en.is_empty() {
+            &self.en
+        } else {
+            &self.fr
+        }
+    }
 }
 
 /// Déclaration d'un état dans `manifest.json` (`novydeckStates`).
