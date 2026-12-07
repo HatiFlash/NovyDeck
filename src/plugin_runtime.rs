@@ -345,6 +345,7 @@ enum Request {
     ),
     Subscriptions(StateSubscriptions),
     Virtual(Visible),
+    VirtualAck(Visible, Sender<Result<Vec<String>, String>>),
     VirtualSettings(String, Value),
     OpenVirtualInspector(Visible),
     CloseVirtualInspector(String),
@@ -384,7 +385,70 @@ pub fn press_virtual(v: Visible) -> Result<(), String> {
     tx.send(Request::Virtual(v))
         .map_err(|_| "Hôte de plugins arrêté".into())
 }
-/// Contexte distinct des touches physiques, stable tant que touche et chemin de bloc ne changent pas.
+/// Phase B may call this from the engine; only a correlated plugin ACK proves completion.
+/// The result contains screen identifiers still owned by the automation, never all hidden screens.
+pub fn press_virtual_ack(v: Visible) -> Result<Vec<String>, String> {
+    let tx = virtual_sender()
+        .lock()
+        .map_err(|_| "Hôte de plugins indisponible")?
+        .clone()
+        .ok_or("Hôte de plugins indisponible")?;
+    let (answer, wait) = mpsc::channel();
+    tx.send(Request::VirtualAck(v, answer))
+        .map_err(|_| "Hôte de plugins arrêté")?;
+    wait.recv_timeout(Duration::from_secs(8))
+        .map_err(|_| "ACK plugin absent ou hôte arrêté".to_owned())?
+}
+
+static ACTION_REQUEST_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+const ACTION_ACK_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_PENDING_ACTIONS_PER_PLUGIN: usize = 32;
+
+struct PendingAction {
+    visible: Visible,
+    sender: Sender<Result<Vec<String>, String>>,
+    deadline: Instant,
+    session: Option<u64>,
+    sent: bool,
+}
+
+fn fail_actions(pending: &mut HashMap<String, PendingAction>, plugin: &str, reason: &str) {
+    pending.retain(|_, action| {
+        if action.visible.plugin == plugin {
+            let _ = action.sender.send(Err(reason.into()));
+            false
+        } else {
+            true
+        }
+    });
+}
+
+fn action_ack_result(value: &Value) -> Result<Vec<String>, String> {
+    let payload = &value["payload"];
+    let screens = payload["ownedScreens"]
+        .as_array()
+        .filter(|items| items.len() <= 32)
+        .and_then(|items| {
+            items
+                .iter()
+                .map(|item| {
+                    item.as_str()
+                        .filter(|s| !s.is_empty() && s.len() <= 128)
+                        .map(str::to_owned)
+                })
+                .collect::<Option<Vec<_>>>()
+        })
+        .ok_or_else(|| "ACK plugin invalide".to_owned())?;
+    if payload["ok"] == true {
+        Ok(screens)
+    } else if payload["ok"] == false {
+        // Never forward untrusted plugin text to UI or logs.
+        Err("Action refusée par le plugin".into())
+    } else {
+        Err("ACK plugin invalide".into())
+    }
+}
+
 /// Keep the physical identity unchanged for saved profiles and existing plugin state.
 /// Automatic ON/OFF use independent identities, including for repeated executions.
 pub fn automatic_identity(key: &str, on: bool) -> String {
@@ -815,6 +879,10 @@ fn run(
     let mut subscriptions = StateSubscriptions::new();
     let mut generation: u64 = 0;
     let mut hosts: HashMap<String, Host> = HashMap::new();
+    let mut pending_actions: HashMap<String, PendingAction> = HashMap::new();
+    let mut sessions: HashMap<String, u64> = HashMap::new();
+    let mut ack_capable: HashSet<String> = HashSet::new();
+    let mut manual_presses: HashMap<String, String> = HashMap::new();
     // Une seule requête récente par état ; les requêtes ne sont pas envoyées avant registerPlugin.
     let mut options_waiting: HashMap<(String, String), (Value, Instant)> = HashMap::new();
     let mut current: HashMap<String, Visible> = HashMap::new();
@@ -865,6 +933,9 @@ fn run(
                     continue;
                 }
                 paused.insert(id.clone());
+                fail_actions(&mut pending_actions, &id, "Plugin suspendu");
+                sessions.remove(&id);
+                ack_capable.remove(&id);
                 {
                     let mut opened = folder.lock().unwrap();
                     if opened.as_ref().is_some_and(|f| f.plugin == id) {
@@ -1195,6 +1266,54 @@ fn run(
                     }
                 }
             }
+            Ok(Request::VirtualAck(v, sender)) => {
+                if paused.contains(&v.plugin)
+                    || !plugins
+                        .iter()
+                        .any(|p| p.uuid == v.plugin && p.actions.iter().any(|a| a.uuid == v.action))
+                {
+                    let _ = sender.send(Err("Action de plugin indisponible".into()));
+                    continue;
+                }
+                if pending_actions
+                    .values()
+                    .filter(|a| a.visible.plugin == v.plugin)
+                    .count()
+                    >= MAX_PENDING_ACTIONS_PER_PLUGIN
+                {
+                    let _ = sender.send(Err("Trop d'actions en attente".into()));
+                    continue;
+                }
+                if !hosts.contains_key(&v.plugin) {
+                    let plugin = plugins.iter().find(|p| p.uuid == v.plugin).unwrap();
+                    match Host::start_with_config(plugin, &device, config_path.as_deref()) {
+                        Ok(host) => {
+                            let _ = host.send(device.event("deviceDidConnect"));
+                            hosts.insert(v.plugin.clone(), host);
+                        }
+                        Err(_) => {
+                            let _ = sender.send(Err("Hôte de plugin indisponible".into()));
+                            continue;
+                        }
+                    }
+                }
+                let request_id = format!(
+                    "{:x}-{:x}",
+                    std::process::id(),
+                    ACTION_REQUEST_ID.fetch_add(1, Ordering::Relaxed)
+                );
+                idle.remove(&v.plugin);
+                pending_actions.insert(
+                    request_id,
+                    PendingAction {
+                        visible: v,
+                        sender,
+                        deadline: Instant::now() + ACTION_ACK_TIMEOUT,
+                        session: None,
+                        sent: false,
+                    },
+                );
+            }
             Ok(Request::Virtual(mut v)) => {
                 if paused.contains(&v.plugin) {
                     let _ = reply.send(Reply::Error(v.plugin.clone(), "Plugin suspendu".into()));
@@ -1324,8 +1443,30 @@ fn run(
             Ok(Request::Key(context, down)) => {
                 if let Some(v) = current.get(&context) {
                     if let Some(host) = hosts.get(&v.plugin) {
-                        let _ =
-                            host.send(event(if down { "keyDown" } else { "keyUp" }, v, &device));
+                        let mut message = event(if down { "keyDown" } else { "keyUp" }, v, &device);
+                        if ack_capable.contains(&v.plugin) {
+                            let id = if down {
+                                let id = format!(
+                                    "{:x}-{:x}",
+                                    std::process::id(),
+                                    ACTION_REQUEST_ID.fetch_add(1, Ordering::Relaxed)
+                                );
+                                manual_presses.insert(context.clone(), id.clone());
+                                id
+                            } else {
+                                manual_presses.remove(&context).unwrap_or_else(|| {
+                                    format!(
+                                        "{:x}-{:x}",
+                                        std::process::id(),
+                                        ACTION_REQUEST_ID.fetch_add(1, Ordering::Relaxed)
+                                    )
+                                })
+                            };
+                            message["payload"]["novydeckAction"] = json!({
+                                "version":1,"requestId":id,"source":"manual"
+                            });
+                        }
+                        let _ = host.send(message);
                     }
                 }
             }
@@ -1486,6 +1627,11 @@ fn run(
             while let Ok(mut value) = host.incoming.try_recv() {
                 let name = value["event"].as_str().unwrap_or("").to_owned();
                 if name == "__hostError" {
+                    fail_actions(
+                        &mut pending_actions,
+                        plugin,
+                        "Erreur de communication plugin",
+                    );
                     let _ = reply.send(Reply::Error(
                         plugin.clone(),
                         value["reason"]
@@ -1512,6 +1658,8 @@ fn run(
                         | "setPluginState"
                         | "novydeckStateOptions"
                         | "novydeckStateUnknown"
+                        | "novydeckCapabilities"
+                        | "novydeckActionAck"
                         | "__pluginDisconnected"
                         | "showOk"
                         | "showAlert"
@@ -1536,6 +1684,22 @@ fn run(
                     continue;
                 }
                 if name == "registerPlugin" {
+                    pending_actions.retain(|_, action| {
+                        if action.visible.plugin == *plugin && action.session.is_some() {
+                            let _ = action
+                                .sender
+                                .send(Err("Session de plugin remplacée".into()));
+                            false
+                        } else {
+                            true
+                        }
+                    });
+                    ack_capable.remove(plugin);
+                    if let Some(session) = value["__session"].as_u64() {
+                        sessions.insert(plugin.clone(), session);
+                    } else {
+                        sessions.remove(plugin);
+                    }
                     let mut registry = states.lock().unwrap();
                     registry.mark_connected(plugin);
                     for event in registry.subscription_events_for_plugin(plugin) {
@@ -1553,7 +1717,43 @@ fn run(
                         idle.remove(plugin);
                     }
                 }
+                if name == "novydeckCapabilities" {
+                    if value.get("__pi").is_none()
+                        && value["__session"].as_u64().is_some()
+                        && sessions.get(plugin).copied() == value["__session"].as_u64()
+                        && value["payload"]["actionAck"] == 1
+                    {
+                        ack_capable.insert(plugin.clone());
+                    }
+                    continue;
+                }
+                if name == "novydeckActionAck" {
+                    if let Some(request_id) = value["payload"]["requestId"].as_str() {
+                        if let Some(action) = pending_actions.get(request_id) {
+                            if action.sent
+                                && action.visible.plugin == *plugin
+                                && value.get("__pi").is_none()
+                                && action.session == value["__session"].as_u64()
+                                && sessions.get(plugin).copied() == action.session
+                                && value["context"].as_str() == Some(&action.visible.context)
+                                && value["action"].as_str() == Some(&action.visible.action)
+                                && value["payload"]["version"] == 1
+                                && Instant::now() < action.deadline
+                            {
+                                if let Some(action) = pending_actions.remove(request_id) {
+                                    let _ = action.sender.send(action_ack_result(&value));
+                                }
+                            }
+                        }
+                    }
+                    continue;
+                }
                 if name == "__pluginDisconnected" {
+                    if sessions.get(plugin).copied() == value["__session"].as_u64() {
+                        fail_actions(&mut pending_actions, plugin, "Plugin déconnecté");
+                        sessions.remove(plugin);
+                        ack_capable.remove(plugin);
+                    }
                     states.lock().unwrap().mark_disconnected(plugin);
                 }
                 if name == "setPluginState" {
@@ -1805,6 +2005,49 @@ fn run(
             }
         }
         // A draft is alive only while one of its PI sessions remains valid.
+        // Dispatch only after the authenticated socket explicitly confirms actionAck:1.
+        // A successful WS queue write does not complete the request.
+        pending_actions.retain(|_, action| {
+            if Instant::now() >= action.deadline {
+                let _ = action
+                    .sender
+                    .send(Err("ACK plugin absent ou capacité non confirmée".into()));
+                false
+            } else {
+                true
+            }
+        });
+        for (request_id, action) in &mut pending_actions {
+            if action.sent || !ack_capable.contains(&action.visible.plugin) {
+                continue;
+            }
+            let Some(session) = sessions.get(&action.visible.plugin).copied() else {
+                continue;
+            };
+            let Some(host) = hosts.get(&action.visible.plugin) else {
+                continue;
+            };
+            let mut failed = false;
+            for name in ["keyDown", "keyUp"] {
+                let mut message = event(name, &action.visible, &device);
+                message["payload"]["novydeckAction"] = json!({
+                    "version": 1, "requestId": request_id, "source": "auto"
+                });
+                if host.send(message).is_err() {
+                    failed = true;
+                    break;
+                }
+            }
+            action.sent = true;
+            action.session = Some(session);
+            if failed {
+                action.deadline = Instant::now();
+                let _ = action
+                    .sender
+                    .send(Err("Envoi de commande plugin échoué".into()));
+            }
+        }
+        pending_actions.retain(|_, action| action.deadline > Instant::now());
         let invalid = drafts
             .iter()
             .filter(|(context, v)| {
@@ -1848,6 +2091,9 @@ fn run(
                 }
             }
             hosts.remove(&id);
+            fail_actions(&mut pending_actions, &id, "Plugin terminé");
+            sessions.remove(&id);
+            ack_capable.remove(&id);
             states.lock().unwrap().mark_disconnected(&id);
             inspectors.retain(|_, v| v.plugin != id);
             let attempts = restarts.entry(id.clone()).or_default();
@@ -1970,6 +2216,9 @@ fn run(
             .collect::<Vec<_>>();
         for id in evicted {
             hosts.remove(&id);
+            fail_actions(&mut pending_actions, &id, "Plugin terminé");
+            sessions.remove(&id);
+            ack_capable.remove(&id);
             states.lock().unwrap().mark_disconnected(&id);
         }
         idle.retain(|id, _| hosts.contains_key(id));
@@ -1992,6 +2241,81 @@ mod native_pi_tests;
 mod tests {
     use super::*;
     use crate::model::{Config, PluginBinding};
+
+    // Fake Node WS plugin: no hardware, no OLED VM. Exercise the actual Host socket.
+    fn ack_fixture(mode: &str) -> Result<Vec<String>, String> {
+        let source =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sdplugin");
+        let mut plugin = crate::plugins::parse(
+            &source,
+            &std::fs::read(source.join("manifest.json")).unwrap(),
+        )
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("action-ack.js");
+        let body = r#"
+const args=process.argv.slice(2), get=k=>args[args.indexOf(k)+1];
+const ws=new WebSocket('ws://127.0.0.1:'+get('-port'));
+const mode='SCENARIO';
+ws.onopen=()=>ws.send(JSON.stringify({event:get('-registerEvent'),uuid:get('-pluginUUID')}));
+ws.onmessage=e=>{const m=JSON.parse(e.data);
+ if(m.event==='novydeckCapabilities' && m.payload.actionAck===1 && mode!=='legacy')
+   ws.send(JSON.stringify({event:'novydeckCapabilities',payload:{actionAck:1}}));
+ if(m.event!=='keyUp' || !m.payload.novydeckAction) return;
+ const {version,requestId,source}=m.payload.novydeckAction;
+ if(version!==1 || source!=='auto') throw Error('bad protocol');
+ if(mode==='absent') return;
+ const ack={event:'novydeckActionAck',context:m.context,action:m.action,
+   payload:{version:1,requestId,ok:mode!=='failure',ownedScreens:['monitor-1']}};
+ if(mode==='wrong') {ack.context='not-this-context';ws.send(JSON.stringify(ack));return;}
+ if(mode==='duplicate') {ws.send(JSON.stringify(ack));ws.send(JSON.stringify(ack));return;}
+ if(mode==='late') {setTimeout(()=>ws.send(JSON.stringify(ack)),5500);return;}
+ if(mode==='crash') {ws.close();return;}
+ ws.send(JSON.stringify(ack));
+};
+"#
+        .replace("SCENARIO", mode);
+        std::fs::write(&script, body).unwrap();
+        plugin.folder = dir.path().into();
+        plugin.runtime = crate::plugins::Runtime::Node(script);
+        let mut manager = Manager::new(vec![plugin.clone()]);
+        let mut config = Config::default();
+        config.keys_mut()[0].plugin = Some(PluginBinding {
+            plugin: plugin.uuid.clone(),
+            action: plugin.actions[0].uuid.clone(),
+            settings: json!({}),
+            state: 0,
+        });
+        manager.sync(&config);
+        let visible = manager.visible().values().next().unwrap().clone();
+        let (sender, receiver) = mpsc::channel();
+        manager
+            .tx
+            .send(Request::VirtualAck(visible, sender))
+            .unwrap();
+        let result = receiver.recv_timeout(Duration::from_secs(8)).unwrap();
+        drop(manager);
+        result
+    }
+
+    #[test]
+    fn virtual_ack_requires_matching_authenticated_plugin_response() {
+        assert_eq!(ack_fixture("correct").unwrap(), vec!["monitor-1"]);
+        assert_eq!(ack_fixture("duplicate").unwrap(), vec!["monitor-1"]);
+        for mode in ["failure", "wrong", "absent", "late", "crash", "legacy"] {
+            assert!(ack_fixture(mode).is_err(), "{mode} must not succeed");
+        }
+    }
+
+    #[test]
+    fn ack_payload_is_bounded_and_errors_do_not_leak_plugin_text() {
+        let malformed = json!({"payload":{"ok":true,"ownedScreens":["" ]}});
+        assert!(action_ack_result(&malformed).is_err());
+        let failure = json!({"payload":{"ok":false,"ownedScreens":[],"error":"SECRET"}});
+        assert!(!action_ack_result(&failure).unwrap_err().contains("SECRET"));
+        let oversized = json!({"payload":{"ok":true,"ownedScreens":vec!["screen"; 33]}});
+        assert!(action_ack_result(&oversized).is_err());
+    }
 
     #[test]
     fn atelier_options_start_only_selected_plugin_and_wait_for_registration() {
