@@ -1285,18 +1285,27 @@ impl App {
             }
         }
     }
+    fn reject_automation(&mut self, key: &Key) {
+        if let Some((profile, page, index, on)) = &key.runtime_auto {
+            self.plugin_state_triggers
+                .finished(profile, page, *index, *on, false);
+        }
+    }
     fn execute_key(&mut self, mut key: Key, dry: bool, delayed: bool, config: &Config) {
         if let Err(e) = validate_key(&key, config) {
             self.fail(trf("Action à corriger : {error}", &[("error", &e)]));
+            self.reject_automation(&key);
             return;
         }
         if key.steps.is_empty() && key.plugin.is_some() && !dry && !delayed {
             // Physical plugin keys are already sent through Manager::key from the HID event.
             // Do not dispatch a second virtual keyDown from the macro engine.
+            self.reject_automation(&key);
             return;
         }
         if key.steps.is_empty() && key.plugin.is_none() {
             self.log(tr("Cette touche n’a pas encore d’action. Ajoute une action depuis la bibliothèque.").into());
+            self.reject_automation(&key);
             return;
         }
         if key.steps.is_empty() {
@@ -7286,6 +7295,7 @@ impl App {
         }
         let now = Instant::now();
         let registry = manager.state_registry();
+        let mut missing_branches = Vec::new();
         let actions = {
             let states = registry.lock().unwrap_or_else(|e| e.into_inner());
             self.preferences
@@ -7305,7 +7315,16 @@ impl App {
                     let on = self
                         .plugin_state_triggers
                         .tick(trigger, key, &states, now)?;
-                    let mut action = crate::plugin_state_triggers::Evaluator::branch(key, on)?;
+                    let Some(mut action) = crate::plugin_state_triggers::Evaluator::branch(key, on)
+                    else {
+                        missing_branches.push((
+                            trigger.profile.clone(),
+                            trigger.page.clone(),
+                            trigger.key,
+                            on,
+                        ));
+                        return None;
+                    };
                     action.runtime_auto = Some((
                         trigger.profile.clone(),
                         trigger.page.clone(),
@@ -7320,6 +7339,10 @@ impl App {
                 })
                 .collect::<Vec<_>>()
         };
+        for (profile, page, index, on) in missing_branches {
+            self.plugin_state_triggers
+                .finished(&profile, &page, index, on, false);
+        }
         for action in actions {
             let config = self.applied.clone();
             self.execute_key(action, false, false, &config);
