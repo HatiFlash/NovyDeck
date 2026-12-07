@@ -385,6 +385,12 @@ pub fn press_virtual(v: Visible) -> Result<(), String> {
         .map_err(|_| "Hôte de plugins arrêté".into())
 }
 /// Contexte distinct des touches physiques, stable tant que touche et chemin de bloc ne changent pas.
+/// Keep the physical identity unchanged for saved profiles and existing plugin state.
+/// Automatic ON/OFF use independent identities, including for repeated executions.
+pub fn automatic_identity(key: &str, on: bool) -> String {
+    format!("{key}\0auto\0{}", if on { "on" } else { "off" })
+}
+
 pub fn virtual_context(key: &str, path: &[usize]) -> String {
     let hex = key
         .as_bytes()
@@ -488,12 +494,21 @@ fn virtual_bindings(config: &Config) -> HashMap<String, (String, String, Value)>
     let mut out = HashMap::new();
     let profile = &config.profiles[config.active];
     for (index, key) in config.keys().iter().enumerate() {
-        walk(
-            &key.steps,
-            &crate::engine::identity(&profile.name, &config.page, index),
-            &[],
-            &mut out,
-        );
+        let identity = crate::engine::identity(&profile.name, &config.page, index);
+        walk(&key.steps, &identity, &[], &mut out);
+        // Pre-register both automatic branches under their execution identities.
+        // This keeps settings and contexts stable across profile syncs and edits;
+        // the physical/legacy context remains untouched for existing profiles.
+        for on in [true, false] {
+            if let Some(branch) = crate::plugin_state_triggers::Evaluator::branch(key, on) {
+                walk(
+                    &branch.steps,
+                    &automatic_identity(&identity, on),
+                    &[],
+                    &mut out,
+                );
+            }
+        }
     }
     out
 }
@@ -2814,6 +2829,173 @@ ws.addEventListener('message',m=>{let v=JSON.parse(m.data);if(v.event==='willApp
             }
         }
     }
+    #[test]
+    fn automatic_binding_sync_preserves_manual_context_and_updates_same_branch() {
+        use crate::model::Step;
+        let block = |mode: &str| Step::PluginAction {
+            plugin: "fixture".into(),
+            action: "fixture.action".into(),
+            settings: json!({"mode":mode}),
+            label: String::new(),
+        };
+        let mut config = Config::default();
+        config.keys_mut()[0].steps = vec![block("toggle")];
+        let identity =
+            crate::engine::identity(&config.profiles[config.active].name, &config.page, 0);
+        let manual = virtual_context(&identity, &[0]);
+        let old = virtual_bindings(&config);
+        config.keys_mut()[0].automatic_steps = Some(vec![crate::model::Step::IfCondition {
+            condition: crate::conditions::Condition::PluginState {
+                plugin: "pc".into(),
+                key: "idle".into(),
+                instance: "".into(),
+                op: "greater_equal".into(),
+                value: json!(300),
+                for_seconds: 0,
+            },
+            then_steps: vec![block("on")],
+            else_steps: vec![block("off")],
+        }]);
+        let on = virtual_context(&automatic_identity(&identity, true), &[0]);
+        let off = virtual_context(&automatic_identity(&identity, false), &[0]);
+        let migrated = virtual_bindings(&config);
+        assert_eq!(migrated[&manual], old[&manual]);
+        assert_ne!(on, off);
+        assert_eq!(migrated[&on].2["mode"], "on");
+        assert_eq!(migrated[&off].2["mode"], "off");
+        let mut next = HashMap::new();
+        let empty = HashMap::new();
+        sync_virtual_bindings(&mut next, &empty, &empty, migrated);
+        if let Some([Step::IfCondition { then_steps, .. }]) = config.keys_mut()[0]
+            .automatic_steps
+            .as_mut()
+            .map(Vec::as_mut_slice)
+        {
+            then_steps[0] = block("on-updated");
+        }
+        let mut updated = HashMap::new();
+        sync_virtual_bindings(&mut updated, &next, &empty, virtual_bindings(&config));
+        assert_eq!(updated[&manual].settings, next[&manual].settings);
+        assert_eq!(updated[&off].settings, next[&off].settings);
+        assert_eq!(updated[&on].settings["mode"], "on-updated");
+        assert!(updated.contains_key(&on));
+    }
+
+    #[test]
+    fn manual_toggle_and_auto_branches_keep_separate_host_settings() {
+        use crate::model::Step;
+        let folder =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sdplugin");
+        let mut plugin = crate::plugins::parse(
+            &folder,
+            &std::fs::read(folder.join("manifest.json")).unwrap(),
+        )
+        .unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let script = temp.path().join("plugin.js");
+        std::fs::write(&script, r#"
+const args=process.argv.slice(2), value=k=>args[args.indexOf(k)+1];
+const ws=new WebSocket(`ws://127.0.0.1:${value('-port')}`);
+ws.addEventListener('open',()=>ws.send(JSON.stringify({event:value('-registerEvent'),uuid:value('-pluginUUID')})));
+ws.addEventListener('message',m=>{const msg=JSON.parse(m.data);if(msg.event==='keyDown')ws.send(JSON.stringify({event:'setTitle',context:msg.context,payload:{title:msg.payload.settings.mode}}));});
+"#).unwrap();
+        plugin.folder = temp.path().into();
+        plugin.runtime = crate::plugins::Runtime::Node(script);
+        let mut manager = Manager::new(vec![plugin.clone()]);
+        let block = |mode: &str| Step::PluginAction {
+            plugin: plugin.uuid.clone(),
+            action: plugin.actions[0].uuid.clone(),
+            settings: json!({"mode":mode}),
+            label: String::new(),
+        };
+        let mut config = Config::default();
+        config.keys_mut()[0].steps = vec![block("toggle")];
+        config.keys_mut()[0].automatic_steps = Some(vec![Step::IfCondition {
+            condition: crate::conditions::Condition::PluginState {
+                plugin: "pc".into(),
+                key: "idle".into(),
+                instance: "".into(),
+                op: "greater_equal".into(),
+                value: json!(300),
+                for_seconds: 0,
+            },
+            then_steps: vec![block("on")],
+            else_steps: vec![block("off")],
+        }]);
+        manager.sync(&config);
+        let key = &config.keys()[0];
+        let identity =
+            crate::engine::identity(&config.profiles[config.active].name, &config.page, 0);
+        let bindings = virtual_bindings(&config);
+        assert_eq!(
+            bindings.len(),
+            3,
+            "manual and both automatic branches registered"
+        );
+        assert_eq!(
+            bindings[&virtual_context(&identity, &[0])].2["mode"],
+            "toggle"
+        );
+        for (on, mode) in [(true, "on"), (false, "off")] {
+            assert_eq!(
+                bindings[&virtual_context(&automatic_identity(&identity, on), &[0])].2["mode"],
+                mode
+            );
+        }
+        let mut contexts = std::collections::HashSet::new();
+        for (on, mode) in [
+            (None, "toggle"),
+            (Some(true), "on"),
+            (Some(false), "off"),
+            (Some(false), "off"),
+        ] {
+            let identity =
+                on.map_or_else(|| identity.clone(), |on| automatic_identity(&identity, on));
+            let context = virtual_context(&identity, &[0]);
+            contexts.insert(context.clone());
+            let action = on.and_then(|on| crate::plugin_state_triggers::Evaluator::branch(key, on));
+            let step = action.as_ref().map_or(&key.steps[0], |a| &a.steps[0]);
+            let Step::PluginAction {
+                plugin,
+                action,
+                settings,
+                ..
+            } = step
+            else {
+                panic!("expected plugin action")
+            };
+            manager
+                .tx
+                .send(Request::Virtual(Visible {
+                    context: context.clone(),
+                    plugin: plugin.clone(),
+                    action: action.clone(),
+                    index: 0,
+                    settings: settings.clone(),
+                    state: 0,
+                }))
+                .unwrap();
+            let deadline = Instant::now() + Duration::from_secs(15);
+            loop {
+                match manager
+                    .rx
+                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                    .expect("host response")
+                {
+                    Reply::Message(_, message)
+                        if message["event"] == "setTitle" && message["context"] == context =>
+                    {
+                        assert_eq!(message["payload"]["title"], mode);
+                        break;
+                    }
+                    Reply::Error(_, error) => panic!("host error: {error}"),
+                    _ => {}
+                }
+            }
+        }
+        assert_eq!(contexts.len(), 3);
+    }
+
     #[test]
     fn plugin_block_sync_appears_once_without_prior_context() {
         use crate::model::Step;
