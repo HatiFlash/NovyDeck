@@ -7312,10 +7312,9 @@ impl App {
                         trigger.key,
                         on,
                     ));
-                    action.runtime_id = Some(crate::engine::identity(
-                        &trigger.profile,
-                        &trigger.page,
-                        trigger.key,
+                    action.runtime_id = Some(crate::plugin_runtime::automatic_identity(
+                        &crate::engine::identity(&trigger.profile, &trigger.page, trigger.key),
+                        on,
                     ));
                     Some(action)
                 })

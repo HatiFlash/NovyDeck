@@ -205,6 +205,10 @@ impl Evaluator {
             return None;
         }
         action.plugin = None;
+        // This is a transient action, not the configured key: direct and block
+        // display sources belong to the original manual path. Even a matching
+        // index in this flattened branch is not necessarily the same source.
+        action.plugin_state = None;
         Some(action)
     }
 }
@@ -347,6 +351,45 @@ mod tests {
             .unwrap()
             .get("automatic_steps")
             .is_none());
+    }
+
+    #[test]
+    fn branch_drops_sources_removed_by_auto_execution_before_validation() {
+        use crate::model::{Config, PluginBinding, PluginStateTarget};
+        let (_, mut key, _, _) = fixture();
+        key.automatic_steps = Some(key.steps.clone());
+        key.steps = vec![Step::Delay { ms: 42 }];
+        key.plugin = Some(PluginBinding {
+            plugin: "fixture".into(),
+            action: "fixture.action".into(),
+            settings: json!({}),
+            state: 0,
+        });
+        for target in [
+            PluginStateTarget::Direct,
+            PluginStateTarget::Block { path: vec![0] },
+        ] {
+            if matches!(target, PluginStateTarget::Block { .. }) {
+                key.steps = vec![Step::PluginAction {
+                    plugin: "fixture".into(),
+                    action: "fixture.action".into(),
+                    settings: json!({}),
+                    label: String::new(),
+                }];
+            }
+            key.plugin_state = Some(target);
+            assert!(crate::plugin_state_display::target_valid(
+                &key,
+                key.plugin_state.as_ref().unwrap()
+            ));
+            let branch = Evaluator::branch(&key, true).unwrap();
+            assert!(branch.plugin_state.is_none());
+            assert!(crate::model::validate_key(&branch, &Config::default()).is_ok());
+        }
+        assert!(
+            key.plugin_state.is_some(),
+            "source on the original key is retained"
+        );
     }
 
     #[test]
