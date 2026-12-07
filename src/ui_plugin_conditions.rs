@@ -362,9 +362,9 @@ pub(super) fn edit_plugin_state_condition(
                 changed = true;
             }
             ui.horizontal(|ui| {
-                if ui.selectable_value(&mut b, true, tr("Vrai")).changed()
-                    || ui.selectable_value(&mut b, false, tr("Faux")).changed()
-                {
+                let true_changed = ui.selectable_value(&mut b, true, tr("Vrai")).changed();
+                let false_changed = ui.selectable_value(&mut b, false, tr("Faux")).changed();
+                if true_changed || false_changed {
                     *value = Value::Bool(b);
                     changed = true;
                 }
