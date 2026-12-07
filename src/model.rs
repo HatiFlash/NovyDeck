@@ -792,6 +792,9 @@ pub struct Key {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin: Option<PluginBinding>,
     pub steps: Vec<Step>,
+    /// Optional separate automatic rule; `steps` remains the short-press action.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub automatic_steps: Option<Vec<Step>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state_display: Option<StateDisplay>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -804,6 +807,9 @@ pub struct Key {
     pub runtime_badge: Option<String>,
     #[serde(skip)]
     pub runtime_id: Option<String>,
+    /// Ephemeral completion correlation for a plugin-state automatic action.
+    #[serde(skip)]
+    pub runtime_auto: Option<(String, String, usize, bool)>,
 }
 fn is_zero_u32(value: &u32) -> bool {
     *value == 0
@@ -823,12 +829,14 @@ impl Default for Key {
             icon_scale: 100,
             plugin: None,
             steps: vec![],
+            automatic_steps: None,
             state_display: None,
             plugin_state: None,
             long_steps: vec![],
             display_kind: None,
             runtime_badge: None,
             runtime_id: None,
+            runtime_auto: None,
         }
     }
 }

@@ -32,9 +32,9 @@ fn dependencies(condition: &Condition, out: &mut HashSet<StateKey>) {
     }
 }
 
-/// Only an unambiguous top-level Si… sinon may drive a protected automatic action.
+/// A separate automatic rule never runs on a physical press. Legacy keys retain their rule.
 fn rule(key: &Key) -> Option<(&Condition, &[Step], &[Step])> {
-    match key.steps.as_slice() {
+    match key.automatic_steps.as_deref().unwrap_or(&key.steps) {
         [Step::IfCondition {
             condition,
             then_steps,
@@ -52,6 +52,9 @@ struct Slot {
     pending: Option<Instant>,
     decision: Option<bool>,
     auto_on: bool,
+    in_flight: Option<bool>,
+    manual_generation: u64,
+    dispatched_generation: u64,
 }
 
 /// No trigger event is emitted for a manual key press or for an OLED state change.
@@ -124,21 +127,31 @@ impl Evaluator {
             .evaluate_tri_state(&BTreeMap::new(), registry, now, Some(&mut slot.tracker))
             .unwrap_or(TriState::Unknown);
         // Evaluate again on monotonic ticks so forSeconds and freshness expiry cannot be missed.
+        // A running action has no confirmed effect yet; do not queue an opposing action.
+        if slot.in_flight.is_some() {
+            return None;
+        }
         match decision {
             TriState::True if slot.decision != Some(true) => {
                 slot.decision = Some(true);
-                slot.auto_on = true;
+                slot.in_flight = Some(true);
+                slot.dispatched_generation = slot.manual_generation;
                 Some(true)
             }
             TriState::False if slot.decision != Some(false) => {
                 slot.decision = Some(false);
-                let was_on = slot.auto_on;
-                slot.auto_on = false;
-                was_on.then_some(false)
+                if slot.auto_on {
+                    slot.in_flight = Some(false);
+                    slot.dispatched_generation = slot.manual_generation;
+                    Some(false)
+                } else {
+                    None
+                }
             }
             TriState::Unknown if slot.auto_on => {
                 slot.decision = None;
-                slot.auto_on = false;
+                slot.in_flight = Some(false);
+                slot.dispatched_generation = slot.manual_generation;
                 Some(false)
             }
             TriState::Unknown => {
@@ -149,10 +162,45 @@ impl Evaluator {
         }
     }
 
+    /// Completion, not dispatch, establishes ownership. Failed ON cannot cause an OFF.
+    pub fn finished(&mut self, profile: &str, page: &str, index: usize, on: bool, ok: bool) {
+        let Some(slot) = self
+            .slots
+            .get_mut(&(profile.to_owned(), page.to_owned(), index))
+        else {
+            return;
+        };
+        if slot.in_flight != Some(on) {
+            return;
+        }
+        slot.in_flight = None;
+        if slot.dispatched_generation != slot.manual_generation {
+            return;
+        }
+        if ok {
+            slot.auto_on = on;
+        } else if !on {
+            // Retry an OFF that failed while still owning the ON.
+            slot.decision = None;
+        }
+    }
+
+    /// Never claim ownership of a manual OLED toggle: later automatic OFF must not undo it.
+    pub fn manual_press(&mut self, profile: &str, page: &str, index: usize) {
+        if let Some(slot) = self
+            .slots
+            .get_mut(&(profile.to_owned(), page.to_owned(), index))
+        {
+            slot.manual_generation = slot.manual_generation.wrapping_add(1);
+            slot.auto_on = false;
+        }
+    }
+
     pub fn branch(key: &Key, on: bool) -> Option<Key> {
         let (_, then_steps, else_steps) = rule(key)?;
         let mut action = key.clone();
         action.steps = if on { then_steps } else { else_steps }.to_vec();
+        action.automatic_steps = None;
         if action.steps.is_empty() {
             return None;
         }
@@ -226,6 +274,7 @@ mod tests {
             e.tick(&trigger, &key, &reg, t + Duration::from_millis(1200)),
             Some(true)
         );
+        e.finished("profile", "", 0, true, true);
         assert_eq!(
             e.tick(&trigger, &key, &reg, t + Duration::from_millis(1250)),
             None
@@ -268,5 +317,78 @@ mod tests {
         assert!(deps.contains(&StateKey::new("pc", "idle", "")));
         key.steps.push(Step::Delay { ms: 1 });
         assert!(Evaluator::branch(&key, true).is_none());
+    }
+
+    #[test]
+    fn separate_automatic_rule_preserves_manual_json_and_branch() {
+        let (_, mut key, _, _) = fixture();
+        let automatic = key.steps.clone();
+        key.steps = vec![Step::Delay { ms: 42 }];
+        key.automatic_steps = Some(automatic);
+        let encoded = serde_json::to_value(&key).unwrap();
+        assert_eq!(encoded["steps"][0]["ms"], 42);
+        assert_eq!(encoded["automatic_steps"][0]["type"], "if_condition");
+        let decoded: Key = serde_json::from_value(encoded).unwrap();
+        assert!(matches!(decoded.steps.as_slice(), [Step::Delay { ms: 42 }]));
+        assert!(matches!(
+            Evaluator::branch(&decoded, true).unwrap().steps.as_slice(),
+            [Step::Delay { ms: 1 }]
+        ));
+        assert!(Evaluator::branch(&decoded, false)
+            .unwrap()
+            .automatic_steps
+            .is_none());
+        let legacy: Key = serde_json::from_value(
+            json!({"label":"", "color":[35,44,60], "image":"", "repeat":1, "steps":[]}),
+        )
+        .unwrap();
+        assert!(legacy.automatic_steps.is_none());
+        assert!(serde_json::to_value(legacy)
+            .unwrap()
+            .get("automatic_steps")
+            .is_none());
+    }
+
+    #[test]
+    fn failed_on_and_manual_press_never_produce_spurious_off() {
+        let (trigger, mut key, mut reg, t) = fixture();
+        key.automatic_steps = Some(key.steps.clone());
+        key.steps = vec![Step::Delay { ms: 42 }];
+        if let Some(
+            [Step::IfCondition {
+                condition: Condition::PluginState { for_seconds, .. },
+                ..
+            }],
+        ) = key.automatic_steps.as_mut().map(Vec::as_mut_slice)
+        {
+            *for_seconds = 0;
+        }
+        reg.mark_connected("pc");
+        let publish = |reg: &mut PluginStateRegistry, value: serde_json::Value, at: Instant| {
+            let msg = json!({"event":"setPluginState","payload":{
+                "key":"idle","instance":"","status":"known","value":value,
+                "observedAt":"2026-12-06T21:40:00Z"}});
+            let utc = crate::plugin_states::parse_rfc3339_utc_secs("2026-12-06T21:40:00Z").unwrap();
+            reg.handle_set_plugin_state("pc", &msg, at, utc);
+        };
+        let mut e = Evaluator::default();
+        assert_eq!(e.tick(&trigger, &key, &reg, t), None); // initial unknown
+        publish(&mut reg, json!(300), t);
+        assert_eq!(e.tick(&trigger, &key, &reg, t), None);
+        assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE), Some(true));
+        publish(&mut reg, json!(0), t + COALESCE);
+        assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE), None); // pending ON
+        e.finished("profile", "", 0, true, false);
+        assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE * 2), None);
+        publish(&mut reg, json!(300), t + COALESCE * 3);
+        assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE * 3), None);
+        assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE * 4), Some(true));
+        e.finished("profile", "", 0, true, true);
+        e.manual_press("profile", "", 0);
+        publish(&mut reg, json!(0), t + COALESCE * 5);
+        assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE * 5), None);
+        assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE * 6), None);
+        reg.mark_disconnected("pc");
+        assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE * 7), None);
     }
 }

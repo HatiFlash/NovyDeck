@@ -75,6 +75,9 @@ fn config_states(config: &Config) -> StateSubscriptions {
                 condition_states(&display.condition, &mut out);
             }
             step_states(&key.steps, &mut out);
+            if let Some(automatic_steps) = &key.automatic_steps {
+                step_states(automatic_steps, &mut out);
+            }
             step_states(&key.long_steps, &mut out);
         }
     }
