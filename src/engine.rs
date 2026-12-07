@@ -208,6 +208,17 @@ fn hold_keys(
     Ok(())
 }
 const MAX_PENDING: usize = 5;
+fn finish_automation(tx: &Sender<Event>, key: &Key, ok: bool) {
+    if let Some((profile, page, index, on)) = &key.runtime_auto {
+        let _ = tx.send(Event::PluginAutomationFinished {
+            profile: profile.clone(),
+            page: page.clone(),
+            index: *index,
+            on: *on,
+            ok,
+        });
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PressDecision {
     Start,
@@ -266,9 +277,12 @@ impl Engine {
     }
     pub fn stop(&self) {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        state.queue.clear();
+        let evicted: Vec<_> = state.queue.drain(..).collect();
         self.cancel.store(true, Ordering::SeqCst);
         drop(state);
+        for (key, ..) in &evicted {
+            finish_automation(&self.tx, key, false);
+        }
         if let Err(e) = release_held(&self.held) {
             let _ = self.tx.send(Event::Log(format!("{e:#}")));
         }
@@ -277,11 +291,17 @@ impl Engine {
         at > *self.last_finished.lock().unwrap_or_else(|e| e.into_inner())
             + Duration::from_millis(150)
     }
-    pub fn start(&self, key: Key, dry: bool, initial_delay: u64, obs: crate::model::ObsSettings) {
-        self.start_inner(key, dry, initial_delay, obs, false);
+    pub fn start(
+        &self,
+        key: Key,
+        dry: bool,
+        initial_delay: u64,
+        obs: crate::model::ObsSettings,
+    ) -> bool {
+        self.start_inner(key, dry, initial_delay, obs, false)
     }
     pub fn start_workshop(&self, key: Key, dry: bool, obs: crate::model::ObsSettings) {
-        self.start_inner(key, dry, 0, obs, true);
+        let _ = self.start_inner(key, dry, 0, obs, true);
     }
     fn start_inner(
         &self,
@@ -290,7 +310,7 @@ impl Engine {
         initial_delay: u64,
         obs: crate::model::ObsSettings,
         workshop: bool,
-    ) {
+    ) -> bool {
         let now = Instant::now();
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let id = key
@@ -309,23 +329,16 @@ impl Engine {
             key.debounce_ms,
         );
         match decision {
-            PressDecision::Ignore => {
-                let _ = self.tx.send(Event::Log(
-                    "Macro déjà en cours : nouvel appui ignoré".into(),
-                ));
-                return;
-            }
-            PressDecision::Debounced => {
-                let _ = self
-                    .tx
-                    .send(Event::Log("Appui ignoré : anti-rebond actif".into()));
-                return;
-            }
-            PressDecision::Full => {
-                let _ = self
-                    .tx
-                    .send(Event::Log("File d'attente pleine (5 macros)".into()));
-                return;
+            PressDecision::Ignore | PressDecision::Debounced | PressDecision::Full => {
+                drop(state);
+                let message = match decision {
+                    PressDecision::Ignore => "Macro déjà en cours : nouvel appui ignoré",
+                    PressDecision::Debounced => "Appui ignoré : anti-rebond actif",
+                    _ => "File d'attente pleine (5 macros)",
+                };
+                let _ = self.tx.send(Event::Log(message.into()));
+                finish_automation(&self.tx, &key, false);
+                return false;
             }
             _ => {}
         }
@@ -334,15 +347,19 @@ impl Engine {
         }
         state.presses.insert(id, now);
         if decision == PressDecision::Restart {
-            state.queue.clear();
+            let evicted: Vec<_> = state.queue.drain(..).collect();
             self.cancel.store(true, Ordering::SeqCst);
             state
                 .queue
                 .push_back((key, dry, initial_delay, obs, workshop));
+            drop(state);
+            for (key, ..) in &evicted {
+                finish_automation(&self.tx, key, false);
+            }
             let _ = self
                 .tx
                 .send(Event::Log("Macro relancée après interruption".into()));
-            return;
+            return true;
         }
         if decision == PressDecision::Queue {
             state
@@ -352,7 +369,7 @@ impl Engine {
                 "Macro en attente ({}/5)",
                 state.queue.len()
             )));
-            return;
+            return true;
         }
         self.running.store(true, Ordering::SeqCst);
         self.cancel.store(false, Ordering::SeqCst);
@@ -404,15 +421,7 @@ impl Engine {
                     run(&key, dry, &cancel, &tx, &obs, foreground.as_ref(), &held)
                 }));
                 drop(cleanup);
-                if let Some((profile, page, index, on)) = &key.runtime_auto {
-                    let _ = tx.send(Event::PluginAutomationFinished {
-                        profile: profile.clone(),
-                        page: page.clone(),
-                        index: *index,
-                        on: *on,
-                        ok: matches!(&result, Ok(Ok(()))),
-                    });
-                }
+                finish_automation(&tx, &key, matches!(&result, Ok(Ok(()))));
                 let message = match result {
                     Ok(Ok(())) => "Macro terminée".into(),
                     Ok(Err(e)) => format!("Macro arrêtée : {e}"),
@@ -442,6 +451,7 @@ impl Engine {
                 }
             }
         });
+        true
     }
 }
 impl Drop for Engine {
@@ -711,6 +721,62 @@ mod execution_decision_tests {
             press_decision(Some(RunMode::Restart), true, 0, Some(0), 100),
             Debounced
         );
+    }
+
+    fn auto_key(mode: RunMode, index: usize) -> Key {
+        let mut key = Key::default();
+        key.run_mode = Some(mode);
+        key.runtime_id = Some(format!("auto-{index}"));
+        key.runtime_auto = Some(("profile".into(), "page".into(), index, true));
+        key.steps = vec![Step::Delay { ms: 1 }];
+        key
+    }
+
+    fn finished(rx: &std::sync::mpsc::Receiver<Event>) -> Vec<(usize, bool)> {
+        rx.try_iter()
+            .filter_map(|event| match event {
+                Event::PluginAutomationFinished { index, ok, .. } => Some((index, ok)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn rejected_automatic_ignore_debounce_full_finishes_once() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let engine = Engine::new(tx);
+        engine.running.store(true, Ordering::SeqCst);
+        assert!(!engine.start(auto_key(RunMode::Ignore, 0), true, 0, Default::default()));
+        let mut debounce = auto_key(RunMode::Queue, 1);
+        debounce.debounce_ms = 1000;
+        engine
+            .state
+            .lock()
+            .unwrap()
+            .presses
+            .insert(debounce.runtime_id.clone().unwrap(), Instant::now());
+        assert!(!engine.start(debounce, true, 0, Default::default()));
+        for index in 2..(2 + MAX_PENDING) {
+            assert!(engine.start(auto_key(RunMode::Queue, index), true, 0, Default::default()));
+        }
+        assert!(!engine.start(auto_key(RunMode::Queue, 7), true, 0, Default::default()));
+        assert_eq!(finished(&rx), vec![(0, false), (1, false), (7, false)]);
+        engine.stop();
+        assert_eq!(finished(&rx).len(), MAX_PENDING);
+    }
+
+    #[test]
+    fn restart_and_stop_finish_evicted_automatic_jobs_once() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let engine = Engine::new(tx);
+        engine.running.store(true, Ordering::SeqCst);
+        assert!(engine.start(auto_key(RunMode::Queue, 0), true, 0, Default::default()));
+        assert!(engine.start(auto_key(RunMode::Restart, 1), true, 0, Default::default()));
+        assert_eq!(finished(&rx), vec![(0, false)]);
+        engine.stop();
+        assert_eq!(finished(&rx), vec![(1, false)]);
+        engine.stop();
+        assert!(finished(&rx).is_empty());
     }
 }
 #[cfg(test)]

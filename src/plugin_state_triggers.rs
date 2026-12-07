@@ -393,6 +393,38 @@ mod tests {
     }
 
     #[test]
+    fn invalid_branch_completion_releases_in_flight_without_unknown_off() {
+        let (trigger, mut key, mut reg, t) = fixture();
+        if let Step::IfCondition {
+            condition: Condition::PluginState { for_seconds, .. },
+            ..
+        } = &mut key.steps[0]
+        {
+            *for_seconds = 0;
+        }
+        // A stale saved branch can fail runtime validation even when the rule matches.
+        key.title_size = 0;
+        reg.mark_connected("pc");
+        let message = json!({"event":"setPluginState","payload":{
+            "key":"idle","instance":"","status":"known","value":300,
+            "observedAt":"2026-12-06T21:40:00Z"}});
+        let utc = crate::plugin_states::parse_rfc3339_utc_secs("2026-12-06T21:40:00Z").unwrap();
+        reg.handle_set_plugin_state("pc", &message, t, utc);
+        let mut evaluator = Evaluator::default();
+        assert_eq!(evaluator.tick(&trigger, &key, &reg, t), None);
+        assert_eq!(
+            evaluator.tick(&trigger, &key, &reg, t + COALESCE),
+            Some(true)
+        );
+        let branch = Evaluator::branch(&key, true).unwrap();
+        assert!(crate::model::validate_key(&branch, &crate::model::Config::default()).is_err());
+        evaluator.finished("profile", "", 0, true, false);
+        reg.mark_disconnected("pc");
+        assert_eq!(evaluator.tick(&trigger, &key, &reg, t + COALESCE * 2), None);
+        assert_eq!(evaluator.tick(&trigger, &key, &reg, t + COALESCE * 3), None);
+    }
+
+    #[test]
     fn failed_on_and_manual_press_never_produce_spurious_off() {
         let (trigger, mut key, mut reg, t) = fixture();
         key.automatic_steps = Some(key.steps.clone());
