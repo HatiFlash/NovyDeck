@@ -10,6 +10,12 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Check tag, package version and release notes
+        shell: pwsh
+        run: |
+          $package = (cargo metadata --no-deps --format-version 1 --locked | ConvertFrom-Json).packages | Where-Object name -eq 'novydeck'
+          if ("${{ github.ref_name }}" -cne "v$($package.version)") { throw "Tag does not match Cargo.toml version $($package.version)" }
+          if (-not (Test-Path "docs/RELEASE-$($package.version).md")) { throw "Missing release notes for $($package.version)" }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
@@ -60,6 +66,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $notes = "docs/RELEASE-$env:VERSION.md"
-          if (-not (Test-Path $notes)) { $notes = "README.md" }
           gh release create "${{ github.ref_name }}" (Get-ChildItem dist -File).FullName --title "NovyDeck $env:VERSION" --notes-file $notes --verify-tag --draft
           # S-01 : brouillon ; le mainteneur ajoute NovyDeck-$env:VERSION-Setup.exe.sig (Ed25519, clé hors GitHub) puis publie.
