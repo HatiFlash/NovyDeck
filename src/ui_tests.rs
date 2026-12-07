@@ -5240,7 +5240,7 @@ fn plugin_state_condition_workshop_ui_and_live_preview() {
         author: "NovyDeck".into(),
         icon: None,
         folder: PathBuf::from("."),
-        runtime: Runtime::Native(PathBuf::from("pcactivity.exe")),
+        runtime: Runtime::Exe(PathBuf::from("pcactivity.exe")),
         actions: vec![],
         inspector: None,
         node_version: None,
