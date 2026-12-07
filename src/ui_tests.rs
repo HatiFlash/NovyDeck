@@ -989,6 +989,99 @@ fn workshop_journal_starts_closed_and_opens_on_injected_events() {
 }
 
 #[test]
+fn workshop_paths_save_reload_without_changing_other_keys() {
+    let size = vec2(1366.0, 768.0);
+    let mut h = Harness::new();
+    h.app.show_workflow = true;
+    h.app.config.keys_mut()[0].steps = vec![Step::Delay { ms: 42 }];
+    h.app.config.keys_mut()[1].steps = vec![Step::Delay { ms: 77 }];
+    let untouched = serde_json::to_value(&h.app.config.keys()[1]).unwrap();
+    let output = h.warm(size);
+    assert!(text_position(&output.shapes, "À l'appui").is_some());
+    assert_eq!(
+        h.ctx
+            .data(|d| d.get_temp::<bool>(egui::Id::new("workshop_automatic_path"))),
+        Some(false)
+    );
+    h.click(
+        size,
+        text_position(&output.shapes, "Automatiquement").unwrap(),
+    );
+    assert_eq!(
+        h.ctx
+            .data(|d| d.get_temp::<bool>(egui::Id::new("workshop_automatic_path"))),
+        Some(true)
+    );
+    assert!(super::extras::workshop_steps(&h.app.config.keys()[0], true).is_empty());
+    super::extras::workshop_steps_mut(&mut h.app.config.keys_mut()[0], true)
+        .push(Step::Delay { ms: 93 });
+    assert!(matches!(
+        h.app.config.keys()[0].steps.as_slice(),
+        [Step::Delay { ms: 42 }]
+    ));
+    let output = h.warm(size);
+    h.click(size, text_position(&output.shapes, "Enregistrer").unwrap());
+    let saved = store::load(&h.app.path).unwrap();
+    assert!(matches!(
+        saved.keys()[0].steps.as_slice(),
+        [Step::Delay { ms: 42 }]
+    ));
+    assert!(matches!(
+        saved.keys()[0].automatic_steps.as_deref(),
+        Some([Step::Delay { ms: 93 }])
+    ));
+    assert_eq!(serde_json::to_value(&saved.keys()[1]).unwrap(), untouched);
+    let output = h.warm(size);
+    h.click(size, text_position(&output.shapes, "À l'appui").unwrap());
+    assert_eq!(
+        h.ctx
+            .data(|d| d.get_temp::<bool>(egui::Id::new("workshop_automatic_path"))),
+        Some(false)
+    );
+    assert!(matches!(
+        super::extras::workshop_steps(&h.app.config.keys()[0], false),
+        [Step::Delay { ms: 42 }]
+    ));
+}
+
+#[test]
+fn physical_press_runs_manual_steps_without_automatic_steps() {
+    let mut h = Harness::new();
+    h.app.config.keys_mut()[0].steps = vec![Step::Delay { ms: 1 }];
+    h.app.config.keys_mut()[0].automatic_steps = Some(vec![Step::Delay { ms: 5000 }]);
+    h.app.applied = h.app.config.clone();
+    h.app.gate.enabled = true;
+    h.app.gate.connected = true;
+    let revision = h.app.gate.request_apply();
+    h.app.gate.applied(revision);
+    let (tx, rx) = mpsc::channel();
+    h.app.engine = Engine::new(tx.clone());
+    h.app.events = rx;
+    tx.send(Event::Key(0, Instant::now())).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < deadline {
+        h.app.events();
+        if h.app
+            .logs
+            .iter()
+            .any(|line| line.contains("Macro terminée"))
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        h.app
+            .logs
+            .iter()
+            .any(|line| line.contains("Macro terminée")),
+        "manual press must not wait for the five-second automatic step: {:?}",
+        h.app.logs
+    );
+    assert!(!h.app.engine.running.load(Ordering::SeqCst));
+}
+
+#[test]
 fn workshop_real_run_requires_explicit_confirmation() {
     let size = vec2(1366.0, 768.0);
     let mut h = Harness::new();
