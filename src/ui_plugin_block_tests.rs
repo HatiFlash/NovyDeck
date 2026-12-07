@@ -125,7 +125,7 @@ fn autosave_validation_failure_is_visible_and_retains_dirty_draft() {
 #[test]
 fn repeated_identical_inspector_settings_do_not_restart_autosave_debounce() {
     let (mut h, plugin, _) = setup();
-    h.app.block_inspector_open(vec![0]);
+    h.app.block_inspector_open(vec![0], false);
     let context = h.app.block_inspector.as_ref().unwrap().context.clone();
     let message =
         serde_json::json!({"event":"setSettings","context":context,"payload":{"mode":"on"}});
@@ -159,7 +159,7 @@ fn same_action_different_settings_reorder_and_profile_replacement_invalidate_ses
             *label = "Identical label".into();
         }
     }
-    h.app.block_inspector_open(vec![0]);
+    h.app.block_inspector_open(vec![0], false);
     let old = h.app.block_inspector.as_ref().unwrap().context.clone();
     h.app.config.keys_mut()[0].steps.swap(0, 1);
     let before = h.app.config.keys()[0].steps.clone();
@@ -169,7 +169,7 @@ fn same_action_different_settings_reorder_and_profile_replacement_invalidate_ses
     );
     assert!(h.app.block_inspector.is_none());
     assert_eq!(h.app.config.keys()[0].steps, before);
-    h.app.block_inspector_open(vec![0]);
+    h.app.block_inspector_open(vec![0], false);
     let old = h.app.block_inspector.as_ref().unwrap().context.clone();
     h.app.config.profiles[0].name = "Replacement profile".into();
     h.app.plugin_message(
@@ -184,7 +184,7 @@ fn same_action_different_settings_reorder_and_profile_replacement_invalidate_ses
 fn own_settings_refresh_signature_but_malformed_action_cannot_write() {
     let (mut h, plugin, action) = setup();
     let applied = h.app.applied.clone();
-    h.app.block_inspector_open(vec![0]);
+    h.app.block_inspector_open(vec![0], false);
     let context = h.app.block_inspector.as_ref().unwrap().context.clone();
     h.app.plugin_message(
         &plugin,
@@ -210,7 +210,7 @@ fn own_settings_refresh_signature_but_malformed_action_cannot_write() {
 #[test]
 fn valid_block_inspectors_preserve_global_settings_protocol() {
     let (mut h, plugin, _) = setup();
-    h.app.block_inspector_open(vec![0]);
+    h.app.block_inspector_open(vec![0], false);
     let context = h.app.block_inspector.as_ref().unwrap().context.clone();
     h.app.plugin_message(&plugin,&serde_json::json!({"event":"setGlobalSettings","context":context,"payload":{"test_global":17}}));
     let data: serde_json::Value = serde_json::from_slice(
@@ -230,7 +230,7 @@ fn valid_block_inspectors_preserve_global_settings_protocol() {
 #[test]
 fn stale_sessions_never_write_new_block_after_reorder_or_remove() {
     let (mut h, plugin, _) = setup();
-    h.app.block_inspector_open(vec![0]);
+    h.app.block_inspector_open(vec![0], false);
     let old = h.app.block_inspector.as_ref().unwrap().context.clone();
     h.app.config.keys_mut()[0].steps.swap(0, 1);
     h.app.plugin_message(
@@ -242,7 +242,7 @@ fn stale_sessions_never_write_new_block_after_reorder_or_remove() {
         .steps
         .iter()
         .all(|s| matches!(s,Step::PluginAction {settings,..} if settings==&serde_json::json!({}))));
-    h.app.block_inspector_open(vec![0]);
+    h.app.block_inspector_open(vec![0], false);
     let old = h.app.block_inspector.as_ref().unwrap().context.clone();
     h.app.config.keys_mut()[0].steps.remove(0);
     h.app.plugin_message(
@@ -250,7 +250,7 @@ fn stale_sessions_never_write_new_block_after_reorder_or_remove() {
         &serde_json::json!({"event":"setSettings","context":old,"payload":{"count":99}}),
     );
     assert!(h.app.block_inspector.is_none());
-    h.app.block_inspector_open(vec![0]);
+    h.app.block_inspector_open(vec![0], false);
     let old = h.app.block_inspector.as_ref().unwrap().context.clone();
     h.app.selected = 1;
     h.app.plugin_message(
@@ -345,7 +345,7 @@ fn googlehome_control_settings_persist_across_reload_and_keep_neighbour_targets(
     assert!(
         matches!(&h.app.config.keys()[0].steps[0], Step::PluginAction {settings,..} if settings == &serde_json::json!({}))
     );
-    h.app.block_inspector_open(vec![0]);
+    h.app.block_inspector_open(vec![0], false);
     let context = h
         .app
         .block_inspector
@@ -388,7 +388,7 @@ fn googlehome_control_settings_persist_across_reload_and_keep_neighbour_targets(
 
     // Mode change via the same setSettings path keeps targets/scope untouched.
     // Reopen the block inspector after the UI preview, as a user would.
-    h.app.block_inspector_open(vec![0]);
+    h.app.block_inspector_open(vec![0], false);
     let session = h
         .app
         .block_inspector
