@@ -3384,10 +3384,12 @@ impl App {
             egui::ComboBox::from_id_salt("automatic_trigger_kind").selected_text(match self.trigger_kind.as_str() {
                 "app_open" => crate::i18n::tr("Ouverture d’application"), "app_close" => crate::i18n::tr("Fermeture d’application"),
                 "clock" => crate::i18n::tr("Heure fixe"), "timer" => crate::i18n::tr("Minuteur"),
-                "audio_connect" => crate::i18n::tr("Branchement audio"), _ => crate::i18n::tr("Débranchement audio"),
+                "audio_connect" => crate::i18n::tr("Branchement audio"),
+                "plugin_state" => crate::i18n::tr("Quand un état de plugin change"),
+                _ => crate::i18n::tr("Débranchement audio"),
             }).show_ui(ui, |ui| {
-                for (kind, label) in [("app_open", "Ouverture d’application"), ("app_close", "Fermeture d’application"), ("clock", "Heure fixe"), ("timer", "Minuteur"), ("audio_connect", "Branchement audio"), ("audio_disconnect", "Débranchement audio")] {
-                    ui.selectable_value(&mut self.trigger_kind, kind.into(), match kind { "app_open" => crate::i18n::tr("Ouverture d’application"), "app_close" => crate::i18n::tr("Fermeture d’application"), "clock" => crate::i18n::tr("Heure fixe"), "timer" => crate::i18n::tr("Minuteur"), "audio_connect" => crate::i18n::tr("Branchement audio"), _ => crate::i18n::tr("Débranchement audio") });
+                for (kind, _label) in [("app_open", "Ouverture d’application"), ("app_close", "Fermeture d’application"), ("clock", "Heure fixe"), ("timer", "Minuteur"), ("audio_connect", "Branchement audio"), ("audio_disconnect", "Débranchement audio"), ("plugin_state", "Quand un état de plugin change")] {
+                    ui.selectable_value(&mut self.trigger_kind, kind.into(), match kind { "app_open" => crate::i18n::tr("Ouverture d’application"), "app_close" => crate::i18n::tr("Fermeture d’application"), "clock" => crate::i18n::tr("Heure fixe"), "timer" => crate::i18n::tr("Minuteur"), "audio_connect" => crate::i18n::tr("Branchement audio"), "plugin_state" => crate::i18n::tr("Quand un état de plugin change"), _ => crate::i18n::tr("Débranchement audio") });
                 }
             });
             match self.trigger_kind.as_str() {
@@ -3404,13 +3406,20 @@ impl App {
                         }
                     });
                 },
+                "plugin_state" => {
+                    ui.label(crate::i18n::tr("S’abonne aux états de plugins utilisés dans les blocs « Si… sinon » de la touche."));
+                },
                 _ => {
                     ui.horizontal(|ui| { ui.label(if self.trigger_kind.starts_with("app_") { crate::i18n::tr("Nom .exe") } else { crate::i18n::tr("Nom contient") }); ui.text_edit_singleline(&mut self.trigger_value); });
                     if self.trigger_kind.starts_with("audio_") { ui.checkbox(&mut self.trigger_input, crate::i18n::tr("Périphérique d’entrée (microphone)")); }
                 }
             }
             if ui.add(crate::theme::secondary_button(crate::i18n::trf("Ajouter → touche {key} (profil et page actuels)", &[("key", &(format!("{:02}",key+1)))] ))).clicked() {
-                let trigger = crate::desktop::Trigger { profile: name.clone(), page: page.clone(), key, keys: String::new(), kind: self.trigger_kind.clone(), value: self.trigger_value.clone(), days: self.trigger_days.clone(), minutes: self.trigger_minutes, input: self.trigger_input, legacy_ha: None };
+                let trigger = if self.trigger_kind == "plugin_state" {
+                    crate::desktop::Trigger { profile: name.clone(), page: page.clone(), key, keys: String::new(), kind: "plugin_state".into(), value: String::new(), days: Vec::new(), minutes: 0, input: false, legacy_ha: None }
+                } else {
+                    crate::desktop::Trigger { profile: name.clone(), page: page.clone(), key, keys: String::new(), kind: self.trigger_kind.clone(), value: self.trigger_value.clone(), days: self.trigger_days.clone(), minutes: self.trigger_minutes, input: self.trigger_input, legacy_ha: None }
+                };
                 if let Err(e) = trigger.validate() { self.fail(crate::i18n::trf("Déclencheur : {e}", &[("e", &(e))] )); }
                 else if self.preferences.triggers.len() >= 256 { self.fail(crate::i18n::tr("256 déclencheurs maximum").into()); }
                 else { self.preferences.triggers.push(trigger); changed = true; }

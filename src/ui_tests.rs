@@ -5222,3 +5222,257 @@ fn app_volume_hold_ui_toggle_rules_and_legacy_keys() {
     let out = h.warm(size);
     assert!(text_position(&out.shapes, "Maintenir pour ajuster progressivement").is_none());
 }
+
+#[test]
+fn plugin_state_condition_workshop_ui_and_live_preview() {
+    use crate::conditions::Condition;
+    use crate::plugin_states::{PluginStateDecl, PluginStateLabel, PluginStateType};
+    use crate::plugins::{Plugin, Runtime};
+
+    crate::i18n::set_language("fr");
+    let mut h = Harness::new();
+    let size = vec2(1280.0, 900.0);
+
+    let pc_plugin = Plugin {
+        uuid: "com.novydeck.pcactivity".into(),
+        name: "Activité PC".into(),
+        version: "0.1.0".into(),
+        author: "NovyDeck".into(),
+        icon: None,
+        folder: PathBuf::from("."),
+        runtime: Runtime::Native(PathBuf::from("pcactivity.exe")),
+        actions: vec![],
+        inspector: None,
+        node_version: None,
+        prerequisite: None,
+        applications: vec![],
+        states: vec![
+            PluginStateDecl {
+                key: "input.idle_seconds".into(),
+                value_type: PluginStateType::Number,
+                label: PluginStateLabel {
+                    fr: "Inactivité clavier/souris".into(),
+                    en: "Keyboard/mouse idle".into(),
+                },
+                unit: Some("s".into()),
+                instance_selector: None,
+            },
+            PluginStateDecl {
+                key: "game.fullscreen".into(),
+                value_type: PluginStateType::Bool,
+                label: PluginStateLabel {
+                    fr: "Jeu plein écran".into(),
+                    en: "Fullscreen game".into(),
+                },
+                unit: None,
+                instance_selector: None,
+            },
+        ],
+    };
+    let ha_plugin = Plugin {
+        uuid: "com.novydeck.ha".into(),
+        name: "Home Assistant".into(),
+        version: "1.5.0".into(),
+        author: "NovyDeck".into(),
+        icon: None,
+        folder: PathBuf::from("."),
+        runtime: Runtime::Node(PathBuf::from("index.js")),
+        actions: vec![],
+        inspector: None,
+        node_version: None,
+        prerequisite: None,
+        applications: vec![],
+        states: vec![PluginStateDecl {
+            key: "ha.entity".into(),
+            value_type: PluginStateType::Text,
+            label: PluginStateLabel {
+                fr: "État d'une entité".into(),
+                en: "Entity state".into(),
+            },
+            unit: None,
+            instance_selector: Some("home_assistant_entity".into()),
+        }],
+    };
+    let legacy_plugin = Plugin {
+        uuid: "com.example.legacy".into(),
+        name: "Ancien plugin".into(),
+        version: "1.0.0".into(),
+        author: "Test".into(),
+        icon: None,
+        folder: PathBuf::from("."),
+        runtime: Runtime::Node(PathBuf::from("legacy.js")),
+        actions: vec![],
+        inspector: None,
+        node_version: None,
+        prerequisite: None,
+        applications: vec![],
+        states: vec![],
+    };
+
+    let manager = crate::plugin_runtime::Manager::new_with_config(
+        vec![pc_plugin, ha_plugin, legacy_plugin],
+        None,
+    );
+    let registry = manager.state_registry();
+    h.app.plugins = Some(manager);
+
+    // 1. PC Activity number state: no instance selector, disconnected => unknown preview.
+    h.app.selected = 0;
+    h.app.show_workflow = true;
+    h.app.config.keys_mut()[0].steps = vec![Step::IfCondition {
+        condition: Condition::PluginState {
+            plugin: "com.novydeck.pcactivity".into(),
+            key: "input.idle_seconds".into(),
+            instance: String::new(),
+            op: "greater_equal".into(),
+            value: serde_json::json!(300),
+            for_seconds: 10,
+        },
+        then_steps: vec![],
+        else_steps: vec![],
+    }];
+    h.warm(size);
+    h.ctx
+        .data_mut(|d| d.insert_temp(egui::Id::new("workshop_path"), vec![0_usize]));
+    let out = h.warm(size);
+    assert!(text_position(&out.shapes, "Inactivité clavier/souris (s)").is_some());
+    assert!(text_position(&out.shapes, "Entité / instance").is_none());
+    assert!(text_position(
+        &out.shapes,
+        "Plugin déconnecté : valeur actuellement inconnue."
+    )
+    .is_some());
+    assert!(text_position(&out.shapes, "Aperçu en direct : inconnu").is_some());
+
+    // 2. Connect plugin & publish live state => live preview becomes known & true.
+    {
+        let mut reg = registry.lock().unwrap();
+        reg.mark_connected("com.novydeck.pcactivity");
+        let now = std::time::Instant::now();
+        let observed = "2026-12-06T21:40:00Z";
+        let utc = crate::plugin_states::parse_rfc3339_utc_secs(observed).unwrap();
+        let _ = reg.handle_set_plugin_state(
+            "com.novydeck.pcactivity",
+            &serde_json::json!({
+                "event": "setPluginState",
+                "payload": {
+                    "key": "input.idle_seconds",
+                    "instance": "",
+                    "status": "known",
+                    "value": 320,
+                    "observedAt": observed
+                }
+            }),
+            now,
+            utc,
+        );
+    }
+    // Set for_seconds = 0 so immediate live preview evaluates to True.
+    if let Step::IfCondition {
+        condition: Condition::PluginState { for_seconds, .. },
+        ..
+    } = &mut h.app.config.keys_mut()[0].steps[0]
+    {
+        *for_seconds = 0;
+    }
+    let out = h.warm(size);
+    assert!(text_position(&out.shapes, "Aperçu en direct : 320 s (Vrai)").is_some());
+    if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
+        let dir = PathBuf::from(dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        h.png(size, out, &dir.join("plugin-state-condition.png"));
+    }
+
+    // 3. HA dynamic state + novydeckStateOptions interception.
+    h.app.plugin_message(
+        "com.novydeck.ha",
+        &serde_json::json!({
+            "event": "novydeckStateOptions",
+            "payload": {
+                "key": "ha.entity",
+                "requestId": "opt-1",
+                "options": [{"id": "binary_sensor.presence", "label": "Présence bureau"}]
+            }
+        }),
+    );
+    h.app.config.keys_mut()[0].steps = vec![Step::IfCondition {
+        condition: Condition::PluginState {
+            plugin: "com.novydeck.ha".into(),
+            key: "ha.entity".into(),
+            instance: "binary_sensor.presence".into(),
+            op: "equals".into(),
+            value: serde_json::json!("off"),
+            for_seconds: 0,
+        },
+        then_steps: vec![],
+        else_steps: vec![],
+    }];
+    let out = h.warm(size);
+    assert!(text_position(&out.shapes, "Entité / instance").is_some());
+    assert!(text_position(&out.shapes, "Présence bureau (binary_sensor.presence)").is_some());
+
+    // 4. Missing plugin & legacy plugin messages.
+    h.app.config.keys_mut()[0].steps = vec![Step::IfCondition {
+        condition: Condition::PluginState {
+            plugin: "com.missing.plugin".into(),
+            key: "x".into(),
+            instance: String::new(),
+            op: "equals".into(),
+            value: serde_json::json!(true),
+            for_seconds: 0,
+        },
+        then_steps: vec![],
+        else_steps: vec![],
+    }];
+    let out = h.warm(size);
+    assert!(text_position(&out.shapes, "Plugin absent ou désinstallé.").is_some());
+
+    h.app.config.keys_mut()[0].steps = vec![Step::IfCondition {
+        condition: Condition::PluginState {
+            plugin: "com.example.legacy".into(),
+            key: "x".into(),
+            instance: String::new(),
+            op: "equals".into(),
+            value: serde_json::json!(true),
+            for_seconds: 0,
+        },
+        then_steps: vec![],
+        else_steps: vec![],
+    }];
+    let out = h.warm(size);
+    assert!(text_position(
+        &out.shapes,
+        "Ce plugin est trop ancien ou ne déclare aucun état compatible."
+    )
+    .is_some());
+}
+
+#[test]
+fn plugin_state_trigger_in_desktop_settings() {
+    crate::i18n::set_language("fr");
+    let mut h = Harness::new();
+    let size = vec2(1280.0, 900.0);
+    h.app.selected = 0;
+    h.app.show_desktop_settings = true;
+    h.app.trigger_kind = "plugin_state".into();
+    h.app.trigger_value = "ignored.exe".into();
+    h.app.trigger_minutes = 15;
+    h.app.trigger_input = true;
+    let out = h.warm(size);
+    assert!(text_position(&out.shapes, "Quand un état de plugin change").is_some());
+    let add_pos = text_position(&out.shapes, "Ajouter → touche 01 (profil et page actuels)")
+        .expect("bouton Ajouter déclencheur visible");
+    h.click(size, add_pos);
+    h.warm(size);
+    let trigger = h
+        .app
+        .preferences
+        .triggers
+        .iter()
+        .find(|t| t.kind == "plugin_state")
+        .expect("déclencheur plugin_state ajouté");
+    assert!(trigger.validate().is_ok());
+    assert!(trigger.value.is_empty() && trigger.keys.is_empty() && trigger.days.is_empty());
+    assert_eq!(trigger.minutes, 0);
+    assert!(!trigger.input);
+}
