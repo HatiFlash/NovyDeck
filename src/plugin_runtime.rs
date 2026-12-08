@@ -71,6 +71,21 @@ fn step_states(steps: &[Step], out: &mut StateSubscriptions) {
 fn idle_evictable(id: &str, elapsed: Duration, subscriptions: &StateSubscriptions) -> bool {
     elapsed >= Duration::from_secs(30) && !subscriptions.keys().any(|(plugin, _)| plugin == id)
 }
+/// Arme la minuterie d'arrêt différé de tout hôte devenu non référencé, et la retire pour les
+/// hôtes encore référencés (abonnement de condition ou touche visible).
+fn refresh_idle<'a>(
+    hosts: impl Iterator<Item = &'a String>,
+    referenced: impl Fn(&str) -> bool,
+    idle: &mut HashMap<String, Instant>,
+) {
+    for plugin in hosts {
+        if referenced(plugin) {
+            idle.remove(plugin);
+        } else {
+            idle.entry(plugin.clone()).or_insert_with(Instant::now);
+        }
+    }
+}
 /// Plugins requis par les conditions du profil actif (toutes pages, chemins manuel, automatique
 /// et long). Un profil inactif ne démarre rien.
 fn config_states(config: &Config) -> StateSubscriptions {
@@ -988,13 +1003,14 @@ fn run(
                     }
                     sync_state_subscriptions(&states, &merged, &hosts);
                     subscriptions = next;
-                    for plugin in hosts.keys() {
-                        if subscriptions.keys().any(|(id, _)| id == plugin)
-                            || current.values().any(|v| &v.plugin == plugin)
-                        {
-                            idle.remove(plugin);
-                        }
-                    }
+                    refresh_idle(
+                        hosts.keys(),
+                        |plugin| {
+                            subscriptions.keys().any(|(id, _)| id == plugin)
+                                || current.values().any(|v| v.plugin == plugin)
+                        },
+                        &mut idle,
+                    );
                 }
             }
             Ok(Request::Pause(id, ack, cancelled)) => {
@@ -2740,6 +2756,23 @@ ws.onmessage=e=>{const m=JSON.parse(e.data);
         subs.insert(("p".into(), "k".into()), HashSet::new());
         assert!(!idle_evictable("p", Duration::from_secs(3600), &subs));
         assert!(idle_evictable("q", Duration::from_secs(31), &subs));
+    }
+
+    #[test]
+    fn dereferenced_condition_plugin_gets_an_idle_timer_and_becomes_evictable() {
+        let hosts = vec!["p".to_string()];
+        let mut idle = HashMap::new();
+        refresh_idle(hosts.iter(), |_| true, &mut idle);
+        assert!(idle.is_empty(), "référencé : aucune minuterie");
+        // Condition retirée : plus référencé ni visible.
+        refresh_idle(hosts.iter(), |_| false, &mut idle);
+        let armed = *idle.get("p").expect("minuterie armée");
+        let none = StateSubscriptions::new();
+        assert!(idle_evictable("p", Duration::from_secs(31), &none));
+        assert!(!idle_evictable("p", armed.elapsed(), &none));
+        // Une nouvelle référence annule l'arrêt.
+        refresh_idle(hosts.iter(), |_| true, &mut idle);
+        assert!(idle.is_empty());
     }
 
     #[test]

@@ -109,7 +109,7 @@ fn plugin_choices_menu(
 }
 /// Hauteur maximale d'un menu déroulant : toute la fenêtre moins une marge. Le popup egui est
 /// contraint à l'écran et remonte donc au lieu d'être coupé ; le surplus défile à la molette.
-fn menu_max_height(ctx: &egui::Context) -> f32 {
+pub(super) fn menu_max_height(ctx: &egui::Context) -> f32 {
     (ctx.screen_rect().height() - 40.0).max(120.0)
 }
 /// `menu_button` dont le contenu défile dans la fenêtre au lieu de sortir de l'écran.
@@ -2595,8 +2595,27 @@ impl App {
                 d.remove::<(egui::Pos2, f64)>(egui::Id::new("workshop_float_pos"));
             });
         }
-        let mut insert_at =
-            ctx.data(|d| d.get_temp::<Vec<usize>>(egui::Id::new("workshop_insert_at")));
+        // La cible d'insertion n'est valable que tant que la structure des blocs n'a pas changé
+        // (suppression, déplacement, glisser-déposer, annulation…) : sinon le chemin désignerait
+        // un autre emplacement.
+        let structure_signature = |app: &Self, automatic: bool| {
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            format!(
+                "{:?}",
+                workshop_steps(&app.config.keys()[app.selected], automatic)
+            )
+            .hash(&mut hasher);
+            hasher.finish()
+        };
+        let signature_id = egui::Id::new("workshop_insert_sig");
+        let mut insert_at = ctx
+            .data(|d| d.get_temp::<Vec<usize>>(egui::Id::new("workshop_insert_at")))
+            .filter(|_| {
+                ctx.data(|d| d.get_temp::<u64>(signature_id))
+                    == Some(structure_signature(self, automatic))
+            });
+        let insert_at_loaded = insert_at.clone();
         if !ctx.wants_keyboard_input() {
             if let Some(path) = selection.clone() {
                 let index = *path.last().unwrap();
@@ -3379,9 +3398,18 @@ impl App {
                 d.remove::<(egui::Pos2, f64)>(egui::Id::new("workshop_float_pos"));
             });
         }
+        let signature_after = structure_signature(self, automatic);
+        if insert_at == insert_at_loaded
+            && insert_at.is_some()
+            && ctx.data(|d| d.get_temp::<u64>(signature_id)) != Some(signature_after)
+        {
+            // Structure modifiée pendant cette image sans nouveau clic : cible périmée.
+            insert_at = None;
+        }
         ctx.data_mut(|d| {
             if let Some(path) = insert_at {
                 d.insert_temp(egui::Id::new("workshop_insert_at"), path);
+                d.insert_temp(signature_id, signature_after);
             } else {
                 d.remove::<Vec<usize>>(egui::Id::new("workshop_insert_at"));
             }

@@ -5779,6 +5779,12 @@ fn workshop_add_block_menu_reaches_plugin_actions_on_1024x768() {
     }
     let action = text_position(&output.shapes, "Incrémenter")
         .expect("premier bloc du plugin atteignable dans le menu");
+    // Le menu doit tenir dans l'écran : sa hauteur maximale ne dépasse pas la fenêtre.
+    let max_height = super::extras::menu_max_height(&h.ctx);
+    assert!(
+        max_height <= size.y - 20.0,
+        "menu plus haut que la fenêtre : {max_height}"
+    );
     assert!(
         action.y > 0.0 && action.y < size.y,
         "bloc hors de la fenêtre : {action:?}"
