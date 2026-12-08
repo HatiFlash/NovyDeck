@@ -5752,7 +5752,27 @@ fn workshop_add_block_menu_reaches_plugin_actions_on_1024x768() {
     let output = h.warm(size);
     let add = text_position(&output.shapes, "+ Ajouter un bloc").expect("menu Ajouter un bloc");
     h.click(size, add);
-    let output = h.warm(size);
+    let mut output = h.warm(size);
+    // Le menu s'ouvre sous le bouton et défile : « Plugins » (dernière entrée) peut être
+    // hors du cadre visible tant qu'on n'a pas fait défiler, comme pour un utilisateur.
+    let menu_point = text_position(&output.shapes, "Clavier").unwrap_or(add + vec2(0.0, 40.0));
+    for _ in 0..12 {
+        if text_position(&output.shapes, "Plugins").is_some() {
+            break;
+        }
+        h.frame(
+            size,
+            vec![
+                Input::PointerMoved(menu_point),
+                Input::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: vec2(0.0, -120.0),
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+        );
+        output = h.warm(size);
+    }
     let category = text_position(&output.shapes, "Plugins").expect("catégorie Plugins du menu");
     h.click(size, category);
     let output = h.warm(size);
