@@ -314,6 +314,8 @@ pub(crate) mod tests {
             ("Automatiquement", "Automatically"),
             ("Chemin :", "Path:"),
             ("Connexion en cours…", "Connecting…"),
+            ("Non connecté", "Not connected"),
+            ("Configurer la connexion…", "Configure connection…"),
             (
                 "Connexion ou chargement impossible. Actualiser pour réessayer.",
                 "Could not connect or load. Refresh to try again.",

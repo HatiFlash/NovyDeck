@@ -27,6 +27,7 @@ pub(super) struct PluginStateUiContext {
     pub loading: HashSet<(String, String)>,
     pub errors: HashSet<(String, String)>,
     pub requests: Arc<Mutex<Vec<(String, String, bool)>>>,
+    pub inspector_requests: Arc<Mutex<Vec<String>>>,
 }
 
 impl PluginStateUiContext {
@@ -37,6 +38,14 @@ impl PluginStateUiContext {
                 .any(|(p, k, f)| p == plugin && k == key && (*f || !force))
             {
                 queue.push((plugin.to_owned(), key.to_owned(), force));
+            }
+        }
+    }
+
+    pub(super) fn request_plugin_inspector(&self, plugin: &str) {
+        if let Ok(mut queue) = self.inspector_requests.lock() {
+            if !queue.iter().any(|p| p == plugin) {
+                queue.push(plugin.to_owned());
             }
         }
     }
@@ -218,16 +227,27 @@ pub(super) fn edit_plugin_state_condition(
         return changed;
     };
 
+    let has_inspector = crate::plugin_runtime::plugin_has_inspector(active_plugin);
     let connected = state_ctx
         .registry
         .as_ref()
         .and_then(|r| r.lock().ok().map(|g| g.is_connected(plugin)))
         .unwrap_or(false);
+    let mut shown_configure = false;
     if !connected {
         ui.colored_label(
             warn_color,
             tr("Plugin déconnecté : valeur actuellement inconnue."),
         );
+        if has_inspector {
+            ui.horizontal(|ui| {
+                ui.colored_label(warn_color, tr("Non connecté"));
+                if ui.small_button(tr("Configurer la connexion…")).clicked() {
+                    state_ctx.request_plugin_inspector(plugin);
+                }
+            });
+            shown_configure = true;
+        }
     }
 
     ui.label(tr("État"));
@@ -338,6 +358,14 @@ pub(super) fn edit_plugin_state_condition(
                 ui.label(tr("Chargement des options…"));
             } else {
                 ui.label(tr("Aucune entité disponible."));
+            }
+            if !shown_configure && has_inspector && !is_loading {
+                ui.horizontal(|ui| {
+                    ui.colored_label(warn_color, tr("Non connecté"));
+                    if ui.small_button(tr("Configurer la connexion…")).clicked() {
+                        state_ctx.request_plugin_inspector(plugin);
+                    }
+                });
             }
         }
     } else if !instance.is_empty() {

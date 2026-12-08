@@ -55,7 +55,7 @@ fn native_block_inspector_windows_route_independent_settings_without_keydown() {
                 assert_ne!(value["payload"]["message"], "UNEXPECTED_KEYDOWN")
             }
             Ok(Reply::Error(_, error)) => panic!("native inspector runtime error: {error}"),
-            Err(_) => {}
+            Ok(Reply::PluginOptionsRefresh(_)) | Err(_) => {}
         }
     }
     assert_eq!(

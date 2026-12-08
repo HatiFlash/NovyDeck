@@ -79,6 +79,7 @@ impl App {
        ui.label(format!("{} : {verdict} · {} · {} · {} UTC",result.action,result.reason,result.mode,report_date(result.tested_at_unix)));
       }
      } else { ui.label(crate::i18n::tr("Validation : non vérifiée (aucun rapport pour cette version).")); }
+     if crate::plugin_runtime::plugin_has_inspector(plugin) && ui.button(crate::i18n::tr("Configurer la connexion…")).clicked(){self.open_plugin_inspector(&plugin.uuid);}
      if ui.add(iconset::button(ui.ctx(),Ico::Play,crate::i18n::tr("Tester le plugin (simulation uniquement)"))).clicked(){self.plugin_test_request(plugin.clone(),false);}
      let oracle=self.plugin_oracle_cache.entry(format!("{}-{}",plugin.uuid,plugin.version)).or_insert_with(||plugin_validation::load_oracle(&plugin).ok().flatten());
      if oracle.as_ref().is_some_and(|o|o.actions.iter().any(|a|a.real_effects)) && ui.button(crate::i18n::tr("Essai réel…")).clicked(){self.plugin_real_confirmation=Some(plugin.clone());}
