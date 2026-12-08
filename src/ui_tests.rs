@@ -5579,3 +5579,156 @@ fn plugin_state_trigger_in_desktop_settings() {
     assert_eq!(trigger.minutes, 0);
     assert!(!trigger.input);
 }
+
+#[test]
+fn plugin_state_condition_configure_connection_without_temp_key() {
+    use crate::conditions::Condition;
+    use crate::plugin_states::{PluginStateDecl, PluginStateLabel, PluginStateType};
+    use crate::plugins::{Action, Plugin, Runtime};
+
+    crate::i18n::set_language("fr");
+    let mut h = Harness::new();
+    let size = vec2(1280.0, 900.0);
+
+    let ha_plugin = Plugin {
+        uuid: "com.novydeck.homeassistant".into(),
+        name: "NovyDeck Home Assistant".into(),
+        version: "1.5.0".into(),
+        author: "NovyDeck".into(),
+        icon: None,
+        folder: PathBuf::from("."),
+        runtime: Runtime::Node(PathBuf::from("index.js")),
+        actions: vec![Action {
+            uuid: "com.novydeck.homeassistant.toggle".into(),
+            name: "Toggle entity".into(),
+            icon: None,
+            states: vec![],
+            titles: vec![],
+            multi_action: true,
+            inspector: Some("inspector.html".into()),
+        }],
+        inspector: None,
+        node_version: None,
+        prerequisite: None,
+        applications: vec![],
+        states: vec![PluginStateDecl {
+            key: "ha.entity".into(),
+            value_type: PluginStateType::Text,
+            label: PluginStateLabel {
+                fr: "État d'une entité".into(),
+                en: "Entity state".into(),
+            },
+            unit: None,
+            instance_selector: Some("home_assistant_entity".into()),
+        }],
+    };
+
+    let manager = crate::plugin_runtime::Manager::new_with_config(vec![ha_plugin], None);
+    let registry = manager.state_registry();
+    h.app.plugins = Some(manager);
+
+    // Touche vierge : uniquement une condition État d'un plugin (aucune action HA sur aucune touche).
+    h.app.selected = 0;
+    h.app.show_workflow = true;
+    h.app.config.keys_mut()[0].steps = vec![Step::IfCondition {
+        condition: Condition::PluginState {
+            plugin: "com.novydeck.homeassistant".into(),
+            key: "ha.entity".into(),
+            instance: String::new(),
+            op: "equals".into(),
+            value: serde_json::json!("on"),
+            for_seconds: 0,
+        },
+        then_steps: vec![],
+        else_steps: vec![],
+    }];
+    let keys_snapshot = serde_json::to_value(h.app.config.keys()).unwrap();
+    h.warm(size);
+    h.ctx
+        .data_mut(|d| d.insert_temp(egui::Id::new("workshop_path"), vec![0_usize]));
+    let out = h.warm(size);
+    assert!(text_position(&out.shapes, "Non connecté").is_some());
+    let btn_pos = text_position(&out.shapes, "Configurer la connexion…")
+        .expect("bouton Configurer la connexion… visible quand HA est déconnecté");
+    h.click(size, btn_pos);
+    h.warm(size);
+    // Aucune touche ni étape modifiée après clic sur Configurer la connexion….
+    assert_eq!(
+        serde_json::to_value(h.app.config.keys()).unwrap(),
+        keys_snapshot
+    );
+    assert!(h.app.config.keys().iter().all(|k| k.plugin.is_none()));
+
+    // Même lorsque le processus plugin est connecté à NovyDeck mais HA non configuré (options vides),
+    // l'état « Non connecté » et le bouton restent visibles.
+    registry
+        .lock()
+        .unwrap()
+        .mark_connected("com.novydeck.homeassistant");
+    let req_id = h
+        .app
+        .plugin_state_options_pending
+        .get(&("com.novydeck.homeassistant".into(), "ha.entity".into()))
+        .map(|(id, _)| id.clone())
+        .unwrap_or_else(|| "opt-1".into());
+    h.app.plugin_message(
+        "com.novydeck.homeassistant",
+        &serde_json::json!({
+            "event": "novydeckStateOptions",
+            "payload": {
+                "key": "ha.entity",
+                "requestId": req_id,
+                "options": []
+            }
+        }),
+    );
+    let out = h.warm(size);
+    assert!(text_position(&out.shapes, "Aucune entité disponible.").is_some());
+    assert!(text_position(&out.shapes, "Non connecté").is_some());
+    assert!(text_position(&out.shapes, "Configurer la connexion…").is_some());
+
+    // Après enregistrement dans l'inspecteur (rafraîchissement des options vides),
+    // une nouvelle requête part et la liste des entités se remplit.
+    h.app
+        .invalidate_empty_plugin_state_options("com.novydeck.homeassistant");
+    h.warm(size);
+    let next_req_id = h
+        .app
+        .plugin_state_options_pending
+        .get(&("com.novydeck.homeassistant".into(), "ha.entity".into()))
+        .expect("nouvelle requête d'options après configuration")
+        .0
+        .clone();
+    h.app.plugin_message(
+        "com.novydeck.homeassistant",
+        &serde_json::json!({
+            "event": "novydeckStateOptions",
+            "payload": {
+                "key": "ha.entity",
+                "requestId": next_req_id,
+                "options": [{"id": "light.salon", "label": "Lampe salon"}]
+            }
+        }),
+    );
+    if let Step::IfCondition {
+        condition: Condition::PluginState { instance, .. },
+        ..
+    } = &mut h.app.config.keys_mut()[0].steps[0]
+    {
+        *instance = "light.salon".into();
+    }
+    let out = h.warm(size);
+    assert!(text_position(&out.shapes, "Lampe salon (light.salon)").is_some());
+    assert!(text_position(&out.shapes, "Non connecté").is_none());
+
+    // Vérification i18n EN.
+    crate::i18n::set_language("en");
+    registry
+        .lock()
+        .unwrap()
+        .mark_disconnected("com.novydeck.homeassistant");
+    let out = h.warm(size);
+    assert!(text_position(&out.shapes, "Not connected").is_some());
+    assert!(text_position(&out.shapes, "Configure connection…").is_some());
+    crate::i18n::set_language("fr");
+}

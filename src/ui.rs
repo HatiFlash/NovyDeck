@@ -6268,6 +6268,7 @@ impl App {
             }
         });
         let state_option_requests = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let plugin_inspector_requests = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         plugin_conditions::install_context(
             ctx,
             plugin_conditions::PluginStateUiContext {
@@ -6281,6 +6282,7 @@ impl App {
                 loading: self.plugin_state_options_pending.keys().cloned().collect(),
                 errors: self.plugin_state_options_errors.clone(),
                 requests: state_option_requests.clone(),
+                inspector_requests: plugin_inspector_requests.clone(),
             },
         );
         self.poll_folder_overlay();
@@ -6447,6 +6449,11 @@ impl App {
         if let Ok(mut pending) = state_option_requests.lock() {
             for (plugin, key, force) in pending.drain(..) {
                 self.request_plugin_state_options(&plugin, &key, force);
+            }
+        }
+        if let Ok(mut pending) = plugin_inspector_requests.lock() {
+            for plugin in pending.drain(..) {
+                self.open_plugin_inspector(&plugin);
             }
         }
         self.key_previews.end_frame(ctx);
@@ -6754,6 +6761,9 @@ impl App {
                         self.plugin_message(&plugin, &message);
                     }
                 }
+                crate::plugin_runtime::Reply::PluginOptionsRefresh(plugin) => {
+                    self.invalidate_empty_plugin_state_options(&plugin);
+                }
             }
         }
     }
@@ -7005,6 +7015,20 @@ impl App {
             crate::plugin_states::state_options_request_event(key, &request_id),
         );
     }
+    fn invalidate_empty_plugin_state_options(&mut self, plugin: &str) {
+        self.plugin_state_options
+            .retain(|(p, _), opts| p != plugin || !opts.is_empty());
+        self.plugin_state_options_errors
+            .retain(|(p, _)| p != plugin);
+    }
+    fn open_plugin_inspector(&mut self, plugin: &str) {
+        self.invalidate_empty_plugin_state_options(plugin);
+        if let Some(manager) = &self.plugins {
+            if let Err(error) = manager.open_plugin_inspector(plugin) {
+                self.fail(error);
+            }
+        }
+    }
     fn plugin_message(&mut self, plugin: &str, message: &serde_json::Value) {
         if self.block_inspector_message(plugin, message) {
             return;
@@ -7245,6 +7269,7 @@ impl App {
                             &[("error", &e)],
                         )),
                         Ok(()) => {
+                            self.invalidate_empty_plugin_state_options(plugin);
                             if let Some(manager) = &self.plugins {
                                 manager.send(plugin,json!({"event":"didReceiveGlobalSettings","payload":{"settings":settings},"__pi":"*"}));
                                 if pi.is_some() {

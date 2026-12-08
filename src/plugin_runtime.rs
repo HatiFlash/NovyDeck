@@ -337,6 +337,12 @@ pub(crate) fn application_events(
     }
     (now, events)
 }
+pub(crate) const PLUGIN_INSPECTOR_PREFIX: &str = "novydeck-inspector-plugin-";
+
+pub(crate) fn plugin_has_inspector(plugin: &Plugin) -> bool {
+    plugin.inspector.is_some() || plugin.actions.iter().any(|a| a.inspector.is_some())
+}
+
 enum Request {
     Sync(
         HashMap<String, Visible>,
@@ -349,6 +355,7 @@ enum Request {
     VirtualSettings(String, Value),
     OpenVirtualInspector(Visible),
     CloseVirtualInspector(String),
+    OpenPluginInspector(String),
     #[cfg(test)]
     SimulateInspectors(Sender<()>),
     #[cfg(test)]
@@ -660,6 +667,7 @@ pub fn virtual_step_path(config: &Config, context: &str) -> Option<(usize, Vec<u
 pub enum Reply {
     Message(String, Value),
     Error(String, String),
+    PluginOptionsRefresh(String),
 }
 /// Handle clonable pour l'opération disque sur un thread de travail. Ne garde pas le gestionnaire UI verrouillé.
 #[derive(Clone)]
@@ -882,6 +890,15 @@ impl Manager {
         }
         self.tx
             .send(Request::CloseVirtualInspector(context.into()))
+            .map_err(|_| "Runtime arrêté".into())
+    }
+    /// Démarre le plugin à la demande et ouvre ses réglages globaux sans modifier aucune touche.
+    pub fn open_plugin_inspector(&self, plugin: &str) -> Result<(), String> {
+        if plugin.trim().is_empty() {
+            return Err("Plugin invalide".into());
+        }
+        self.tx
+            .send(Request::OpenPluginInspector(plugin.to_owned()))
             .map_err(|_| "Runtime arrêté".into())
     }
     pub fn visible(&self) -> &HashMap<String, Visible> {
@@ -1165,6 +1182,98 @@ fn run(
                     configured.remove(&context);
                     if !current.values().any(|seen| seen.plugin == v.plugin) {
                         idle.insert(v.plugin, Instant::now());
+                    }
+                }
+            }
+            Ok(Request::OpenPluginInspector(plugin_id)) => {
+                if paused.contains(&plugin_id) {
+                    let _ = reply.send(Reply::Error(plugin_id, "Plugin suspendu".into()));
+                    continue;
+                }
+                let Some(p) = plugins.iter().find(|p| p.uuid == plugin_id) else {
+                    let _ = reply.send(Reply::Error(
+                        plugin_id,
+                        "Plugin installé introuvable".into(),
+                    ));
+                    continue;
+                };
+                let (action_uuid, path) = if let Some(path) = p.inspector.as_ref() {
+                    let action_uuid = p
+                        .actions
+                        .first()
+                        .map(|a| a.uuid.clone())
+                        .unwrap_or_default();
+                    (action_uuid, path)
+                } else if let Some(action) = p.actions.iter().find(|a| a.inspector.is_some()) {
+                    (
+                        action.uuid.clone(),
+                        action.inspector.as_ref().expect("checked is_some"),
+                    )
+                } else {
+                    let _ = reply.send(Reply::Error(plugin_id, "Plugin sans inspecteur".into()));
+                    continue;
+                };
+                let context = format!("{PLUGIN_INSPECTOR_PREFIX}{plugin_id}");
+                if inspectors.iter().any(|(id, seen)| {
+                    seen.context == context
+                        && hosts
+                            .get(&plugin_id)
+                            .is_some_and(|h| h.inspector_active(id))
+                }) {
+                    continue;
+                }
+                if !hosts.contains_key(&plugin_id) {
+                    match Host::start_with_config(p, &device, config_path.as_deref()) {
+                        Ok(h) => {
+                            #[cfg(test)]
+                            if simulate_inspectors {
+                                h.simulate_inspectors();
+                            }
+                            let _ = h.send(device.event("deviceDidConnect"));
+                            hosts.insert(plugin_id.clone(), h);
+                        }
+                        Err(e) => {
+                            let _ = reply.send(Reply::Error(
+                                plugin_id,
+                                format!("Plugin indisponible : {e}"),
+                            ));
+                            continue;
+                        }
+                    }
+                }
+                let mut v = Visible {
+                    context: context.clone(),
+                    plugin: plugin_id.clone(),
+                    action: action_uuid,
+                    index: 0,
+                    settings: json!({}),
+                    state: 0,
+                };
+                let host = &hosts[&plugin_id];
+                let info = json!({
+                    "action": v.action,
+                    "context": v.context,
+                    "device": device.id,
+                    "payload": {
+                        "settings": v.settings,
+                        "coordinates": {"column": 0, "row": 0}
+                    }
+                });
+                let title =
+                    crate::plugin_host::inspector_title(&p.name, crate::i18n::tr("Connexion"));
+                match host.open_inspector_with_title(path, info, &title) {
+                    Ok(id) => {
+                        if !current.contains_key(&v.context) {
+                            reconcile_state(&mut v, None, &mut configured);
+                            let _ = host.send(event("willAppear", &v, &device));
+                        }
+                        idle.remove(&plugin_id);
+                        current.insert(v.context.clone(), v.clone());
+                        drafts.insert(v.context.clone(), v.clone());
+                        inspectors.insert(id, v);
+                    }
+                    Err(e) => {
+                        let _ = reply.send(Reply::Error(plugin_id, format!("Inspecteur : {e}")));
                     }
                 }
             }
@@ -1932,6 +2041,12 @@ fn run(
                                     let _ = host.send(message);
                                 }
                             }
+                            if ctx.starts_with(PLUGIN_INSPECTOR_PREFIX)
+                                && (value["payload"]["connected"] == true
+                                    || value["payload"]["status"] == "ok")
+                            {
+                                let _ = reply.send(Reply::PluginOptionsRefresh(plugin.clone()));
+                            }
                         }
                     }
                     continue;
@@ -2236,6 +2351,32 @@ fn run(
                     }
                     monitored.insert(id.clone(), now);
                 }
+            }
+        }
+        let closed_plugin_inspectors: Vec<(String, Visible)> = inspectors
+            .iter()
+            .filter(|(id, v)| {
+                v.context.starts_with(PLUGIN_INSPECTOR_PREFIX)
+                    && !hosts.get(&v.plugin).is_some_and(|h| h.inspector_active(id))
+            })
+            .map(|(id, v)| (id.clone(), v.clone()))
+            .collect();
+        for (id, v) in closed_plugin_inspectors {
+            inspectors.remove(&id);
+            if !inspectors.values().any(|other| other.context == v.context) {
+                if drafts.remove(&v.context).is_some() {
+                    if let Some(host) = hosts.get(&v.plugin) {
+                        let _ = host.send(event("willDisappear", &v, &device));
+                    }
+                    current.remove(&v.context);
+                    configured.remove(&v.context);
+                    if !current.values().any(|seen| seen.plugin == v.plugin)
+                        && !subscriptions.keys().any(|(pid, _)| pid == &v.plugin)
+                    {
+                        idle.insert(v.plugin.clone(), Instant::now());
+                    }
+                }
+                let _ = reply.send(Reply::PluginOptionsRefresh(v.plugin));
             }
         }
         let evicted = idle
@@ -3726,5 +3867,107 @@ ws.addEventListener('message',m=>{const msg=JSON.parse(m.data);if(msg.event!=='k
             await_message(&manager, "setTitle")["payload"]["title"],
             "state-3-0"
         );
+    }
+
+    #[test]
+    fn open_plugin_inspector_starts_on_demand_without_keys_and_refreshes_options() {
+        use tungstenite::Message;
+        let folder =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sdplugin");
+        let mut plugin = crate::plugins::parse(
+            &folder,
+            &std::fs::read(folder.join("manifest.json")).unwrap(),
+        )
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("pi.html"), "<!doctype html>").unwrap();
+        std::fs::write(
+            dir.path().join("witness.js"),
+            r#"
+const args=process.argv.slice(2),val=k=>args[args.indexOf(k)+1];
+const ws=new WebSocket(`ws://127.0.0.1:${val('-port')}`);
+ws.addEventListener('open',()=>ws.send(JSON.stringify({event:val('-registerEvent'),uuid:val('-pluginUUID')})));
+ws.addEventListener('message',m=>{
+  const v=JSON.parse(m.data);
+  if(v.event==='sendToPlugin'&&v.payload&&v.payload.op==='saveConnection'){
+    ws.send(JSON.stringify({event:'sendToPropertyInspector',context:v.context,action:v.action,payload:{type:'status',connected:true}}));
+  }
+});
+"#,
+        )
+        .unwrap();
+        plugin.folder = dir.path().into();
+        plugin.runtime = crate::plugins::Runtime::Node(dir.path().join("witness.js"));
+        plugin.inspector = None;
+        plugin.actions[0].inspector = Some("pi.html".into());
+        assert!(plugin_has_inspector(&plugin));
+
+        let mut no_pi = plugin.clone();
+        for action in &mut no_pi.actions {
+            action.inspector = None;
+        }
+        assert!(!plugin_has_inspector(&no_pi));
+
+        let manager = Manager::new(vec![plugin.clone()]);
+        assert!(manager.visible().is_empty());
+        let (ack, wait) = mpsc::channel();
+        manager.tx.send(Request::SimulateInspectors(ack)).unwrap();
+        wait.recv_timeout(Duration::from_secs(2)).unwrap();
+
+        let sessions = || {
+            let (tx, rx) = mpsc::channel();
+            manager.tx.send(Request::TestSessions(tx)).unwrap();
+            rx.recv_timeout(Duration::from_secs(3)).unwrap()
+        };
+
+        manager.open_plugin_inspector(&plugin.uuid).unwrap();
+        let expected_ctx = format!("{PLUGIN_INSPECTOR_PREFIX}{}", plugin.uuid);
+        let initial = sessions();
+        assert_eq!(initial.len(), 1);
+        assert_eq!(initial[0].1, expected_ctx);
+        assert!(manager.visible().is_empty());
+
+        // Calling again while active does not spawn a duplicate inspector.
+        manager.open_plugin_inspector(&plugin.uuid).unwrap();
+        assert_eq!(sessions().len(), 1);
+
+        let registry = manager.state_registry();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !registry.lock().unwrap().is_connected(&plugin.uuid) {
+            assert!(
+                Instant::now() < deadline,
+                "plugin did not connect on demand"
+            );
+            std::thread::sleep(Duration::from_millis(25));
+        }
+
+        let (pi_id, _, port) = initial[0].clone();
+        let (mut ws, _) = tungstenite::connect(format!("ws://127.0.0.1:{port}")).unwrap();
+        ws.send(Message::Text(
+            json!({"event":"registerPropertyInspector","uuid":pi_id})
+                .to_string()
+                .into(),
+        ))
+        .unwrap();
+        ws.send(Message::Text(
+            json!({"event":"sendToPlugin","payload":{"op":"saveConnection"}})
+                .to_string()
+                .into(),
+        ))
+        .unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            match manager
+                .rx
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .expect("expected PluginOptionsRefresh after saveConnection")
+            {
+                Reply::PluginOptionsRefresh(id) if id == plugin.uuid => break,
+                Reply::Error(_, error) => panic!("unexpected error: {error}"),
+                _ => {}
+            }
+        }
+        assert!(manager.visible().is_empty());
     }
 }
