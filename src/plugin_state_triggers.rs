@@ -300,7 +300,7 @@ impl Evaluator {
         slot.failed = false;
         slot.retry_at = None;
         self.notes.push(format!(
-            "chemin automatique rejeté, aucun nouvel essai (profil {profile}, page {page:?}, touche {index}, branche {})",
+            "chemin automatique rejeté, sans réessai (profil {profile}, page {page:?}, touche {index}, branche {})",
             if on { "alors" } else { "sinon" }
         ));
     }
