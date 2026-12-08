@@ -51,7 +51,10 @@ struct Slot {
     tracker: ConditionHoldTracker,
     pending: Option<Instant>,
     decision: Option<bool>,
-    auto_on: bool,
+    last_path: Option<bool>,
+    previous_path: Option<bool>,
+    unknown: bool,
+    retry: bool,
     in_flight: Option<bool>,
     manual_generation: u64,
     dispatched_generation: u64,
@@ -160,54 +163,59 @@ impl Evaluator {
         if slot.in_flight.is_some() {
             return None;
         }
-        if slot.decision
-            != match decision {
-                TriState::True => Some(true),
-                TriState::False => Some(false),
-                TriState::Unknown => None,
+        let known = match decision {
+            TriState::True => Some(true),
+            TriState::False => Some(false),
+            TriState::Unknown => None,
+        };
+        // Unknown (absent, stale, unavailable): run no branch and keep the effect of the last
+        // executed path. The comparison is made against that path, not the last evaluation.
+        let Some(result) = known else {
+            if !slot.unknown {
+                slot.unknown = true;
+                self.notes.push(format!(
+                    "déclencheur automatique évalué → inconnu (profil {}, page {:?}, touche {})",
+                    trigger.profile, trigger.page, trigger.key
+                ));
+                self.notes.push(format!(
+                    "inconnu → aucun chemin (dernier : {})",
+                    match slot.last_path {
+                        Some(true) => "alors",
+                        Some(false) => "sinon",
+                        None => "aucun",
+                    }
+                ));
             }
-        {
+            return None;
+        };
+        let was_unknown = std::mem::replace(&mut slot.unknown, false);
+        if slot.decision != Some(result) || was_unknown {
             self.notes.push(format!(
                 "déclencheur automatique évalué → {} (profil {}, page {:?}, touche {})",
-                match decision {
-                    TriState::True => "vrai",
-                    TriState::False => "faux",
-                    TriState::Unknown => "inconnu",
-                },
+                if result { "vrai" } else { "faux" },
                 trigger.profile,
                 trigger.page,
                 trigger.key
             ));
         }
-        match decision {
-            TriState::True if slot.decision != Some(true) => {
-                slot.decision = Some(true);
-                slot.in_flight = Some(true);
-                slot.dispatched_generation = slot.manual_generation;
-                Some(true)
-            }
-            TriState::False if slot.decision != Some(false) => {
-                slot.decision = Some(false);
-                if slot.auto_on {
-                    slot.in_flight = Some(false);
-                    slot.dispatched_generation = slot.manual_generation;
-                    Some(false)
-                } else {
-                    None
-                }
-            }
-            TriState::Unknown if slot.auto_on => {
-                slot.decision = None;
-                slot.in_flight = Some(false);
-                slot.dispatched_generation = slot.manual_generation;
-                Some(false)
-            }
-            TriState::Unknown => {
-                slot.decision = None;
-                None
-            }
-            _ => None,
+        // Startup (no executed path): a true result runs ALORS once, a false one runs nothing.
+        // After a manual press the path is forgotten, so the automation never undoes it.
+        let differs = if result {
+            slot.last_path != Some(true)
+        } else {
+            slot.last_path == Some(true)
+        };
+        let changed_result = slot.decision != Some(result);
+        slot.decision = Some(result);
+        if !(differs && (changed_result || slot.retry)) {
+            return None;
         }
+        slot.retry = false;
+        slot.previous_path = slot.last_path;
+        slot.last_path = Some(result);
+        slot.in_flight = Some(result);
+        slot.dispatched_generation = slot.manual_generation;
+        Some(result)
     }
 
     /// Completion, not dispatch, establishes ownership. Failed ON cannot cause an OFF.
@@ -225,11 +233,10 @@ impl Evaluator {
         if slot.dispatched_generation != slot.manual_generation {
             return;
         }
-        if ok {
-            slot.auto_on = on;
-        } else if !on {
-            // Retry an OFF that failed while still owning the ON.
-            slot.decision = None;
+        if !ok {
+            // The path did not run: restore the previous one and allow a retry on a known state.
+            slot.last_path = slot.previous_path;
+            slot.retry = !on;
         }
     }
 
@@ -240,7 +247,7 @@ impl Evaluator {
             .get_mut(&(profile.to_owned(), page.to_owned(), index))
         {
             slot.manual_generation = slot.manual_generation.wrapping_add(1);
-            slot.auto_on = false;
+            slot.last_path = None;
         }
     }
 
@@ -416,7 +423,7 @@ mod tests {
         );
         assert_eq!(
             e.tick(&trigger, &key, &reg, t + Duration::from_millis(1500)),
-            Some(false)
+            None // unknown keeps the last executed path
         );
         assert_eq!(
             e.tick(&trigger, &key, &reg, t + Duration::from_millis(1800)),
@@ -591,5 +598,56 @@ mod tests {
         assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE * 6), None);
         reg.mark_disconnected("pc");
         assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE * 7), None);
+    }
+
+    /// Drives a zero-delay rule through known/unknown steps; returns the dispatched branch per step.
+    fn run(steps: &[Option<i64>]) -> Vec<Option<bool>> {
+        let (trigger, mut key, mut reg, t) = fixture();
+        if let Step::IfCondition {
+            condition: Condition::PluginState { for_seconds, .. },
+            ..
+        } = &mut key.steps[0]
+        {
+            *for_seconds = 0;
+        }
+        reg.mark_connected("pc");
+        let mut e = Evaluator::default();
+        let utc = crate::plugin_states::parse_rfc3339_utc_secs("2026-12-06T21:40:00Z").unwrap();
+        let mut out = Vec::new();
+        for (i, value) in steps.iter().enumerate() {
+            let at = t + COALESCE * (2 * i as u32 + 1);
+            let msg = json!({"event":"setPluginState","payload":{
+                "key":"idle","instance":"",
+                "status": if value.is_some() { "known" } else { "unknown" },
+                "value": value, "observedAt":"2026-12-06T21:40:00Z"}});
+            reg.handle_set_plugin_state("pc", &msg, at, utc);
+            e.tick(&trigger, &key, &reg, at);
+            let r = e.tick(&trigger, &key, &reg, at + COALESCE);
+            if let Some(on) = r {
+                e.finished("profile", "", 0, on, true);
+            }
+            out.push(r);
+        }
+        out
+    }
+
+    #[test]
+    fn unknown_runs_nothing_and_resumes_from_last_executed_path() {
+        // 300 = true (ALORS), 0 = false (SINON), None = unknown.
+        // off(true) -> unknown -> on(false): SINON runs (bug B).
+        assert_eq!(
+            run(&[Some(300), None, Some(0)]),
+            [Some(true), None, Some(false)]
+        );
+        // off -> unknown -> off: nothing more.
+        assert_eq!(run(&[Some(300), None, Some(300)]), [Some(true), None, None]);
+        // on -> unknown -> off after a SINON already ran: ALORS runs.
+        assert_eq!(
+            run(&[Some(300), Some(0), None, Some(300)]),
+            [Some(true), Some(false), None, Some(true)]
+        );
+        // Startup: first known true runs ALORS once; a first false runs nothing.
+        assert_eq!(run(&[None, Some(300)]), [None, Some(true)]);
+        assert_eq!(run(&[Some(0), Some(0)]), [None, None]);
     }
 }
