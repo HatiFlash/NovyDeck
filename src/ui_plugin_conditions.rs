@@ -103,6 +103,60 @@ fn op_label(op: &str) -> &'static str {
     }
 }
 
+fn op_sentence(op: &str) -> &'static str {
+    match op {
+        "not_equals" => tr("est différent de"),
+        "less" => tr("est inférieur à"),
+        "greater" => tr("est supérieur à"),
+        "greater_equal" => tr("est supérieur ou égal à"),
+        _ => tr("est égal à"),
+    }
+}
+
+/// Résumé lisible d'une condition d'état de plugin : nom du plugin et libellé de l'état quand ils
+/// sont connus, sinon repli sur les identifiants. `None` pour les autres conditions.
+pub(super) fn readable_plugin_state(condition: &Condition, plugins: &[Plugin]) -> Option<String> {
+    let Condition::PluginState {
+        plugin,
+        key,
+        instance,
+        op,
+        value,
+        for_seconds,
+    } = condition
+    else {
+        return None;
+    };
+    let owner = plugins.iter().find(|p| p.uuid == *plugin);
+    let plugin_name = owner.map_or(plugin.as_str(), |p| p.name.as_str());
+    let decl = owner.and_then(|p| p.states.iter().find(|d| d.key == *key));
+    let state_name = decl.map_or_else(
+        || key.clone(),
+        |d| d.label.for_lang(crate::i18n::current()).to_owned(),
+    );
+    let unit = decl.and_then(|d| d.unit.as_deref());
+    let shown = match value {
+        Value::Bool(true) => tr("Vrai").to_owned(),
+        Value::Bool(false) => tr("Faux").to_owned(),
+        Value::Number(n) => match unit {
+            Some(u) if !u.is_empty() => format!("{n} {u}"),
+            _ => n.to_string(),
+        },
+        Value::String(s) => format!("« {s} »"),
+        other => other.to_string(),
+    };
+    let target = if instance.is_empty() {
+        state_name
+    } else {
+        format!("{state_name} [{instance}]")
+    };
+    let mut text = format!("{plugin_name} › {target} {} {shown}", op_sentence(op));
+    if *for_seconds > 0 {
+        text.push_str(&trf(" depuis ≥ {seconds} s", &[("seconds", for_seconds)]));
+    }
+    Some(text)
+}
+
 fn format_state_label(decl: &PluginStateDecl) -> String {
     let base = decl.label.for_lang(crate::i18n::current());
     match decl.unit.as_deref() {

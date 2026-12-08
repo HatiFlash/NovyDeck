@@ -177,7 +177,10 @@ fn empty_branch_is_a_visible_drop_zone_outside_and_during_drag() {
         },
     ]);
     let out = h.warm(size);
-    assert_eq!(all_text(&out.shapes, "Vide — glisser un bloc ici").len(), 1);
+    assert_eq!(
+        all_text(&out.shapes, "Vide — clique ici ou glisse un bloc").len(),
+        1
+    );
     let source = at(&out.shapes, "Attendre 7 ms");
     let target = at(&out.shapes, "RÉPÉTER") + egui::vec2(8.0, 34.0);
     let out = hold_drag(&mut h, size, source, target);

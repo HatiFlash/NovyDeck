@@ -5732,3 +5732,111 @@ fn plugin_state_condition_configure_connection_without_temp_key() {
     assert!(text_position(&out.shapes, "Configure connection…").is_some());
     crate::i18n::set_language("fr");
 }
+
+#[test]
+fn workshop_add_block_menu_reaches_plugin_actions_on_1024x768() {
+    crate::i18n::set_language("fr");
+    let mut h = Harness::new();
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/counter.sdPlugin");
+    let mut plugin = crate::plugins::parse(
+        &folder,
+        &std::fs::read(folder.join("manifest.json")).unwrap(),
+    )
+    .unwrap();
+    plugin.name = "Atelier Menu".into();
+    plugin.actions[0].name = "Incrémenter".into();
+    h.app.plugins = Some(crate::plugin_runtime::Manager::new(vec![plugin]));
+    h.app.show_workflow = true;
+    h.app.config.keys_mut()[h.app.selected].steps.clear();
+    let size = vec2(1024.0, 768.0);
+    let output = h.warm(size);
+    let add = text_position(&output.shapes, "+ Ajouter un bloc").expect("menu Ajouter un bloc");
+    h.click(size, add);
+    let output = h.warm(size);
+    let category = text_position(&output.shapes, "Plugins").expect("catégorie Plugins du menu");
+    h.click(size, category);
+    let output = h.warm(size);
+    let group = text_position(&output.shapes, "Atelier Menu").expect("plugin dans le menu");
+    h.click(size, group);
+    let mut output = h.warm(size);
+    // Molette au-dessus du menu : le premier bloc du plugin doit devenir visible.
+    for _ in 0..12 {
+        if text_position(&output.shapes, "Incrémenter").is_some() {
+            break;
+        }
+        h.frame(
+            size,
+            vec![
+                Input::PointerMoved(group),
+                Input::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: vec2(0.0, -120.0),
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+        );
+        output = h.warm(size);
+    }
+    let action = text_position(&output.shapes, "Incrémenter")
+        .expect("premier bloc du plugin atteignable dans le menu");
+    assert!(
+        action.y > 0.0 && action.y < size.y,
+        "bloc hors de la fenêtre : {action:?}"
+    );
+}
+
+#[test]
+fn plugin_state_condition_header_is_readable_with_id_fallback() {
+    use crate::conditions::Condition;
+    use crate::plugin_states::{PluginStateDecl, PluginStateLabel, PluginStateType};
+    crate::i18n::set_language("fr");
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/counter.sdPlugin");
+    let mut plugin = crate::plugins::parse(
+        &folder,
+        &std::fs::read(folder.join("manifest.json")).unwrap(),
+    )
+    .unwrap();
+    plugin.uuid = "com.novydeck.homeassistant".into();
+    plugin.name = "Home Assistant".into();
+    plugin.states = vec![PluginStateDecl {
+        key: "ha.entity".into(),
+        value_type: PluginStateType::Text,
+        label: PluginStateLabel {
+            fr: "Entité".into(),
+            en: "Entity".into(),
+        },
+        unit: None,
+        instance_selector: None,
+    }];
+    let condition = |plugin: &str, key: &str| Condition::PluginState {
+        plugin: plugin.into(),
+        key: key.into(),
+        instance: "binary_sensor.presence".into(),
+        op: "equals".into(),
+        value: serde_json::json!("off"),
+        for_seconds: 0,
+    };
+    let known = super::plugin_conditions::readable_plugin_state(
+        &condition("com.novydeck.homeassistant", "ha.entity"),
+        std::slice::from_ref(&plugin),
+    )
+    .unwrap();
+    assert_eq!(
+        known,
+        "Home Assistant › Entité [binary_sensor.presence] est égal à « off »"
+    );
+    let unknown =
+        super::plugin_conditions::readable_plugin_state(&condition("x.y", "k"), &[]).unwrap();
+    assert_eq!(
+        unknown,
+        "x.y › k [binary_sensor.presence] est égal à « off »"
+    );
+    let step = Step::IfCondition {
+        condition: condition("com.novydeck.homeassistant", "ha.entity"),
+        then_steps: vec![],
+        else_steps: vec![],
+    };
+    assert!(
+        super::extras::named_summary(&step, &[plugin]).starts_with("Si Home Assistant › Entité")
+    );
+}
