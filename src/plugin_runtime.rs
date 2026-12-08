@@ -2215,6 +2215,19 @@ fn run(
                 continue;
             };
             let mut failed = false;
+            // Like the manual path: the plugin must know the context (willAppear) before the
+            // press, otherwise it refuses with UNKNOWN_CONTEXT (plugin freshly started on demand).
+            match current.get(&action.visible.context) {
+                Some(old) if same_instance(old, &action.visible) => {
+                    if old.settings != action.visible.settings {
+                        let _ = host.send(event("didReceiveSettings", &action.visible, &device));
+                    }
+                }
+                _ => {
+                    let _ = host.send(event("willAppear", &action.visible, &device));
+                }
+            }
+            current.insert(action.visible.context.clone(), action.visible.clone());
             for name in ["keyDown", "keyUp"] {
                 let mut message = event(name, &action.visible, &device);
                 message["payload"]["novydeckAction"] = json!({
@@ -2477,17 +2490,18 @@ mod tests {
         let body = r#"
 const args=process.argv.slice(2), get=k=>args[args.indexOf(k)+1];
 const ws=new WebSocket('ws://127.0.0.1:'+get('-port'));
-const mode='SCENARIO';
+const mode='SCENARIO'; let appeared=new Set();
 ws.onopen=()=>ws.send(JSON.stringify({event:get('-registerEvent'),uuid:get('-pluginUUID')}));
 ws.onmessage=e=>{const m=JSON.parse(e.data);
  if(m.event==='novydeckCapabilities' && m.payload.actionAck===1 && mode!=='legacy')
    ws.send(JSON.stringify({event:'novydeckCapabilities',payload:{actionAck:1}}));
+ if(m.event==='willAppear') appeared.add(m.context);
  if(m.event!=='keyUp' || !m.payload.novydeckAction) return;
  const {version,requestId,source}=m.payload.novydeckAction;
  if(version!==1 || source!=='auto') throw Error('bad protocol');
  if(mode==='absent' || mode==='send-only') return;
  const ack={event:'novydeckActionAck',context:m.context,action:m.action,
-   payload:{version:1,requestId,ok:mode!=='failure',ownedScreens:mode==='empty'?[]:['monitor-1']}};
+   payload:{version:1,requestId,ok:mode!=='failure' && (mode!=='needs-context' || appeared.has(m.context)),ownedScreens:mode==='empty'?[]:['monitor-1']}};
  if(mode==='wrong') {ack.context='not-this-context';ws.send(JSON.stringify(ack));return;}
  if(mode==='duplicate') {ws.send(JSON.stringify(ack));ws.send(JSON.stringify(ack));return;}
  if(mode==='late') {setTimeout(()=>ws.send(JSON.stringify(ack)),5500);return;}
@@ -2555,6 +2569,13 @@ ws.onmessage=e=>{const m=JSON.parse(e.data);
         for mode in ["failure", "wrong", "absent", "late", "crash", "legacy"] {
             assert!(ack_fixture(mode).is_err(), "{mode} must not succeed");
         }
+    }
+
+    #[test]
+    fn automatic_action_announces_context_before_press() {
+        // Real OLED plugin refuses a press on a context it never saw (UNKNOWN_CONTEXT).
+        assert!(ack_fixture_with_engine("needs-context", Some(true)).is_ok());
+        assert!(ack_fixture("needs-context").is_ok());
     }
 
     #[test]
