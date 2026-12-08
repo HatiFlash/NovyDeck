@@ -7323,46 +7323,45 @@ impl App {
         let mut missing_branches = Vec::new();
         let actions = {
             let states = registry.lock().unwrap_or_else(|e| e.into_inner());
-            self.preferences
-                .triggers
-                .iter()
-                .filter_map(|trigger| {
-                    if trigger.kind != "plugin_state" {
-                        return None;
-                    }
-                    let key = self
-                        .applied
-                        .profiles
-                        .iter()
-                        .find(|p| p.name == trigger.profile)?
-                        .keys_at(&trigger.page)?
-                        .get(trigger.key)?;
-                    let on = self
-                        .plugin_state_triggers
-                        .tick(trigger, key, &states, now)?;
-                    let Some(mut action) = crate::plugin_state_triggers::Evaluator::branch(key, on)
-                    else {
-                        missing_branches.push((
-                            trigger.profile.clone(),
-                            trigger.page.clone(),
-                            trigger.key,
-                            on,
-                        ));
-                        return None;
-                    };
-                    action.runtime_auto = Some((
+            crate::plugin_state_triggers::Evaluator::effective_triggers(
+                &self.preferences.triggers,
+                &self.applied.profiles,
+            )
+            .iter()
+            .filter_map(|trigger| {
+                let key = self
+                    .applied
+                    .profiles
+                    .iter()
+                    .find(|p| p.name == trigger.profile)?
+                    .keys_at(&trigger.page)?
+                    .get(trigger.key)?;
+                let on = self
+                    .plugin_state_triggers
+                    .tick(trigger, key, &states, now)?;
+                let Some(mut action) = crate::plugin_state_triggers::Evaluator::branch(key, on)
+                else {
+                    missing_branches.push((
                         trigger.profile.clone(),
                         trigger.page.clone(),
                         trigger.key,
                         on,
                     ));
-                    action.runtime_id = Some(crate::plugin_runtime::automatic_identity(
-                        &crate::engine::identity(&trigger.profile, &trigger.page, trigger.key),
-                        on,
-                    ));
-                    Some(action)
-                })
-                .collect::<Vec<_>>()
+                    return None;
+                };
+                action.runtime_auto = Some((
+                    trigger.profile.clone(),
+                    trigger.page.clone(),
+                    trigger.key,
+                    on,
+                ));
+                action.runtime_id = Some(crate::plugin_runtime::automatic_identity(
+                    &crate::engine::identity(&trigger.profile, &trigger.page, trigger.key),
+                    on,
+                ));
+                Some(action)
+            })
+            .collect::<Vec<_>>()
         };
         for (profile, page, index, on) in missing_branches {
             self.plugin_state_triggers
