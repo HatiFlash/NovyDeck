@@ -1704,7 +1704,7 @@ fn sequence_cards(
         path.push(i);
         let slot_here = shown.as_deref() == Some(path.as_slice());
         if slot_here {
-            workshop_slot_zone(ui, &path, true);
+            workshop_slot_zone(ui, &path, true, insert_at);
         }
         ui.push_id(&path, |ui| {
             let chosen = selection.as_ref() == Some(&path);
@@ -1970,10 +1970,10 @@ fn sequence_cards(
     let mut end = parent.to_vec();
     end.push(steps.len());
     if shown.as_deref() == Some(end.as_slice()) {
-        workshop_slot_zone(ui, &end, true);
+        workshop_slot_zone(ui, &end, true, insert_at);
     } else if !parent.is_empty() {
         if steps.is_empty() {
-            workshop_slot_zone(ui, &end, false);
+            workshop_slot_zone(ui, &end, false, insert_at);
         } else {
             let strip =
                 ui.allocate_response(egui::vec2(ui.available_width(), 12.0), egui::Sense::hover());
@@ -1983,13 +1983,30 @@ fn sequence_cards(
 }
 /// Emplacement de dépôt : cadre en pointillés de la hauteur d'une carte. `target` = c'est ici que le
 /// bloc tombera (« Déposer ici », fond d'accent) ; sinon c'est la zone discrète d'une branche vide.
-fn workshop_slot_zone(ui: &mut egui::Ui, at: &[usize], target: bool) {
+fn workshop_slot_zone(
+    ui: &mut egui::Ui,
+    at: &[usize],
+    target: bool,
+    insert_at: &mut Option<Vec<usize>>,
+) {
     let p = theme::palette(ui.ctx());
     let dragging = workshop_dragging(ui.ctx());
-    let (rect, _) = ui.allocate_exact_size(
+    let (rect, response) = ui.allocate_exact_size(
         egui::vec2((ui.available_width() - 2.0).max(80.0), DROP_SLOT_HEIGHT),
-        egui::Sense::hover(),
+        egui::Sense::click(),
     );
+    // Un clic désigne l'emplacement comme cible d'insertion (bibliothèque, « + Ajouter un bloc »).
+    if response.clicked() && !dragging {
+        *insert_at = if insert_at.as_deref() == Some(at) {
+            None
+        } else {
+            Some(at.to_vec())
+        };
+    }
+    let chosen = !target && insert_at.as_deref() == Some(at);
+    #[cfg(test)]
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(egui::Id::new(("workshop_slot_rect", at.to_vec())), rect));
     let inner = rect.shrink(1.0);
     let painter = ui.painter();
     let (stroke_color, label, font, ink) = if target {
@@ -2000,9 +2017,17 @@ fn workshop_slot_zone(ui: &mut egui::Ui, at: &[usize], target: bool) {
             egui::TextStyle::Button.resolve(ui.style()),
             accent(),
         )
+    } else if chosen {
+        painter.rect_filled(inner, 10.0, accent().gamma_multiply(0.12));
+        (
+            accent(),
+            crate::i18n::tr("Insertion ici — choisis un bloc"),
+            egui::TextStyle::Button.resolve(ui.style()),
+            accent(),
+        )
     } else {
         (
-            if dragging {
+            if dragging || response.hovered() {
                 accent().gamma_multiply(0.55)
             } else {
                 p.muted.gamma_multiply(0.55)

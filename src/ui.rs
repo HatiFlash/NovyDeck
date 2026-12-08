@@ -7414,6 +7414,7 @@ impl App {
             if !self.gate.dirty && self.pending.is_none() {
                 plugins.sync(&self.applied);
             }
+            plugins.sync_conditions(&self.config);
         }
         let initial = self
             .plugins
