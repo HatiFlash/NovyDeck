@@ -120,6 +120,9 @@ fn scrolling_menu(
     add: impl FnOnce(&mut egui::Ui),
 ) {
     ui.menu_button(title, |ui| {
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            ui.close_menu();
+        }
         let height = menu_max_height(ui.ctx());
         egui::ScrollArea::vertical()
             .id_salt(id)
@@ -206,6 +209,7 @@ fn plugin_choices(
                                             .clicked()
                                         {
                                             chosen = Some(plugin_step(plugin, action));
+                                            ui.close_menu();
                                         }
                                     })
                                 });
@@ -1538,6 +1542,25 @@ fn block_badge_for(ui: &mut egui::Ui, step: &Step, size: f32, plugins: &[crate::
         ),
     }
 }
+/// Résumé court et sans secret des réglages d'une action de plugin : `mode`, `state` ou `action`
+/// quand c'est une chaîne courte (≤ 32 caractères, une ligne). Aucune autre clé n'est affichée.
+pub(super) fn settings_summary(settings: &serde_json::Value) -> Option<String> {
+    let object = settings.as_object()?;
+    let mut parts = Vec::new();
+    for (key, template) in [
+        ("mode", "mode : {value}"),
+        ("state", "état : {value}"),
+        ("action", "action : {value}"),
+    ] {
+        if let Some(value) = object.get(key).and_then(|v| v.as_str()) {
+            let value = value.trim();
+            if !value.is_empty() && value.chars().count() <= 32 && !value.contains(['\n', '\r']) {
+                parts.push(crate::i18n::trf(template, &[("value", &value)]));
+            }
+        }
+    }
+    (!parts.is_empty()).then(|| parts.join(" · "))
+}
 /// Titre et résumé d'une carte. Un bloc Action de plugin : titre = nom de l'action, résumé = nom du plugin
 /// (+ libellé personnalisé) ; les autres : nom du bloc et résumé habituel.
 fn card_texts(step: &Step, plugins: &[crate::plugins::Plugin]) -> (String, String) {
@@ -1545,19 +1568,20 @@ fn card_texts(step: &Step, plugins: &[crate::plugins::Plugin]) -> (String, Strin
         plugin,
         action,
         label,
-        ..
+        settings,
     } = step.active()
     {
         let (plugin_name, action_name) = plugin_names(plugin, action, label, plugins);
         let custom = !label.is_empty() && label.as_str() != action_name && label != action;
-        return (
-            action_name,
-            if custom {
-                format!("{plugin_name} · {label}")
-            } else {
-                plugin_name
-            },
-        );
+        let mut subtitle = if custom {
+            format!("{plugin_name} · {label}")
+        } else {
+            plugin_name
+        };
+        if let Some(summary) = settings_summary(settings) {
+            subtitle = format!("{subtitle} · {summary}");
+        }
+        return (action_name, subtitle);
     }
     (step_label(step).to_owned(), named_summary(step, plugins))
 }
@@ -3198,6 +3222,9 @@ impl App {
                                 if let Some(step) = plugin_choices_menu(ui, &installed_plugins, "")
                                 {
                                     add_plugin = Some(step);
+                                }
+                                if add.is_some() || add_plugin.is_some() {
+                                    ui.close_menu();
                                 }
                             },
                         );

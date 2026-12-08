@@ -5860,3 +5860,46 @@ fn plugin_state_condition_header_is_readable_with_id_fallback() {
         super::extras::named_summary(&step, &[plugin]).starts_with("Si Home Assistant › Entité")
     );
 }
+
+#[test]
+fn ghost_buttons_use_readable_colors_of_the_active_theme() {
+    fn lum(c: egui::Color32) -> f32 {
+        let f = |v: u8| {
+            let v = v as f32 / 255.0;
+            if v <= 0.03928 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * f(c.r()) + 0.7152 * f(c.g()) + 0.0722 * f(c.b())
+    }
+    for dark in [false, true] {
+        let h = Harness::new();
+        theme::apply(&h.ctx, dark);
+        let widgets = h.ctx.style().visuals.widgets.clone();
+        for state in [widgets.inactive, widgets.hovered] {
+            let (a, b) = (lum(state.fg_stroke.color), lum(state.weak_bg_fill));
+            let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+            assert!(ratio >= 4.5, "dark={dark}: contraste {ratio}");
+        }
+    }
+}
+
+#[test]
+fn plugin_settings_summary_shows_short_modes_and_never_secrets() {
+    use serde_json::json;
+    crate::i18n::set_language("fr");
+    let summary = super::extras::settings_summary(&json!({"mode": "on", "token": "abc"}));
+    assert_eq!(summary.as_deref(), Some("mode : on"));
+    assert_eq!(
+        super::extras::settings_summary(&json!({"mode": "x".repeat(33)})),
+        None
+    );
+    assert_eq!(
+        super::extras::settings_summary(&json!({"apiKey": "k", "password": "p"})),
+        None
+    );
+    let both = super::extras::settings_summary(&json!({"state": "off", "action": "hide"}));
+    assert_eq!(both.as_deref(), Some("état : off · action : hide"));
+}

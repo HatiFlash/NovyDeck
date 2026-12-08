@@ -1502,6 +1502,9 @@
     "Opérateur": "Operator",
     "Depuis ≥ (s) :": "For at least (s):",
     "Aperçu en direct : {value} ({result})": "Live preview: {value} ({result})",
-    "Aperçu en direct : inconnu": "Live preview: unknown"
+    "Aperçu en direct : inconnu": "Live preview: unknown",
+    "mode : {value}": "mode: {value}",
+    "état : {value}": "state: {value}",
+    "action : {value}": "action: {value}"
   }
 }
