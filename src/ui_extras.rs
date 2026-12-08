@@ -1547,15 +1547,16 @@ fn block_badge_for(ui: &mut egui::Ui, step: &Step, size: f32, plugins: &[crate::
 pub(super) fn settings_summary(settings: &serde_json::Value) -> Option<String> {
     let object = settings.as_object()?;
     let mut parts = Vec::new();
-    for (key, template) in [
-        ("mode", "mode : {value}"),
-        ("state", "état : {value}"),
-        ("action", "action : {value}"),
-    ] {
+    for key in ["mode", "state", "action"] {
         if let Some(value) = object.get(key).and_then(|v| v.as_str()) {
             let value = value.trim();
             if !value.is_empty() && value.chars().count() <= 32 && !value.contains(['\n', '\r']) {
-                parts.push(crate::i18n::trf(template, &[("value", &value)]));
+                let args: &[(&str, &dyn std::fmt::Display)] = &[("value", &value)];
+                parts.push(match key {
+                    "mode" => crate::i18n::trf("mode : {value}", args),
+                    "state" => crate::i18n::trf("état : {value}", args),
+                    _ => crate::i18n::trf("action : {value}", args),
+                });
             }
         }
     }
