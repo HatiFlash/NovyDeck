@@ -23,6 +23,7 @@ use windows_sys::Win32::{
 thread_local! { static MOUSE_WINDOW: std::cell::Cell<Option<(i32, i32, i32, i32)>> = const { std::cell::Cell::new(None) }; }
 thread_local! { static WORKSHOP_RUN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
 thread_local! { static ACTIVE_KEY: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) }; }
+thread_local! { static AUTO_ACTION: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) }; }
 static TOGGLE_STATES: std::sync::OnceLock<
     std::sync::Mutex<std::collections::HashMap<String, bool>>,
 > = std::sync::OnceLock::new();
@@ -208,6 +209,13 @@ fn hold_keys(
     Ok(())
 }
 const MAX_PENDING: usize = 5;
+fn confirmed_auto_action(on: bool, owned: Vec<String>) -> Result<()> {
+    anyhow::ensure!(
+        !on || !owned.is_empty(),
+        "Action de plugin : aucun écran possédé confirmé"
+    );
+    Ok(())
+}
 fn finish_automation(tx: &Sender<Event>, key: &Key, ok: bool) {
     if let Some((profile, page, index, on)) = &key.runtime_auto {
         let _ = tx.send(Event::PluginAutomationFinished {
@@ -385,6 +393,8 @@ impl Engine {
             loop {
                 let (key, dry, initial_delay, obs, workshop) = job;
                 WORKSHOP_RUN.with(|flag| flag.set(workshop));
+                AUTO_ACTION
+                    .with(|flag| flag.set(key.runtime_auto.as_ref().map(|(_, _, _, on)| *on)));
                 let run_started = Instant::now();
                 // Physical press: capture before spawning; delayed test: capture after countdown.
                 let mouse_window = (!dry && initial_delay == 0).then(capture_mouse_window);
@@ -1194,7 +1204,13 @@ fn run_steps(
                     settings: settings.clone(),
                     state: 0,
                 };
-                if let Err(e) = crate::plugin_runtime::press_virtual(v) {
+                if let Some(on) = AUTO_ACTION.with(|flag| flag.get()) {
+                    let owned = crate::plugin_runtime::press_virtual_ack_cancel(v, cancel)
+                        .map_err(|e| {
+                            anyhow::anyhow!("Action de plugin {plugin} › {action} : {e}")
+                        })?;
+                    confirmed_auto_action(on, owned)?;
+                } else if let Err(e) = crate::plugin_runtime::press_virtual(v) {
                     let _ = tx.send(Event::Log(format!(
                         "Action de plugin {plugin} › {action} ignorée : {e}"
                     )));

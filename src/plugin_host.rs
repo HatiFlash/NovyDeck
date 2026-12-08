@@ -1140,7 +1140,6 @@ fn socket_loop_guarded(
                                     plugin = Some(ws);
                                     let mut registered = value;
                                     if let Some(o) = registered.as_object_mut() {
-                                        o.remove("uuid");
                                         o.insert("__session".into(), json!(session));
                                     }
                                     let _ = messages.send(registered);
@@ -1573,7 +1572,7 @@ mod tests {
             serde_json::from_str::<Value>(&page.read().unwrap().to_string()).unwrap();
         assert_eq!(
             capabilities,
-            json!({"event":"novydeckCapabilities","payload":{"pluginStates":1}})
+            json!({"event":"novydeckCapabilities","payload":{"pluginStates":1,"actionAck":1}})
         );
         tx.send(json!({"event":"keyDown","context":"c"})).unwrap();
         assert_eq!(
@@ -2027,7 +2026,7 @@ mod tests {
             serde_json::from_str::<Value>(&peer.read().unwrap().to_string()).unwrap();
         assert_eq!(
             capabilities,
-            json!({"event":"novydeckCapabilities","payload":{"pluginStates":1}})
+            json!({"event":"novydeckCapabilities","payload":{"pluginStates":1,"actionAck":1}})
         );
         let device = crate::plugin_runtime::Device::virtual_device();
         for (context, index, name) in [
@@ -2147,7 +2146,7 @@ mod tests {
             serde_json::from_str::<Value>(&plugin.read().unwrap().to_string()).unwrap();
         assert_eq!(
             capabilities,
-            json!({"event":"novydeckCapabilities","payload":{"pluginStates":1}})
+            json!({"event":"novydeckCapabilities","payload":{"pluginStates":1,"actionAck":1}})
         );
         let (mut pi, _) = tungstenite::connect(format!("ws://127.0.0.1:{port}")).unwrap();
         pi.send(tungstenite::Message::Text(
