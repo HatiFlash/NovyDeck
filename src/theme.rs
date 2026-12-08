@@ -717,8 +717,8 @@ pub fn primary(text: impl Into<egui::WidgetText>) -> egui::Button<'static> {
 }
 
 pub fn ghost_button(text: impl Into<egui::WidgetText>) -> egui::Button<'static> {
+    // Pas de fond codé en dur : le fond vient des visuels du thème actif (`apply`), comme le texte.
     egui::Button::new(text)
-        .fill(current_palette().raised)
         .stroke(Stroke::NONE)
         .corner_radius(RADIUS_SM)
 }
