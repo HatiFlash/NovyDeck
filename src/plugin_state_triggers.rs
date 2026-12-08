@@ -196,6 +196,45 @@ impl Evaluator {
         }
     }
 
+    /// A key whose separate "Automatiquement" path is a single condition runs without a manual
+    /// desktop trigger; the explicit trigger list only adds legacy keys (rule in `steps`).
+    pub fn effective_triggers(
+        explicit: &[Trigger],
+        profiles: &[crate::model::Profile],
+    ) -> Vec<Trigger> {
+        let mut out: Vec<Trigger> = explicit
+            .iter()
+            .filter(|t| t.kind == "plugin_state")
+            .cloned()
+            .collect();
+        for profile in profiles {
+            let pages = std::iter::once("").chain(profile.pages.iter().map(|p| p.id.as_str()));
+            for page in pages {
+                let Some(keys) = profile.keys_at(page) else {
+                    continue;
+                };
+                for (index, key) in keys.iter().enumerate() {
+                    if key.automatic_steps.is_none() || rule(key).is_none() {
+                        continue;
+                    }
+                    if out
+                        .iter()
+                        .any(|t| t.profile == profile.name && t.page == page && t.key == index)
+                    {
+                        continue;
+                    }
+                    let mut trigger =
+                        Trigger::hotkey(profile.name.clone(), page.into(), index, "".into());
+                    trigger.kind = "plugin_state".into();
+                    if trigger.validate().is_ok() && out.len() < 1024 {
+                        out.push(trigger);
+                    }
+                }
+            }
+        }
+        out
+    }
+
     pub fn branch(key: &Key, on: bool) -> Option<Key> {
         let (_, then_steps, else_steps) = rule(key)?;
         let mut action = key.clone();
@@ -250,6 +289,34 @@ mod tests {
         );
         let now = Instant::now();
         (trigger, key, reg, now)
+    }
+    #[test]
+    fn automatic_path_runs_without_manual_trigger() {
+        let (_, mut key, _, _) = fixture();
+        key.automatic_steps = Some(std::mem::take(&mut key.steps));
+        let mut legacy = Key::default();
+        legacy.steps = key.automatic_steps.clone().unwrap();
+        let mut profile = crate::model::Profile {
+            name: "profile".into(),
+            keys: vec![key, legacy],
+            pages: vec![],
+            apps: vec![],
+        };
+        let triggers = Evaluator::effective_triggers(&[], std::slice::from_ref(&profile));
+        assert_eq!(triggers.len(), 1);
+        assert_eq!((triggers[0].page.as_str(), triggers[0].key), ("", 0));
+        // Explicit trigger on the same key is not duplicated; legacy key still needs one.
+        let explicit = Trigger {
+            key: 1,
+            ..triggers[0].clone()
+        };
+        let both = Evaluator::effective_triggers(
+            &[explicit, triggers[0].clone()],
+            std::slice::from_ref(&profile),
+        );
+        assert_eq!(both.len(), 2);
+        profile.keys[0].automatic_steps = None;
+        assert!(Evaluator::effective_triggers(&[], &[profile]).is_empty());
     }
     #[test]
     fn known_hold_unknown_and_manual_are_independent() {
