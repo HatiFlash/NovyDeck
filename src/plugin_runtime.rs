@@ -388,6 +388,16 @@ pub fn press_virtual(v: Visible) -> Result<(), String> {
 /// Phase B may call this from the engine; only a correlated plugin ACK proves completion.
 /// The result contains screen identifiers still owned by the automation, never all hidden screens.
 pub fn press_virtual_ack(v: Visible) -> Result<Vec<String>, String> {
+    press_virtual_ack_cancel(v, &std::sync::atomic::AtomicBool::new(false))
+}
+/// Only engine workers may wait here; cancellation does not block the UI thread.
+pub fn press_virtual_ack_cancel(
+    v: Visible,
+    cancel: &std::sync::atomic::AtomicBool,
+) -> Result<Vec<String>, String> {
+    if cancel.load(Ordering::SeqCst) {
+        return Err("Action de plugin annulée".into());
+    }
     let tx = virtual_sender()
         .lock()
         .map_err(|_| "Hôte de plugins indisponible")?
@@ -396,8 +406,23 @@ pub fn press_virtual_ack(v: Visible) -> Result<Vec<String>, String> {
     let (answer, wait) = mpsc::channel();
     tx.send(Request::VirtualAck(v, answer))
         .map_err(|_| "Hôte de plugins arrêté")?;
-    wait.recv_timeout(Duration::from_secs(8))
-        .map_err(|_| "ACK plugin absent ou hôte arrêté".to_owned())?
+    let deadline = Instant::now() + Duration::from_secs(8);
+    loop {
+        if cancel.load(Ordering::SeqCst) {
+            return Err("Action de plugin annulée".into());
+        }
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err("ACK plugin absent ou hôte arrêté".into());
+        }
+        match wait.recv_timeout(remaining.min(Duration::from_millis(50))) {
+            Ok(result) => return result,
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                return Err("Hôte de plugins arrêté".into());
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+    }
 }
 
 static ACTION_REQUEST_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -1625,6 +1650,10 @@ fn run(
         }
         for (plugin, host) in &hosts {
             while let Ok(mut value) = host.incoming.try_recv() {
+                let msg_session = value
+                    .as_object_mut()
+                    .and_then(|obj| obj.remove("__session"))
+                    .and_then(|v| v.as_u64());
                 let name = value["event"].as_str().unwrap_or("").to_owned();
                 if name == "__hostError" {
                     fail_actions(
@@ -1695,7 +1724,7 @@ fn run(
                         }
                     });
                     ack_capable.remove(plugin);
-                    if let Some(session) = value["__session"].as_u64() {
+                    if let Some(session) = msg_session {
                         sessions.insert(plugin.clone(), session);
                     } else {
                         sessions.remove(plugin);
@@ -1719,8 +1748,8 @@ fn run(
                 }
                 if name == "novydeckCapabilities" {
                     if value.get("__pi").is_none()
-                        && value["__session"].as_u64().is_some()
-                        && sessions.get(plugin).copied() == value["__session"].as_u64()
+                        && msg_session.is_some()
+                        && sessions.get(plugin).copied() == msg_session
                         && value["payload"]["actionAck"] == 1
                     {
                         ack_capable.insert(plugin.clone());
@@ -1733,7 +1762,7 @@ fn run(
                             if action.sent
                                 && action.visible.plugin == *plugin
                                 && value.get("__pi").is_none()
-                                && action.session == value["__session"].as_u64()
+                                && action.session == msg_session
                                 && sessions.get(plugin).copied() == action.session
                                 && value["context"].as_str() == Some(&action.visible.context)
                                 && value["action"].as_str() == Some(&action.visible.action)
@@ -1749,7 +1778,7 @@ fn run(
                     continue;
                 }
                 if name == "__pluginDisconnected" {
-                    if sessions.get(plugin).copied() == value["__session"].as_u64() {
+                    if sessions.get(plugin).copied() == msg_session {
                         fail_actions(&mut pending_actions, plugin, "Plugin déconnecté");
                         sessions.remove(plugin);
                         ack_capable.remove(plugin);
@@ -2244,6 +2273,12 @@ mod tests {
 
     // Fake Node WS plugin: no hardware, no OLED VM. Exercise the actual Host socket.
     fn ack_fixture(mode: &str) -> Result<Vec<String>, String> {
+        ack_fixture_with_engine(mode, None).map(|result| result.unwrap_or_default())
+    }
+    fn ack_fixture_with_engine(
+        mode: &str,
+        auto_on: Option<bool>,
+    ) -> Result<Option<Vec<String>>, String> {
         let source =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sdplugin");
         let mut plugin = crate::plugins::parse(
@@ -2264,9 +2299,9 @@ ws.onmessage=e=>{const m=JSON.parse(e.data);
  if(m.event!=='keyUp' || !m.payload.novydeckAction) return;
  const {version,requestId,source}=m.payload.novydeckAction;
  if(version!==1 || source!=='auto') throw Error('bad protocol');
- if(mode==='absent') return;
+ if(mode==='absent' || mode==='send-only') return;
  const ack={event:'novydeckActionAck',context:m.context,action:m.action,
-   payload:{version:1,requestId,ok:mode!=='failure',ownedScreens:['monitor-1']}};
+   payload:{version:1,requestId,ok:mode!=='failure',ownedScreens:mode==='empty'?[]:['monitor-1']}};
  if(mode==='wrong') {ack.context='not-this-context';ws.send(JSON.stringify(ack));return;}
  if(mode==='duplicate') {ws.send(JSON.stringify(ack));ws.send(JSON.stringify(ack));return;}
  if(mode==='late') {setTimeout(()=>ws.send(JSON.stringify(ack)),5500);return;}
@@ -2288,12 +2323,41 @@ ws.onmessage=e=>{const m=JSON.parse(e.data);
         });
         manager.sync(&config);
         let visible = manager.visible().values().next().unwrap().clone();
-        let (sender, receiver) = mpsc::channel();
-        manager
-            .tx
-            .send(Request::VirtualAck(visible, sender))
-            .unwrap();
-        let result = receiver.recv_timeout(Duration::from_secs(8)).unwrap();
+        let result = if let Some(on) = auto_on {
+            let mut key = crate::model::Key::default();
+            key.steps = vec![crate::model::Step::PluginAction {
+                plugin: plugin.uuid.clone(),
+                action: plugin.actions[0].uuid.clone(),
+                label: String::new(),
+                settings: json!({}),
+            }];
+            key.runtime_id = Some("fixture-auto".into());
+            key.runtime_auto = Some(("fixture".into(), "page".into(), 0, on));
+            let (events, rx) = mpsc::channel();
+            let engine = crate::engine::Engine::new(events);
+            assert!(engine.start(key, false, 0, Default::default()));
+            let finished = std::iter::from_fn(|| rx.recv_timeout(Duration::from_secs(10)).ok())
+                .find_map(|event| match event {
+                    crate::Event::PluginAutomationFinished { ok, .. } => Some(ok),
+                    _ => None,
+                })
+                .expect("Engine must finish automation");
+            if finished {
+                Ok(None)
+            } else {
+                Err("Automation failed".into())
+            }
+        } else {
+            let (sender, receiver) = mpsc::channel();
+            manager
+                .tx
+                .send(Request::VirtualAck(visible, sender))
+                .unwrap();
+            receiver
+                .recv_timeout(Duration::from_secs(8))
+                .unwrap()
+                .map(Some)
+        };
         drop(manager);
         result
     }
@@ -2305,6 +2369,17 @@ ws.onmessage=e=>{const m=JSON.parse(e.data);
         for mode in ["failure", "wrong", "absent", "late", "crash", "legacy"] {
             assert!(ack_fixture(mode).is_err(), "{mode} must not succeed");
         }
+    }
+
+    #[test]
+    fn engine_automation_requires_effect_ack_not_just_websocket_send() {
+        assert!(ack_fixture_with_engine("correct", Some(true)).is_ok());
+        assert!(ack_fixture_with_engine("empty", Some(true)).is_err());
+        assert!(ack_fixture_with_engine("failure", Some(true)).is_err());
+        assert!(ack_fixture_with_engine("send-only", Some(true)).is_err());
+        assert!(ack_fixture_with_engine("legacy", Some(true)).is_err());
+        assert!(ack_fixture_with_engine("correct", Some(false)).is_ok());
+        assert!(ack_fixture_with_engine("failure", Some(false)).is_err());
     }
 
     #[test]

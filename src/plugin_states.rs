@@ -991,7 +991,7 @@ mod tests {
     fn protocol_events_match_contract_exactly() {
         assert_eq!(
             capabilities_event(),
-            json!({"event": "novydeckCapabilities", "payload": {"pluginStates": 1}})
+            json!({"event": "novydeckCapabilities", "payload": {"pluginStates": 1, "actionAck": 1}})
         );
         assert_eq!(
             state_subscriptions_event("ha.entity", &["binary_sensor.presence".into()]),
