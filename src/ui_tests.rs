@@ -5733,6 +5733,34 @@ fn plugin_state_condition_configure_connection_without_temp_key() {
     crate::i18n::set_language("fr");
 }
 
+/// Fait défiler (molette sur le menu, plusieurs frames) jusqu'à voir `text` dans le cadre visible.
+fn scroll_menu_until_visible(
+    h: &mut Harness,
+    size: egui::Vec2,
+    menu_point: egui::Pos2,
+    text: &str,
+) -> Option<egui::Pos2> {
+    let mut output = h.warm(size);
+    for _ in 0..30 {
+        if let Some(pos) = text_position(&output.shapes, text) {
+            return Some(pos);
+        }
+        h.frame(
+            size,
+            vec![
+                Input::PointerMoved(menu_point),
+                Input::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: vec2(0.0, -120.0),
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+        );
+        output = h.warm(size);
+    }
+    text_position(&output.shapes, text)
+}
+
 #[test]
 fn workshop_add_block_menu_reaches_plugin_actions_on_1024x768() {
     crate::i18n::set_language("fr");
@@ -5752,52 +5780,18 @@ fn workshop_add_block_menu_reaches_plugin_actions_on_1024x768() {
     let output = h.warm(size);
     let add = text_position(&output.shapes, "+ Ajouter un bloc").expect("menu Ajouter un bloc");
     h.click(size, add);
-    let mut output = h.warm(size);
-    // Le menu s'ouvre sous le bouton et défile : « Plugins » (dernière entrée) peut être
-    // hors du cadre visible tant qu'on n'a pas fait défiler, comme pour un utilisateur.
-    let menu_point = text_position(&output.shapes, "Clavier").unwrap_or(add + vec2(0.0, 40.0));
-    for _ in 0..12 {
-        if text_position(&output.shapes, "Plugins").is_some() {
-            break;
-        }
-        h.frame(
-            size,
-            vec![
-                Input::PointerMoved(menu_point),
-                Input::MouseWheel {
-                    unit: egui::MouseWheelUnit::Point,
-                    delta: vec2(0.0, -120.0),
-                    modifiers: Modifiers::NONE,
-                },
-            ],
-        );
-        output = h.warm(size);
-    }
-    let category = text_position(&output.shapes, "Plugins").expect("catégorie Plugins du menu");
-    h.click(size, category);
     let output = h.warm(size);
-    let group = text_position(&output.shapes, "Atelier Menu").expect("plugin dans le menu");
+    // Le menu s'ouvre sous le bouton et défile : chaque entrée (« Plugins », le plugin, ses
+    // actions) peut être hors du cadre visible, surtout après un dépliage qui ajoute des lignes
+    // sous le contenu. On défile comme un utilisateur jusqu'à voir le texte.
+    let menu_point = text_position(&output.shapes, "Clavier").unwrap_or(add + vec2(0.0, 40.0));
+    let category = scroll_menu_until_visible(&mut h, size, menu_point, "Plugins")
+        .expect("catégorie Plugins du menu");
+    h.click(size, category);
+    let group = scroll_menu_until_visible(&mut h, size, menu_point, "Atelier Menu")
+        .expect("plugin dans le menu");
     h.click(size, group);
-    let mut output = h.warm(size);
-    // Molette au-dessus du menu : le premier bloc du plugin doit devenir visible.
-    for _ in 0..12 {
-        if text_position(&output.shapes, "Incrémenter").is_some() {
-            break;
-        }
-        h.frame(
-            size,
-            vec![
-                Input::PointerMoved(group),
-                Input::MouseWheel {
-                    unit: egui::MouseWheelUnit::Point,
-                    delta: vec2(0.0, -120.0),
-                    modifiers: Modifiers::NONE,
-                },
-            ],
-        );
-        output = h.warm(size);
-    }
-    let action = text_position(&output.shapes, "Incrémenter")
+    let action = scroll_menu_until_visible(&mut h, size, menu_point, "Incrémenter")
         .expect("premier bloc du plugin atteignable dans le menu");
     // Le menu doit tenir dans l'écran : sa hauteur maximale ne dépasse pas la fenêtre.
     let max_height = super::extras::menu_max_height(&h.ctx);
