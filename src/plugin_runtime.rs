@@ -8,7 +8,7 @@ use crate::{
 };
 use std::sync::{Arc, Mutex};
 
-// Dépendances de toutes les pages et profils : les conditions inactives à l'écran
+// Dépendances de toutes les pages du profil actif : les conditions inactives à l'écran
 // doivent quand même garder leur capteur disponible.
 type StateSubscriptions = HashMap<(String, String), HashSet<String>>;
 fn condition_states(condition: &Condition, out: &mut StateSubscriptions) {
@@ -59,13 +59,23 @@ fn step_states(steps: &[Step], out: &mut StateSubscriptions) {
                 step_states(else_steps, out);
             }
             Step::Repeat { steps, .. } => step_states(steps, out),
+            Step::Toggle { a, b } => {
+                step_states(a, out);
+                step_states(b, out);
+            }
             _ => {}
         }
     }
 }
+/// Arrêt différé : 30 s sans visibilité, jamais tant qu'une condition cite le plugin.
+fn idle_evictable(id: &str, elapsed: Duration, subscriptions: &StateSubscriptions) -> bool {
+    elapsed >= Duration::from_secs(30) && !subscriptions.keys().any(|(plugin, _)| plugin == id)
+}
+/// Plugins requis par les conditions du profil actif (toutes pages, chemins manuel, automatique
+/// et long). Un profil inactif ne démarre rien.
 fn config_states(config: &Config) -> StateSubscriptions {
     let mut out = StateSubscriptions::new();
-    for profile in &config.profiles {
+    for profile in config.profiles.get(config.active) {
         for key in profile
             .keys
             .iter()
@@ -715,6 +725,9 @@ pub struct Manager {
     pub rx: Receiver<Reply>,
     folder: std::sync::Arc<std::sync::Mutex<Option<Folder>>>,
     visible: HashMap<String, Visible>,
+    /// Abonnements issus de la configuration éditée (indépendants de l'application au périphérique).
+    conditions_external: bool,
+    conditions_sent: StateSubscriptions,
     titles: HashMap<String, String>,
     pub catalog: Vec<Plugin>,
     inventory: std::sync::Arc<Vec<Plugin>>,
@@ -756,6 +769,8 @@ impl Manager {
             rx,
             folder,
             visible: HashMap::new(),
+            conditions_external: false,
+            conditions_sent: StateSubscriptions::new(),
             titles: HashMap::new(),
             catalog,
             inventory,
@@ -819,10 +834,22 @@ impl Manager {
     pub fn sync_settings(&mut self, config: &Config, context: &str, from_pi: bool) {
         self.sync_with_origin(config, Some((context.to_owned(), from_pi)));
     }
+    /// Les conditions du profil actif maintiennent leurs plugins même sans périphérique appliqué :
+    /// l'UI fournit la configuration éditée, `sync` n'écrase plus les abonnements.
+    pub fn sync_conditions(&mut self, config: &Config) {
+        self.conditions_external = true;
+        let next = config_states(config);
+        if next != self.conditions_sent {
+            self.conditions_sent = next.clone();
+            let _ = self.tx.send(Request::Subscriptions(next));
+        }
+    }
     fn sync_with_origin(&mut self, config: &Config, origin: Option<(String, bool)>) {
         let next = visible(config);
         let bindings = virtual_bindings(config);
-        let _ = self.tx.send(Request::Subscriptions(config_states(config)));
+        if !self.conditions_external {
+            let _ = self.tx.send(Request::Subscriptions(config_states(config)));
+        }
         if next != self.visible || !bindings.is_empty() {
             self.visible = next.clone();
             let _ = self.tx.send(Request::Sync(next.clone(), bindings, origin));
@@ -2381,7 +2408,9 @@ fn run(
         }
         let evicted = idle
             .iter()
-            .filter(|(id, at)| hosts.contains_key(*id) && at.elapsed() >= Duration::from_secs(30))
+            .filter(|(id, at)| {
+                hosts.contains_key(*id) && idle_evictable(id, at.elapsed(), &subscriptions)
+            })
             .map(|(id, _)| id.clone())
             .collect::<Vec<_>>();
         for id in evicted {
@@ -2664,6 +2693,60 @@ ws.onmessage=e=>{const m=JSON.parse(e.data);
         assert_eq!(first[&("plugin-a".into(), "ha.entity".into())].len(), 2);
         config.keys_mut()[0].steps.clear();
         assert!(config_states(&config).is_empty());
+    }
+
+    #[test]
+    fn condition_subscriptions_cover_automatic_path_toggle_and_only_active_profile() {
+        let state = |plugin: &str| Condition::PluginState {
+            plugin: plugin.into(),
+            key: "presence".into(),
+            instance: String::new(),
+            op: "equals".into(),
+            value: json!(true),
+            for_seconds: 0,
+        };
+        let rule = |plugin: &str| Step::IfCondition {
+            condition: state(plugin),
+            then_steps: vec![],
+            else_steps: vec![],
+        };
+        let mut config = Config::default();
+        config.keys_mut()[0].automatic_steps = Some(vec![rule("auto-plugin")]);
+        config.keys_mut()[1].steps = vec![Step::Toggle {
+            a: vec![rule("toggle-plugin")],
+            b: vec![],
+        }];
+        let mut other = config.profiles[0].clone();
+        other.name = "inactif".into();
+        other.keys[2].steps = vec![rule("inactive-plugin")];
+        config.profiles.push(other);
+        let found = config_states(&config);
+        let ids = found
+            .keys()
+            .map(|(id, _)| id.as_str())
+            .collect::<HashSet<_>>();
+        assert_eq!(ids, HashSet::from(["auto-plugin", "toggle-plugin"]));
+        config.active = 1;
+        let found = config_states(&config);
+        assert!(found.keys().any(|(id, _)| id == "inactive-plugin"));
+        assert!(!found.keys().any(|(id, _)| id == "auto-plugin"));
+    }
+
+    #[test]
+    fn referenced_plugin_is_never_idle_evicted() {
+        let mut subs = StateSubscriptions::new();
+        assert!(idle_evictable("p", Duration::from_secs(31), &subs));
+        assert!(!idle_evictable("p", Duration::from_secs(5), &subs));
+        subs.insert(("p".into(), "k".into()), HashSet::new());
+        assert!(!idle_evictable("p", Duration::from_secs(3600), &subs));
+        assert!(idle_evictable("q", Duration::from_secs(31), &subs));
+    }
+
+    #[test]
+    fn sync_conditions_overrides_applied_subscriptions() {
+        let mut manager = Manager::new(vec![]);
+        manager.sync_conditions(&Config::default());
+        assert!(manager.conditions_external);
     }
 
     #[test]

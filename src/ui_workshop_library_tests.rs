@@ -290,6 +290,64 @@ fn double_click_adds_the_block_at_the_end_with_a_single_block() {
 }
 
 #[test]
+fn clicking_an_empty_branch_slot_makes_it_the_insertion_target_for_the_library() {
+    let branch_rule = |then_steps: Vec<Step>| Step::IfCondition {
+        condition: crate::conditions::Condition::default(),
+        then_steps,
+        else_steps: vec![],
+    };
+    let mut h = scene(vec![branch_rule(vec![])], vec![]);
+    h.warm(size());
+    let slot_rect = |h: &Harness, at: Vec<usize>| {
+        h.ctx
+            .data(|d| d.get_temp::<egui::Rect>(egui::Id::new(("workshop_slot_rect", at))))
+            .expect("emplacement vide rendu")
+    };
+    let slot = slot_rect(&h, vec![0, 0, 0]);
+    h.click(size(), slot.center());
+    assert_eq!(
+        h.ctx
+            .data(|d| d.get_temp::<Vec<usize>>(egui::Id::new("workshop_insert_at"))),
+        Some(vec![0, 0, 0]),
+        "l'emplacement ALORS devient la cible d'insertion"
+    );
+    assert_eq!(
+        h.ctx
+            .data(|d| d.get_temp::<Vec<usize>>(egui::Id::new("workshop_path"))),
+        None,
+        "le bloc parent n'est pas sélectionné"
+    );
+    set_search(&h, "Attendre");
+    h.warm(size());
+    let row = rect_of(&h, "workshop_entry_rect", "cat:bloc:5");
+    h.click(size(), egui::pos2(row.left() + 70.0, row.center().y));
+    assert_eq!(steps_of(&h), vec![branch_rule(vec![delay(500)])]);
+}
+
+#[test]
+fn clicking_an_empty_else_slot_then_adding_inserts_in_the_else_branch() {
+    let rule = |else_steps: Vec<Step>| Step::IfCondition {
+        condition: crate::conditions::Condition::default(),
+        then_steps: vec![delay(100)],
+        else_steps,
+    };
+    let mut h = scene(vec![rule(vec![])], vec![]);
+    h.warm(size());
+    let slot = h
+        .ctx
+        .data(|d| {
+            d.get_temp::<egui::Rect>(egui::Id::new(("workshop_slot_rect", vec![0usize, 1, 0])))
+        })
+        .expect("emplacement SINON rendu");
+    h.click(size(), slot.center());
+    set_search(&h, "Attendre");
+    h.warm(size());
+    let row = rect_of(&h, "workshop_entry_rect", "cat:bloc:5");
+    h.click(size(), egui::pos2(row.left() + 70.0, row.center().y));
+    assert_eq!(steps_of(&h), vec![rule(vec![delay(500)])]);
+}
+
+#[test]
 fn plugin_actions_are_grouped_by_plugin_and_an_action_can_be_dragged_into_the_sequence() {
     let mut h = scene(
         vec![delay(1), delay(2)],
