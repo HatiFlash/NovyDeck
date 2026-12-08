@@ -102,15 +102,30 @@ fn plugin_choices_menu(
     plugins: &[crate::plugins::Plugin],
     search: &str,
 ) -> Option<Step> {
-    let height = (ui.ctx().screen_rect().height() * 0.6).clamp(1.0, 420.0);
-    egui::ScrollArea::vertical()
-        .id_salt("workshop_plugin_choices_scroll")
-        .max_height(height)
-        .show(ui, |ui| {
-            ui.set_max_width(ui.available_width().min(320.0));
-            plugin_choices(ui, plugins, search)
-        })
-        .inner
+    // Le défilement appartient au menu parent (`scrolling_menu`) : un second viewport imbriqué
+    // serait lui aussi coupé par le bas de la fenêtre.
+    ui.set_max_width(ui.available_width().min(320.0));
+    plugin_choices(ui, plugins, search)
+}
+/// Hauteur maximale d'un menu déroulant : toute la fenêtre moins une marge. Le popup egui est
+/// contraint à l'écran et remonte donc au lieu d'être coupé ; le surplus défile à la molette.
+fn menu_max_height(ctx: &egui::Context) -> f32 {
+    (ctx.screen_rect().height() - 40.0).max(120.0)
+}
+/// `menu_button` dont le contenu défile dans la fenêtre au lieu de sortir de l'écran.
+fn scrolling_menu(
+    ui: &mut egui::Ui,
+    title: impl Into<egui::WidgetText>,
+    id: &'static str,
+    add: impl FnOnce(&mut egui::Ui),
+) {
+    ui.menu_button(title, |ui| {
+        let height = menu_max_height(ui.ctx());
+        egui::ScrollArea::vertical()
+            .id_salt(id)
+            .max_height(height)
+            .show(ui, add);
+    });
 }
 fn plugin_choices(
     ui: &mut egui::Ui,
@@ -523,7 +538,7 @@ pub(super) fn plugin_names(
         .to_owned();
     (plugin_name, action_name)
 }
-fn named_summary(step: &Step, plugins: &[crate::plugins::Plugin]) -> String {
+pub(super) fn named_summary(step: &Step, plugins: &[crate::plugins::Plugin]) -> String {
     if let Step::PluginAction {
         plugin,
         action,
@@ -533,6 +548,24 @@ fn named_summary(step: &Step, plugins: &[crate::plugins::Plugin]) -> String {
     {
         let (plugin_name, action_name) = plugin_names(plugin, action, label, plugins);
         format!("{plugin_name} › {action_name}")
+    } else if let Step::IfCondition { condition, .. } = step.active() {
+        match super::plugin_conditions::readable_plugin_state(condition, plugins) {
+            Some(text) => crate::i18n::trf("Si {condition}", &[("condition", &text)]),
+            None => block_summary(step),
+        }
+    } else if let Step::WaitUntil {
+        condition,
+        timeout_ms,
+        ..
+    } = step.active()
+    {
+        match super::plugin_conditions::readable_plugin_state(condition, plugins) {
+            Some(text) => crate::i18n::trf(
+                "Attendre que {condition} ({timeout} ms max)",
+                &[("condition", &text), ("timeout", timeout_ms)],
+            ),
+            None => block_summary(step),
+        }
     } else {
         block_summary(step)
     }
@@ -933,30 +966,41 @@ pub(super) fn block_editor(
         path.push(i);
         ui.push_id(i, |ui| {
             if i > 0 {
-                ui.menu_button(crate::i18n::tr("+ Insérer ici"), |ui| {
-                    for &(category, kinds) in BLOCK_CATEGORIES {
-                        ui.menu_button(category_name(category), |ui| {
-                            for &kind in kinds {
-                                if depth > 0 && (7..=11).contains(&kind) || !advanced && kind == 18
-                                {
-                                    continue;
-                                }
-                                if ui
-                                    .button(block_name(kind))
-                                    .on_hover_text(block_help(kind))
-                                    .clicked()
-                                {
-                                    insertion = Some((i, new_block(kind, profiles)));
-                                    ui.close_menu();
-                                }
-                            }
-                        });
-                    }
-                    if let Some(plugin_step) = plugin_choices_menu(ui, plugins, "") {
-                        insertion = Some((i, plugin_step));
-                        ui.close_menu();
-                    }
-                });
+                scrolling_menu(
+                    ui,
+                    crate::i18n::tr("+ Insérer ici"),
+                    "workshop_insert_menu_scroll",
+                    |ui| {
+                        for &(category, kinds) in BLOCK_CATEGORIES {
+                            scrolling_menu(
+                                ui,
+                                category_name(category),
+                                "workshop_insert_category_scroll",
+                                |ui| {
+                                    for &kind in kinds {
+                                        if depth > 0 && (7..=11).contains(&kind)
+                                            || !advanced && kind == 18
+                                        {
+                                            continue;
+                                        }
+                                        if ui
+                                            .button(block_name(kind))
+                                            .on_hover_text(block_help(kind))
+                                            .clicked()
+                                        {
+                                            insertion = Some((i, new_block(kind, profiles)));
+                                            ui.close_menu();
+                                        }
+                                    }
+                                },
+                            );
+                        }
+                        if let Some(plugin_step) = plugin_choices_menu(ui, plugins, "") {
+                            insertion = Some((i, plugin_step));
+                            ui.close_menu();
+                        }
+                    },
+                );
             }
             let disabled = step.is_disabled();
             let color = if matches!(
@@ -1312,25 +1356,30 @@ pub(super) fn block_editor(
         }
     }
     if depth <= 8 && steps.len() < 256 {
-        ui.menu_button(crate::i18n::tr("+ Ajouter un bloc"), |ui| {
-            for (i, label) in crate::automation::NAMES.iter().enumerate() {
-                if i == 12 || depth > 0 && (7..=11).contains(&i) || !advanced && i == 18 {
-                    continue;
+        scrolling_menu(
+            ui,
+            crate::i18n::tr("+ Ajouter un bloc"),
+            "branch_add_menu_scroll",
+            |ui| {
+                for (i, label) in crate::automation::NAMES.iter().enumerate() {
+                    if i == 12 || depth > 0 && (7..=11).contains(&i) || !advanced && i == 18 {
+                        continue;
+                    }
+                    if ui.button(block_name(i)).clicked() {
+                        steps.push(
+                            catalog::action(
+                                i,
+                                profiles.first().map(String::as_str).unwrap_or("Bureau"),
+                            )
+                            .steps
+                            .remove(0),
+                        );
+                        changed = true;
+                        ui.close_menu();
+                    }
                 }
-                if ui.button(block_name(i)).clicked() {
-                    steps.push(
-                        catalog::action(
-                            i,
-                            profiles.first().map(String::as_str).unwrap_or("Bureau"),
-                        )
-                        .steps
-                        .remove(0),
-                    );
-                    changed = true;
-                    ui.close_menu();
-                }
-            }
-        });
+            },
+        );
     }
     changed
 }
@@ -2032,7 +2081,7 @@ fn workshop_slot_zone(
             } else {
                 p.muted.gamma_multiply(0.55)
             },
-            crate::i18n::tr("Vide — glisser un bloc ici"),
+            crate::i18n::tr("Vide — clique ici ou glisse un bloc"),
             egui::TextStyle::Small.resolve(ui.style()),
             p.muted,
         )
@@ -3103,24 +3152,36 @@ impl App {
                                 &installed_plugins,
                             );
                         }
-                        ui.menu_button(crate::i18n::tr("+ Ajouter un bloc"), |ui| {
-                            for &(category, kinds) in BLOCK_CATEGORIES {
-                                ui.menu_button(category_name(category), |ui| {
-                                    for &kind in kinds {
-                                        if !self.preferences.workshop_advanced && kind == 18 {
-                                            continue;
-                                        }
-                                        if ui.button(block_name(kind)).clicked() {
-                                            add = Some(kind);
-                                            ui.close_menu();
-                                        }
-                                    }
-                                });
-                            }
-                            if let Some(step) = plugin_choices_menu(ui, &installed_plugins, "") {
-                                add_plugin = Some(step);
-                            }
-                        });
+                        scrolling_menu(
+                            ui,
+                            crate::i18n::tr("+ Ajouter un bloc"),
+                            "workshop_add_menu_scroll",
+                            |ui| {
+                                for &(category, kinds) in BLOCK_CATEGORIES {
+                                    scrolling_menu(
+                                        ui,
+                                        category_name(category),
+                                        "workshop_add_category_scroll",
+                                        |ui| {
+                                            for &kind in kinds {
+                                                if !self.preferences.workshop_advanced && kind == 18
+                                                {
+                                                    continue;
+                                                }
+                                                if ui.button(block_name(kind)).clicked() {
+                                                    add = Some(kind);
+                                                    ui.close_menu();
+                                                }
+                                            }
+                                        },
+                                    );
+                                }
+                                if let Some(step) = plugin_choices_menu(ui, &installed_plugins, "")
+                                {
+                                    add_plugin = Some(step);
+                                }
+                            },
+                        );
                         // Evaluate after the cards: the handle registers drag_started during
                         // this frame's card rendering, not before the scroll area is shown.
                         let dragging = ctx.data(|d| {
