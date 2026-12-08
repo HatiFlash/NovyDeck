@@ -2711,12 +2711,12 @@ ws.onmessage=e=>{const m=JSON.parse(e.data);
             else_steps: vec![],
         };
         let mut config = Config::default();
+        let mut other = config.profiles[0].clone();
         config.keys_mut()[0].automatic_steps = Some(vec![rule("auto-plugin")]);
         config.keys_mut()[1].steps = vec![Step::Toggle {
             a: vec![rule("toggle-plugin")],
             b: vec![],
         }];
-        let mut other = config.profiles[0].clone();
         other.name = "inactif".into();
         other.keys[2].steps = vec![rule("inactive-plugin")];
         config.profiles.push(other);
