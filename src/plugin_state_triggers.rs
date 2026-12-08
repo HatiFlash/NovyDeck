@@ -11,6 +11,12 @@ use std::{
 };
 
 const COALESCE: Duration = Duration::from_millis(200);
+/// Delays before each new attempt after an execution failure (then give up).
+const RETRY_DELAYS: [Duration; 3] = [
+    Duration::from_secs(5),
+    Duration::from_secs(15),
+    Duration::from_secs(60),
+];
 
 fn dependencies(condition: &Condition, out: &mut HashSet<StateKey>) {
     match condition {
@@ -54,7 +60,10 @@ struct Slot {
     last_path: Option<bool>,
     previous_path: Option<bool>,
     unknown: bool,
-    retry: bool,
+    /// A failure not yet scheduled (the next tick knows the time).
+    failed: bool,
+    retries: usize,
+    retry_at: Option<Instant>,
     in_flight: Option<bool>,
     manual_generation: u64,
     dispatched_generation: u64,
@@ -145,6 +154,30 @@ impl Evaluator {
                 ));
             }
         }
+        if std::mem::take(&mut slot.failed) {
+            if let Some(delay) = RETRY_DELAYS.get(slot.retries) {
+                slot.retries += 1;
+                slot.retry_at = Some(now + *delay);
+                self.notes.push(format!(
+                    "nouvel essai {}/{} dans {} s (profil {}, page {:?}, touche {})",
+                    slot.retries,
+                    RETRY_DELAYS.len(),
+                    delay.as_secs(),
+                    trigger.profile,
+                    trigger.page,
+                    trigger.key
+                ));
+            } else {
+                slot.retry_at = None;
+                self.notes.push(format!(
+                    "abandon après {} essais (profil {}, page {:?}, touche {})",
+                    RETRY_DELAYS.len(),
+                    trigger.profile,
+                    trigger.page,
+                    trigger.key
+                ));
+            }
+        }
         if changed {
             slot.pending = Some(now);
         }
@@ -207,10 +240,17 @@ impl Evaluator {
         };
         let changed_result = slot.decision != Some(result);
         slot.decision = Some(result);
-        if !(differs && (changed_result || slot.retry)) {
+        if changed_result {
+            // A new decision rearms the retry budget.
+            slot.failed = false;
+            slot.retries = 0;
+            slot.retry_at = None;
+        }
+        let retry_due = slot.retry_at.is_some_and(|at| now >= at);
+        if !(differs && (changed_result || retry_due)) {
             return None;
         }
-        slot.retry = false;
+        slot.retry_at = None;
         slot.previous_path = slot.last_path;
         slot.last_path = Some(result);
         slot.in_flight = Some(result);
@@ -234,10 +274,35 @@ impl Evaluator {
             return;
         }
         if !ok {
-            // The path did not run: restore the previous one and allow a retry on a known state.
+            // The path did not run: restore the previous one; the next tick schedules a delayed retry.
             slot.last_path = slot.previous_path;
-            slot.retry = !on;
+            slot.failed = true;
         }
+    }
+
+    /// Synchronous validation failure (empty/invalid branch): the configuration must be fixed,
+    /// so no retry; one journal line.
+    pub fn rejected(&mut self, profile: &str, page: &str, index: usize, on: bool) {
+        let Some(slot) = self
+            .slots
+            .get_mut(&(profile.to_owned(), page.to_owned(), index))
+        else {
+            return;
+        };
+        if slot.in_flight != Some(on) {
+            return;
+        }
+        slot.in_flight = None;
+        if slot.dispatched_generation != slot.manual_generation {
+            return;
+        }
+        slot.last_path = slot.previous_path;
+        slot.failed = false;
+        slot.retry_at = None;
+        self.notes.push(format!(
+            "chemin automatique rejeté, aucun nouvel essai (profil {profile}, page {page:?}, touche {index}, branche {})",
+            if on { "alors" } else { "sinon" }
+        ));
     }
 
     /// Never claim ownership of a manual OLED toggle: later automatic OFF must not undo it.
@@ -248,6 +313,9 @@ impl Evaluator {
         {
             slot.manual_generation = slot.manual_generation.wrapping_add(1);
             slot.last_path = None;
+            slot.failed = false;
+            slot.retries = 0;
+            slot.retry_at = None;
         }
     }
 
@@ -598,6 +666,141 @@ mod tests {
         assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE * 6), None);
         reg.mark_disconnected("pc");
         assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE * 7), None);
+    }
+
+    /// Zero-delay rule, state published once at `t`; returns what is needed to tick later.
+    fn retry_fixture(value: i64) -> (Trigger, Key, PluginStateRegistry, Instant, Evaluator) {
+        let (trigger, mut key, mut reg, t) = fixture();
+        if let Step::IfCondition {
+            condition: Condition::PluginState { for_seconds, .. },
+            ..
+        } = &mut key.steps[0]
+        {
+            *for_seconds = 0;
+        }
+        reg.mark_connected("pc");
+        reg.set_freshness_ttl("pc", "idle", Duration::from_secs(3600));
+        let utc = crate::plugin_states::parse_rfc3339_utc_secs("2026-12-06T21:40:00Z").unwrap();
+        let msg = json!({"event":"setPluginState","payload":{
+            "key":"idle","instance":"","status":"known","value":value,
+            "observedAt":"2026-12-06T21:40:00Z"}});
+        reg.handle_set_plugin_state("pc", &msg, t, utc);
+        (trigger, key, reg, t, Evaluator::default())
+    }
+
+    /// Ticks every 100 ms for `secs` seconds, failing each dispatch; returns dispatch offsets (s).
+    fn drive_failing(
+        e: &mut Evaluator,
+        trigger: &Trigger,
+        key: &Key,
+        reg: &PluginStateRegistry,
+        from: Instant,
+        start_ms: u64,
+        secs: u64,
+        reject: bool,
+    ) -> Vec<u64> {
+        let mut out = Vec::new();
+        for ms in (start_ms..=secs * 1000).step_by(100) {
+            let at = from + Duration::from_millis(ms);
+            if let Some(on) = e.tick(trigger, key, reg, at) {
+                out.push(ms);
+                if reject {
+                    e.rejected("profile", "", 0, on);
+                } else {
+                    e.finished("profile", "", 0, on, false);
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn failing_else_retries_with_growing_delay_then_gives_up() {
+        // Start false-after-true: ALORS ok first, then SINON fails forever.
+        let (trigger, key, mut reg, t, mut e) = retry_fixture(300);
+        e.tick(&trigger, &key, &reg, t);
+        assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE), Some(true));
+        e.finished("profile", "", 0, true, true);
+        let utc = crate::plugin_states::parse_rfc3339_utc_secs("2026-12-06T21:40:00Z").unwrap();
+        let msg = json!({"event":"setPluginState","payload":{
+            "key":"idle","instance":"","status":"known","value":0,
+            "observedAt":"2026-12-06T21:40:00Z"}});
+        let t0 = t + Duration::from_secs(1);
+        reg.handle_set_plugin_state("pc", &msg, t0, utc);
+        let hits = drive_failing(&mut e, &trigger, &key, &reg, t0, 0, 200, false);
+        assert_eq!(hits.len(), 4, "1 + 3 retries max: {hits:?}");
+        let gaps: Vec<u64> = hits.windows(2).map(|w| (w[1] - w[0]) / 1000).collect();
+        assert_eq!(gaps, [5, 15, 60]);
+        let notes = e.drain_notes().join("\n");
+        assert!(notes.contains("nouvel essai 1/3 dans 5 s"), "{notes}");
+        assert!(notes.contains("nouvel essai 3/3 dans 60 s"), "{notes}");
+        assert_eq!(notes.matches("abandon après 3 essais").count(), 1);
+    }
+
+    #[test]
+    fn synchronous_rejection_runs_once_without_retry() {
+        let (trigger, key, reg, t, mut e) = retry_fixture(300);
+        let hits = drive_failing(&mut e, &trigger, &key, &reg, t, 0, 200, true);
+        assert_eq!(hits.len(), 1, "{hits:?}");
+        let notes = e.drain_notes();
+        assert_eq!(notes.iter().filter(|n| n.contains("rejeté")).count(), 1);
+        assert!(!notes.iter().any(|n| n.contains("nouvel essai")));
+    }
+
+    #[test]
+    fn failed_then_ok_on_first_retry_for_then_path() {
+        let (trigger, key, reg, t, mut e) = retry_fixture(300);
+        e.tick(&trigger, &key, &reg, t);
+        assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE), Some(true));
+        e.finished("profile", "", 0, true, false);
+        // The next tick schedules the retry 5 s later (t + 0.3 s + 5 s).
+        assert_eq!(
+            e.tick(&trigger, &key, &reg, t + Duration::from_millis(300)),
+            None
+        );
+        assert_eq!(
+            e.tick(&trigger, &key, &reg, t + Duration::from_secs(2)),
+            None
+        );
+        assert_eq!(
+            e.tick(&trigger, &key, &reg, t + Duration::from_secs(5)),
+            None
+        );
+        assert_eq!(
+            e.tick(&trigger, &key, &reg, t + Duration::from_millis(5300)),
+            Some(true)
+        );
+        e.finished("profile", "", 0, true, true);
+        let late = t + Duration::from_secs(300);
+        assert_eq!(e.tick(&trigger, &key, &reg, late), None);
+    }
+
+    #[test]
+    fn decision_change_and_manual_press_rearm_retries() {
+        let (trigger, key, mut reg, t, mut e) = retry_fixture(300);
+        // Exhaust the budget on ALORS.
+        let hits = drive_failing(&mut e, &trigger, &key, &reg, t, 0, 200, false);
+        assert_eq!(hits.len(), 4);
+        // Manual press rearms: ALORS stays owned by nobody, so only a decision change reruns.
+        e.manual_press("profile", "", 0);
+        let utc = crate::plugin_states::parse_rfc3339_utc_secs("2026-12-06T21:40:00Z").unwrap();
+        let publish = |reg: &mut PluginStateRegistry, v: i64, at: Instant| {
+            let msg = json!({"event":"setPluginState","payload":{
+                "key":"idle","instance":"","status":"known","value":v,
+                "observedAt":"2026-12-06T21:40:00Z"}});
+            reg.handle_set_plugin_state("pc", &msg, at, utc);
+        };
+        let t1 = t + Duration::from_secs(300);
+        publish(&mut reg, 0, t1);
+        e.tick(&trigger, &key, &reg, t1);
+        e.tick(&trigger, &key, &reg, t1 + COALESCE);
+        publish(&mut reg, 300, t1 + Duration::from_secs(1));
+        let hits = drive_failing(&mut e, &trigger, &key, &reg, t1, 1000, 400, false);
+        assert_eq!(
+            hits.len(),
+            4,
+            "counter rearmed by decision change: {hits:?}"
+        );
     }
 
     /// Drives a zero-delay rule through known/unknown steps; returns the dispatched branch per step.
