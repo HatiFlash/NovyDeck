@@ -1288,7 +1288,7 @@ impl App {
     fn reject_automation(&mut self, key: &Key) {
         if let Some((profile, page, index, on)) = &key.runtime_auto {
             self.plugin_state_triggers
-                .finished(profile, page, *index, *on, false);
+                .rejected(profile, page, *index, *on);
         }
     }
     fn execute_key(&mut self, mut key: Key, dry: bool, delayed: bool, config: &Config) {
@@ -7373,7 +7373,7 @@ impl App {
         };
         for (profile, page, index, on) in missing_branches {
             self.plugin_state_triggers
-                .finished(&profile, &page, index, on, false);
+                .rejected(&profile, &page, index, on);
         }
         for note in self.plugin_state_triggers.drain_notes() {
             self.journal
