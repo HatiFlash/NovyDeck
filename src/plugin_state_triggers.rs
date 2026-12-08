@@ -61,11 +61,29 @@ struct Slot {
 #[derive(Default)]
 pub struct Evaluator {
     slots: HashMap<(String, String, usize), Slot>,
+    notes: Vec<String>,
+}
+
+/// Automation needs no device: while nothing is connected the apply never completes, so a
+/// pending apply must not block it (the saved config is then the source of truth).
+pub fn automation_allowed(
+    enabled: bool,
+    invalid: bool,
+    dirty: bool,
+    pending: bool,
+    connected: bool,
+) -> bool {
+    enabled && !invalid && !dirty && !(pending && connected)
 }
 
 impl Evaluator {
     pub fn clear(&mut self) {
         self.slots.clear();
+    }
+
+    /// Concise journal lines (no observed values), one per change.
+    pub fn drain_notes(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.notes)
     }
 
     /// Returns only decisions that require an action. `None` means no change to the manual state.
@@ -111,6 +129,17 @@ impl Evaluator {
                 || previous.flatten().is_some() != current.is_some()
             {
                 changed = true;
+                self.notes.push(format!(
+                    "état plugin reçu : {}/{}/{} ({})",
+                    dep.plugin,
+                    dep.key,
+                    dep.instance,
+                    if current.is_some() {
+                        "valeur fraîche"
+                    } else {
+                        "absent ou périmé"
+                    }
+                ));
             }
         }
         if changed {
@@ -130,6 +159,25 @@ impl Evaluator {
         // A running action has no confirmed effect yet; do not queue an opposing action.
         if slot.in_flight.is_some() {
             return None;
+        }
+        if slot.decision
+            != match decision {
+                TriState::True => Some(true),
+                TriState::False => Some(false),
+                TriState::Unknown => None,
+            }
+        {
+            self.notes.push(format!(
+                "déclencheur automatique évalué → {} (profil {}, page {:?}, touche {})",
+                match decision {
+                    TriState::True => "vrai",
+                    TriState::False => "faux",
+                    TriState::Unknown => "inconnu",
+                },
+                trigger.profile,
+                trigger.page,
+                trigger.key
+            ));
         }
         match decision {
             TriState::True if slot.decision != Some(true) => {
@@ -254,6 +302,17 @@ impl Evaluator {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn automation_runs_without_device_despite_pending_apply() {
+        // RED before: pending blocked automation forever when no device is connected.
+        assert!(super::automation_allowed(true, false, false, true, false));
+        assert!(!super::automation_allowed(true, false, false, true, true));
+        assert!(!super::automation_allowed(
+            false, false, false, false, false
+        ));
+        assert!(!super::automation_allowed(true, true, false, false, false));
+        assert!(!super::automation_allowed(true, false, true, false, false));
+    }
     use super::*;
     use crate::plugin_states::{PluginStateDecl, PluginStateLabel, PluginStateType};
     use serde_json::json;
