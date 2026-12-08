@@ -7314,23 +7314,31 @@ impl App {
     }
     fn plugin_automation_tick(&mut self) {
         let Some(manager) = &self.plugins else { return };
-        if !self.gate.enabled || self.gate.invalid || self.gate.dirty || self.pending.is_some() {
+        if !crate::plugin_state_triggers::automation_allowed(
+            self.gate.enabled,
+            self.gate.invalid,
+            self.gate.dirty,
+            self.pending.is_some(),
+            self.gate.connected,
+        ) {
             self.plugin_state_triggers.clear();
             return;
         }
+        // Without a device the apply never completes: the saved config is the source.
+        let offline = !self.gate.connected;
         let now = Instant::now();
         let registry = manager.state_registry();
         let mut missing_branches = Vec::new();
         let actions = {
+            let source = if offline { &self.config } else { &self.applied };
             let states = registry.lock().unwrap_or_else(|e| e.into_inner());
             crate::plugin_state_triggers::Evaluator::effective_triggers(
                 &self.preferences.triggers,
-                &self.applied.profiles,
+                &source.profiles,
             )
             .iter()
             .filter_map(|trigger| {
-                let key = self
-                    .applied
+                let key = source
                     .profiles
                     .iter()
                     .find(|p| p.name == trigger.profile)?
@@ -7367,8 +7375,24 @@ impl App {
             self.plugin_state_triggers
                 .finished(&profile, &page, index, on, false);
         }
+        for note in self.plugin_state_triggers.drain_notes() {
+            self.journal
+                .event(self.started.elapsed().as_secs_f32(), &note);
+        }
         for action in actions {
-            let config = self.applied.clone();
+            if let Some((profile, page, index, on)) = &action.runtime_auto {
+                let line = format!(
+                    "exécution chemin automatique : profil {profile}, page {page:?}, touche {index}, branche {}",
+                    if *on { "alors" } else { "sinon" }
+                );
+                self.journal
+                    .event(self.started.elapsed().as_secs_f32(), &line);
+            }
+            let config = if offline {
+                self.config.clone()
+            } else {
+                self.applied.clone()
+            };
             self.execute_key(action, false, false, &config);
         }
     }
