@@ -123,6 +123,22 @@ impl Evaluator {
         self.slots.len() != before
     }
 
+    /// Rule invalid/empty: not evaluable. The slot is kept (and `in_flight` untouched), but the
+    /// executed path is forgotten so the current decision runs once the rule is valid again.
+    fn not_evaluable(&mut self, trigger: &Trigger) {
+        if let Some(slot) =
+            self.slots
+                .get_mut(&(trigger.profile.clone(), trigger.page.clone(), trigger.key))
+        {
+            slot.last_path = None;
+            slot.previous_path = None;
+            slot.decision = None;
+            slot.failed = false;
+            slot.retries = 0;
+            slot.retry_at = None;
+        }
+    }
+
     /// Concise journal lines (no observed values), one per change.
     pub fn drain_notes(&mut self) -> Vec<String> {
         std::mem::take(&mut self.notes)
@@ -137,15 +153,21 @@ impl Evaluator {
         now: Instant,
     ) -> Option<bool> {
         if trigger.kind != "plugin_state" || trigger.validate().is_err() {
+            self.not_evaluable(trigger);
             return None;
         }
-        let (condition, then_steps, else_steps) = rule(key)?;
+        let Some((condition, then_steps, else_steps)) = rule(key) else {
+            self.not_evaluable(trigger);
+            return None;
+        };
         if then_steps.is_empty() || else_steps.is_empty() {
+            self.not_evaluable(trigger);
             return None;
         }
         let mut deps = HashSet::new();
         dependencies(condition, &mut deps);
         if deps.is_empty() || deps.len() > 128 {
+            self.not_evaluable(trigger);
             return None;
         }
         let slot = self
@@ -1006,5 +1028,41 @@ mod tests {
         e.retain_live(std::slice::from_ref(&id));
         e.tick(&trigger, &key, &reg, t + COALESCE * 2);
         assert_eq!(count(&mut e), 1);
+    }
+
+    fn set_else_empty(key: &mut Key, empty: bool) {
+        if let Step::IfCondition { else_steps, .. } = &mut key.steps[0] {
+            *else_steps = if empty {
+                Vec::new()
+            } else {
+                vec![Step::Delay { ms: 1 }]
+            };
+        }
+    }
+
+    #[test]
+    fn invalid_rule_forgets_last_path_and_replays_when_valid_again() {
+        let (trigger, mut key, mut reg, t) = fixture();
+        zero_hold(&mut key);
+        reg.mark_connected("pc");
+        let mut e = Evaluator::default();
+        publish_idle(&mut reg, 300, t);
+        e.tick(&trigger, &key, &reg, t);
+        assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE), Some(true));
+        e.finished("profile", "", 0, true, true);
+        // Rule becomes invalid: nothing runs.
+        set_else_empty(&mut key, true);
+        let t1 = t + COALESCE * 2;
+        assert_eq!(e.tick(&trigger, &key, &reg, t1), None);
+        assert_eq!(e.tick(&trigger, &key, &reg, t1 + COALESCE), None);
+        // Valid again: the current decision runs again.
+        set_else_empty(&mut key, false);
+        let t2 = t1 + COALESCE * 2;
+        let first = e.tick(&trigger, &key, &reg, t2);
+        let second = e.tick(&trigger, &key, &reg, t2 + COALESCE);
+        assert!(
+            first == Some(true) || second == Some(true),
+            "{first:?} {second:?}"
+        );
     }
 }
