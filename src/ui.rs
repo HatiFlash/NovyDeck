@@ -7330,6 +7330,7 @@ impl App {
         let now = Instant::now();
         let registry = manager.state_registry();
         let mut missing_branches = Vec::new();
+        let mut live = Vec::new();
         let actions = {
             let source = if offline { &self.config } else { &self.applied };
             let states = registry.lock().unwrap_or_else(|e| e.into_inner());
@@ -7345,6 +7346,7 @@ impl App {
                     .find(|p| p.name == trigger.profile)?
                     .keys_at(&trigger.page)?
                     .get(trigger.key)?;
+                live.push((trigger.profile.clone(), trigger.page.clone(), trigger.key));
                 let on = self
                     .plugin_state_triggers
                     .tick(trigger, key, &states, now)?;
@@ -7372,6 +7374,7 @@ impl App {
             })
             .collect::<Vec<_>>()
         };
+        self.plugin_state_triggers.retain_live(&live);
         for (profile, page, index, on) in missing_branches {
             self.plugin_state_triggers
                 .rejected(&profile, &page, index, on);

@@ -78,6 +78,7 @@ pub struct Evaluator {
     notes: Vec<String>,
     /// Last value (None = absent/stale) journaled per dependency, shared by all triggers.
     reported: HashMap<StateKey, Option<PluginStateStatus>>,
+    live: Vec<(String, String, usize)>,
 }
 
 /// Automation needs no device: while nothing is connected the apply never completes, so a
@@ -96,6 +97,23 @@ impl Evaluator {
     pub fn clear(&mut self) {
         self.slots.clear();
         self.reported.clear();
+        self.live.clear();
+    }
+
+    /// Drops the slots of triggers that no longer exist (key/profile deleted or renamed), so a
+    /// recreated key never inherits a stale `last_path`. One purge per change of the set.
+    /// Merely suspending the automation (edit, pending apply) must NOT reset anything: it
+    /// keeps `last_path`, retry counters and `in_flight` (the ACK/timeout releases it).
+    /// Returns true when at least one slot was purged.
+    pub fn retain_live(&mut self, live: &[(String, String, usize)]) -> bool {
+        if self.live == live {
+            return false;
+        }
+        self.live = live.to_vec();
+        let keep: HashSet<&(String, String, usize)> = live.iter().collect();
+        let before = self.slots.len();
+        self.slots.retain(|id, _| keep.contains(id));
+        self.slots.len() != before
     }
 
     /// Concise journal lines (no observed values), one per change.
@@ -902,6 +920,28 @@ mod tests {
         // Same decision after the edit: ALORS is not replayed.
         assert_eq!(e.tick(&trigger, &key, &reg, t2 + COALESCE * 2), None);
         assert_eq!(e.tick(&trigger, &key, &reg, t2 + COALESCE * 4), None);
+    }
+
+    #[test]
+    fn retain_live_purges_removed_triggers_without_inherited_last_path() {
+        let (trigger, mut key, mut reg, t) = fixture();
+        zero_hold(&mut key);
+        reg.mark_connected("pc");
+        let mut e = Evaluator::default();
+        let id = ("profile".to_string(), String::new(), 0usize);
+        publish_idle(&mut reg, 300, t);
+        e.tick(&trigger, &key, &reg, t);
+        assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE), Some(true));
+        e.finished("profile", "", 0, true, true);
+        assert!(!e.retain_live(std::slice::from_ref(&id)));
+        // Key deleted: the slot is purged (one purge per change, then stable).
+        assert!(e.retain_live(&[]));
+        assert!(!e.retain_live(&[]));
+        // Recreated with the same dependencies: ALORS runs again, no stale last_path.
+        assert!(!e.retain_live(std::slice::from_ref(&id)));
+        let t2 = t + Duration::from_secs(5);
+        e.tick(&trigger, &key, &reg, t2);
+        assert_eq!(e.tick(&trigger, &key, &reg, t2 + COALESCE), Some(true));
     }
 
     #[test]
