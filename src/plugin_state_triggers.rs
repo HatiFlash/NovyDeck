@@ -113,6 +113,13 @@ impl Evaluator {
         let keep: HashSet<&(String, String, usize)> = live.iter().collect();
         let before = self.slots.len();
         self.slots.retain(|id, _| keep.contains(id));
+        // A dependency no longer used by any trigger is forgotten: its return is journaled.
+        let used: HashSet<&StateKey> = self
+            .slots
+            .values()
+            .flat_map(|slot| slot.dependencies.iter())
+            .collect();
+        self.reported.retain(|dep, _| used.contains(dep));
         self.slots.len() != before
     }
 
@@ -973,6 +980,31 @@ mod tests {
         publish_idle(&mut reg, 0, at);
         e.tick(&trigger, &key, &reg, at);
         e.tick(&other, &key, &reg, at);
+        assert_eq!(count(&mut e), 1);
+    }
+
+    #[test]
+    fn unused_dependency_is_forgotten_so_its_return_is_journaled() {
+        let (trigger, mut key, mut reg, t) = fixture();
+        zero_hold(&mut key);
+        reg.mark_connected("pc");
+        let mut e = Evaluator::default();
+        let id = ("profile".to_string(), String::new(), 0usize);
+        let count = |e: &mut Evaluator| {
+            e.drain_notes()
+                .iter()
+                .filter(|n| n.starts_with("état plugin reçu"))
+                .count()
+        };
+        publish_idle(&mut reg, 300, t);
+        e.retain_live(std::slice::from_ref(&id));
+        e.tick(&trigger, &key, &reg, t);
+        e.tick(&trigger, &key, &reg, t + COALESCE);
+        assert_eq!(count(&mut e), 1);
+        // The trigger disappears, then comes back with the same value.
+        assert!(e.retain_live(&[]));
+        e.retain_live(std::slice::from_ref(&id));
+        e.tick(&trigger, &key, &reg, t + COALESCE * 2);
         assert_eq!(count(&mut e), 1);
     }
 }
