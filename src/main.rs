@@ -100,6 +100,7 @@ pub enum Event {
         index: usize,
         on: bool,
         ok: bool,
+        run: u64,
     },
     D6Brightness(String, u8),
     D6Sleep,

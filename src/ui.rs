@@ -1592,9 +1592,10 @@ impl App {
                     index,
                     on,
                     ok,
+                    run,
                 } => self
                     .plugin_state_triggers
-                    .finished(&profile, &page, index, on, ok),
+                    .finished(&profile, &page, index, on, ok, run),
                 Event::Log(s) => {
                     self.workshop_journal.log(&s);
                     self.log(s);
@@ -7366,6 +7367,9 @@ impl App {
                     trigger.key,
                     on,
                 ));
+                action.runtime_run =
+                    self.plugin_state_triggers
+                        .run_id(&trigger.profile, &trigger.page, trigger.key);
                 action.runtime_id = Some(crate::plugin_runtime::automatic_identity(
                     &crate::engine::identity(&trigger.profile, &trigger.page, trigger.key),
                     on,

@@ -190,6 +190,7 @@ impl Proposals {
                     runtime_badge: None,
                     runtime_id: None,
                     runtime_auto: None,
+                    runtime_run: 0,
                 };
                 next.validate_structure().map_err(|e| e.to_string())?;
                 crate::model::validate_key_in_profile(
