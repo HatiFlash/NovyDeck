@@ -7374,7 +7374,13 @@ impl App {
             })
             .collect::<Vec<_>>()
         };
-        self.plugin_state_triggers.retain_live(&live);
+        if self.plugin_state_triggers.retain_live(&live) {
+            // Automatic contexts (`\0auto\0on/off`) of a removed trigger only receive
+            // willDisappear on a Sync: force one.
+            if let Some(plugins) = &mut self.plugins {
+                plugins.force_sync(&self.applied);
+            }
+        }
         for (profile, page, index, on) in missing_branches {
             self.plugin_state_triggers
                 .rejected(&profile, &page, index, on);
