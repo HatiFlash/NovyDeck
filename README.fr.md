@@ -447,7 +447,7 @@ Fermez FIFINE Control Deck avant d'utiliser le D6 : ce logiciel conserve l'accè
 
 ## Démarrage rapide / installation
 
-1. Téléchargez `NovyDeck-<version>-Setup.exe` depuis la [dernière version publiée](https://github.com/HatiFlash/NovyDeck/releases/latest) et lancez-le sans droits administrateur, ou extrayez le ZIP `NovyDeck-<version>-Windows.zip` correspondant. Utilisez la version réellement affichée sur cette page ; la dernière est la 0.21.0 ([page de la version](https://github.com/HatiFlash/NovyDeck/releases/tag/v0.21.0)). Une nouvelle installation utilise `%LOCALAPPDATA%\Programs\NovyDeck`.
+1. Téléchargez `NovyDeck-<version>-Setup.exe` depuis la [dernière version publiée](https://github.com/HatiFlash/NovyDeck/releases/latest) et lancez-le sans droits administrateur, ou extrayez le ZIP `NovyDeck-<version>-Windows.zip` correspondant. Utilisez la version réellement affichée sur cette page ; la dernière est la 0.21.1 ([page de la version](https://github.com/HatiFlash/NovyDeck/releases/tag/v0.21.1)). Une nouvelle installation utilise `%LOCALAPPDATA%\Programs\NovyDeck`.
 2. Pour une mise à jour, l'installateur met à jour l'installation existante en conservant profils, médias et plugins. En version portable, fermez l'application et remplacez les exécutables sans supprimer `config.json`, les préférences, `assets` ni `plugins`.
 3. Lancez NovyDeck depuis le menu Démarrer (ou le dossier portable) et branchez le D6. Pour découvrir l'application sans toucher à vos profils, choisissez **Profils → ••• → Profil de démonstration (15 touches)**. Cette commande réinitialise aussi le profil de démonstration ; vous pouvez le supprimer comme tout autre profil.
 4. Glissez une action de la bibliothèque sur une touche, ou ouvrez l'atelier de blocs.
