@@ -447,7 +447,7 @@ Close FIFINE Control Deck before using the D6: it holds exclusive USB access to 
 
 ## Quick start / installation
 
-1. Download the `NovyDeck-<version>-Setup.exe` asset from the [latest published release](https://github.com/HatiFlash/NovyDeck/releases/latest) and run it without administrator rights, or extract the matching `NovyDeck-<version>-Windows.zip`. Use the version actually listed on that page; the latest is 0.21.0 ([release page](https://github.com/HatiFlash/NovyDeck/releases/tag/v0.21.0)). A fresh installation uses `%LOCALAPPDATA%\Programs\NovyDeck`.
+1. Download the `NovyDeck-<version>-Setup.exe` asset from the [latest published release](https://github.com/HatiFlash/NovyDeck/releases/latest) and run it without administrator rights, or extract the matching `NovyDeck-<version>-Windows.zip`. Use the version actually listed on that page; the latest is 0.21.1 ([release page](https://github.com/HatiFlash/NovyDeck/releases/tag/v0.21.1)). A fresh installation uses `%LOCALAPPDATA%\Programs\NovyDeck`.
 2. For updates, the installer updates an existing installation while preserving profiles, media and plugins. For a portable installation, close the app and replace the executables without deleting `config.json`, preferences, `assets` or `plugins`.
 3. Launch NovyDeck from the Start menu (or the portable folder) and connect the D6. To explore without changing your profiles, choose **Profiles → ••• → Demo profile (15 keys)**. The same command resets the demo profile; you can also delete it like any other profile.
 4. Drag an action from the library onto a key, or open the block editor.
