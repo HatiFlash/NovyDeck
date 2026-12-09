@@ -154,9 +154,9 @@ impl Evaluator {
         }
         let mut changed = false;
         for dep in &slot.dependencies {
-            let current = registry
-                .get_fresh_entry(&dep.plugin, &dep.key, &dep.instance, now)
-                .map(|entry| (entry.changed_at, entry.received_at + entry.freshness_ttl));
+            let entry = registry.get_fresh_entry(&dep.plugin, &dep.key, &dep.instance, now);
+            let current =
+                entry.map(|entry| (entry.changed_at, entry.received_at + entry.freshness_ttl));
             // Heartbeats extend freshness, but do not reset the coalescing timer.
             let quality = current.map(|(at, _)| at);
             let previous = slot.seen.insert(dep.clone(), current);
@@ -166,10 +166,12 @@ impl Evaluator {
                 changed = true;
             }
             // Journal only when the value (or known/absent) really changes, once per dependency.
-            let value = registry
-                .get_fresh_entry(&dep.plugin, &dep.key, &dep.instance, now)
-                .map(|entry| entry.status.clone());
-            if self.reported.get(dep) != Some(&value) {
+            let value = entry.map(|entry| &entry.status);
+            let unchanged = self
+                .reported
+                .get(dep)
+                .is_some_and(|known| known.as_ref() == value);
+            if !unchanged {
                 self.notes.push(format!(
                     "état plugin reçu : {}/{}/{} ({})",
                     dep.plugin,
@@ -181,7 +183,7 @@ impl Evaluator {
                         "absent ou périmé"
                     }
                 ));
-                self.reported.insert(dep.clone(), value);
+                self.reported.insert(dep.clone(), value.cloned());
             }
         }
         if std::mem::take(&mut slot.failed) {
