@@ -2755,7 +2755,11 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label(crate::i18n::tr("Chemin :"));
                 let manual = ui.selectable_label(!automatic, crate::i18n::tr("À l'appui"));
-                let auto = ui.selectable_label(automatic, crate::i18n::tr("Automatiquement"));
+                let auto = ui
+                    .selectable_label(automatic, crate::i18n::tr("Automatiquement"))
+                    .on_hover_text(crate::i18n::tr(
+                        "La règle automatique s'applique même si le profil ou la page n'est pas affiché.",
+                    ));
                 if (manual.clicked() && automatic) || (auto.clicked() && !automatic) {
                     automatic = auto.clicked();
                     selection = None;
