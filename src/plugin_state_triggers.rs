@@ -3,7 +3,9 @@ use crate::{
     conditions::Condition,
     desktop::Trigger,
     model::{Key, Step},
-    plugin_states::{ConditionHoldTracker, PluginStateRegistry, StateKey, TriState},
+    plugin_states::{
+        ConditionHoldTracker, PluginStateRegistry, PluginStateStatus, StateKey, TriState,
+    },
 };
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -74,6 +76,8 @@ struct Slot {
 pub struct Evaluator {
     slots: HashMap<(String, String, usize), Slot>,
     notes: Vec<String>,
+    /// Last value (None = absent/stale) journaled per dependency, shared by all triggers.
+    reported: HashMap<StateKey, Option<PluginStateStatus>>,
 }
 
 /// Automation needs no device: while nothing is connected the apply never completes, so a
@@ -91,6 +95,7 @@ pub fn automation_allowed(
 impl Evaluator {
     pub fn clear(&mut self) {
         self.slots.clear();
+        self.reported.clear();
     }
 
     /// Concise journal lines (no observed values), one per change.
@@ -141,17 +146,24 @@ impl Evaluator {
                 || previous.flatten().is_some() != current.is_some()
             {
                 changed = true;
+            }
+            // Journal only when the value (or known/absent) really changes, once per dependency.
+            let value = registry
+                .get_fresh_entry(&dep.plugin, &dep.key, &dep.instance, now)
+                .map(|entry| entry.status.clone());
+            if self.reported.get(dep) != Some(&value) {
                 self.notes.push(format!(
                     "état plugin reçu : {}/{}/{} ({})",
                     dep.plugin,
                     dep.key,
                     dep.instance,
-                    if current.is_some() {
+                    if value.is_some() {
                         "valeur fraîche"
                     } else {
                         "absent ou périmé"
                     }
                 ));
+                self.reported.insert(dep.clone(), value);
             }
         }
         if std::mem::take(&mut slot.failed) {
@@ -892,4 +904,33 @@ mod tests {
         assert_eq!(e.tick(&trigger, &key, &reg, t2 + COALESCE * 4), None);
     }
 
+    #[test]
+    fn state_journal_one_line_per_value_change_whatever_the_triggers() {
+        let (trigger, mut key, mut reg, t) = fixture();
+        zero_hold(&mut key);
+        reg.mark_connected("pc");
+        let mut e = Evaluator::default();
+        let other = Trigger {
+            key: 1,
+            ..trigger.clone()
+        };
+        let count = |e: &mut Evaluator| {
+            e.drain_notes()
+                .iter()
+                .filter(|n| n.starts_with("état plugin reçu"))
+                .count()
+        };
+        for i in 0..10u32 {
+            let at = t + Duration::from_millis(10 * u64::from(i));
+            publish_idle(&mut reg, 300, at); // same value, changed_at may move
+            e.tick(&trigger, &key, &reg, at);
+            e.tick(&other, &key, &reg, at);
+        }
+        assert_eq!(count(&mut e), 1);
+        let at = t + Duration::from_secs(1);
+        publish_idle(&mut reg, 0, at);
+        e.tick(&trigger, &key, &reg, at);
+        e.tick(&other, &key, &reg, at);
+        assert_eq!(count(&mut e), 1);
+    }
 }
