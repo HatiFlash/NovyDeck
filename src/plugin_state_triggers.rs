@@ -853,4 +853,43 @@ mod tests {
         assert_eq!(run(&[None, Some(300)]), [None, Some(true)]);
         assert_eq!(run(&[Some(0), Some(0)]), [None, None]);
     }
+
+    fn publish_idle(reg: &mut PluginStateRegistry, value: i64, at: Instant) {
+        let msg = json!({"event":"setPluginState","payload":{
+            "key":"idle","instance":"","status":"known","value":value,
+            "observedAt":"2026-12-06T21:40:00Z"}});
+        let utc = crate::plugin_states::parse_rfc3339_utc_secs("2026-12-06T21:40:00Z").unwrap();
+        reg.handle_set_plugin_state("pc", &msg, at, utc);
+    }
+    fn zero_hold(key: &mut Key) {
+        if let Step::IfCondition {
+            condition: Condition::PluginState { for_seconds, .. },
+            ..
+        } = &mut key.steps[0]
+        {
+            *for_seconds = 0;
+        }
+    }
+
+    #[test]
+    fn suspension_keeps_in_flight_and_does_not_replay_after_resume() {
+        // A: the UI no longer calls clear() when merely suspended (edit, pending apply).
+        let (trigger, mut key, mut reg, t) = fixture();
+        zero_hold(&mut key);
+        reg.mark_connected("pc");
+        let mut e = Evaluator::default();
+        publish_idle(&mut reg, 300, t);
+        assert_eq!(e.tick(&trigger, &key, &reg, t), None);
+        let t1 = t + COALESCE;
+        assert_eq!(e.tick(&trigger, &key, &reg, t1), Some(true));
+        // Suspension: no tick for a while; nothing is reset. In flight, no second run.
+        let t2 = t1 + Duration::from_secs(2);
+        assert_eq!(e.tick(&trigger, &key, &reg, t2), None);
+        assert_eq!(e.tick(&trigger, &key, &reg, t2 + COALESCE), None);
+        e.finished("profile", "", 0, true, true);
+        // Same decision after the edit: ALORS is not replayed.
+        assert_eq!(e.tick(&trigger, &key, &reg, t2 + COALESCE * 2), None);
+        assert_eq!(e.tick(&trigger, &key, &reg, t2 + COALESCE * 4), None);
+    }
+
 }

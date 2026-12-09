@@ -7321,7 +7321,8 @@ impl App {
             self.pending.is_some(),
             self.gate.connected,
         ) {
-            self.plugin_state_triggers.clear();
+            // Suspended only: keep last_path, retry counters and in_flight (no new run while
+            // an action is in flight; the ACK/timeout releases it). No reset here.
             return;
         }
         // Without a device the apply never completes: the saved config is the source.
