@@ -846,6 +846,16 @@ impl Manager {
     pub fn sync(&mut self, config: &Config) {
         self.sync_with_origin(config, None);
     }
+    /// Forces a Sync even when the visible set is unchanged: automatic contexts
+    /// (`\0auto\0on/off`) live only in the runtime's `current`; a Sync classifies them as gone
+    /// and sends willDisappear. The `idle` logic is intentionally untouched: a plugin stays
+    /// started while a condition depends on it (subscriptions), not because of these contexts.
+    pub fn force_sync(&mut self, config: &Config) {
+        let next = visible(config);
+        let bindings = virtual_bindings(config);
+        self.visible = next.clone();
+        let _ = self.tx.send(Request::Sync(next, bindings, None));
+    }
     pub fn sync_settings(&mut self, config: &Config, context: &str, from_pi: bool) {
         self.sync_with_origin(config, Some((context.to_owned(), from_pi)));
     }
