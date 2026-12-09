@@ -69,6 +69,8 @@ struct Slot {
     in_flight: Option<bool>,
     manual_generation: u64,
     dispatched_generation: u64,
+    /// Identity of the run currently in flight (0 = none); a stale `finished` is ignored.
+    run_id: u64,
 }
 
 /// No trigger event is emitted for a manual key press or for an OLED state change.
@@ -79,6 +81,8 @@ pub struct Evaluator {
     /// Last value (None = absent/stale) journaled per dependency, shared by all triggers.
     reported: HashMap<StateKey, Option<PluginStateStatus>>,
     live: Vec<(String, String, usize)>,
+    /// Monotonic across purges, so a recreated slot never reuses the id of a previous run.
+    next_run: u64,
 }
 
 /// Automation needs no device: while nothing is connected the apply never completes, so a
@@ -137,6 +141,13 @@ impl Evaluator {
             slot.retries = 0;
             slot.retry_at = None;
         }
+    }
+
+    /// Identity of the run in flight for this trigger (0 when none).
+    pub fn run_id(&self, profile: &str, page: &str, index: usize) -> u64 {
+        self.slots
+            .get(&(profile.to_owned(), page.to_owned(), index))
+            .map_or(0, |slot| slot.run_id)
     }
 
     /// Concise journal lines (no observed values), one per change.
@@ -316,18 +327,31 @@ impl Evaluator {
         slot.last_path = Some(result);
         slot.in_flight = Some(result);
         slot.dispatched_generation = slot.manual_generation;
+        self.next_run += 1;
+        slot.run_id = self.next_run;
         Some(result)
     }
 
     /// Completion, not dispatch, establishes ownership. Failed ON cannot cause an OFF.
-    pub fn finished(&mut self, profile: &str, page: &str, index: usize, on: bool, ok: bool) {
+    pub fn finished(
+        &mut self,
+        profile: &str,
+        page: &str,
+        index: usize,
+        on: bool,
+        ok: bool,
+        run: u64,
+    ) {
         let Some(slot) = self
             .slots
             .get_mut(&(profile.to_owned(), page.to_owned(), index))
         else {
             return;
         };
-        if slot.in_flight != Some(on) {
+        if slot.in_flight != Some(on) || slot.run_id != run {
+            self.notes.push(format!(
+                "fin d'exécution automatique périmée ignorée (profil {profile}, page {page:?}, touche {index})"
+            ));
             return;
         }
         slot.in_flight = None;
@@ -540,7 +564,7 @@ mod tests {
             e.tick(&trigger, &key, &reg, t + Duration::from_millis(1200)),
             Some(true)
         );
-        e.finished("profile", "", 0, true, true);
+        e.finished("profile", "", 0, true, true, e.run_id("profile", "", 0));
         assert_eq!(
             e.tick(&trigger, &key, &reg, t + Duration::from_millis(1250)),
             None
@@ -680,7 +704,14 @@ mod tests {
         );
         let branch = Evaluator::branch(&key, true).unwrap();
         assert!(crate::model::validate_key(&branch, &crate::model::Config::default()).is_err());
-        evaluator.finished("profile", "", 0, true, false);
+        evaluator.finished(
+            "profile",
+            "",
+            0,
+            true,
+            false,
+            evaluator.run_id("profile", "", 0),
+        );
         reg.mark_disconnected("pc");
         assert_eq!(evaluator.tick(&trigger, &key, &reg, t + COALESCE * 2), None);
         assert_eq!(evaluator.tick(&trigger, &key, &reg, t + COALESCE * 3), None);
@@ -715,12 +746,12 @@ mod tests {
         assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE), Some(true));
         publish(&mut reg, json!(0), t + COALESCE);
         assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE), None); // pending ON
-        e.finished("profile", "", 0, true, false);
+        e.finished("profile", "", 0, true, false, e.run_id("profile", "", 0));
         assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE * 2), None);
         publish(&mut reg, json!(300), t + COALESCE * 3);
         assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE * 3), None);
         assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE * 4), Some(true));
-        e.finished("profile", "", 0, true, true);
+        e.finished("profile", "", 0, true, true, e.run_id("profile", "", 0));
         e.manual_press("profile", "", 0);
         publish(&mut reg, json!(0), t + COALESCE * 5);
         assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE * 5), None);
@@ -768,7 +799,7 @@ mod tests {
                 if reject {
                     e.rejected("profile", "", 0, on);
                 } else {
-                    e.finished("profile", "", 0, on, false);
+                    e.finished("profile", "", 0, on, false, e.run_id("profile", "", 0));
                 }
             }
         }
@@ -781,7 +812,7 @@ mod tests {
         let (trigger, key, mut reg, t, mut e) = retry_fixture(300);
         e.tick(&trigger, &key, &reg, t);
         assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE), Some(true));
-        e.finished("profile", "", 0, true, true);
+        e.finished("profile", "", 0, true, true, e.run_id("profile", "", 0));
         let utc = crate::plugin_states::parse_rfc3339_utc_secs("2026-12-06T21:40:00Z").unwrap();
         let msg = json!({"event":"setPluginState","payload":{
             "key":"idle","instance":"","status":"known","value":0,
@@ -813,7 +844,7 @@ mod tests {
         let (trigger, key, reg, t, mut e) = retry_fixture(300);
         e.tick(&trigger, &key, &reg, t);
         assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE), Some(true));
-        e.finished("profile", "", 0, true, false);
+        e.finished("profile", "", 0, true, false, e.run_id("profile", "", 0));
         // The next tick schedules the retry 5 s later (t + 0.3 s + 5 s).
         assert_eq!(
             e.tick(&trigger, &key, &reg, t + Duration::from_millis(300)),
@@ -831,7 +862,7 @@ mod tests {
             e.tick(&trigger, &key, &reg, t + Duration::from_millis(5300)),
             Some(true)
         );
-        e.finished("profile", "", 0, true, true);
+        e.finished("profile", "", 0, true, true, e.run_id("profile", "", 0));
         let late = t + Duration::from_secs(300);
         assert_eq!(e.tick(&trigger, &key, &reg, late), None);
     }
@@ -888,7 +919,7 @@ mod tests {
             e.tick(&trigger, &key, &reg, at);
             let r = e.tick(&trigger, &key, &reg, at + COALESCE);
             if let Some(on) = r {
-                e.finished("profile", "", 0, on, true);
+                e.finished("profile", "", 0, on, true, e.run_id("profile", "", 0));
             }
             out.push(r);
         }
@@ -947,7 +978,7 @@ mod tests {
         let t2 = t1 + Duration::from_secs(2);
         assert_eq!(e.tick(&trigger, &key, &reg, t2), None);
         assert_eq!(e.tick(&trigger, &key, &reg, t2 + COALESCE), None);
-        e.finished("profile", "", 0, true, true);
+        e.finished("profile", "", 0, true, true, e.run_id("profile", "", 0));
         // Same decision after the edit: ALORS is not replayed.
         assert_eq!(e.tick(&trigger, &key, &reg, t2 + COALESCE * 2), None);
         assert_eq!(e.tick(&trigger, &key, &reg, t2 + COALESCE * 4), None);
@@ -963,7 +994,7 @@ mod tests {
         publish_idle(&mut reg, 300, t);
         e.tick(&trigger, &key, &reg, t);
         assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE), Some(true));
-        e.finished("profile", "", 0, true, true);
+        e.finished("profile", "", 0, true, true, e.run_id("profile", "", 0));
         assert!(!e.retain_live(std::slice::from_ref(&id)));
         // Key deleted: the slot is purged (one purge per change, then stable).
         assert!(e.retain_live(&[]));
@@ -1005,6 +1036,75 @@ mod tests {
         assert_eq!(count(&mut e), 1);
     }
 
+    fn set_else_empty(key: &mut Key, empty: bool) {
+        if let Step::IfCondition { else_steps, .. } = &mut key.steps[0] {
+            *else_steps = if empty {
+                Vec::new()
+            } else {
+                vec![Step::Delay { ms: 1 }]
+            };
+        }
+    }
+
+    #[test]
+    fn invalid_rule_forgets_last_path_and_replays_when_valid_again() {
+        let (trigger, mut key, mut reg, t) = fixture();
+        zero_hold(&mut key);
+        reg.mark_connected("pc");
+        let mut e = Evaluator::default();
+        publish_idle(&mut reg, 300, t);
+        e.tick(&trigger, &key, &reg, t);
+        assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE), Some(true));
+        e.finished("profile", "", 0, true, true, e.run_id("profile", "", 0));
+        // Rule becomes invalid: nothing runs.
+        set_else_empty(&mut key, true);
+        let t1 = t + COALESCE * 2;
+        assert_eq!(e.tick(&trigger, &key, &reg, t1), None);
+        assert_eq!(e.tick(&trigger, &key, &reg, t1 + COALESCE), None);
+        // Valid again: the current decision runs again.
+        set_else_empty(&mut key, false);
+        let t2 = t1 + COALESCE * 2;
+        let first = e.tick(&trigger, &key, &reg, t2);
+        let second = e.tick(&trigger, &key, &reg, t2 + COALESCE);
+        assert!(
+            first == Some(true) || second == Some(true),
+            "{first:?} {second:?}"
+        );
+    }
+
+    #[test]
+    fn stale_finished_after_slot_recreation_does_not_release_new_run() {
+        let (trigger, mut key, mut reg, t) = fixture();
+        zero_hold(&mut key);
+        reg.mark_connected("pc");
+        let mut e = Evaluator::default();
+        let id = ("profile".to_string(), String::new(), 0usize);
+        publish_idle(&mut reg, 300, t);
+        e.retain_live(std::slice::from_ref(&id));
+        e.tick(&trigger, &key, &reg, t);
+        assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE), Some(true));
+        let old = e.run_id("profile", "", 0);
+        // Purge then recreation: the new run has another identity.
+        assert!(e.retain_live(&[]));
+        e.retain_live(std::slice::from_ref(&id));
+        let t2 = t + Duration::from_secs(5);
+        e.tick(&trigger, &key, &reg, t2);
+        assert_eq!(e.tick(&trigger, &key, &reg, t2 + COALESCE), Some(true));
+        let new = e.run_id("profile", "", 0);
+        assert_ne!(old, new);
+        // Old completion: ignored, the new run stays in flight (no opposing action).
+        e.finished("profile", "", 0, true, true, old);
+        publish_idle(&mut reg, 0, t2 + COALESCE * 2);
+        e.tick(&trigger, &key, &reg, t2 + COALESCE * 2);
+        assert_eq!(e.tick(&trigger, &key, &reg, t2 + COALESCE * 4), None);
+        // Matching completion releases it.
+        let t3 = t2 + COALESCE * 5;
+        publish_idle(&mut reg, 0, t3);
+        e.tick(&trigger, &key, &reg, t3);
+        e.finished("profile", "", 0, true, true, new);
+        assert_eq!(e.tick(&trigger, &key, &reg, t3 + COALESCE), Some(false));
+    }
+
     #[test]
     fn unused_dependency_is_forgotten_so_its_return_is_journaled() {
         let (trigger, mut key, mut reg, t) = fixture();
@@ -1028,41 +1128,5 @@ mod tests {
         e.retain_live(std::slice::from_ref(&id));
         e.tick(&trigger, &key, &reg, t + COALESCE * 2);
         assert_eq!(count(&mut e), 1);
-    }
-
-    fn set_else_empty(key: &mut Key, empty: bool) {
-        if let Step::IfCondition { else_steps, .. } = &mut key.steps[0] {
-            *else_steps = if empty {
-                Vec::new()
-            } else {
-                vec![Step::Delay { ms: 1 }]
-            };
-        }
-    }
-
-    #[test]
-    fn invalid_rule_forgets_last_path_and_replays_when_valid_again() {
-        let (trigger, mut key, mut reg, t) = fixture();
-        zero_hold(&mut key);
-        reg.mark_connected("pc");
-        let mut e = Evaluator::default();
-        publish_idle(&mut reg, 300, t);
-        e.tick(&trigger, &key, &reg, t);
-        assert_eq!(e.tick(&trigger, &key, &reg, t + COALESCE), Some(true));
-        e.finished("profile", "", 0, true, true);
-        // Rule becomes invalid: nothing runs.
-        set_else_empty(&mut key, true);
-        let t1 = t + COALESCE * 2;
-        assert_eq!(e.tick(&trigger, &key, &reg, t1), None);
-        assert_eq!(e.tick(&trigger, &key, &reg, t1 + COALESCE), None);
-        // Valid again: the current decision runs again.
-        set_else_empty(&mut key, false);
-        let t2 = t1 + COALESCE * 2;
-        let first = e.tick(&trigger, &key, &reg, t2);
-        let second = e.tick(&trigger, &key, &reg, t2 + COALESCE);
-        assert!(
-            first == Some(true) || second == Some(true),
-            "{first:?} {second:?}"
-        );
     }
 }

@@ -224,6 +224,7 @@ fn finish_automation(tx: &Sender<Event>, key: &Key, ok: bool) {
             index: *index,
             on: *on,
             ok,
+            run: key.runtime_run,
         });
     }
 }

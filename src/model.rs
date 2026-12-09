@@ -810,6 +810,9 @@ pub struct Key {
     /// Ephemeral completion correlation for a plugin-state automatic action.
     #[serde(skip)]
     pub runtime_auto: Option<(String, String, usize, bool)>,
+    /// Run identity of that automatic action (see `Evaluator::run_id`).
+    #[serde(skip)]
+    pub runtime_run: u64,
 }
 fn is_zero_u32(value: &u32) -> bool {
     *value == 0
@@ -837,6 +840,7 @@ impl Default for Key {
             runtime_badge: None,
             runtime_id: None,
             runtime_auto: None,
+            runtime_run: 0,
         }
     }
 }
