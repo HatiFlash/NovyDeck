@@ -323,6 +323,36 @@ mod volume_tests {
     }
 
     #[test]
+    fn volume_transitions_require_exact_from_and_to() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("res/animated-icons");
+        for icon in ["app-generic-ring", "master-speaker-bar"] {
+            for (from, to, muted) in [
+                (0., 0., Some(true)),
+                (100., 50., Some(true)),
+                (50., 75., Some(false)),
+                (50., 25., Some(false)),
+                (100., 75., Some(false)),
+            ] {
+                let (rest, transition) =
+                    volume_face_state(&root, icon, Some((from, Some(false))), to, muted, false)
+                        .unwrap();
+                assert!(rest.is_file());
+                assert!(transition.is_none(), "{icon}: {from} -> {to}");
+            }
+            let (_, transition) = volume_face_state(
+                &root,
+                icon,
+                Some((50., Some(true))),
+                25.,
+                Some(false),
+                false,
+            )
+            .unwrap();
+            assert!(transition.is_none(), "{icon}: muet -> 25");
+        }
+    }
+
+    #[test]
     fn stops_and_real_catalog_transitions() {
         for (level, stop) in [
             (0., "0"),
