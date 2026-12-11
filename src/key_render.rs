@@ -126,6 +126,32 @@ fn jpeg_with_options(
     frame: Option<&image::DynamicImage>,
     flash: Option<bool>,
 ) -> Result<Vec<u8>> {
+    jpeg_with_overlay_frame(k, size, font, frame, flash, None)
+}
+
+/// Le même JPEG orienté deck sert au transfert et à l'aperçu (rotation inverse).
+pub fn jpeg_with_overlay(
+    k: &crate::model::Key,
+    size: u32,
+    font: &FontArc,
+    value: f32,
+) -> Result<Vec<u8>> {
+    let overlay = &k
+        .anim
+        .as_ref()
+        .ok_or_else(|| anyhow::anyhow!("Animation absente"))?
+        .overlay;
+    jpeg_with_overlay_frame(k, size, font, None, None, Some((overlay, value)))
+}
+
+fn jpeg_with_overlay_frame(
+    k: &crate::model::Key,
+    size: u32,
+    font: &FontArc,
+    frame: Option<&image::DynamicImage>,
+    flash: Option<bool>,
+    overlay: Option<(&crate::key_anim::ValueOverlay, f32)>,
+) -> Result<Vec<u8>> {
     anyhow::ensure!((32..=512).contains(&size), "Taille LCD invalide");
     let background = if k.background { k.color } else { [0, 0, 0] };
     let mut image = RgbImage::from_pixel(size, size, Rgb(background));
@@ -317,6 +343,9 @@ fn jpeg_with_options(
             x += scaled.h_advance(id);
         }
     }
+    if let Some((settings, value)) = overlay {
+        draw_overlay(&mut image, settings, value);
+    }
     if let Some(ok) = flash {
         let center = size as i32 / 2;
         let radius = size as i32 / 6;
@@ -364,6 +393,64 @@ fn jpeg_with_options(
         image::ExtendedColorType::Rgb8,
     )?;
     Ok(bytes)
+}
+
+/// Dessin pixel par pixel à la taille native ; pas d'allocations par pixel.
+pub fn draw_overlay(img: &mut RgbImage, overlay: &crate::key_anim::ValueOverlay, value: f32) {
+    if !value.is_finite() {
+        return;
+    }
+    let s = img.width().min(img.height()) as f32;
+    let v = value.clamp(0.0, 1.0);
+    let center = s * 0.5;
+    let cy = match overlay.position {
+        crate::key_anim::GaugePosition::Bottom => s * 0.82,
+        crate::key_anim::GaugePosition::Center => center,
+    };
+    for (x, y, pixel) in img.enumerate_pixels_mut() {
+        let xf = x as f32 + 0.5;
+        let yf = y as f32 + 0.5;
+        let progress = match overlay.style {
+            crate::key_anim::GaugeStyle::Bar => {
+                let left = s * 0.12;
+                let right = s * 0.88;
+                let half_height = (s * 0.05).max(2.5);
+                if xf < left || xf > right || (yf - cy).abs() > half_height {
+                    continue;
+                }
+                Some((xf - left) / (right - left))
+            }
+            crate::key_anim::GaugeStyle::Ring | crate::key_anim::GaugeStyle::Arc => {
+                let dx = xf - center;
+                let dy = yf - center;
+                let radius = (dx * dx + dy * dy).sqrt();
+                let thickness = (s * 0.07).max(3.0);
+                if (radius - s * 0.32).abs() > thickness / 2.0 {
+                    continue;
+                }
+                let angle = (dx.atan2(-dy) / std::f32::consts::TAU + 1.0) % 1.0;
+                if overlay.style == crate::key_anim::GaugeStyle::Arc {
+                    let arc = (angle + 0.375) % 1.0;
+                    if arc > 0.75 {
+                        continue;
+                    }
+                    Some(arc / 0.75)
+                } else {
+                    Some(angle)
+                }
+            }
+        };
+        if let Some(position) = progress {
+            // La piste reste lisible sur images claires et sombres ; liseré et remplissage cyan.
+            let base = pixel.0;
+            let track = [
+                ((base[0] as u16 * 45 + 10 * 55) / 100) as u8,
+                ((base[1] as u16 * 45 + 10 * 55) / 100) as u8,
+                ((base[2] as u16 * 45 + 10 * 55) / 100) as u8,
+            ];
+            *pixel = Rgb(if position <= v { [60, 220, 244] } else { track });
+        }
+    }
 }
 
 /// Remplit le carré de la touche. Une image en portrait est cadrée vers le haut (visages, sujets)
@@ -437,6 +524,43 @@ pub fn animated(key: &crate::model::Key, size: u32, font: &FontArc) -> Result<Ve
 mod tests {
     use super::*;
     use crate::model::{Key, Step};
+    #[test]
+    fn overlay_headless_sizes_and_progress() {
+        for size in [60, 72, 85, 126] {
+            for background in [[8, 12, 18], [230, 235, 240]] {
+                for style in [
+                    crate::key_anim::GaugeStyle::Bar,
+                    crate::key_anim::GaugeStyle::Ring,
+                    crate::key_anim::GaugeStyle::Arc,
+                ] {
+                    let mut previous = 0;
+                    for (step, value) in [0.0, 0.5, 1.0].into_iter().enumerate() {
+                        let mut image = RgbImage::from_pixel(size, size, Rgb(background));
+                        draw_overlay(
+                            &mut image,
+                            &crate::key_anim::ValueOverlay {
+                                style,
+                                ..Default::default()
+                            },
+                            value,
+                        );
+                        let filled = image
+                            .pixels()
+                            .filter(|pixel| **pixel == Rgb([60, 220, 244]))
+                            .count();
+                        assert!(filled >= previous, "{size} {style:?} {step}");
+                        previous = filled;
+                        let mut png = Vec::new();
+                        image::DynamicImage::ImageRgb8(image.clone())
+                            .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
+                            .unwrap();
+                        assert_eq!(image::load_from_memory(&png).unwrap().into_rgb8(), image);
+                    }
+                    assert!(previous > 0);
+                }
+            }
+        }
+    }
     #[test]
     fn animated_gif_uses_the_canonical_jpeg_and_bounded_frames() {
         let dir = tempfile::tempdir().unwrap();
