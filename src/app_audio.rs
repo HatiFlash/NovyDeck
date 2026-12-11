@@ -265,6 +265,73 @@ pub fn apply(target: &Target, action: &str, step: u8, level: u8) -> Result<Strin
     }
 }
 
+/// Relecture réelle des sessions de la cible capturée ; moyenne si plusieurs enfants.
+/// Aucun objet COM ne traverse l'apartment du thread appelant.
+pub fn read_level(target: &Target) -> Option<f32> {
+    unsafe {
+        CoInitializeEx(None, COINIT_MULTITHREADED).ok().ok()?;
+        struct Com;
+        impl Drop for Com {
+            fn drop(&mut self) {
+                unsafe {
+                    CoUninitialize();
+                }
+            }
+        }
+        let _com = Com;
+        let devices: IMMDeviceEnumerator =
+            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
+        let outputs = devices
+            .EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE)
+            .ok()?;
+        let live = processes().ok()?;
+        let pids: HashSet<u32> = live
+            .iter()
+            .filter(|p| target.pids.contains(&p.pid) && !is_own_process(&p.name))
+            .map(|p| p.pid)
+            .collect();
+        let mut sum = 0.0;
+        let mut count = 0;
+        for i in 0..outputs.GetCount().ok()? {
+            let Some(device) = outputs.Item(i).ok() else {
+                continue;
+            };
+            let manager: IAudioSessionManager2 = match device.Activate(CLSCTX_ALL, None) {
+                Ok(v) => v,
+                Err(_) => continue,
+            };
+            let Ok(entries) = manager.GetSessionEnumerator() else {
+                continue;
+            };
+            let Ok(len) = entries.GetCount() else {
+                continue;
+            };
+            for index in 0..len {
+                let Some(control) = entries.GetSession(index).ok() else {
+                    continue;
+                };
+                let Some(extended) = control.cast::<IAudioSessionControl2>().ok() else {
+                    continue;
+                };
+                let Some(pid) = extended.GetProcessId().ok() else {
+                    continue;
+                };
+                if pid != 0 && pids.contains(&pid) {
+                    if let Some(level) = control
+                        .cast::<ISimpleAudioVolume>()
+                        .ok()
+                        .and_then(|v| v.GetMasterVolume().ok())
+                    {
+                        sum += level;
+                        count += 1;
+                    }
+                }
+            }
+        }
+        (count > 0).then(|| sum / count as f32)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
