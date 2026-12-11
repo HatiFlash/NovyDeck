@@ -267,7 +267,8 @@ pub fn apply(target: &Target, action: &str, step: u8, level: u8) -> Result<Strin
 
 /// Relecture réelle des sessions de la cible capturée ; moyenne si plusieurs enfants.
 /// Aucun objet COM ne traverse l'apartment du thread appelant.
-pub fn read_level(target: &Target) -> Option<f32> {
+/// Session muette seulement si toutes les sessions le sont ; erreur de lecture = inconnu.
+pub fn read_state(target: &Target) -> Option<(f32, Option<bool>)> {
     unsafe {
         CoInitializeEx(None, COINIT_MULTITHREADED).ok().ok()?;
         struct Com;
@@ -292,6 +293,7 @@ pub fn read_level(target: &Target) -> Option<f32> {
             .collect();
         let mut sum = 0.0;
         let mut count = 0;
+        let mut muted = Some(true);
         for i in 0..outputs.GetCount().ok()? {
             let Some(device) = outputs.Item(i).ok() else {
                 continue;
@@ -317,19 +319,26 @@ pub fn read_level(target: &Target) -> Option<f32> {
                     continue;
                 };
                 if pid != 0 && pids.contains(&pid) {
-                    if let Some(level) = control
-                        .cast::<ISimpleAudioVolume>()
-                        .ok()
-                        .and_then(|v| v.GetMasterVolume().ok())
-                    {
-                        sum += level;
-                        count += 1;
+                    if let Some(volume) = control.cast::<ISimpleAudioVolume>().ok() {
+                        if let Some(level) = volume.GetMasterVolume().ok() {
+                            sum += level;
+                            count += 1;
+                            muted = match (muted, volume.GetMute().ok()) {
+                                (Some(previous), Some(current)) => {
+                                    Some(previous && current.as_bool())
+                                }
+                                _ => None,
+                            };
+                        }
                     }
                 }
             }
         }
-        (count > 0).then(|| sum / count as f32)
+        (count > 0).then(|| (sum / count as f32, muted))
     }
+}
+pub fn read_level(target: &Target) -> Option<f32> {
+    read_state(target).map(|(level, _)| level)
 }
 
 #[cfg(test)]

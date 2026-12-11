@@ -211,6 +211,25 @@ pub fn volume_face(
     level: f32,
     reduced: bool,
 ) -> Option<(PathBuf, Option<PathBuf>)> {
+    volume_face_state(
+        root,
+        icon,
+        previous.map(|level| (level, Some(false))),
+        level,
+        Some(false),
+        reduced,
+    )
+}
+
+/// Muet inconnu : ne jamais déduire le muet du niveau zéro.
+pub fn volume_face_state(
+    root: &Path,
+    icon: &str,
+    previous: Option<(f32, Option<bool>)>,
+    level: f32,
+    muted: Option<bool>,
+    reduced: bool,
+) -> Option<(PathBuf, Option<PathBuf>)> {
     if !matches!(
         icon,
         "app-generic-ring"
@@ -227,8 +246,14 @@ pub fn volume_face(
     audio_face(
         root,
         icon,
-        previous.map(volume_stop),
-        volume_stop(level),
+        previous.and_then(|(level, mute)| {
+            mute.map(|mute| if mute { "muet" } else { volume_stop(level) })
+        }),
+        if muted == Some(true) {
+            "muet"
+        } else {
+            volume_stop(level)
+        },
         reduced,
     )
 }
@@ -236,6 +261,42 @@ pub fn volume_face(
 #[cfg(test)]
 mod volume_tests {
     use super::*;
+
+    #[test]
+    fn mute_known_unknown_and_catalog_transition() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("res/animated-icons");
+        let icon = "master-speaker-ring";
+        let (rest, transition) = volume_face_state(
+            &root,
+            icon,
+            Some((50., Some(false))),
+            50.,
+            Some(true),
+            false,
+        )
+        .unwrap();
+        assert!(rest.ends_with("rest-muet.png"));
+        assert!(transition.unwrap().ends_with("mute.gif"));
+        let (rest, transition) = volume_face_state(
+            &root,
+            icon,
+            Some((50., Some(true))),
+            50.,
+            Some(false),
+            false,
+        )
+        .unwrap();
+        assert!(rest.ends_with("rest-50.png"));
+        assert!(transition.unwrap().ends_with("unmute.gif"));
+        let (rest, transition) =
+            volume_face_state(&root, icon, Some((0., None)), 0., None, false).unwrap();
+        assert!(rest.ends_with("rest-0.png"));
+        assert!(transition.is_none());
+        let (_, transition) =
+            volume_face_state(&root, icon, Some((50., Some(false))), 50., Some(true), true)
+                .unwrap();
+        assert!(transition.is_none());
+    }
 
     #[test]
     fn stops_and_real_catalog_transitions() {

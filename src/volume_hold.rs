@@ -220,13 +220,14 @@ pub fn start_device_with_key(
                 || crate::audio::capture_device(&device, input),
                 |selected, action| {
                     crate::audio::device_volume(selected, input, action, 1, 0)?;
-                    if let (Some(key), Some(level)) =
-                        (&key, crate::audio::read_level(selected, input))
+                    if let (Some(key), Some((level, muted))) =
+                        (&key, crate::audio::read_state(selected, input))
                     {
                         let _ = tx.send(Event::ValueChanged {
                             key: key.clone(),
                             source: source.clone(),
                             level: level * 100.0,
+                            muted,
                         });
                     }
                     Ok(())
@@ -273,12 +274,14 @@ pub fn start_app_with_key(
                 || crate::app_audio::capture(&target, include_children),
                 |selected, action| {
                     crate::app_audio::apply(selected, action, 1, 0)?;
-                    if let (Some(key), Some(level)) = (&key, crate::app_audio::read_level(selected))
+                    if let (Some(key), Some((level, muted))) =
+                        (&key, crate::app_audio::read_state(selected))
                     {
                         let _ = tx.send(Event::ValueChanged {
                             key: key.clone(),
                             source: source.clone(),
                             level: level * 100.0,
+                            muted,
                         });
                     }
                     Ok(())
