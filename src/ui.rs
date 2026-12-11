@@ -6306,6 +6306,7 @@ impl App {
         about::hardware_report_window(ctx, self);
     }
     fn frame(&mut self, ctx: &egui::Context) {
+        let mut timer = crate::frame_stats::StepTimer::new();
         // Clone coûteux : seulement si une entrée utilisateur ou un dialogue peut modifier la config.
         let history_before = history_may_change(
             ctx.input(|i| {
@@ -6317,15 +6318,20 @@ impl App {
             self.dialog_pending,
         )
         .then(|| self.config.clone());
+        timer.step("historique-clone");
         self.replaying = false;
         self.dialog_results();
         self.management_poll(ctx);
         self.record_trigger(ctx);
         self.record_events(ctx);
+        timer.step("dialogues+management+enregistrement");
         self.poll_folder_overlay();
         self.events();
+        timer.step("events");
         self.plugin_events();
+        timer.step("plugin_events");
         self.plugin_automation_tick();
+        timer.step("plugin_automation");
         self.plugin_state_options_pending.retain(|pair, (_, at)| {
             if at.elapsed() < Duration::from_secs(10) {
                 true
@@ -6352,9 +6358,12 @@ impl App {
                 inspector_requests: plugin_inspector_requests.clone(),
             },
         );
+        timer.step("contexte-plugins");
         self.poll_folder_overlay();
         self.housekeeping();
+        timer.step("housekeeping");
         self.assistant_events();
+        timer.step("assistant_events");
         let management_modal = self.plugin_management.confirmation.is_some()
             || self.plugin_management.working.is_some();
         let modal = management_modal
@@ -6475,26 +6484,38 @@ impl App {
         }
         self.drag_sources.clear();
         self.drop_targets.clear();
+        timer.step("drag");
         self.selected = self.selected.min(self.device_keys() - 1);
         self.shortcuts(ctx);
+        timer.step("shortcuts");
         self.frames += 1;
         self.key_previews.begin_frame();
         self.screenshot(ctx);
+        timer.step("screenshot");
         self.header(ctx);
+        timer.step("header");
         self.footer(ctx);
+        timer.step("footer");
         if self.show_workflow {
             self.workflow(ctx);
+            timer.step("workflow");
         } else if plugin_market_ui::is_open() {
             // Le magasin remplace la zone centrale ; l'en-tête et le pied de page restent.
             self.plugin_market(ctx);
+            timer.step("plugin_market");
         } else {
             self.sidebar(ctx);
+            timer.step("sidebar");
             self.catalog(ctx);
+            timer.step("catalog");
             self.editor(ctx);
+            timer.step("editor");
             self.deck(ctx);
+            timer.step("deck");
         }
         let logo = theme::intro_logo_texture(ctx);
         motion::intro(ctx, &logo, self.animations());
+        timer.step("intro+logo");
         if let Some(v) = &self.drag_visual {
             let painter = ctx.layer_painter(egui::LayerId::new(
                 egui::Order::Foreground,
@@ -6509,10 +6530,14 @@ impl App {
             }
             v.paint(ctx, now);
         }
+        timer.step("drag-visuel");
         self.extras(ctx);
+        timer.step("extras");
         self.windows(ctx);
+        timer.step("windows");
         self.assistant_window(ctx);
         self.management_modal(ctx);
+        timer.step("assistant+management");
         if let Ok(mut pending) = state_option_requests.lock() {
             for (plugin, key, force) in pending.drain(..) {
                 self.request_plugin_state_options(&plugin, &key, force);
@@ -6524,10 +6549,14 @@ impl App {
             }
         }
         self.key_previews.end_frame(ctx);
+        timer.step("key_previews");
         if let Some(before) = history_before {
             self.record_history(before, ctx);
         }
+        timer.step("historique-same_as");
         self.autosave_if_due();
+        timer.step("autosave_if_due");
+        timer.finish_sections();
     }
     fn diagnostic_sample(&mut self, ctx: &egui::Context, start: Instant) {
         if self.flicker.as_ref().is_some_and(|s| s.active()) {

@@ -29,6 +29,8 @@ pub struct Window {
     /// Repaints à l'origine des frames, par « fichier:ligne ».
     causes: BTreeMap<String, u32>,
     steps: BTreeMap<&'static str, f32>,
+    /// Durée par section de `App::frame` (une valeur par image et par section).
+    sections: BTreeMap<&'static str, Vec<f32>>,
 }
 
 fn push(v: &mut Vec<f32>, x: f32) {
@@ -71,6 +73,33 @@ impl Window {
         push(&mut self.paints, paint_ms);
         push(&mut self.presents, present_ms);
     }
+    /// Sections de `update` d'une image : cumule par nom (une section peut apparaître deux fois).
+    pub fn sections(&mut self, steps: &[(&'static str, f32)]) {
+        let mut per_frame: BTreeMap<&'static str, f32> = BTreeMap::new();
+        for (name, ms) in steps {
+            *per_frame.entry(name).or_insert(0.0) += *ms;
+        }
+        for (name, ms) in per_frame {
+            push(self.sections.entry(name).or_default(), ms);
+        }
+    }
+    /// Les 5 sections les plus lentes en moyenne : « catalog moy 4.2 p95 6.0, … ».
+    fn top_sections(&self) -> String {
+        let mut all: Vec<(&str, f32, f32)> = self
+            .sections
+            .iter()
+            .filter_map(|(n, v)| summarize(v).map(|(a, p, _)| (*n, a, p)))
+            .collect();
+        all.sort_by(|a, b| b.1.total_cmp(&a.1));
+        if all.is_empty() {
+            return "-".into();
+        }
+        all.iter()
+            .take(5)
+            .map(|(n, a, p)| format!("{n} moy {a:.1} p95 {p:.1}"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
     pub fn cause(&mut self, source: String) {
         *self.causes.entry(source).or_insert(0) += 1;
     }
@@ -112,7 +141,7 @@ impl Window {
             .map(|(n, ms)| format!("{n} {ms:.1} ms"))
             .unwrap_or_else(|| "-".into());
         let line = format!(
-            "frame-stats : {} ; {} ; {} ; {} ; {} ; {} ; repaints : {} ; verrou tick : {} ; attentes > {SLOW_WAIT_MS} ms : {slow}/{} ; étape la plus lente : {slowest}",
+            "frame-stats : {} ; {} ; {} ; {} ; {} ; {} ; repaints : {} ; sections update : {} ; verrou tick : {} ; attentes > {SLOW_WAIT_MS} ms : {slow}/{} ; étape la plus lente : {slowest}",
             part("attente verrou", &self.waits),
             part("update", &self.updates),
             part("intervalle", &self.intervals),
@@ -120,6 +149,7 @@ impl Window {
             part("peinture", &self.paints),
             part("présentation", &self.presents),
             self.top_causes(),
+            self.top_sections(),
             part("tenue", &self.holds),
             self.waits.len(),
         );
@@ -168,6 +198,14 @@ pub fn record_frame(started: Instant, locked: Instant, finished: Instant) {
         finished.duration_since(locked).as_secs_f32() * 1000.0,
         interval,
     );
+}
+
+pub fn record_sections(steps: &[(&'static str, f32)]) {
+    shared()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .window
+        .sections(steps);
 }
 
 pub fn record_tick(hold_ms: f32, steps: &[(&'static str, f32)]) {
@@ -225,6 +263,15 @@ impl StepTimer {
     }
 }
 
+impl StepTimer {
+    /// Fin d'une image `update` : enregistre les sections (pas un tick).
+    pub fn finish_sections(self) {
+        if self.start.is_some() {
+            record_sections(&self.steps);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -272,6 +319,29 @@ mod tests {
         assert!(line.contains("hors update moy 10.0"), "{line}");
         assert!(line.contains("peinture moy 8.0"), "{line}");
         assert!(line.contains("repaints : motion.rs:328 ×2"), "{line}");
+    }
+
+    #[test]
+    fn report_lists_five_slowest_sections() {
+        let mut w = Window::default();
+        w.frame(0.0, 1.0, None);
+        for _ in 0..2 {
+            w.sections(&[
+                ("a", 1.0),
+                ("b", 9.0),
+                ("c", 3.0),
+                ("d", 4.0),
+                ("e", 5.0),
+                ("f", 6.0),
+                ("b", 1.0),
+            ]);
+        }
+        let line = w.report().unwrap();
+        assert!(
+            line.contains("sections update : b moy 10.0 p95 10.0, f moy 6.0"),
+            "{line}"
+        );
+        assert!(!line.contains("a moy"), "{line}");
     }
 
     #[test]
