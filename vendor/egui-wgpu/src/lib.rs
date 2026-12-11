@@ -279,7 +279,40 @@ pub enum SurfaceErrorAction {
     RecreateSurface,
 }
 
-/// Instrumentation NovyDeck : cumul de la durée de peinture et de présentation, lu par l'application.
+/// NovyDeck : mode de présentation effectif. `AutoVsync`/`AutoNoVsync` sont toujours résolus par
+/// wgpu et `Fifo` est garanti ; tout autre mode absent de `supported` retombe sur `AutoVsync`.
+/// Renvoie aussi `true` si un repli a eu lieu.
+pub fn effective_present_mode(
+    requested: wgpu::PresentMode,
+    supported: &[wgpu::PresentMode],
+) -> (wgpu::PresentMode, bool) {
+    use wgpu::PresentMode::{AutoNoVsync, AutoVsync, Fifo};
+    if matches!(requested, AutoVsync | AutoNoVsync | Fifo) || supported.contains(&requested) {
+        (requested, false)
+    } else {
+        (AutoVsync, true)
+    }
+}
+
+#[cfg(test)]
+mod present_mode_tests {
+    use super::effective_present_mode as eff;
+    use wgpu::PresentMode::*;
+
+    #[test]
+    fn unsupported_mode_falls_back_to_auto_vsync() {
+        let supported = [Fifo, Immediate];
+        assert_eq!(eff(Mailbox, &supported), (AutoVsync, true));
+        assert_eq!(eff(Immediate, &supported), (Immediate, false));
+        assert_eq!(eff(Immediate, &[Fifo]), (AutoVsync, true));
+        assert_eq!(eff(Fifo, &[]), (Fifo, false));
+        assert_eq!(eff(AutoNoVsync, &[Fifo]), (AutoNoVsync, false));
+        assert_eq!(eff(AutoVsync, &[]), (AutoVsync, false));
+    }
+}
+
+/// Instrumentation NovyDeck : durée de peinture et de présentation, lue par l'application.
+/// Si plusieurs peintures ont lieu entre deux `take()`, on garde le MAX (la plus lente), pas la somme.
 pub mod paint_stats {
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::time::Duration;
@@ -295,10 +328,10 @@ pub mod paint_stats {
         ON.load(Ordering::Relaxed)
     }
     pub(crate) fn record(paint: Duration, present_sec: f32) {
-        PAINT_US.fetch_add(paint.as_micros() as u64, Ordering::Relaxed);
-        PRESENT_US.fetch_add((present_sec * 1e6) as u64, Ordering::Relaxed);
+        PAINT_US.fetch_max(paint.as_micros() as u64, Ordering::Relaxed);
+        PRESENT_US.fetch_max((present_sec * 1e6) as u64, Ordering::Relaxed);
     }
-    /// (peinture ms, présentation ms) cumulées depuis le dernier appel ; `None` si aucune peinture.
+    /// (peinture ms, présentation ms) max depuis le dernier appel ; `None` si aucune peinture.
     pub fn take() -> Option<(f32, f32)> {
         let paint = PAINT_US.swap(0, Ordering::Relaxed);
         let present = PRESENT_US.swap(0, Ordering::Relaxed);
