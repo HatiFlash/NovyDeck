@@ -103,6 +103,17 @@ struct PluginFace {
 }
 #[cfg(test)]
 #[test]
+fn nav_direction_follows_trail_then_page_order() {
+    let mut old = Config::default();
+    let mut new = old.clone();
+    new.trail.push("dossier".into());
+    assert!(nav_forward(&old, &new));
+    assert!(!nav_forward(&new, &old));
+    old.trail.clear();
+    assert!(nav_forward(&old, &old.clone()));
+}
+
+#[test]
 fn title_roll_only_for_changing_numeric_titles() {
     assert!(title_roll_applies(Some("41%"), "42%"));
     assert!(!title_roll_applies(Some("41%"), "41%"));
@@ -331,6 +342,7 @@ pub struct App {
     device_model: Option<DeviceGrid>,
     gate: InputGate,
     long_press: LongPress,
+    run_keys: Vec<usize>,
     /// Physical edges survive a page apply; a release must not trigger the new page.
     physical_down: [bool; 32],
     app_holds: HashMap<usize, crate::volume_hold::Active>,
@@ -791,6 +803,7 @@ impl App {
             device_model: None,
             gate,
             long_press: LongPress::default(),
+            run_keys: Vec::new(),
             physical_down: [false; 32],
             app_holds: HashMap::new(),
             hold_events,
@@ -1885,6 +1898,11 @@ impl App {
             key.steps = std::mem::take(&mut key.long_steps);
         }
         self.execute_key(key, false, false, &c);
+        // run : arc discret tant que la macro tourne (apparaît après 300 ms, fin dans tick_phase1).
+        if self.engine.running.load(Ordering::SeqCst) && !self.run_keys.contains(&index) {
+            self.run_keys.push(index);
+            self.send_ring_effect(index, crate::key_anim::Effect::Run, 0.0);
+        }
     }
     fn events(&mut self) {
         for _ in 0..1000 {
@@ -8069,6 +8087,11 @@ impl App {
     /// Phase 1 du tick : plugins (réglages, sauvegarde groupée), OBS (+ upload si changement),
     /// synchronisation des plugins/conditions et visages initiaux.
     fn tick_phase1(&mut self, timer: &mut crate::frame_stats::StepTimer) {
+        if !self.run_keys.is_empty() && !self.engine.running.load(Ordering::SeqCst) {
+            for index in std::mem::take(&mut self.run_keys) {
+                self.send_ring_effect(index, crate::key_anim::Effect::RunEnd, 0.0);
+            }
+        }
         self.replay_plugin_settings();
         self.flush_plugin_save(Instant::now(), false);
         timer.step("replay+flush");
