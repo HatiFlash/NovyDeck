@@ -1,4 +1,5 @@
 //! Local icon discovery and bounded package import. Plugins are never executed here.
+pub mod animated;
 use anyhow::{ensure, Result};
 use std::{
     collections::{HashMap, HashSet},

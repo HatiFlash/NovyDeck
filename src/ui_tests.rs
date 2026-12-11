@@ -369,6 +369,42 @@ fn workshop_chat_plugin_choice_is_complete_and_insertable() {
 }
 
 #[test]
+fn animated_gallery_category_and_copy_keep_installed_assets_out_of_config() {
+    let mut h = Harness::new();
+    let size = vec2(1380.0, 900.0);
+    h.app.show_assets = true;
+    h.app.open_icon_gallery(None);
+    let _ = navigation_seek(
+        &mut h,
+        size,
+        "Icônes animées",
+        egui::pos2(800.0, 510.0),
+        -32.0,
+    );
+    let output = h.warm(size);
+    assert!(text_position(&output.shapes, "Icônes animées").is_some());
+    assert!(!h.app.animated_icons.is_empty());
+    let gif = h
+        .app
+        .animated_icons
+        .iter()
+        .find(|i| i.path.extension().is_some_and(|e| e == "gif"))
+        .unwrap()
+        .clone();
+    h.app
+        .choose_icon(&gif.path.to_string_lossy(), &gif.name)
+        .unwrap();
+    let assigned = PathBuf::from(&h.app.config.keys()[h.app.selected].image);
+    assert!(assigned.is_file());
+    assert!(assigned.starts_with(h.app.path.parent().unwrap().join("assets")));
+    assert_ne!(assigned, gif.path);
+    assert_eq!(
+        std::fs::read(assigned).unwrap(),
+        std::fs::read(gif.path).unwrap()
+    );
+}
+
+#[test]
 fn gallery_imports_a_user_icon_without_overwriting_and_applies_it() {
     let mut h = Harness::new();
     let source_dir = tempfile::tempdir().unwrap();

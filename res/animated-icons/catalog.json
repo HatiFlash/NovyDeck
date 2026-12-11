@@ -9,7 +9,7 @@
         {
           "id": "plug",
           "label_fr": "Prise connectée",
-          "label_en": "plug",
+          "label_en": "Smart plug",
           "states": [
             {
               "id": "off",
@@ -1402,7 +1402,7 @@
         {
           "id": "obs-rec",
           "label_fr": "OBS : enregistrement (REC)",
-          "label_en": "obs rec",
+          "label_en": "OBS recording",
           "states": [
             {
               "id": "arret",
@@ -2136,7 +2136,7 @@
         {
           "id": "netspeed",
           "label_fr": "Débit réseau",
-          "label_en": "netspeed",
+          "label_en": "Network speed",
           "states": [
             {
               "id": "repos",
@@ -2537,7 +2537,7 @@
         {
           "id": "dnd",
           "label_fr": "Notifications / Ne pas déranger",
-          "label_en": "dnd",
+          "label_en": "Do not disturb",
           "states": [
             {
               "id": "actives",
@@ -3890,7 +3890,7 @@
         {
           "id": "micmute",
           "label_fr": "Micro muet (Teams / Zoom)",
-          "label_en": "micmute",
+          "label_en": "Mute microphone",
           "states": [
             {
               "id": "actif",
@@ -6908,7 +6908,7 @@
         {
           "id": "ampoule",
           "label_fr": "Ampoule connectée",
-          "label_en": "ampoule",
+          "label_en": "Light bulb",
           "states": [
             {
               "id": "eteinte",

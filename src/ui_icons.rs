@@ -328,15 +328,41 @@ impl App {
                         selection_border(ui,r,selected.as_deref()==Some(std::path::Path::new(id)),response.hovered());if response.clicked(){choose=Some((id.to_string(),label.to_string()));}
                     }});
                 }
-                ui.horizontal_wrapped(|ui|{if ui.add(theme::primary(RichText::new(crate::i18n::tr("Importer une icône…")).color(Color32::WHITE))).on_hover_text(crate::i18n::tr("Image, GIF ou vidéo depuis ton PC, appliquée à cette touche")).clicked(){import_icon=true;}if ui.button(crate::i18n::tr("Importer un pack…")).clicked(){import=true;}if ui.button(crate::i18n::tr("Parcourir un dossier…")).clicked(){folder=true;}if ui.button(crate::i18n::tr("Actualiser")).clicked(){rescan=true;}ui.label(crate::i18n::trf("{count} icônes", &[("count", &self.available_icons.len())]));});
+                ui.horizontal_wrapped(|ui|{if ui.add(theme::primary(RichText::new(crate::i18n::tr("Importer une icône…")).color(Color32::WHITE))).on_hover_text(crate::i18n::tr("Image, GIF ou vidéo depuis ton PC, appliquée à cette touche")).clicked(){import_icon=true;}if ui.button(crate::i18n::tr("Importer un pack…")).clicked(){import=true;}if ui.button(crate::i18n::tr("Parcourir un dossier…")).clicked(){folder=true;}if ui.button(crate::i18n::tr("Actualiser")).clicked(){rescan=true;}ui.label(crate::i18n::trf("{count} icônes", &[("count", &if self.animated_category {self.animated_icons.len()} else {self.available_icons.len()})]));});
                 ui.add(egui::TextEdit::singleline(&mut self.icon_search).hint_text(crate::i18n::tr("Rechercher un nom ou un pack…")).desired_width(f32::INFINITY));
-                let mut packs=self.available_icons.iter().map(|i|i.pack.clone()).collect::<Vec<_>>();packs.sort();packs.dedup();
-                egui::ComboBox::from_id_salt("icon_pack").selected_text(if self.icon_pack.is_empty(){crate::i18n::tr("Tous les packs")}else{&self.icon_pack}).show_ui(ui,|ui|{ui.selectable_value(&mut self.icon_pack,String::new(),crate::i18n::tr("Tous les packs"));for name in packs{ui.selectable_value(&mut self.icon_pack,name.clone(),name);}});
-                let query=self.icon_search.to_lowercase();let items=self.available_icons.iter().filter(|i|(self.icon_pack.is_empty()||self.icon_pack==i.pack)&&format!("{} {}",i.pack,i.name).to_lowercase().contains(&query)).cloned().collect::<Vec<_>>();
+                if !self.animated_icons.is_empty() {
+                    ui.horizontal(|ui| {
+                        if ui.selectable_label(!self.animated_category, crate::i18n::tr("Packs locaux")).clicked() {
+                            self.animated_category = false;
+                            self.icon_pack.clear();
+                        }
+                        if ui.selectable_label(self.animated_category, crate::i18n::tr("Icônes animées")).clicked() {
+                            self.animated_category = true;
+                            self.icon_pack.clear();
+                        }
+                    });
+                }
+                let mut packs = if self.animated_category {
+                    self.animated_icons.iter().map(|i| i.lot.clone()).collect::<Vec<_>>()
+                } else {
+                    self.available_icons.iter().map(|i| i.pack.clone()).collect::<Vec<_>>()
+                };
+                packs.sort();packs.dedup();
+                egui::ComboBox::from_id_salt("icon_pack").selected_text(if self.icon_pack.is_empty(){crate::i18n::tr("Tous les packs")}else{self.icon_pack.clone()}).show_ui(ui,|ui|{ui.selectable_value(&mut self.icon_pack,String::new(),crate::i18n::tr("Tous les packs"));for name in packs{ui.selectable_value(&mut self.icon_pack,name.clone(),name);}});
+                let query = self.icon_search.to_lowercase();
+                let items: Vec<(crate::assets::Icon, PathBuf)> = if self.animated_category {
+                    self.animated_icons.iter().filter(|i| (self.icon_pack.is_empty() || self.icon_pack == i.lot)
+                        && format!("{} {} {}", i.lot, i.name, i.keywords).to_lowercase().contains(&query))
+                        .map(|i| (crate::assets::Icon { pack: i.lot.clone(), name: i.name.clone(), path: i.path.clone() }, i.preview.clone())).collect()
+                } else {
+                    self.available_icons.iter().filter(|i| (self.icon_pack.is_empty() || self.icon_pack == i.pack)
+                        && format!("{} {}", i.pack, i.name).to_lowercase().contains(&query))
+                        .map(|i| (i.clone(), i.path.clone())).collect()
+                };
                 let columns=((ui.available_width()/92.0)as usize).max(1);let rows=items.len().div_ceil(columns);
-                egui::ScrollArea::vertical().id_salt("icons04").max_height(310.0).show_rows(ui,94.0,rows,|ui,range|{for row in range{ui.horizontal(|ui|{for icon in items.iter().skip(row*columns).take(columns){
+                egui::ScrollArea::vertical().id_salt("icons04").max_height(310.0).show_rows(ui,94.0,rows,|ui,range|{for row in range{ui.horizontal(|ui|{for (icon,preview) in items.iter().skip(row*columns).take(columns){
                     let(r,response)=ui.allocate_exact_size(Vec2::new(82.0,88.0),egui::Sense::click());let path=icon.path.to_string_lossy().into_owned();
-                    if let Some(texture)=texture(ctx,&path){ui.painter().image(texture.id(),egui::Rect::from_center_size(r.center_top()+Vec2::new(0.0,33.0),Vec2::splat(62.0)),egui::Rect::from_min_max(egui::Pos2::ZERO,egui::pos2(1.0,1.0)),Color32::WHITE);}
+                    if let Some(texture)=texture(ctx,&preview.to_string_lossy()){ui.painter().image(texture.id(),egui::Rect::from_center_size(r.center_top()+Vec2::new(0.0,33.0),Vec2::splat(62.0)),egui::Rect::from_min_max(egui::Pos2::ZERO,egui::pos2(1.0,1.0)),Color32::WHITE);}
                     ui.painter().text(r.center_bottom(),egui::Align2::CENTER_BOTTOM,icon.name.chars().take(13).collect::<String>(),egui::FontId::proportional(10.0),theme::palette(ctx).ink);
                     if icon.path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("gif")) {
                         let badge=egui::Rect::from_min_size(r.left_top()+Vec2::new(4.0,4.0),Vec2::new(27.0,15.0));
