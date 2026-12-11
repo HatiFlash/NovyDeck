@@ -62,6 +62,27 @@ pub(crate) fn plugin_effect_enabled(
         || (preferences.plugin_ok_animation && !preferences.reduce_motion)
 }
 
+fn audio_icon_label(id: &str) -> &str {
+    match id {
+        "" => tr("Détection automatique"),
+        "casque" | "headphones" => tr("Casque"),
+        "usb-studio" => tr("Micro studio USB"),
+        "speakers" => tr("Haut-parleurs"),
+        "hdmi" => tr("Sortie HDMI"),
+        "bluetooth" => tr("Bluetooth"),
+        "soundbar" => tr("Barre de son"),
+        "app-generic-ring" => tr("Application · anneau"),
+        "app-generic-bar" => tr("Application · barre"),
+        "app-browser-ring" => tr("Navigateur · anneau"),
+        "app-game-ring" => tr("Jeu · anneau"),
+        "app-voice-ring" => tr("Voix · anneau"),
+        "app-music-ring" => tr("Musique · anneau"),
+        "master-speaker-ring" => tr("Volume principal · anneau"),
+        "master-speaker-bar" => tr("Volume principal · barre"),
+        _ => id,
+    }
+}
+
 /// title-roll : titre numérique qui change (le seuil de 1 s est celui de state-fade).
 fn title_roll_applies(old: Option<&str>, new: &str) -> bool {
     let numeric = |text: &str| text.chars().any(|c| c.is_ascii_digit());
@@ -5209,8 +5230,8 @@ impl App {
                                     if let Some(icon) = key.audio_icon.as_mut().filter(|_| enabled) {
                                         let choices = if input { &["", "casque", "usb-studio"][..] } else { &["", "headphones", "speakers", "hdmi", "bluetooth", "soundbar"][..] };
                                         for (n, kind) in [("first", &mut icon.first_type), ("second", &mut icon.second_type)] {
-                                            egui::ComboBox::from_id_salt(("audio_kind", n)).selected_text(if kind.is_empty() { tr("Détection automatique") } else { kind.as_str() }).show_ui(ui, |ui| {
-                                                for choice in choices { changed |= ui.selectable_value(kind, (*choice).to_owned(), if choice.is_empty() { tr("Détection automatique") } else { choice }).changed(); }
+                                            egui::ComboBox::from_id_salt(("audio_kind", n)).selected_text(audio_icon_label(kind)).show_ui(ui, |ui| {
+                                                for choice in choices { changed |= ui.selectable_value(kind, (*choice).to_owned(), audio_icon_label(choice)).changed(); }
                                             });
                                         }
                                     }
@@ -5232,9 +5253,9 @@ impl App {
                                     }
                                     if let Some(icon) = key.audio_icon.as_mut().filter(|_| enabled) {
                                         egui::ComboBox::from_id_salt("audio_volume_variant")
-                                            .selected_text(&icon.variant).show_ui(ui, |ui| {
+                                            .selected_text(audio_icon_label(&icon.variant)).show_ui(ui, |ui| {
                                                 for choice in choices {
-                                                    changed |= ui.selectable_value(&mut icon.variant, (*choice).to_owned(), *choice).changed();
+                                                    changed |= ui.selectable_value(&mut icon.variant, (*choice).to_owned(), audio_icon_label(choice)).changed();
                                                 }
                                             });
                                     }
