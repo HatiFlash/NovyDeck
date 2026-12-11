@@ -432,7 +432,22 @@ fn checked_path(root: &Path, relative: &str, extension: &str) -> Result<PathBuf>
     {
         bail!("chemin de ressource invalide : {relative}");
     }
-    let path = root.join(p);
+    let mut path = root.to_path_buf();
+    for component in p.components() {
+        path.push(component);
+        let metadata = std::fs::symlink_metadata(&path)
+            .with_context(|| format!("ressource animée absente : {relative}"))?;
+        if metadata.file_type().is_symlink() {
+            bail!("lien symbolique interdit : {relative}");
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if metadata.file_attributes() & 0x400 != 0 {
+                bail!("point de réanalyse interdit : {relative}");
+            }
+        }
+    }
     if !path.is_file() {
         bail!("ressource animée absente : {relative}");
     }
@@ -442,6 +457,23 @@ fn checked_path(root: &Path, relative: &str, extension: &str) -> Result<PathBuf>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checked_path_rejects_symlink_components() {
+        let dir = tempfile::tempdir().unwrap();
+        let actual = dir.path().join("actual");
+        std::fs::create_dir(&actual).unwrap();
+        std::fs::write(actual.join("still.png"), b"png").unwrap();
+        assert!(checked_path(dir.path(), "actual/still.png", "png").is_ok());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&actual, dir.path().join("linked")).unwrap();
+            std::os::unix::fs::symlink(actual.join("still.png"), dir.path().join("alias.png"))
+                .unwrap();
+            assert!(checked_path(dir.path(), "linked/still.png", "png").is_err());
+            assert!(checked_path(dir.path(), "alias.png", "png").is_err());
+        }
+    }
 
     #[test]
     fn real_catalog_files_are_85_square() {
