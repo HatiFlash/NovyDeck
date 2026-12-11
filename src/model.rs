@@ -966,6 +966,44 @@ pub struct Page {
     pub folder: bool,
     pub keys: Vec<Key>,
 }
+fn keys_same(a: &[Key], b: &[Key]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.same_persisted(y))
+}
+impl Key {
+    /// Égalité des champs persistés (les champs `runtime_*` et `display_kind` sont ignorés).
+    pub fn same_persisted(&self, o: &Key) -> bool {
+        self.label == o.label
+            && self.color == o.color
+            && self.background == o.background
+            && self.label_overlay == o.label_overlay
+            && self.image == o.image
+            && self.repeat == o.repeat
+            && self.run_mode == o.run_mode
+            && self.debounce_ms == o.debounce_ms
+            && self.title_size == o.title_size
+            && self.icon_scale == o.icon_scale
+            && self.plugin == o.plugin
+            && self.steps == o.steps
+            && self.automatic_steps == o.automatic_steps
+            && self.state_display == o.state_display
+            && self.plugin_state == o.plugin_state
+            && self.long_steps == o.long_steps
+    }
+}
+impl Profile {
+    pub fn same_as(&self, o: &Profile) -> bool {
+        self.name == o.name
+            && self.apps == o.apps
+            && keys_same(&self.keys, &o.keys)
+            && self.pages.len() == o.pages.len()
+            && self.pages.iter().zip(&o.pages).all(|(a, b)| {
+                a.id == b.id
+                    && a.name == b.name
+                    && a.folder == b.folder
+                    && keys_same(&a.keys, &b.keys)
+            })
+    }
+}
 /// Les pages gardent leur contenu lors d'un changement de périphérique.
 pub fn extend_for_device(config: &mut Config, count: usize) {
     let count = count.clamp(1, 32);
@@ -1158,14 +1196,31 @@ fn plugin_settings_cleared(value: &mut serde_json::Value) -> usize {
     }
 }
 impl Config {
-    /// Égalité structurelle sans passer par DPAPI (dont le chiffrement n'est pas déterministe) : le mot de passe est comparé en clair en mémoire.
+    /// Égalité structurelle des données persistées, sans copie ni sérialisation (config de plusieurs Mo,
+    /// appelée à chaque image où une entrée a pu l'éditer). Ignore les champs `#[serde(skip)]` (état
+    /// d'exécution) comme le faisait la comparaison JSON ; le mot de passe OBS est comparé en clair.
     pub fn same_as(&self, other: &Config) -> bool {
-        let plain = |c: &Config| {
-            let mut copy = c.clone();
-            copy.obs.password.clear();
-            serde_json::to_value(&copy).ok()
-        };
-        self.obs.password == other.obs.password && plain(self) == plain(other)
+        self.schema == other.schema
+            && self.obs == other.obs
+            && self.brightness == other.brightness
+            && self.auto_profile == other.auto_profile
+            && self.sleep_after_min == other.sleep_after_min
+            && self.sleep_brightness == other.sleep_brightness
+            && self.long_press_ms == other.long_press_ms
+            && self.d6_animations == other.d6_animations
+            && self.animation_fps == other.animation_fps
+            && self.active == other.active
+            && self.flip_input_rows == other.flip_input_rows
+            && self.image_size == other.image_size
+            && self.page == other.page
+            && self.trail == other.trail
+            && self.secrets_stripped == other.secrets_stripped
+            && self.profiles.len() == other.profiles.len()
+            && self
+                .profiles
+                .iter()
+                .zip(&other.profiles)
+                .all(|(a, b)| a.same_as(b))
     }
     /// Copie sans secrets pour l'export : ni mot de passe OBS ni réglages de plugin (`secrets_stripped` le signale à l'import).
     pub fn without_secrets(&self) -> Config {
@@ -3628,5 +3683,33 @@ mod secrets_tests {
         })
         .unwrap();
         assert!(broken.obs.password.is_empty() && broken.obs.host == "x");
+    }
+}
+#[cfg(test)]
+mod same_as_tests {
+    use super::*;
+    #[test]
+    fn ignores_runtime_fields_but_sees_persisted_edits() {
+        let a = Config::default();
+        let mut b = a.clone();
+        assert!(a.same_as(&b));
+        b.keys_mut()[0].runtime_badge = Some("x".into());
+        b.keys_mut()[0].runtime_run = 7;
+        b.keys_mut()[0].display_kind = Some(1);
+        assert!(a.same_as(&b), "état d'exécution ignoré");
+        b.keys_mut()[0].label = "Autre".into();
+        assert!(!a.same_as(&b));
+        let mut c = a.clone();
+        c.obs.password = "secret".into();
+        assert!(!a.same_as(&c));
+        let mut d = a.clone();
+        d.profiles[0].apps.push("x.exe".into());
+        assert!(!a.same_as(&d));
+        let mut e = a.clone();
+        e.keys_mut().push(Key::default());
+        assert!(!a.same_as(&e));
+        let mut f = a.clone();
+        f.brightness = f.brightness.wrapping_add(1);
+        assert!(!a.same_as(&f));
     }
 }
