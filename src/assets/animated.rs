@@ -188,6 +188,96 @@ pub fn audio_face(
     Some((rest, transition))
 }
 
+/// Nearest catalog stop; ties round upward. Mute is not inferred from a zero level.
+pub fn volume_stop(level: f32) -> &'static str {
+    let level = if level.is_finite() {
+        level.clamp(0.0, 100.0)
+    } else {
+        0.0
+    };
+    match ((level / 25.0).round() as u8).min(4) {
+        0 => "0",
+        1 => "25",
+        2 => "50",
+        3 => "75",
+        _ => "100",
+    }
+}
+
+pub fn volume_face(
+    root: &Path,
+    icon: &str,
+    previous: Option<f32>,
+    level: f32,
+    reduced: bool,
+) -> Option<(PathBuf, Option<PathBuf>)> {
+    if !matches!(
+        icon,
+        "app-generic-ring"
+            | "app-generic-bar"
+            | "app-browser-ring"
+            | "app-game-ring"
+            | "app-voice-ring"
+            | "app-music-ring"
+            | "master-speaker-ring"
+            | "master-speaker-bar"
+    ) {
+        return None;
+    }
+    audio_face(
+        root,
+        icon,
+        previous.map(volume_stop),
+        volume_stop(level),
+        reduced,
+    )
+}
+
+#[cfg(test)]
+mod volume_tests {
+    use super::*;
+
+    #[test]
+    fn stops_and_real_catalog_transitions() {
+        for (level, stop) in [
+            (0., "0"),
+            (12., "0"),
+            (13., "25"),
+            (37., "25"),
+            (38., "50"),
+            (62., "50"),
+            (63., "75"),
+            (87., "75"),
+            (88., "100"),
+            (100., "100"),
+        ] {
+            assert_eq!(volume_stop(level), stop);
+        }
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("res/animated-icons");
+        for icon in [
+            "app-generic-ring",
+            "app-generic-bar",
+            "app-browser-ring",
+            "app-game-ring",
+            "app-voice-ring",
+            "app-music-ring",
+            "master-speaker-ring",
+            "master-speaker-bar",
+        ] {
+            let (rest, up) = volume_face(&root, icon, Some(25.), 75., false).unwrap();
+            assert!(rest.ends_with("rest-75.png"));
+            assert!(up.unwrap().ends_with("raise.gif"));
+            let (_, down) = volume_face(&root, icon, Some(75.), 25., false).unwrap();
+            assert!(down.unwrap().ends_with("lower.gif"));
+            let (_, absent) = volume_face(&root, icon, Some(0.), 75., false).unwrap();
+            assert!(absent.is_none());
+            let (_, reduced) = volume_face(&root, icon, Some(25.), 75., true).unwrap();
+            assert!(reduced.is_none());
+        }
+        assert!(volume_face(&root, "output-switch", None, 50., false).is_none());
+    }
+}
+
 #[cfg(test)]
 mod audio_switch_tests {
     use super::*;
