@@ -591,6 +591,14 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
     {
         if let Some(config) = &key.audio_icon {
             if config.variant == "switch" {
+                let active = if *input {
+                    &snapshot.input
+                } else {
+                    &snapshot.output
+                };
+                if active.is_empty() && !snapshot.confirmed {
+                    return shown;
+                }
                 let configured_missing = snapshot.confirmed
                     && [first, second].iter().any(|id| {
                         !id.is_empty()
@@ -718,6 +726,18 @@ pub(crate) mod tests {
         }
         k.image = "old-static-image.png".into();
         k
+    }
+    #[test]
+    fn switch_icon_keeps_configured_face_before_first_snapshot() {
+        let mut key = key();
+        key.audio_icon = Some(crate::model::AudioIcon {
+            variant: "switch".into(),
+            ..Default::default()
+        });
+        let shown = present_key(&key, &Snapshot::default());
+        assert_eq!(shown.image, key.image);
+        assert_eq!(shown.label, key.label);
+        assert_eq!(shown.display_kind, key.display_kind);
     }
     #[test]
     fn audio_defaults_override_static_image_and_support_audio_after_a_delay() {
