@@ -5206,7 +5206,7 @@ impl App {
                                         key.audio_icon = enabled.then(|| crate::model::AudioIcon { variant: "switch".into(), ..Default::default() });
                                         changed = true;
                                     }
-                                    if let Some(icon) = &mut key.audio_icon {
+                                    if let Some(icon) = key.audio_icon.as_mut().filter(|_| enabled) {
                                         let choices = if input { &["", "casque", "usb-studio"][..] } else { &["", "headphones", "speakers", "hdmi", "bluetooth", "soundbar"][..] };
                                         for (n, kind) in [("first", &mut icon.first_type), ("second", &mut icon.second_type)] {
                                             egui::ComboBox::from_id_salt(("audio_kind", n)).selected_text(if kind.is_empty() { tr("Détection automatique") } else { kind.as_str() }).show_ui(ui, |ui| {
@@ -5230,7 +5230,7 @@ impl App {
                                         key.audio_icon = enabled.then(|| crate::model::AudioIcon { variant: choices[0].into(), ..Default::default() });
                                         changed = true;
                                     }
-                                    if let Some(icon) = &mut key.audio_icon {
+                                    if let Some(icon) = key.audio_icon.as_mut().filter(|_| enabled) {
                                         egui::ComboBox::from_id_salt("audio_volume_variant")
                                             .selected_text(&icon.variant).show_ui(ui, |ui| {
                                                 for choice in choices {
