@@ -93,6 +93,7 @@ pub enum Event {
     AnimFrame {
         key: String,
         jpeg: Vec<u8>,
+        effect: Option<key_anim::Effect>,
     },
     AnimRest(String),
     Block(Vec<usize>),

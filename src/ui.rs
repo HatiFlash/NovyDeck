@@ -54,6 +54,14 @@ mod ui_plugin_state;
 #[path = "ui_workshop_chat.rs"]
 mod workshop_chat_ui;
 
+pub(crate) fn plugin_effect_enabled(
+    preferences: &crate::catalog::Preferences,
+    effect: crate::key_anim::Effect,
+) -> bool {
+    effect != crate::key_anim::Effect::Confirm
+        || (preferences.plugin_ok_animation && !preferences.reduce_motion)
+}
+
 #[derive(Default, Clone)]
 struct PluginFace {
     title: String,
@@ -1713,10 +1721,17 @@ impl App {
                             key: image,
                             size: self.applied.image_size,
                             value,
+                            reduce_motion: self.preferences.reduce_motion,
+                            effect: None,
                         });
                     }
                 }
-                Event::AnimFrame { key, jpeg } => {
+                Event::AnimFrame { key, jpeg, effect } => {
+                    if effect
+                        .is_some_and(|effect| !plugin_effect_enabled(&self.preferences, effect))
+                    {
+                        continue;
+                    }
                     if self.pending.is_some() || self.gate.dirty || !self.applied.d6_animations {
                         continue;
                     }
@@ -6214,10 +6229,13 @@ impl App {
                                 if theme::checkbox(ui, &mut self.preferences.interface_animations, tr("Animations de l'interface")).changed() {
                                     self.save_preferences();
                                 }
-                                if theme::checkbox(ui, &mut self.preferences.reduce_motion, tr("Réduire les animations"))
-                                    .on_hover_text(tr("Coupe l'intro et les fondus ; l'indicateur de chargement reste."))
-                                    .changed() { self.save_preferences(); }
                             });
+                            ui.label(tr("Animations"));
+                            if theme::checkbox(ui, &mut self.preferences.reduce_motion, tr("Réduire les animations"))
+                                .on_hover_text(tr("Affiche directement l'état final, sans images intermédiaires."))
+                                .changed() { self.save_preferences(); }
+                            if theme::checkbox(ui, &mut self.preferences.plugin_ok_animation, tr("Confirmation visuelle des plugins (signal OK)"))
+                                .changed() { self.save_preferences(); }
                             if theme_changed {
                                 theme::set_theme(&self.preferences.scheme, &self.preferences.accent);
                                 theme::apply(ctx, self.preferences.dark);
@@ -6960,6 +6978,50 @@ impl App {
         }
         key
     }
+    fn send_plugin_effect(&self, index: usize, effect: crate::key_anim::Effect) {
+        if self.folder_overlay.is_some()
+            || !self.wanted
+            || !self.gate.connected
+            || self.gate.dirty
+            || self.pending.is_some()
+            || self.sleep.sleeping
+            || !self.applied.d6_animations
+            || index >= self.device_keys()
+            || index >= self.applied.keys().len()
+            || !plugin_effect_enabled(&self.preferences, effect)
+        {
+            return;
+        }
+        let Some(face) = self.plugin_face(index) else {
+            return;
+        };
+        let key = self.state_key_in(&self.applied, index, self.applied.keys()[index].clone());
+        let key = self.plugin_render_key(index, key, face, &self.applied);
+        let Ok(font) = crate::key_render::font() else {
+            return;
+        };
+        let Ok(rest) = crate::key_render::for_plugin(
+            &key,
+            self.applied.image_size,
+            &font,
+            self.plugin_image_bytes(index, Some(face), &self.applied),
+            None,
+        ) else {
+            return;
+        };
+        let _ = self.key_anim.send(crate::key_anim::Request {
+            id: crate::engine::identity(
+                &self.applied.profiles[self.applied.active].name,
+                &self.applied.page,
+                index,
+            ),
+            key,
+            size: self.applied.image_size,
+            value: 0.0,
+            reduce_motion: self.preferences.reduce_motion,
+            effect: Some((effect, rest)),
+        });
+    }
     fn send_plugin_face(&self, index: usize) {
         if self.folder_overlay.is_some()
             || !self.wanted
@@ -7464,8 +7526,7 @@ impl App {
                             face.state = state.min(255) as u8;
                         }
                     }
-                    "showOk" => {}
-                    "showAlert" => face.flash = Some((false, Instant::now())),
+                    "showOk" | "showAlert" => {}
 
                     "setImage" => {
                         if let Some(value) = message["payload"]["image"].as_str() {
@@ -7486,6 +7547,18 @@ impl App {
                     face.version = face.version.wrapping_add(1);
                     if let Some(v) = visible {
                         self.send_plugin_face(v.index);
+                    }
+                }
+                if matches!(name, "showOk" | "showAlert") {
+                    if let Some(v) = visible {
+                        self.send_plugin_effect(
+                            v.index,
+                            if name == "showOk" {
+                                crate::key_anim::Effect::Confirm
+                            } else {
+                                crate::key_anim::Effect::Error
+                            },
+                        );
                     }
                 }
             }

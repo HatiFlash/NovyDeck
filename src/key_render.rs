@@ -115,6 +115,61 @@ pub fn for_plugin(
     }
     jpeg_with_options(&key, size, font, source.as_ref(), flash)
 }
+/// Effet dessiné sur la face JPEG réellement envoyée au deck ; fin sans réencodage.
+pub fn plugin_effect_frame(
+    rest: &[u8],
+    effect: crate::key_anim::Effect,
+    progress: f32,
+) -> Result<Vec<u8>> {
+    if progress <= 0.0 {
+        return Ok(rest.to_vec());
+    }
+    let source = image::load_from_memory(rest)?.to_rgb8();
+    let (width, height) = source.dimensions();
+    let side = width.min(height) as f32;
+    let mut image = source.clone();
+    for (x, y, pixel) in image.enumerate_pixels_mut() {
+        let coverage = match effect {
+            crate::key_anim::Effect::Confirm => {
+                let dx = x as f32 + 0.5 - width as f32 / 2.0;
+                let dy = y as f32 + 0.5 - height as f32 / 2.0;
+                let radius = (dx * dx + dy * dy).sqrt();
+                let ring_radius = (0.62 + 0.33 * progress) * side / 2.0;
+                ((side * 0.035 / 2.0 + 0.5 - (radius - ring_radius).abs()).clamp(0.0, 1.0)
+                    * 0.6
+                    * progress)
+                    .clamp(0.0, 1.0)
+            }
+            crate::key_anim::Effect::Error => {
+                let offset = (side
+                    * 0.024
+                    * (1.0 - progress)
+                    * (std::f32::consts::TAU * 2.0 * progress).sin())
+                .round() as i32;
+                *pixel =
+                    *source.get_pixel((x as i32 + offset).clamp(0, width as i32 - 1) as u32, y);
+                0.5 * progress
+            }
+        };
+        let color = match effect {
+            crate::key_anim::Effect::Confirm => [47, 123, 255],
+            crate::key_anim::Effect::Error => [217, 54, 62],
+        };
+        for (channel, target) in pixel.0.iter_mut().zip(color) {
+            *channel =
+                (*channel as f32 * (1.0 - coverage) + target as f32 * coverage).round() as u8;
+        }
+    }
+    let mut bytes = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 88).encode(
+        &image,
+        width,
+        height,
+        image::ExtendedColorType::Rgb8,
+    )?;
+    Ok(bytes)
+}
+
 pub fn jpeg(k: &crate::model::Key, size: u32, font: &FontArc) -> Result<Vec<u8>> {
     jpeg_with_options(k, size, font, None, None)
 }
@@ -741,14 +796,17 @@ mod tests {
     }
 
     #[test]
-    fn plugin_image_alert_only_flash() {
+    fn plugin_effects_finish_on_exact_rest() {
         let font = font().unwrap();
         let key = crate::model::Key::default();
-        let plain = for_plugin(&key, 126, &font, None, None).unwrap();
-        let show_ok = for_plugin(&key, 126, &font, None, None).unwrap();
-        let show_alert = for_plugin(&key, 126, &font, None, Some(false)).unwrap();
-        assert_eq!(plain, show_ok, "showOk must not change the rendered JPEG");
-        assert_ne!(plain, show_alert, "showAlert must remain visible");
+        let rest = for_plugin(&key, 126, &font, None, None).unwrap();
+        for effect in [
+            crate::key_anim::Effect::Confirm,
+            crate::key_anim::Effect::Error,
+        ] {
+            assert_ne!(rest, plugin_effect_frame(&rest, effect, 1.0).unwrap());
+            assert_eq!(rest, plugin_effect_frame(&rest, effect, 0.0).unwrap());
+        }
     }
 
     #[test]
