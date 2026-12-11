@@ -62,8 +62,12 @@ pub(crate) fn plugin_effect_enabled(
         || (preferences.plugin_ok_animation && !preferences.reduce_motion)
 }
 
-/// Fondu d'état : pas pour les GIF, ni pour une face rafraîchie depuis moins
-/// d'une seconde (images plugin en flux), ni en « Réduire les animations ».
+/// title-roll : titre numérique qui change (le seuil de 1 s est celui de state-fade).
+fn title_roll_applies(old: Option<&str>, new: &str) -> bool {
+    let numeric = |text: &str| text.chars().any(|c| c.is_ascii_digit());
+    old.is_some_and(|old| old != new && numeric(old) && numeric(new))
+}
+
 /// Sens du glissement : dossier ouvert / page suivante = vers la gauche, retour = vers la droite.
 fn nav_forward(old: &crate::model::Config, new: &crate::model::Config) -> bool {
     use std::cmp::Ordering::*;
@@ -83,6 +87,8 @@ fn nav_forward(old: &crate::model::Config, new: &crate::model::Config) -> bool {
     }
 }
 
+/// Fondu d'état : pas pour les GIF, ni pour une face rafraîchie depuis moins
+/// d'une seconde (images plugin en flux), ni en « Réduire les animations ».
 pub(crate) fn state_fade_allowed(since_last: Duration, is_gif: bool, reduce_motion: bool) -> bool {
     !is_gif && !reduce_motion && since_last >= Duration::from_secs(1)
 }
@@ -96,6 +102,22 @@ struct PluginFace {
     version: u64,
 }
 #[cfg(test)]
+#[test]
+fn title_roll_only_for_changing_numeric_titles() {
+    assert!(title_roll_applies(Some("41%"), "42%"));
+    assert!(!title_roll_applies(Some("41%"), "41%"));
+    assert!(!title_roll_applies(Some("OK"), "42"));
+    assert!(!title_roll_applies(None, "42"));
+    // Même seuil que state-fade : rafraîchi en moins d'une seconde ou réduit = pas d'animation.
+    assert!(!state_fade_allowed(
+        Duration::from_millis(900),
+        false,
+        false
+    ));
+    assert!(!state_fade_allowed(Duration::from_secs(2), false, true));
+    assert!(state_fade_allowed(Duration::from_secs(2), false, false));
+}
+
 #[test]
 fn state_fade_skips_fast_refresh_gif_and_reduced_motion() {
     let slow = Duration::from_secs(2);
@@ -375,6 +397,7 @@ pub struct App {
     key_anim: Sender<crate::key_anim::Request>,
     anim_levels: std::collections::HashMap<String, f32>,
     face_frames: std::cell::RefCell<HashMap<String, (Vec<u8>, Instant)>>,
+    face_titles: std::cell::RefCell<HashMap<String, String>>,
     plugins: Option<crate::plugin_runtime::Manager>,
     block_inspector: Option<plugin_blocks::BlockInspector>,
     block_inspector_nonce: u64,
@@ -825,6 +848,7 @@ impl App {
             key_anim,
             anim_levels: std::collections::HashMap::new(),
             face_frames: std::cell::RefCell::new(HashMap::new()),
+            face_titles: std::cell::RefCell::new(HashMap::new()),
             plugin_faces: HashMap::new(),
             plugin_states: Default::default(),
             plugin_state_triggers: Default::default(),
@@ -1234,17 +1258,26 @@ impl App {
                 .plugin_face(index)
                 .and_then(|face| face.image_bytes.as_deref())
                 .is_some_and(|bytes| bytes.starts_with(b"GIF8"));
+        let previous_title = self
+            .face_titles
+            .borrow_mut()
+            .insert(id.clone(), key.label.clone());
         if let Some((from, when)) = previous {
             if from != target
                 && state_fade_allowed(when.elapsed(), is_gif, self.preferences.reduce_motion)
             {
+                let effect = if title_roll_applies(previous_title.as_deref(), &key.label) {
+                    crate::key_anim::Effect::TitleRoll
+                } else {
+                    crate::key_anim::Effect::StateFade
+                };
                 let _ = self.key_anim.send(crate::key_anim::Request {
                     id,
                     key,
                     size: self.applied.image_size,
                     value: 0.0,
                     reduce_motion: false,
-                    effect: Some((crate::key_anim::Effect::StateFade, target)),
+                    effect: Some((effect, target)),
                     fade_from: Some(from),
                 });
                 return;
