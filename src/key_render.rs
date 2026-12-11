@@ -655,9 +655,14 @@ mod tests {
                             },
                             value,
                         );
+                        let fill_color = match style {
+                            crate::key_anim::GaugeStyle::Bar => [60, 220, 244],
+                            crate::key_anim::GaugeStyle::Ring
+                            | crate::key_anim::GaugeStyle::Arc => [47, 123, 255],
+                        };
                         let filled = image
                             .pixels()
-                            .filter(|pixel| **pixel == Rgb([60, 220, 244]))
+                            .filter(|pixel| **pixel == Rgb(fill_color))
                             .count();
                         assert!(filled >= previous, "{size} {style:?} {step}");
                         previous = filled;
