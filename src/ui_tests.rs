@@ -5903,3 +5903,80 @@ fn plugin_settings_summary_shows_short_modes_and_never_secrets() {
     let both = super::extras::settings_summary(&json!({"state": "off", "action": "hide"}));
     assert_eq!(both.as_deref(), Some("état : off · action : hide"));
 }
+
+fn device_macro_harness() -> Harness {
+    let mut h = Harness::new();
+    h.app.config.keys_mut()[0].steps = vec![Step::Delay { ms: 600 }];
+    h.app.applied = h.app.config.clone();
+    h.app.gate.enabled = true;
+    h.app.gate.connected = true;
+    let revision = h.app.gate.request_apply();
+    h.app.gate.applied(revision);
+    let (tx, rx) = mpsc::channel();
+    h.app.engine = Engine::new(tx.clone());
+    h.app.events = rx;
+    h.app.hold_events = tx.clone();
+    tx.send(Event::Key(0, Instant::now())).unwrap();
+    h
+}
+
+fn drain_macro(h: &mut Harness) {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < deadline {
+        h.app.events();
+        if h.app
+            .logs
+            .iter()
+            .any(|l| l.contains("Macro terminée") || l.contains("Macro arrêtée"))
+        {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn repeated_waiting_device_events_do_not_cancel_running_macro() {
+    let mut h = device_macro_harness();
+    h.app.events();
+    std::thread::sleep(Duration::from_millis(100));
+    // Déjà déconnecté : les « En attente » répétés ne font que mettre à jour le statut.
+    h.app.gate.connected = false;
+    for _ in 0..3 {
+        h.app
+            .hold_events
+            .send(Event::Device(false, "En attente · x".into()))
+            .unwrap();
+        h.app.events();
+    }
+    drain_macro(&mut h);
+    assert!(
+        h.app.logs.iter().any(|l| l.contains("Macro terminée")),
+        "{:?}",
+        h.app.logs
+    );
+    assert!(
+        !h.app.logs.iter().any(|l| l.contains("Macro arrêtée")),
+        "{:?}",
+        h.app.logs
+    );
+    assert_eq!(h.app.status, "En attente · x");
+}
+
+#[test]
+fn real_disconnect_during_macro_still_cancels_it() {
+    let mut h = device_macro_harness();
+    h.app.events();
+    std::thread::sleep(Duration::from_millis(100));
+    h.app
+        .hold_events
+        .send(Event::Device(false, "Déconnecté".into()))
+        .unwrap();
+    h.app.events();
+    drain_macro(&mut h);
+    assert!(
+        h.app.logs.iter().any(|l| l.contains("Macro arrêtée")),
+        "{:?}",
+        h.app.logs
+    );
+}
