@@ -40,6 +40,8 @@ jobs:
           Copy-Item docs/MCP.md, docs/PLUGINS-COMPATIBILITE.md, docs/DESIGN.md dist/$name/docs/
           Copy-Item docs/images -Destination dist/$name/docs/images -Recurse
           Copy-Item docs/media -Destination dist/$name/docs/media -Recurse
+          New-Item -ItemType Directory -Force dist/$name/res | Out-Null
+          Copy-Item res/animated-icons -Destination dist/$name/res/animated-icons -Recurse
           Compress-Archive -Path dist/$name/* -DestinationPath dist/$name-Windows.zip
           git archive --format=zip --prefix="$name/" -o dist/$name-source.zip HEAD
           Copy-Item docs/media/novydeck-demo.mp4 dist/$name-Presentation.mp4
