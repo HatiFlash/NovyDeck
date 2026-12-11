@@ -3,6 +3,9 @@
   "strings": {
     "Packs locaux": "Local packs",
     "Icônes animées": "Animated icons",
+    "Icône audio automatique": "Automatic audio icon",
+    "Activer l’icône audio automatique": "Enable automatic audio icon",
+    "Détection automatique": "Automatic detection",
     " (clair)": " (light)",
     "Argent": "Silver",
     "Blanc": "White",

@@ -16,6 +16,7 @@ pub enum Effect {
     Confirm,
     Error,
     StateFade,
+    AudioGif,
     NavNext,
     NavBack,
     TitleRoll,
@@ -309,6 +310,17 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                                 cycle = planned_cycle;
                             }
                         }
+                    } else if *effect == Effect::AudioGif {
+                        if !request.reduce_motion {
+                            if let Ok(rendered) =
+                                crate::key_render::animated(&request.key, request.size, &font)
+                            {
+                                for frame in rendered {
+                                    frames.push_back((0.0, frame.jpeg));
+                                }
+                            }
+                        }
+                        frames.push_back((0.0, rest.clone()));
                     } else if matches!(
                         effect,
                         Effect::StateFade | Effect::NavNext | Effect::NavBack | Effect::TitleRoll

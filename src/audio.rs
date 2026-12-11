@@ -89,6 +89,28 @@ mod audio_icon_classification_tests {
             assert_eq!(endpoint_type(name, input), expected, "{name}");
         }
     }
+    #[test]
+    fn endpoint_overrides_follow_ids_and_disconnected_is_none() {
+        let mut snapshot = Snapshot {
+            output: "id-b".into(),
+            devices: vec![Endpoint {
+                id: "id-b".into(),
+                name: "Headphones".into(),
+                input: false,
+            }],
+            confirmed: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            endpoint_state(&snapshot, false, "id-a", "id-b", "", "soundbar"),
+            Some("soundbar")
+        );
+        snapshot.devices.clear();
+        assert_eq!(
+            endpoint_state(&snapshot, false, "id-a", "id-b", "", "soundbar"),
+            None
+        );
+    }
 }
 
 pub fn endpoint_state<'a>(
@@ -562,14 +584,26 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
     {
         if let Some(config) = &key.audio_icon {
             if config.variant == "switch" {
-                let state = endpoint_state(
-                    snapshot,
-                    *input,
-                    first,
-                    second,
-                    &config.first_type,
-                    &config.second_type,
-                );
+                let configured_missing = snapshot.confirmed
+                    && [first, second].iter().any(|id| {
+                        !id.is_empty()
+                            && !snapshot
+                                .devices
+                                .iter()
+                                .any(|d| d.input == *input && d.id == **id)
+                    });
+                let state = (!configured_missing)
+                    .then(|| {
+                        endpoint_state(
+                            snapshot,
+                            *input,
+                            first,
+                            second,
+                            &config.first_type,
+                            &config.second_type,
+                        )
+                    })
+                    .flatten();
                 let icon = if *input {
                     "input-switch"
                 } else {
@@ -597,6 +631,25 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
                 if let Some((rest, _)) = resolved {
                     shown.image = rest.to_string_lossy().into_owned();
                     shown.display_kind = None;
+                    if state.is_none() {
+                        shown.label = "Audio indisponible".into();
+                    } else {
+                        let active = if *input {
+                            &snapshot.input
+                        } else {
+                            &snapshot.output
+                        };
+                        let label = if active == first {
+                            first_label
+                        } else if active == second {
+                            second_label
+                        } else {
+                            &key.label
+                        };
+                        if !label.is_empty() {
+                            shown.label = label.clone();
+                        }
+                    }
                     return shown;
                 }
             }
