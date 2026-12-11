@@ -1235,16 +1235,25 @@ impl App {
         }
     }
     fn autosave_if_due(&mut self) {
+        if let Some((path, snapshot, stamp)) = self.autosave_prepare() {
+            let result = store::save(&path, &snapshot);
+            self.autosave_finish(stamp, &snapshot, result);
+        }
+    }
+    /// Vérifie les conditions d'autosave (sous verrou, bref) et renvoie ce qu'il faut écrire :
+    /// chemin, copie de la config et empreinte de la dernière édition. L'écriture disque se fait
+    /// ensuite hors verrou (`autosave_finish` réapplique le résultat).
+    fn autosave_prepare(&mut self) -> Option<(PathBuf, Config, Instant)> {
         if !self.gate.dirty {
-            return;
+            return None;
         }
         if self.gate.invalid {
             self.autosave_skipped("autosave sautée : configuration invalide");
-            return;
+            return None;
         }
         if self.last_edit.elapsed() <= Duration::from_millis(800) {
             self.autosave_skipped("autosave sautée : debounce");
-            return;
+            return None;
         }
         if let Err(e) = self.config.validate_structure() {
             self.autosave_skipped("autosave sautée : structure invalide");
@@ -1252,16 +1261,28 @@ impl App {
             if !self.error || self.notice != message {
                 self.fail(message);
             }
+            return None;
+        }
+        Some((self.path.clone(), self.config.clone(), self.last_edit))
+    }
+    /// Réapplique le résultat d'une écriture faite hors verrou. Si la config a été éditée entre
+    /// temps, le fichier est déjà écrit mais l'état reste « modifié » : le prochain autosave
+    /// écrira la version à jour (rien n'est perdu).
+    fn autosave_finish(&mut self, stamp: Instant, snapshot: &Config, result: anyhow::Result<()>) {
+        if result.is_ok() && (self.last_edit != stamp || !snapshot.same_as(&self.config)) {
             return;
         }
-        self.save();
+        self.save_finished(result);
     }
     fn save(&mut self) {
         if self.gate.invalid {
             self.fail(tr("Importe une configuration valide avant d’enregistrer.").into());
             return;
         }
-        match store::save(&self.path, &self.config) {
+        self.save_finished(store::save(&self.path, &self.config));
+    }
+    fn save_finished(&mut self, result: anyhow::Result<()>) {
+        match result {
             Ok(()) => {
                 self.plugin_save_pending = false;
                 self.gate.dirty = false;
@@ -6569,6 +6590,58 @@ pub struct Runner {
     app: std::sync::Arc<std::sync::Mutex<App>>,
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
+/// Vrai pendant qu'une frame UI attend le verrou `App` : le tick lui laisse alors la main.
+static UI_WAITING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+fn yield_to_ui() {
+    for _ in 0..20 {
+        if !UI_WAITING.load(Ordering::SeqCst) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+/// Un tick en sections critiques brèves : le verrou est relâché entre les phases et pendant
+/// l'écriture disque de l'autosave (copie préparée sous verrou, résultat réappliqué sous verrou).
+fn run_tick(state: &std::sync::Mutex<App>) {
+    let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
+    {
+        let mut app = lock();
+        let mut timer = crate::frame_stats::StepTimer::new();
+        app.tick_phase1(&mut timer);
+        timer.finish();
+    }
+    yield_to_ui();
+    let job = {
+        let mut app = lock();
+        let mut timer = crate::frame_stats::StepTimer::new();
+        app.tick_phase2(&mut timer);
+        let job = if app.autosave_wanted() {
+            app.autosave_prepare()
+        } else {
+            None
+        };
+        timer.step("phase2+prepare");
+        timer.finish();
+        app.report_frame_stats();
+        job
+    };
+    if let Some((path, snapshot, stamp)) = job {
+        let started = crate::frame_stats::enabled().then(Instant::now);
+        let result = store::save(&path, &snapshot);
+        yield_to_ui();
+        let mut app = lock();
+        app.autosave_finish(stamp, &snapshot, result);
+        if let Some(started) = started {
+            crate::frame_stats::record_tick(
+                0.0,
+                &[(
+                    "autosave-io (hors verrou)",
+                    started.elapsed().as_secs_f32() * 1000.0,
+                )],
+            );
+        }
+    }
+}
 impl Runner {
     fn new(app: App, _ctx: egui::Context) -> Self {
         let app = std::sync::Arc::new(std::sync::Mutex::new(app));
@@ -6577,10 +6650,7 @@ impl Runner {
         let stopped = stop.clone();
         std::thread::spawn(move || {
             while !stopped.load(Ordering::SeqCst) {
-                {
-                    let mut app = state.lock().unwrap_or_else(|e| e.into_inner());
-                    app.background_tick();
-                }
+                run_tick(&state);
                 std::thread::sleep(Duration::from_millis(50));
             }
         });
@@ -7434,6 +7504,31 @@ impl App {
     }
     fn background_tick(&mut self) {
         let mut timer = crate::frame_stats::StepTimer::new();
+        self.tick_phase1(&mut timer);
+        self.tick_phase2(&mut timer);
+        if self.autosave_wanted() {
+            self.autosave_if_due();
+        }
+        timer.step("autosave");
+        timer.finish();
+        self.report_frame_stats();
+    }
+    fn autosave_wanted(&self) -> bool {
+        self.gate.dirty
+            && !self.gate.invalid
+            && self.last_edit.elapsed() > Duration::from_millis(800)
+    }
+    fn report_frame_stats(&mut self) {
+        if crate::frame_stats::enabled() {
+            if let Some(line) = crate::frame_stats::take_report() {
+                self.journal
+                    .event(self.started.elapsed().as_secs_f32(), &line);
+            }
+        }
+    }
+    /// Phase 1 du tick : plugins (réglages, sauvegarde groupée), OBS (+ upload si changement),
+    /// synchronisation des plugins/conditions et visages initiaux.
+    fn tick_phase1(&mut self, timer: &mut crate::frame_stats::StepTimer) {
         self.replay_plugin_settings();
         self.flush_plugin_save(Instant::now(), false);
         timer.step("replay+flush");
@@ -7502,6 +7597,9 @@ impl App {
             self.send_plugin_face(index);
         }
         timer.step("faces");
+    }
+    /// Phase 2 du tick : événements, automatisations, entretien, avertissement « dirty ».
+    fn tick_phase2(&mut self, timer: &mut crate::frame_stats::StepTimer) {
         self.poll_folder_overlay();
         self.events();
         self.plugin_events();
@@ -7528,20 +7626,6 @@ impl App {
                 self.started.elapsed().as_secs_f32(),
                 "Avertissement : dirty depuis plus de 30s sans édition UI",
             );
-        }
-        if self.gate.dirty
-            && !self.gate.invalid
-            && self.last_edit.elapsed() > Duration::from_millis(800)
-        {
-            self.autosave_if_due();
-        }
-        timer.step("autosave");
-        timer.finish();
-        if crate::frame_stats::enabled() {
-            if let Some(line) = crate::frame_stats::take_report() {
-                self.journal
-                    .event(self.started.elapsed().as_secs_f32(), &line);
-            }
         }
     }
 }
@@ -7605,15 +7689,16 @@ impl eframe::App for Runner {
     }
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         if !crate::frame_stats::enabled() {
-            eframe::App::update(
-                &mut *self.app.lock().unwrap_or_else(|e| e.into_inner()),
-                ctx,
-                frame,
-            );
+            UI_WAITING.store(true, Ordering::SeqCst);
+            let mut app = self.app.lock().unwrap_or_else(|e| e.into_inner());
+            UI_WAITING.store(false, Ordering::SeqCst);
+            eframe::App::update(&mut *app, ctx, frame);
             return;
         }
         let started = Instant::now();
+        UI_WAITING.store(true, Ordering::SeqCst);
         let mut app = self.app.lock().unwrap_or_else(|e| e.into_inner());
+        UI_WAITING.store(false, Ordering::SeqCst);
         let locked = Instant::now();
         eframe::App::update(&mut *app, ctx, frame);
         drop(app);
