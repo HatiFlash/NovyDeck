@@ -64,6 +64,25 @@ pub(crate) fn plugin_effect_enabled(
 
 /// Fondu d'état : pas pour les GIF, ni pour une face rafraîchie depuis moins
 /// d'une seconde (images plugin en flux), ni en « Réduire les animations ».
+/// Sens du glissement : dossier ouvert / page suivante = vers la gauche, retour = vers la droite.
+fn nav_forward(old: &crate::model::Config, new: &crate::model::Config) -> bool {
+    use std::cmp::Ordering::*;
+    match new.trail.len().cmp(&old.trail.len()) {
+        Greater => true,
+        Less => false,
+        Equal => {
+            let position = |config: &crate::model::Config| {
+                config.profiles[config.active]
+                    .pages
+                    .iter()
+                    .position(|page| page.id == config.page)
+                    .map_or(-1, |index| index as i64)
+            };
+            position(new) >= position(old)
+        }
+    }
+}
+
 pub(crate) fn state_fade_allowed(since_last: Duration, is_gif: bool, reduce_motion: bool) -> bool {
     !is_gif && !reduce_motion && since_last >= Duration::from_secs(1)
 }
@@ -1140,6 +1159,56 @@ impl App {
         .ok()?;
         Some((key, jpeg))
     }
+    /// Faces actuellement affichées (rendu identique à l'envoi) avant un changement de page.
+    fn nav_faces(&self) -> Vec<Option<Vec<u8>>> {
+        (0..self.device_keys().min(self.applied.keys().len()))
+            .map(|index| self.rendered_face(index).map(|(_, jpeg)| jpeg))
+            .collect()
+    }
+    /// nav-slide : glissement des faces modifiées ; budget HID 8 images/touche, 4 si > 6 touches changent.
+    fn send_nav_slide(&self, from: Vec<Option<Vec<u8>>>, forward: bool) {
+        if self.folder_overlay.is_some()
+            || !self.wanted
+            || !self.gate.connected
+            || self.gate.dirty
+            || self.pending.is_some()
+            || self.sleep.sleeping
+            || !self.applied.d6_animations
+            || self.preferences.reduce_motion
+        {
+            return;
+        }
+        let changes: Vec<_> = from
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, old)| {
+                let old = old?;
+                let (key, target) = self.rendered_face(index)?;
+                (old != target && key.anim.is_none()).then_some((index, key, old, target))
+            })
+            .collect();
+        let steps = if changes.len() > 6 {
+            crate::key_anim::NAV_LIGHT_FRAMES
+        } else {
+            crate::key_anim::NAV_FRAMES
+        };
+        let effect = if forward {
+            crate::key_anim::Effect::NavNext
+        } else {
+            crate::key_anim::Effect::NavBack
+        };
+        for (index, key, old, target) in changes {
+            let _ = self.key_anim.send(crate::key_anim::Request {
+                id: self.face_id(index),
+                key,
+                size: self.applied.image_size,
+                value: steps as f32,
+                reduce_motion: false,
+                effect: Some((effect, target)),
+                fade_from: Some(old),
+            });
+        }
+    }
     fn send_face_transition(&self, index: usize) {
         if self.folder_overlay.is_some()
             || !self.wanted
@@ -2188,8 +2257,18 @@ impl App {
                         self.plugin_generation = self.plugin_generation.wrapping_add(1);
                         self.cancel_app_holds();
                         self.long_press.clear();
+                        let mut nav_slide = None;
                         if let Some((r, c)) = self.pending.take() {
                             if r == revision {
+                                if self.applied.profiles[self.applied.active].name
+                                    == c.profiles[c.active].name
+                                    && self.applied.page != c.page
+                                    && self.applied.d6_animations
+                                    && !self.preferences.reduce_motion
+                                {
+                                    nav_slide =
+                                        Some((self.nav_faces(), nav_forward(&self.applied, &c)));
+                                }
                                 self.applied = c;
                                 self.plugin_states.retain(&self.applied);
                                 if let Some(plugins) = &mut self.plugins {
@@ -2201,6 +2280,9 @@ impl App {
                                         .send(Command::Brightness(self.config.sleep_brightness));
                                 }
                             }
+                        }
+                        if let Some((from, forward)) = nav_slide {
+                            self.send_nav_slide(from, forward);
                         }
                         // An audio notification may have arrived while an apply was
                         // pending. Correct its face after the HID generation completes.
