@@ -348,7 +348,7 @@ impl App {
                     self.available_icons.iter().map(|i| i.pack.clone()).collect::<Vec<_>>()
                 };
                 packs.sort();packs.dedup();
-                egui::ComboBox::from_id_salt("icon_pack").selected_text(if self.icon_pack.is_empty(){crate::i18n::tr("Tous les packs")}else{self.icon_pack.clone()}).show_ui(ui,|ui|{ui.selectable_value(&mut self.icon_pack,String::new(),crate::i18n::tr("Tous les packs"));for name in packs{ui.selectable_value(&mut self.icon_pack,name.clone(),name);}});
+                egui::ComboBox::from_id_salt("icon_pack").selected_text(if self.icon_pack.is_empty(){crate::i18n::tr("Tous les packs")}else{self.icon_pack.as_str()}).show_ui(ui,|ui|{ui.selectable_value(&mut self.icon_pack,String::new(),crate::i18n::tr("Tous les packs"));for name in packs{ui.selectable_value(&mut self.icon_pack,name.clone(),name);}});
                 let query = self.icon_search.to_lowercase();
                 let items: Vec<(crate::assets::Icon, PathBuf)> = if self.animated_category {
                     self.animated_icons.iter().filter(|i| (self.icon_pack.is_empty() || self.icon_pack == i.lot)
