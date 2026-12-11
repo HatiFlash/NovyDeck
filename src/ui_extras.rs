@@ -3549,6 +3549,18 @@ impl App {
     }
     pub(super) fn reload_icons(&mut self) {
         self.available_icons = crate::assets::scan(&[self.path.parent().unwrap().join("assets")]);
+        self.animated_icons = match crate::assets::animated::installed_root()
+            .and_then(|root| crate::assets::animated::load(&root, crate::i18n::current() == "en"))
+        {
+            Ok(icons) => icons,
+            Err(error) => {
+                self.log(format!(
+                    "Catalogue d'icônes animées indisponible : {error:#}"
+                ));
+                self.animated_category = false;
+                Vec::new()
+            }
+        };
         self.available_plugins = crate::assets::plugins();
     }
     fn desktop_settings(&mut self, ctx: &egui::Context) {
