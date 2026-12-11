@@ -5558,6 +5558,7 @@ impl App {
             }
             self.save_bind = open;
         }
+        let mut update_log: Vec<String> = Vec::new();
         if let Some(rx) = &self.update_rx {
             let mut finished = false;
             while let Ok(event) = rx.try_recv() {
@@ -5573,12 +5574,17 @@ impl App {
                         finished = true;
                         match result {
                             Err(error) => {
+                                update_log.push(format!("mise à jour : installateur non validé ou téléchargement échoué ({error})"));
                                 self.update_result = Some(Err(trf(
                                     "Mise à jour impossible : {error}",
                                     &[("error", &error)],
                                 )))
                             }
                             Ok(setup) => {
+                                update_log.push(
+                                    "mise à jour : installateur vérifié (SHA-256 + signature)"
+                                        .into(),
+                                );
                                 self.update_phase = Some(tr("Installation…"));
                                 // Failure to persist must never silently discard edits on restart.
                                 if self.gate.invalid || self.config.validate_structure().is_err() {
@@ -5617,6 +5623,9 @@ impl App {
             if finished {
                 self.update_rx = None;
             }
+        }
+        for line in update_log {
+            self.log(line);
         }
         if self.startup_prompts
             && !self.whats_new
