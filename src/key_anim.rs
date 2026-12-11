@@ -19,6 +19,10 @@ pub enum Effect {
     NavNext,
     NavBack,
     TitleRoll,
+    LongPress,
+    LongPressEnd,
+    Run,
+    RunEnd,
 }
 
 /// Images d'une transition à deux faces : `value` porte le budget de navigation (8, ou 4 en mode allégé).
@@ -41,6 +45,137 @@ struct Active {
     due: std::time::Instant,
     hold_until: std::time::Instant,
     last_sent: Option<std::time::Instant>,
+    interval: std::time::Duration,
+    cycle: Vec<Vec<u8>>,
+    cycle_pos: usize,
+    cycle_left: u32,
+}
+
+/// Plafond de la boucle `run` : 5 min à 10 images/s, puis l'arc reste fixe.
+pub const RUN_LOOP_MAX: u32 = 3000;
+const RING_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
+
+fn is_ring_effect(effect: Effect) -> bool {
+    matches!(
+        effect,
+        Effect::LongPress | Effect::LongPressEnd | Effect::Run | Effect::RunEnd
+    )
+}
+
+enum RingPlan {
+    /// Rien à émettre ; `remove` retire l'animation en attente (jamais affichée).
+    Skip { remove: bool },
+    Frames {
+        frames: std::collections::VecDeque<(f32, Vec<u8>)>,
+        interval: std::time::Duration,
+        delay: std::time::Duration,
+        cycle: Vec<Vec<u8>>,
+    },
+}
+
+/// Anneaux `run` (arc discret) et `longpress-armed` ; la dernière image est toujours `rest`.
+/// `previous` = (effet en cours, déjà affiché ?, valeur affichée).
+fn ring_plan(
+    effect: Effect,
+    value: f32,
+    reduce: bool,
+    rest: &[u8],
+    previous: Option<(Option<Effect>, bool, f32)>,
+) -> RingPlan {
+    use crate::key_render::ring_frame as ring;
+    let mut frames = std::collections::VecDeque::new();
+    let mut cycle = Vec::new();
+    let mut interval = RING_INTERVAL;
+    let mut delay = std::time::Duration::ZERO;
+    match effect {
+        Effect::Run => {
+            // Pas d'indicateur avant 300 ms : une macro courte ne scintille pas.
+            delay = std::time::Duration::from_millis(300);
+            if reduce {
+                if let Ok(jpeg) = ring(rest, -90.0, 90.0, 1.0, 0.0) {
+                    frames.push_back((0.0, jpeg));
+                }
+            } else {
+                for i in 1..=3 {
+                    if let Ok(jpeg) = ring(rest, -90.0, 90.0, i as f32 / 3.0, 0.0) {
+                        frames.push_back((0.0, jpeg));
+                    }
+                }
+                cycle = (0..10)
+                    .filter_map(|k| ring(rest, -90.0 + 36.0 * k as f32, 90.0, 1.0, 0.0).ok())
+                    .collect();
+            }
+        }
+        Effect::RunEnd => {
+            let shown = previous.is_some_and(|(e, sent, _)| e == Some(Effect::Run) && sent);
+            if !shown {
+                let remove = previous.is_some_and(|(e, _, _)| e == Some(Effect::Run));
+                return RingPlan::Skip { remove };
+            }
+            if !reduce {
+                for i in 1..=3 {
+                    if let Ok(jpeg) = ring(rest, -90.0, 90.0 + 270.0 * i as f32 / 3.0, 1.0, 0.0) {
+                        frames.push_back((0.0, jpeg));
+                    }
+                }
+                for i in 1..6 {
+                    let alpha = 1.0 - Easing::EaseInOut.sample(i as f32 / 6.0);
+                    if let Ok(jpeg) = ring(rest, -90.0, 360.0, alpha, 0.0) {
+                        frames.push_back((0.0, jpeg));
+                    }
+                }
+            }
+        }
+        Effect::LongPress => {
+            delay = std::time::Duration::from_millis(150);
+            let threshold = value.max(0.0) as u64;
+            if reduce {
+                interval = std::time::Duration::from_millis((threshold / 4).max(67));
+                for step in 1..=4 {
+                    let frac = step as f32 / 4.0;
+                    if let Ok(jpeg) = ring(rest, -90.0, 360.0 * frac, 1.0, 0.35) {
+                        frames.push_back((frac, jpeg));
+                    }
+                }
+            } else {
+                let steps = (threshold / 100).clamp(2, 40);
+                for step in 1..=steps {
+                    let frac = step as f32 / steps as f32;
+                    if let Ok(jpeg) = ring(rest, -90.0, 360.0 * frac, 1.0, 0.35) {
+                        frames.push_back((frac, jpeg));
+                    }
+                }
+            }
+        }
+        _ => {
+            let from = match previous {
+                Some((Some(Effect::LongPress), sent, shown)) => {
+                    if !sent {
+                        return RingPlan::Skip { remove: true };
+                    }
+                    shown
+                }
+                Some(_) => return RingPlan::Skip { remove: false },
+                None => value,
+            };
+            if !reduce {
+                for i in 1..6 {
+                    let e = Easing::EaseInOut.sample(i as f32 / 6.0);
+                    let frac = from * (1.0 - e);
+                    if let Ok(jpeg) = ring(rest, -90.0, 360.0 * frac, 1.0 - e, 0.35) {
+                        frames.push_back((frac, jpeg));
+                    }
+                }
+            }
+        }
+    }
+    frames.push_back((0.0, rest.to_vec()));
+    RingPlan::Frames {
+        frames,
+        interval,
+        delay,
+        cycle,
+    }
 }
 
 /// Une animation par touche ; les JPEG sont calculés hors UI, livrés au plus à 15 images/s.
@@ -64,6 +199,12 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                     let Some(state) = active.get_mut(&id) else {
                         continue;
                     };
+                    if state.frames.is_empty() && state.cycle_left > 0 && !state.cycle.is_empty() {
+                        state.cycle_left -= 1;
+                        let jpeg = state.cycle[state.cycle_pos % state.cycle.len()].clone();
+                        state.cycle_pos += 1;
+                        state.frames.push_back((0.0, jpeg));
+                    }
                     if let Some((value, jpeg)) = state.frames.pop_front() {
                         state.displayed = value;
                         state.last_sent = Some(now);
@@ -90,7 +231,7 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                             )))
                             .max(state.hold_until)
                         } else {
-                            now + FRAME_INTERVAL
+                            now + state.interval
                         };
                         if tx
                             .send(crate::Event::AnimFrame {
@@ -123,7 +264,43 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                 let now = std::time::Instant::now();
                 if let Some((effect, rest)) = &request.effect {
                     let mut frames = std::collections::VecDeque::new();
-                    if matches!(
+                    let mut interval = FRAME_INTERVAL;
+                    let mut delay = std::time::Duration::ZERO;
+                    let mut cycle = Vec::new();
+                    if is_ring_effect(*effect) {
+                        let previous = active.get(&request.id).map(|state| {
+                            (
+                                state.request.effect.as_ref().map(|(effect, _)| *effect),
+                                state.last_sent.is_some(),
+                                state.displayed,
+                            )
+                        });
+                        match ring_plan(
+                            *effect,
+                            request.value,
+                            request.reduce_motion,
+                            rest,
+                            previous,
+                        ) {
+                            RingPlan::Skip { remove } => {
+                                if remove {
+                                    active.remove(&request.id);
+                                }
+                                continue;
+                            }
+                            RingPlan::Frames {
+                                frames: planned,
+                                interval: planned_interval,
+                                delay: planned_delay,
+                                cycle: planned_cycle,
+                            } => {
+                                frames = planned;
+                                interval = planned_interval;
+                                delay = planned_delay;
+                                cycle = planned_cycle;
+                            }
+                        }
+                    } else if matches!(
                         effect,
                         Effect::StateFade | Effect::NavNext | Effect::NavBack | Effect::TitleRoll
                     ) {
@@ -169,6 +346,7 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                         }
                     }
                     let previous_sent = active.get(&request.id).and_then(|state| state.last_sent);
+                    let cycle_left = if cycle.is_empty() { 0 } else { RUN_LOOP_MAX };
                     if !frames.is_empty() {
                         active.insert(
                             request.id.clone(),
@@ -177,9 +355,14 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                                 displayed: 0.0,
                                 frames,
                                 due: previous_sent
-                                    .map_or(now, |last| (last + FRAME_INTERVAL).max(now)),
+                                    .map_or(now, |last| (last + FRAME_INTERVAL).max(now))
+                                    + delay,
                                 hold_until: now,
                                 last_sent: previous_sent,
+                                interval,
+                                cycle,
+                                cycle_pos: 0,
+                                cycle_left,
                             },
                         );
                     }
@@ -254,6 +437,10 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                             due,
                             hold_until,
                             last_sent: previous_sent,
+                            interval: FRAME_INTERVAL,
+                            cycle: Vec::new(),
+                            cycle_pos: 0,
+                            cycle_left: 0,
                         },
                     );
                 }
