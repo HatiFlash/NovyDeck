@@ -181,10 +181,25 @@ impl Evaluator {
             self.not_evaluable(trigger);
             return None;
         }
-        let slot = self
-            .slots
-            .entry((trigger.profile.clone(), trigger.page.clone(), trigger.key))
-            .or_default();
+        let id = (trigger.profile.clone(), trigger.page.clone(), trigger.key);
+        if self.slots.get(&id).is_some_and(|s| s.dependencies != deps) {
+            // In-place edit swapping dependencies: forget those no other slot still uses.
+            self.slots.insert(
+                id.clone(),
+                Slot {
+                    dependencies: deps.clone(),
+                    pending: Some(now),
+                    ..Default::default()
+                },
+            );
+            let used: HashSet<&StateKey> = self
+                .slots
+                .values()
+                .flat_map(|slot| slot.dependencies.iter())
+                .collect();
+            self.reported.retain(|dep, _| used.contains(dep));
+        }
+        let slot = self.slots.entry(id).or_default();
         if slot.dependencies != deps {
             *slot = Slot {
                 dependencies: deps,
@@ -1128,5 +1143,32 @@ mod tests {
         e.retain_live(std::slice::from_ref(&id));
         e.tick(&trigger, &key, &reg, t + COALESCE * 2);
         assert_eq!(count(&mut e), 1);
+    }
+
+    #[test]
+    fn in_place_dependency_swap_forgets_the_old_dependency() {
+        let (trigger, mut key, mut reg, t) = fixture();
+        zero_hold(&mut key);
+        reg.mark_connected("pc");
+        let mut e = Evaluator::default();
+        let id = ("profile".to_string(), String::new(), 0usize);
+        publish_idle(&mut reg, 300, t);
+        e.retain_live(std::slice::from_ref(&id));
+        e.tick(&trigger, &key, &reg, t);
+        e.tick(&trigger, &key, &reg, t + COALESCE);
+        let old = StateKey::new("pc", "idle", "");
+        assert!(e.reported.contains_key(&old));
+        // Same live set, but the rule is edited in place: dependency idle -> other.
+        let mut other = key.clone();
+        if let Step::IfCondition {
+            condition: Condition::PluginState { key: k, .. },
+            ..
+        } = &mut other.steps[0]
+        {
+            *k = "other".into();
+        }
+        assert!(!e.retain_live(std::slice::from_ref(&id)));
+        e.tick(&trigger, &other, &reg, t + COALESCE * 2);
+        assert!(!e.reported.contains_key(&old));
     }
 }
