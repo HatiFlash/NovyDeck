@@ -269,6 +269,8 @@ pub struct App {
     had_focus: bool,
     /// Only release a plugin gesture to the same visible binding and applied generation.
     plugin_presses: [Option<(u64, crate::plugin_runtime::Visible)>; 32],
+    /// Périphérique virtuel déjà annoncé aux plugins depuis le dernier « connecté ».
+    virtual_announced: bool,
     plugin_generation: u64,
     folder_overlay: Option<(crate::plugin_runtime::Folder, usize)>,
     folder_keys_down: [bool; 32],
@@ -715,6 +717,7 @@ impl App {
             hold_events,
             had_focus: false,
             plugin_presses: std::array::from_fn(|_| None),
+            virtual_announced: false,
             plugin_generation: 0,
             folder_overlay: None,
             folder_keys_down: [false; 32],
@@ -1859,26 +1862,36 @@ impl App {
                     // Sans périphérique, « En attente » revient toutes les ~3 s :
                     // le nettoyage et l'arrêt du moteur ne valent qu'à la transition
                     // connecté → déconnecté, sinon une macro en attente d'ACK est annulée.
-                    if !connected && self.gate.connected {
-                        self.close_folder_overlay();
-                        if let Some(test) = &mut self.hardware_test {
-                            test.active = false;
-                            test.brightness = tr("ÉCHEC : périphérique déconnecté").into();
-                        }
-                        if let Some(plugins) = &self.plugins {
-                            plugins.device(crate::plugin_runtime::Device::virtual_device());
-                        }
-                        self.device_model = None;
-                        self.selected = self.selected.min(14);
-                        self.cancel_app_holds();
-                        self.long_press.clear();
-                        self.physical_down.fill(false);
-                        self.folder_keys_down.fill(false);
-                        self.plugin_presses.fill(None);
-                        self.gate.disconnect();
-                        self.engine.stop();
-                    } else {
+                    if connected {
                         self.gate.connected = true;
+                        self.virtual_announced = false;
+                    } else {
+                        let was_connected = self.gate.connected;
+                        // Effets idempotents du premier événement non connecté (une fois).
+                        if was_connected || !self.virtual_announced {
+                            if let Some(plugins) = &self.plugins {
+                                plugins.device(crate::plugin_runtime::Device::virtual_device());
+                            }
+                            self.virtual_announced = true;
+                            self.device_model = None;
+                            self.selected = self.selected.min(14);
+                        }
+                        // Nettoyage destructif + arrêt du moteur : seulement à la vraie
+                        // transition connecté → déconnecté.
+                        if was_connected {
+                            self.close_folder_overlay();
+                            if let Some(test) = &mut self.hardware_test {
+                                test.active = false;
+                                test.brightness = tr("ÉCHEC : périphérique déconnecté").into();
+                            }
+                            self.cancel_app_holds();
+                            self.long_press.clear();
+                            self.physical_down.fill(false);
+                            self.folder_keys_down.fill(false);
+                            self.plugin_presses.fill(None);
+                            self.gate.disconnect();
+                            self.engine.stop();
+                        }
                     }
                 }
                 Event::Applied(revision) => {
