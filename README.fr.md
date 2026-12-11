@@ -6,7 +6,7 @@
   <p>Logiciel libre pour Windows qui pilote les stream decks : touches, macros, médias et plugins, sans le logiciel officiel. Testé sur le FIFINE AmpliGame D6 et l'Elgato Stream Deck.</p>
   <p><a href="https://hatiflash.github.io/NovyDeck/">Découvrir le site NovyDeck</a></p>
   <p>
-    <img src="https://img.shields.io/badge/Version-v0.21.1-3478F6.svg" alt="Version v0.21.1">
+    <img src="https://img.shields.io/badge/Version-v0.21.2-3478F6.svg" alt="Version v0.21.2">
     <a href="LICENSE"><img src="https://img.shields.io/badge/Licence-MIT-22C58B.svg" alt="Licence MIT"></a>
     <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-555.svg" alt="Windows 10/11">
   </p>
@@ -30,6 +30,10 @@ Courts extraits de l'interface v0.19.5 (cliquez sur un aperçu pour ouvrir la vi
 |---|---|---|
 | [![Démo de l'atelier de blocs](docs/media/clips/v0195-workshop-fr.gif)](docs/media/clips/v0195-workshop-fr.mp4) | [![Démo de la touche ON/OFF](docs/media/clips/v0195-onoff-fr.gif)](docs/media/clips/v0195-onoff-fr.mp4) | [![Démo des profils et pages](docs/media/clips/v0195-profiles-fr.gif)](docs/media/clips/v0195-profiles-fr.mp4) |
 | Ajout d'actions et désactivation d'un bloc. | Bascule d'état et d'icône. | Changement de page et de profil (profils de démonstration). |
+
+## Nouveautés 0.21.2
+
+Correctifs de fiabilité : les macros et actions de plugin (comme l'OLED Saver automatique) ne sont plus annulées par l'attente répétée du périphérique, le bouton Déconnecter nettoie tout, les règles automatiques rejouent leur branche lorsqu'elles redeviennent valides, et l'infobulle « Automatiquement » est plus claire. Voir les [notes de version 0.21.2](docs/RELEASE-0.21.2.md).
 
 ## Nouveautés 0.21.1
 
@@ -447,7 +451,7 @@ Fermez FIFINE Control Deck avant d'utiliser le D6 : ce logiciel conserve l'accè
 
 ## Démarrage rapide / installation
 
-1. Téléchargez `NovyDeck-<version>-Setup.exe` depuis la [dernière version publiée](https://github.com/HatiFlash/NovyDeck/releases/latest) et lancez-le sans droits administrateur, ou extrayez le ZIP `NovyDeck-<version>-Windows.zip` correspondant. Utilisez la version réellement affichée sur cette page ; la dernière est la 0.21.1 ([page de la version](https://github.com/HatiFlash/NovyDeck/releases/tag/v0.21.1)). Une nouvelle installation utilise `%LOCALAPPDATA%\Programs\NovyDeck`.
+1. Téléchargez `NovyDeck-<version>-Setup.exe` depuis la [dernière version publiée](https://github.com/HatiFlash/NovyDeck/releases/latest) et lancez-le sans droits administrateur, ou extrayez le ZIP `NovyDeck-<version>-Windows.zip` correspondant. Utilisez la version réellement affichée sur cette page ; la dernière est la 0.21.2 ([page de la version](https://github.com/HatiFlash/NovyDeck/releases/tag/v0.21.2)). Une nouvelle installation utilise `%LOCALAPPDATA%\Programs\NovyDeck`.
 2. Pour une mise à jour, l'installateur met à jour l'installation existante en conservant profils, médias et plugins. En version portable, fermez l'application et remplacez les exécutables sans supprimer `config.json`, les préférences, `assets` ni `plugins`.
 3. Lancez NovyDeck depuis le menu Démarrer (ou le dossier portable) et branchez le D6. Pour découvrir l'application sans toucher à vos profils, choisissez **Profils → ••• → Profil de démonstration (15 touches)**. Cette commande réinitialise aussi le profil de démonstration ; vous pouvez le supprimer comme tout autre profil.
 4. Glissez une action de la bibliothèque sur une touche, ou ouvrez l'atelier de blocs.
