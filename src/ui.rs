@@ -7529,7 +7529,10 @@ impl App {
                             face.state = state.min(255) as u8;
                         }
                     }
-                    "showOk" | "showAlert" => {}
+                    // Conserver l'état du signal d'alerte pour les consommateurs de la face
+                    // plugin (dont le banc virtuel), même si le rendu animé est délégué.
+                    "showOk" => {}
+                    "showAlert" => face.flash = Some((false, Instant::now())),
 
                     "setImage" => {
                         if let Some(value) = message["payload"]["image"].as_str() {
