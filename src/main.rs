@@ -211,7 +211,14 @@ fn main() -> eframe::Result<()> {
     } else {
         [1380.0, 900.0]
     };
+    let present_mode =
+        present_mode_from_env(std::env::var("NOVYDECK_PRESENT_MODE").ok().as_deref());
+    let _ = PRESENT_MODE_LABEL.set(present_mode.1.clone());
     let options = eframe::NativeOptions {
+        wgpu_options: eframe::egui_wgpu::WgpuConfiguration {
+            present_mode: present_mode.0,
+            ..Default::default()
+        },
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title("NovyDeck")
             .with_icon(theme::window_icon())
@@ -231,4 +238,56 @@ fn main() -> eframe::Result<()> {
         options,
         Box::new(|cc| Ok(Box::new(ui::App::new(cc)))),
     )
+}
+
+/// Libellé du mode de présentation effectif, journalisé au démarrage par l'application.
+pub static PRESENT_MODE_LABEL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Mode de présentation wgpu demandé par `NOVYDECK_PRESENT_MODE` (`fifo|mailbox|immediate|autonovsync`).
+/// Valeur absente ou invalide : défaut `AutoVsync` (la valeur invalide est signalée). Renvoie aussi
+/// le libellé journalisé au démarrage.
+fn present_mode_from_env(value: Option<&str>) -> (eframe::wgpu::PresentMode, String) {
+    use eframe::wgpu::PresentMode;
+    let Some(raw) = value.map(str::trim).filter(|v| !v.is_empty()) else {
+        return (PresentMode::AutoVsync, "AutoVsync (défaut)".into());
+    };
+    match raw.to_ascii_lowercase().as_str() {
+        "fifo" => (PresentMode::Fifo, "Fifo".into()),
+        "mailbox" => (PresentMode::Mailbox, "Mailbox".into()),
+        "immediate" => (PresentMode::Immediate, "Immediate".into()),
+        "autonovsync" => (PresentMode::AutoNoVsync, "AutoNoVsync".into()),
+        "autovsync" => (PresentMode::AutoVsync, "AutoVsync".into()),
+        _ => (
+            PresentMode::AutoVsync,
+            format!("AutoVsync (NOVYDECK_PRESENT_MODE={raw:?} invalide, attendu fifo|mailbox|immediate|autonovsync)"),
+        ),
+    }
+}
+
+#[cfg(test)]
+mod present_mode_tests {
+    use super::*;
+    use eframe::wgpu::PresentMode;
+
+    #[test]
+    fn present_mode_env_is_parsed_with_safe_default() {
+        assert_eq!(present_mode_from_env(None).0, PresentMode::AutoVsync);
+        assert_eq!(present_mode_from_env(Some("")).0, PresentMode::AutoVsync);
+        assert_eq!(
+            present_mode_from_env(Some("Mailbox")).0,
+            PresentMode::Mailbox
+        );
+        assert_eq!(present_mode_from_env(Some("fifo")).0, PresentMode::Fifo);
+        assert_eq!(
+            present_mode_from_env(Some("immediate")).0,
+            PresentMode::Immediate
+        );
+        assert_eq!(
+            present_mode_from_env(Some("autonovsync")).0,
+            PresentMode::AutoNoVsync
+        );
+        let (mode, label) = present_mode_from_env(Some("zzz"));
+        assert_eq!(mode, PresentMode::AutoVsync);
+        assert!(label.contains("invalide"));
+    }
 }

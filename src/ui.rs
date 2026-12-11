@@ -690,6 +690,9 @@ impl App {
         }
         let (dialog_tx, dialog_rx) = mpsc::channel();
         let journal = crate::app_log::Journal::start(&path);
+        if let Some(label) = crate::PRESENT_MODE_LABEL.get() {
+            journal.event(0.0, &format!("mode de présentation wgpu : {label}"));
+        }
         let mut app = Self {
             applied: config.clone(),
             base_profile: config.active,
