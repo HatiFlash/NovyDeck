@@ -291,9 +291,12 @@ impl App {
                 return;
             }
         }
+        // Retargeting must not introduce a new category row while a tile is being clicked.
         let icons = self.available_icons.clone();
+        let animated_icons = self.animated_icons.clone();
         self.open_icon_gallery(None);
         self.available_icons = icons;
+        self.animated_icons = animated_icons;
     }
     pub(super) fn asset_browser(&mut self, ctx: &egui::Context) {
         if !self.show_assets {
