@@ -203,6 +203,9 @@ fn main() -> eframe::Result<()> {
         device::hardware_test();
         return Ok(());
     }
+    if frame_stats::enabled() {
+        eframe::egui_wgpu::paint_stats::enable();
+    }
     let size = if std::env::args().any(|a| a == "--small") {
         [1060.0, 720.0]
     } else {

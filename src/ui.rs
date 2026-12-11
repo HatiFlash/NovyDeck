@@ -7720,6 +7720,13 @@ impl eframe::App for Runner {
             return;
         }
         let started = Instant::now();
+        crate::frame_stats::record_paint(ctx.repaint_causes().into_iter().map(|c| {
+            format!(
+                "{}:{}",
+                c.file.rsplit(['/', '\\']).next().unwrap_or(c.file),
+                c.line
+            )
+        }));
         UI_WAITING.store(true, Ordering::SeqCst);
         let mut app = self.app.lock().unwrap_or_else(|e| e.into_inner());
         UI_WAITING.store(false, Ordering::SeqCst);
