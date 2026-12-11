@@ -1855,6 +1855,9 @@ impl App {
                             ));
                         }
                         self.device_model = Some(grid);
+                        // Un périphérique réel est annoncé : le prochain « non connecté »
+                        // doit ré-annoncer le périphérique virtuel.
+                        self.virtual_announced = false;
                         self.sync_state_display();
                     } else {
                         self.fail(trf(
