@@ -205,14 +205,8 @@ mod audio_switch_tests {
         .unwrap();
         assert!(rest.ends_with("rest-speakers.png"));
         assert!(transition.unwrap().ends_with("to-speakers.gif"));
-        let (_, absent) = audio_face(
-            &root,
-            "output-switch",
-            Some("soundbar"),
-            "headphones",
-            false,
-        )
-        .unwrap();
+        let (_, absent) =
+            audio_face(&root, "output-switch", Some("hdmi"), "headphones", false).unwrap();
         assert!(absent.is_none());
         let (_, reduced) =
             audio_face(&root, "output-switch", Some("headphones"), "speakers", true).unwrap();
