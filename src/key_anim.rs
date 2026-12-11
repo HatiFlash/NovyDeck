@@ -246,6 +246,12 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                         {
                             return;
                         }
+                    } else if state.request.effect.as_ref().map(|(effect, _)| *effect)
+                        == Some(Effect::Run)
+                    {
+                        // L'arc fixe (mode allégé ou boucle épuisée) reste actif jusqu'à RunEnd.
+                        // Le canal de requêtes réveille recv_timeout sans polling ni nouvelle image.
+                        state.due = now + std::time::Duration::from_secs(300);
                     } else {
                         active.remove(&id);
                     }
