@@ -363,6 +363,39 @@ impl Painter {
         textures_delta: &epaint::textures::TexturesDelta,
         capture_data: Vec<UserData>,
     ) -> f32 {
+        // Instrumentation NovyDeck (opt-in, NOVYDECK_FRAME_STATS) : durée de peinture totale.
+        if !crate::paint_stats::enabled() {
+            return self.paint_and_update_textures_inner(
+                viewport_id,
+                pixels_per_point,
+                clear_color,
+                clipped_primitives,
+                textures_delta,
+                capture_data,
+            );
+        }
+        let start = web_time::Instant::now();
+        let vsync = self.paint_and_update_textures_inner(
+            viewport_id,
+            pixels_per_point,
+            clear_color,
+            clipped_primitives,
+            textures_delta,
+            capture_data,
+        );
+        crate::paint_stats::record(start.elapsed(), vsync);
+        vsync
+    }
+
+    fn paint_and_update_textures_inner(
+        &mut self,
+        viewport_id: ViewportId,
+        pixels_per_point: f32,
+        clear_color: [f32; 4],
+        clipped_primitives: &[epaint::ClippedPrimitive],
+        textures_delta: &epaint::textures::TexturesDelta,
+        capture_data: Vec<UserData>,
+    ) -> f32 {
         profiling::function_scope!();
 
         // Backport de emilk/egui#7928 : les écritures de queue exigent une soumission

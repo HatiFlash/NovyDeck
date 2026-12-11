@@ -22,6 +22,12 @@ pub struct Window {
     updates: Vec<f32>,
     intervals: Vec<f32>,
     holds: Vec<f32>,
+    /// Intervalle − (attente + update) : tessellation, peinture, présentation, attente d'événements.
+    outsides: Vec<f32>,
+    paints: Vec<f32>,
+    presents: Vec<f32>,
+    /// Repaints à l'origine des frames, par « fichier:ligne ».
+    causes: BTreeMap<String, u32>,
     steps: BTreeMap<&'static str, f32>,
 }
 
@@ -57,7 +63,29 @@ impl Window {
         push(&mut self.updates, update_ms);
         if let Some(i) = interval_ms {
             push(&mut self.intervals, i);
+            push(&mut self.outsides, (i - wait_ms - update_ms).max(0.0));
         }
+    }
+    /// Durées de peinture et de présentation (vsync inclus) mesurées dans egui-wgpu.
+    pub fn paint(&mut self, paint_ms: f32, present_ms: f32) {
+        push(&mut self.paints, paint_ms);
+        push(&mut self.presents, present_ms);
+    }
+    pub fn cause(&mut self, source: String) {
+        *self.causes.entry(source).or_insert(0) += 1;
+    }
+    /// Les 3 sources de repaint les plus fréquentes : « motion.rs:328 ×120, … ».
+    fn top_causes(&self) -> String {
+        let mut all: Vec<_> = self.causes.iter().collect();
+        all.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+        if all.is_empty() {
+            return "-".into();
+        }
+        all.iter()
+            .take(3)
+            .map(|(s, n)| format!("{s} ×{n}"))
+            .collect::<Vec<_>>()
+            .join(", ")
     }
     /// `steps` : (nom, durée ms) des sous-étapes d'un tick ; `hold_ms` : durée totale sous verrou.
     pub fn tick(&mut self, hold_ms: f32, steps: &[(&'static str, f32)]) {
@@ -84,10 +112,14 @@ impl Window {
             .map(|(n, ms)| format!("{n} {ms:.1} ms"))
             .unwrap_or_else(|| "-".into());
         let line = format!(
-            "frame-stats : {} ; {} ; {} ; verrou tick : {} ; attentes > {SLOW_WAIT_MS} ms : {slow}/{} ; étape la plus lente : {slowest}",
+            "frame-stats : {} ; {} ; {} ; {} ; {} ; {} ; repaints : {} ; verrou tick : {} ; attentes > {SLOW_WAIT_MS} ms : {slow}/{} ; étape la plus lente : {slowest}",
             part("attente verrou", &self.waits),
             part("update", &self.updates),
             part("intervalle", &self.intervals),
+            part("hors update", &self.outsides),
+            part("peinture", &self.paints),
+            part("présentation", &self.presents),
+            self.top_causes(),
             part("tenue", &self.holds),
             self.waits.len(),
         );
@@ -111,6 +143,18 @@ fn shared() -> &'static Mutex<Shared> {
             last_frame: None,
         })
     })
+}
+
+/// Enregistre la peinture/présentation accumulée par egui-wgpu et les sources de repaint de la frame.
+pub fn record_paint(causes: impl IntoIterator<Item = String>) {
+    let paint = eframe::egui_wgpu::paint_stats::take();
+    let mut s = shared().lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((paint_ms, present_ms)) = paint {
+        s.window.paint(paint_ms, present_ms);
+    }
+    for c in causes {
+        s.window.cause(c);
+    }
 }
 
 pub fn record_frame(started: Instant, locked: Instant, finished: Instant) {
@@ -210,6 +254,24 @@ mod tests {
             "{line}"
         );
         assert!(w.report().is_none(), "la fenêtre est vidée après rapport");
+    }
+
+    #[test]
+    fn report_aggregates_outside_paint_and_causes() {
+        let mut w = Window::default();
+        w.frame(1.0, 4.0, None);
+        w.frame(1.0, 4.0, Some(20.0));
+        w.frame(2.0, 3.0, Some(10.0));
+        w.paint(8.0, 6.0);
+        for s in ["motion.rs:328", "motion.rs:328", "ui.rs:10"] {
+            w.cause(s.into());
+        }
+        assert_eq!(w.outsides, vec![15.0, 5.0]);
+        assert_eq!(w.top_causes(), "motion.rs:328 ×2, ui.rs:10 ×1");
+        let line = w.report().unwrap();
+        assert!(line.contains("hors update moy 10.0"), "{line}");
+        assert!(line.contains("peinture moy 8.0"), "{line}");
+        assert!(line.contains("repaints : motion.rs:328 ×2"), "{line}");
     }
 
     #[test]

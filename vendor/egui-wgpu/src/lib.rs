@@ -279,6 +279,33 @@ pub enum SurfaceErrorAction {
     RecreateSurface,
 }
 
+/// Instrumentation NovyDeck : cumul de la durée de peinture et de présentation, lu par l'application.
+pub mod paint_stats {
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::time::Duration;
+
+    static ON: AtomicBool = AtomicBool::new(false);
+    static PAINT_US: AtomicU64 = AtomicU64::new(0);
+    static PRESENT_US: AtomicU64 = AtomicU64::new(0);
+
+    pub fn enable() {
+        ON.store(true, Ordering::Relaxed);
+    }
+    pub fn enabled() -> bool {
+        ON.load(Ordering::Relaxed)
+    }
+    pub(crate) fn record(paint: Duration, present_sec: f32) {
+        PAINT_US.fetch_add(paint.as_micros() as u64, Ordering::Relaxed);
+        PRESENT_US.fetch_add((present_sec * 1e6) as u64, Ordering::Relaxed);
+    }
+    /// (peinture ms, présentation ms) cumulées depuis le dernier appel ; `None` si aucune peinture.
+    pub fn take() -> Option<(f32, f32)> {
+        let paint = PAINT_US.swap(0, Ordering::Relaxed);
+        let present = PRESENT_US.swap(0, Ordering::Relaxed);
+        (paint > 0).then(|| (paint as f32 / 1000.0, present as f32 / 1000.0))
+    }
+}
+
 /// Configuration for using wgpu with eframe or the egui-wgpu winit feature.
 #[derive(Clone)]
 pub struct WgpuConfiguration {
