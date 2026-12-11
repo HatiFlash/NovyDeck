@@ -19,6 +19,7 @@ mod devices;
 mod elgato;
 mod engine;
 mod flicker_diagnostic;
+mod frame_stats;
 mod gesture;
 mod hardware_report;
 mod https_get;

@@ -1,0 +1,231 @@
+//! Mesure de fluidité (opt-in via `NOVYDECK_FRAME_STATS=1`) : attente du verrou `App` côté UI,
+//! durée de `update`, intervalle entre frames, et tenue du verrou par `background_tick`.
+//! Sans la variable, aucune horloge n'est lue et rien n'est alloué.
+use std::{
+    collections::BTreeMap,
+    sync::{Mutex, OnceLock},
+    time::{Duration, Instant},
+};
+
+const KEEP: usize = 600;
+const REPORT_EVERY: Duration = Duration::from_secs(5);
+const SLOW_WAIT_MS: f32 = 4.0;
+
+pub fn enabled() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("NOVYDECK_FRAME_STATS").is_ok_and(|v| v == "1"))
+}
+
+#[derive(Default)]
+pub struct Window {
+    waits: Vec<f32>,
+    updates: Vec<f32>,
+    intervals: Vec<f32>,
+    holds: Vec<f32>,
+    steps: BTreeMap<&'static str, f32>,
+}
+
+fn push(v: &mut Vec<f32>, x: f32) {
+    if v.len() >= KEEP {
+        v.remove(0);
+    }
+    v.push(x);
+}
+
+/// (moyenne, p95, max) en ms ; `None` si vide.
+pub fn summarize(samples: &[f32]) -> Option<(f32, f32, f32)> {
+    if samples.is_empty() {
+        return None;
+    }
+    let mut sorted = samples.to_vec();
+    sorted.sort_by(|a, b| a.total_cmp(b));
+    let avg = sorted.iter().sum::<f32>() / sorted.len() as f32;
+    let rank = ((sorted.len() as f32 * 0.95).ceil() as usize).clamp(1, sorted.len());
+    Some((avg, sorted[rank - 1], sorted[sorted.len() - 1]))
+}
+
+fn part(label: &str, samples: &[f32]) -> String {
+    match summarize(samples) {
+        Some((a, p, m)) => format!("{label} moy {a:.1} p95 {p:.1} max {m:.1} ms"),
+        None => format!("{label} -"),
+    }
+}
+
+impl Window {
+    pub fn frame(&mut self, wait_ms: f32, update_ms: f32, interval_ms: Option<f32>) {
+        push(&mut self.waits, wait_ms);
+        push(&mut self.updates, update_ms);
+        if let Some(i) = interval_ms {
+            push(&mut self.intervals, i);
+        }
+    }
+    /// `steps` : (nom, durée ms) des sous-étapes d'un tick ; `hold_ms` : durée totale sous verrou.
+    pub fn tick(&mut self, hold_ms: f32, steps: &[(&'static str, f32)]) {
+        push(&mut self.holds, hold_ms);
+        for (name, ms) in steps {
+            let slot = self.steps.entry(name).or_insert(0.0);
+            if *ms > *slot {
+                *slot = *ms;
+            }
+        }
+    }
+    /// Construit la ligne de journal et vide la fenêtre ; `None` si rien à dire.
+    pub fn report(&mut self) -> Option<String> {
+        if self.updates.is_empty() && self.holds.is_empty() {
+            return None;
+        }
+        let slow = self.waits.iter().filter(|w| **w > SLOW_WAIT_MS).count();
+        let slowest = self
+            .steps
+            .iter()
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .map(|(n, ms)| format!("{n} {ms:.1} ms"))
+            .unwrap_or_else(|| "-".into());
+        let line = format!(
+            "frame-stats : {} ; {} ; {} ; verrou tick : {} ; attentes > {SLOW_WAIT_MS} ms : {slow}/{} ; étape la plus lente : {slowest}",
+            part("attente verrou", &self.waits),
+            part("update", &self.updates),
+            part("intervalle", &self.intervals),
+            part("tenue", &self.holds),
+            self.waits.len(),
+        );
+        *self = Self::default();
+        Some(line)
+    }
+}
+
+struct Shared {
+    window: Window,
+    last_report: Instant,
+    last_frame: Option<Instant>,
+}
+
+fn shared() -> &'static Mutex<Shared> {
+    static S: OnceLock<Mutex<Shared>> = OnceLock::new();
+    S.get_or_init(|| {
+        Mutex::new(Shared {
+            window: Window::default(),
+            last_report: Instant::now(),
+            last_frame: None,
+        })
+    })
+}
+
+pub fn record_frame(started: Instant, locked: Instant, finished: Instant) {
+    let mut s = shared().lock().unwrap_or_else(|e| e.into_inner());
+    let interval = s
+        .last_frame
+        .map(|p| started.duration_since(p).as_secs_f32() * 1000.0);
+    s.last_frame = Some(started);
+    s.window.frame(
+        locked.duration_since(started).as_secs_f32() * 1000.0,
+        finished.duration_since(locked).as_secs_f32() * 1000.0,
+        interval,
+    );
+}
+
+pub fn record_tick(hold_ms: f32, steps: &[(&'static str, f32)]) {
+    shared()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .window
+        .tick(hold_ms, steps);
+}
+
+/// Appelé par le thread de tick : renvoie la ligne si 5 s se sont écoulées.
+pub fn take_report() -> Option<String> {
+    let mut s = shared().lock().unwrap_or_else(|e| e.into_inner());
+    if s.last_report.elapsed() < REPORT_EVERY {
+        return None;
+    }
+    s.last_report = Instant::now();
+    s.window.report()
+}
+
+/// Chronomètre de sous-étapes ; inerte (aucune lecture d'horloge) quand la mesure est coupée.
+pub struct StepTimer {
+    on: bool,
+    start: Option<Instant>,
+    mark: Option<Instant>,
+    pub steps: Vec<(&'static str, f32)>,
+}
+
+impl StepTimer {
+    pub fn new() -> Self {
+        let on = enabled();
+        let now = on.then(Instant::now);
+        Self {
+            on,
+            start: now,
+            mark: now,
+            steps: Vec::new(),
+        }
+    }
+    pub fn step(&mut self, name: &'static str) {
+        if !self.on {
+            return;
+        }
+        let now = Instant::now();
+        if let Some(m) = self.mark {
+            self.steps
+                .push((name, now.duration_since(m).as_secs_f32() * 1000.0));
+        }
+        self.mark = Some(now);
+    }
+    pub fn finish(self) {
+        if let Some(start) = self.start {
+            record_tick(start.elapsed().as_secs_f32() * 1000.0, &self.steps);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn summarize_gives_average_p95_and_max() {
+        let v: Vec<f32> = (1..=100).map(|n| n as f32).collect();
+        let (avg, p95, max) = summarize(&v).unwrap();
+        assert!((avg - 50.5).abs() < 1e-3);
+        assert_eq!(p95, 95.0);
+        assert_eq!(max, 100.0);
+        assert!(summarize(&[]).is_none());
+    }
+
+    #[test]
+    fn report_counts_slow_waits_and_names_slowest_step() {
+        let mut w = Window::default();
+        w.frame(1.0, 5.0, None);
+        w.frame(6.0, 7.0, Some(16.0));
+        w.frame(9.0, 4.0, Some(17.0));
+        w.tick(12.0, &[("autosave", 8.0), ("plugins", 2.0)]);
+        w.tick(3.0, &[("autosave", 1.0), ("plugins", 2.5)]);
+        let line = w.report().unwrap();
+        assert!(line.contains("> 4 ms : 2/3"), "{line}");
+        assert!(
+            line.contains("étape la plus lente : autosave 8.0 ms"),
+            "{line}"
+        );
+        assert!(w.report().is_none(), "la fenêtre est vidée après rapport");
+    }
+
+    #[test]
+    fn window_is_bounded() {
+        let mut w = Window::default();
+        for n in 0..(KEEP + 50) {
+            w.frame(n as f32, 1.0, None);
+        }
+        assert_eq!(w.waits.len(), KEEP);
+        assert_eq!(w.waits[0], 50.0);
+    }
+
+    #[test]
+    fn timer_is_inert_when_disabled() {
+        if !enabled() {
+            let mut t = StepTimer::new();
+            t.step("x");
+            assert!(t.steps.is_empty());
+        }
+    }
+}

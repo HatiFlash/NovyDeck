@@ -7433,8 +7433,10 @@ impl App {
         }
     }
     fn background_tick(&mut self) {
+        let mut timer = crate::frame_stats::StepTimer::new();
         self.replay_plugin_settings();
         self.flush_plugin_save(Instant::now(), false);
+        timer.step("replay+flush");
         crate::obs_monitor::update(&self.config.obs, false);
         let obs_state = crate::obs_monitor::snapshot();
         if obs_state != self.obs_state {
@@ -7443,6 +7445,7 @@ impl App {
                 self.upload(false);
             }
         }
+        timer.step("obs+upload");
         let expired = self
             .plugin_faces
             .iter_mut()
@@ -7473,7 +7476,9 @@ impl App {
             if !self.gate.dirty && self.pending.is_none() {
                 plugins.sync(&self.applied);
             }
+            timer.step("plugins.sync");
             plugins.sync_conditions(&self.config);
+            timer.step("conditions");
         }
         let initial = self
             .plugins
@@ -7496,6 +7501,7 @@ impl App {
             );
             self.send_plugin_face(index);
         }
+        timer.step("faces");
         self.poll_folder_overlay();
         self.events();
         self.plugin_events();
@@ -7509,6 +7515,7 @@ impl App {
             self.execute_physical(index, true);
         }
         self.assistant_events();
+        timer.step("events");
         if self.gate.dirty
             && !self.dirty_warning
             && self
@@ -7527,6 +7534,14 @@ impl App {
             && self.last_edit.elapsed() > Duration::from_millis(800)
         {
             self.autosave_if_due();
+        }
+        timer.step("autosave");
+        timer.finish();
+        if crate::frame_stats::enabled() {
+            if let Some(line) = crate::frame_stats::take_report() {
+                self.journal
+                    .event(self.started.elapsed().as_secs_f32(), &line);
+            }
         }
     }
 }
@@ -7589,11 +7604,20 @@ impl eframe::App for Runner {
         )
     }
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
-        eframe::App::update(
-            &mut *self.app.lock().unwrap_or_else(|e| e.into_inner()),
-            ctx,
-            frame,
-        );
+        if !crate::frame_stats::enabled() {
+            eframe::App::update(
+                &mut *self.app.lock().unwrap_or_else(|e| e.into_inner()),
+                ctx,
+                frame,
+            );
+            return;
+        }
+        let started = Instant::now();
+        let mut app = self.app.lock().unwrap_or_else(|e| e.into_inner());
+        let locked = Instant::now();
+        eframe::App::update(&mut *app, ctx, frame);
+        drop(app);
+        crate::frame_stats::record_frame(started, locked, Instant::now());
     }
     fn on_exit(&mut self, gl: Option<&eframe::glow::Context>) {
         self.stop.store(true, Ordering::SeqCst);
