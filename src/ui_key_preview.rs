@@ -87,6 +87,11 @@ fn selected_frame(frames: &Frames, elapsed: Duration) -> (usize, Duration) {
     }
     (0, Duration::from_millis(80))
 }
+/// Délai avant le prochain repaint : temps restant jusqu'à la prochaine frame réelle du GIF
+/// (plancher 20 ms). Sans GIF visible, `next_repaint` reste `None` et rien n'est demandé.
+fn repaint_delay(remaining: Duration) -> Duration {
+    remaining.max(Duration::from_millis(20))
+}
 impl Cache {
     pub(super) fn begin_frame(&mut self) {
         self.next_repaint = None;
@@ -109,12 +114,12 @@ impl Cache {
             c,
             d,
             self.next_repaint
-                .map(|x| x.max(Duration::from_millis(40)).as_millis() as u64),
+                .map(|x| repaint_delay(x).as_millis() as u64),
         )
     }
     pub(super) fn end_frame(&self, ctx: &egui::Context) {
         if let Some(delay) = self.next_repaint {
-            ctx.request_repaint_after(delay.max(Duration::from_millis(40)));
+            ctx.request_repaint_after(repaint_delay(delay));
         }
     }
     pub(super) fn texture(
@@ -283,7 +288,15 @@ mod tests {
             .set
             .iter()
             .all(|(id, _)| Some(*id) != first_id));
-        assert!(cache.next_repaint.unwrap() >= Duration::from_millis(40));
+        assert!(cache.next_repaint.is_some());
+        assert_eq!(
+            repaint_delay(Duration::from_millis(5)),
+            Duration::from_millis(20)
+        );
+        assert_eq!(
+            repaint_delay(Duration::from_millis(63)),
+            Duration::from_millis(63)
+        );
         assert_eq!(
             selected_frame(&cache.entries[&0].animation, Duration::from_millis(79)).0,
             0
