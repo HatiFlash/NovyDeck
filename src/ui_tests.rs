@@ -2003,7 +2003,7 @@ fn split_autosave_writes_outside_the_lock_and_reapplies_the_result() {
     h.app.config.keys_mut()[6].label = "Hors verrou".into();
     h.app.edited();
     h.app.last_edit = Instant::now() - Duration::from_secs(2);
-    let (path, snapshot, stamp) = h.app.autosave_prepare().expect("autosave due");
+    let (path, snapshot, stamp, _) = h.app.autosave_prepare().expect("autosave due");
     assert!(
         h.app.gate.dirty,
         "rien n'est marqué enregistré avant l'écriture"
@@ -2018,12 +2018,31 @@ fn split_autosave_writes_outside_the_lock_and_reapplies_the_result() {
 }
 
 #[test]
+fn split_autosave_does_not_trigger_twice_while_a_write_is_in_flight() {
+    let mut h = Harness::new();
+    h.app.config.keys_mut()[6].label = "Une seule écriture".into();
+    h.app.edited();
+    h.app.last_edit = Instant::now() - Duration::from_secs(2);
+    let (path, snapshot, stamp, ticket) = h.app.autosave_prepare().expect("autosave due");
+    assert!(
+        h.app.autosave_prepare().is_none(),
+        "pas de second déclenchement pendant l'écriture"
+    );
+    h.app.autosave_if_due();
+    assert!(h.app.gate.dirty, "autosave_if_due n'écrit pas en double");
+    let result = store::save_ticketed(&path, &snapshot, ticket, true);
+    h.app.autosave_finish(stamp, &snapshot, result);
+    assert!(!h.app.gate.dirty);
+    assert!(h.app.autosave_prepare().is_none());
+}
+
+#[test]
 fn split_autosave_keeps_dirty_when_edited_during_the_write_or_on_error() {
     let mut h = Harness::new();
     h.app.config.keys_mut()[6].label = "Version 1".into();
     h.app.edited();
     h.app.last_edit = Instant::now() - Duration::from_secs(2);
-    let (path, snapshot, stamp) = h.app.autosave_prepare().expect("autosave due");
+    let (path, snapshot, stamp, _) = h.app.autosave_prepare().expect("autosave due");
     let result = store::save(&path, &snapshot);
     h.app.config.keys_mut()[6].label = "Version 2".into();
     h.app.edited();
@@ -2042,7 +2061,7 @@ fn split_autosave_keeps_dirty_when_edited_during_the_write_or_on_error() {
     h.app.config.keys_mut()[6].label = "Version 3".into();
     h.app.edited();
     h.app.last_edit = Instant::now() - Duration::from_secs(2);
-    let (_, snapshot, stamp) = h.app.autosave_prepare().expect("autosave due");
+    let (_, snapshot, stamp, _) = h.app.autosave_prepare().expect("autosave due");
     h.app
         .autosave_finish(stamp, &snapshot, Err(anyhow::anyhow!("disque plein")));
     assert!(

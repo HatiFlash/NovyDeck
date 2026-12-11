@@ -283,6 +283,8 @@ pub struct App {
     dirty_since: Option<Instant>,
     dirty_warning: bool,
     autosave_skip: Option<&'static str>,
+    /// Une écriture d'autosave (hors verrou) est en cours : pas de second déclenchement.
+    autosave_in_flight: bool,
     last_ui_edit: Instant,
     started: Instant,
     last_edit: Instant,
@@ -733,6 +735,7 @@ impl App {
             dirty_since: None,
             dirty_warning: false,
             autosave_skip: None,
+            autosave_in_flight: false,
             last_ui_edit: Instant::now(),
             started: Instant::now(),
             last_edit: Instant::now(),
@@ -1238,16 +1241,16 @@ impl App {
         }
     }
     fn autosave_if_due(&mut self) {
-        if let Some((path, snapshot, stamp)) = self.autosave_prepare() {
-            let result = store::save(&path, &snapshot);
+        if let Some((path, snapshot, stamp, ticket)) = self.autosave_prepare() {
+            let result = store::save_ticketed(&path, &snapshot, ticket, true);
             self.autosave_finish(stamp, &snapshot, result);
         }
     }
     /// Vérifie les conditions d'autosave (sous verrou, bref) et renvoie ce qu'il faut écrire :
     /// chemin, copie de la config et empreinte de la dernière édition. L'écriture disque se fait
     /// ensuite hors verrou (`autosave_finish` réapplique le résultat).
-    fn autosave_prepare(&mut self) -> Option<(PathBuf, Config, Instant)> {
-        if !self.gate.dirty {
+    fn autosave_prepare(&mut self) -> Option<(PathBuf, Config, Instant, u64)> {
+        if !self.gate.dirty || self.autosave_in_flight {
             return None;
         }
         if self.gate.invalid {
@@ -1266,12 +1269,19 @@ impl App {
             }
             return None;
         }
-        Some((self.path.clone(), self.config.clone(), self.last_edit))
+        self.autosave_in_flight = true;
+        Some((
+            self.path.clone(),
+            self.config.clone(),
+            self.last_edit,
+            store::next_ticket(),
+        ))
     }
     /// Réapplique le résultat d'une écriture faite hors verrou. Si la config a été éditée entre
     /// temps, le fichier est déjà écrit mais l'état reste « modifié » : le prochain autosave
     /// écrira la version à jour (rien n'est perdu).
     fn autosave_finish(&mut self, stamp: Instant, snapshot: &Config, result: anyhow::Result<()>) {
+        self.autosave_in_flight = false;
         if result.is_ok() && (self.last_edit != stamp || !snapshot.same_as(&self.config)) {
             return;
         }
@@ -6640,9 +6650,9 @@ fn run_tick(state: &std::sync::Mutex<App>) {
         app.report_frame_stats();
         job
     };
-    if let Some((path, snapshot, stamp)) = job {
+    if let Some((path, snapshot, stamp, ticket)) = job {
         let started = crate::frame_stats::enabled().then(Instant::now);
-        let result = store::save(&path, &snapshot);
+        let result = store::save_ticketed(&path, &snapshot, ticket, true);
         yield_to_ui();
         let mut app = lock();
         app.autosave_finish(stamp, &snapshot, result);
