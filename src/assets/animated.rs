@@ -2,6 +2,34 @@
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
+
+static AUDIO_CATALOGS: OnceLock<Mutex<std::collections::HashMap<PathBuf, Arc<Catalog>>>> =
+    OnceLock::new();
+
+fn audio_catalog(root: &Path) -> Option<Arc<Catalog>> {
+    let cache = AUDIO_CATALOGS.get_or_init(|| Mutex::new(std::collections::HashMap::new()));
+    if let Some(catalog) = cache.lock().ok()?.get(root).cloned() {
+        return Some(catalog);
+    }
+    let bytes = std::fs::read(root.join("catalog.json")).ok()?;
+    if bytes.len() > 2_000_000 {
+        return None;
+    }
+    let catalog: Catalog = serde_json::from_slice(&bytes).ok()?;
+    if catalog.schema_version != 1 || catalog.lots.is_empty() {
+        return None;
+    }
+    let catalog = Arc::new(catalog);
+    Some(
+        cache
+            .lock()
+            .ok()?
+            .entry(root.to_path_buf())
+            .or_insert(catalog)
+            .clone(),
+    )
+}
 
 #[derive(Deserialize)]
 struct Catalog {
@@ -156,11 +184,7 @@ pub fn audio_face(
     to: &str,
     reduced: bool,
 ) -> Option<(PathBuf, Option<PathBuf>)> {
-    let bytes = std::fs::read(root.join("catalog.json")).ok()?;
-    if bytes.len() > 2_000_000 {
-        return None;
-    }
-    let catalog: Catalog = serde_json::from_slice(&bytes).ok()?;
+    let catalog = audio_catalog(root)?;
     let icon = catalog
         .lots
         .iter()
@@ -402,6 +426,22 @@ mod tests {
                 entry.path
             );
         }
+    }
+
+    #[test]
+    fn audio_catalog_cached_per_root_and_rejects_unknown_schema() {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("res/animated-icons/catalog.json");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("catalog.json");
+        let mut catalog: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&source).unwrap()).unwrap();
+        catalog["schema_version"] = 2.into();
+        std::fs::write(&path, serde_json::to_vec(&catalog).unwrap()).unwrap();
+        assert!(audio_catalog(dir.path()).is_none());
+        std::fs::copy(source, &path).unwrap();
+        let first = audio_catalog(dir.path()).unwrap();
+        std::fs::remove_file(path).unwrap();
+        assert!(Arc::ptr_eq(&first, &audio_catalog(dir.path()).unwrap()));
     }
 
     #[test]
