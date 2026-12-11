@@ -193,12 +193,18 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
             };
             let mut active = std::collections::HashMap::<String, Active>::new();
             loop {
+                // Process pending replacements before any frame due from an older transition.
+                let queued = rx.try_recv().ok();
                 let now = std::time::Instant::now();
-                let ready: Vec<_> = active
-                    .iter()
-                    .filter(|(_, state)| state.due <= now)
-                    .map(|(id, _)| id.clone())
-                    .collect();
+                let ready: Vec<_> = if queued.is_some() {
+                    Vec::new()
+                } else {
+                    active
+                        .iter()
+                        .filter(|(_, state)| state.due <= now)
+                        .map(|(id, _)| id.clone())
+                        .collect()
+                };
                 for id in ready {
                     let Some(state) = active.get_mut(&id) else {
                         continue;
@@ -258,13 +264,16 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                     }
                 }
                 let next = active.values().map(|state| state.due).min();
-                let received = match next {
-                    Some(due) => {
-                        rx.recv_timeout(due.saturating_duration_since(std::time::Instant::now()))
+                let received = if let Some(request) = queued {
+                    Ok(request)
+                } else {
+                    match next {
+                        Some(due) => rx
+                            .recv_timeout(due.saturating_duration_since(std::time::Instant::now())),
+                        None => rx
+                            .recv()
+                            .map_err(|_| std::sync::mpsc::RecvTimeoutError::Disconnected),
                     }
-                    None => rx
-                        .recv()
-                        .map_err(|_| std::sync::mpsc::RecvTimeoutError::Disconnected),
                 };
                 let request = match received {
                     Ok(request) => request,
@@ -850,6 +859,51 @@ mod tests {
         assert!(matches!(
             rx.recv_timeout(std::time::Duration::from_secs(3)),
             Ok(crate::Event::AnimFrame { jpeg, .. }) if jpeg == vec![1, 2, 3]
+        ));
+        assert!(rx
+            .recv_timeout(std::time::Duration::from_millis(250))
+            .is_err());
+    }
+
+    #[test]
+    fn new_gif_request_replaces_remaining_frames_of_old_transition() {
+        let gif = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("res/animated-icons/audio/master-speaker-ring/mute.gif");
+        let key = crate::model::Key {
+            image: gif.to_string_lossy().into_owned(),
+            ..Default::default()
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let input = spawn(tx);
+        input
+            .send(Request {
+                id: "same-key".into(),
+                key: key.clone(),
+                size: 85,
+                value: 0.0,
+                reduce_motion: false,
+                effect: Some((Effect::AudioGif, vec![1])),
+                fade_from: None,
+            })
+            .unwrap();
+        assert!(matches!(
+            rx.recv_timeout(std::time::Duration::from_secs(3)),
+            Ok(crate::Event::AnimFrame { jpeg, .. }) if jpeg != vec![1]
+        ));
+        input
+            .send(Request {
+                id: "same-key".into(),
+                key,
+                size: 85,
+                value: 0.0,
+                reduce_motion: true,
+                effect: Some((Effect::AudioGif, vec![2])),
+                fade_from: None,
+            })
+            .unwrap();
+        assert!(matches!(
+            rx.recv_timeout(std::time::Duration::from_secs(3)),
+            Ok(crate::Event::AnimFrame { jpeg, .. }) if jpeg == vec![2]
         ));
         assert!(rx
             .recv_timeout(std::time::Duration::from_millis(250))
