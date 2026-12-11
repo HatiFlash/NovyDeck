@@ -98,6 +98,9 @@ impl InputGate {
     pub fn pending(&self) -> bool {
         self.applied != Some(self.revision)
     }
+    pub fn is_applied_revision(&self, revision: u64) -> bool {
+        self.applied == Some(revision)
+    }
     pub fn decision_for_age(&self, age: std::time::Duration) -> Decision {
         if age > std::time::Duration::from_millis(500) {
             return Decision::Blocked("Appui ancien ignoré");

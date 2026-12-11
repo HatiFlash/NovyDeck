@@ -85,6 +85,12 @@ pub enum Event {
     Log(String),
     Notification(String, String),
     Audio(audio::Snapshot),
+    InitialVolume {
+        revision: u64,
+        key: String,
+        level: f32,
+        muted: Option<bool>,
+    },
     ValueChanged {
         key: String,
         source: key_anim::ValueSource,
