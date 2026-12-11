@@ -1,0 +1,7048 @@
+{
+  "schema_version": 1,
+  "lots": [
+    {
+      "id": "home",
+      "label_fr": "Maison",
+      "label_en": "Home",
+      "icons": [
+        {
+          "id": "plug",
+          "label_fr": "Prise connectée",
+          "label_en": "plug",
+          "states": [
+            {
+              "id": "off",
+              "file": "home/plug/rest-off.png",
+              "fr": "off",
+              "en": "off"
+            },
+            {
+              "id": "on",
+              "file": "home/plug/rest-on.png",
+              "fr": "on",
+              "en": "on"
+            },
+            {
+              "id": "forte",
+              "file": "home/plug/rest-forte.png",
+              "fr": "forte",
+              "en": "forte"
+            }
+          ],
+          "animations": [
+            {
+              "id": "allumer",
+              "from": "off",
+              "to": "on",
+              "file": "home/plug/allumer.gif",
+              "duration_ms": 720,
+              "frames": 15
+            },
+            {
+              "id": "eteindre",
+              "from": "on",
+              "to": "off",
+              "file": "home/plug/eteindre.gif",
+              "duration_ms": 720,
+              "frames": 15
+            },
+            {
+              "id": "conso",
+              "from": "on",
+              "to": "forte",
+              "file": "home/plug/conso.gif",
+              "duration_ms": 720,
+              "frames": 15
+            }
+          ],
+          "keywords_fr": [
+            "home",
+            "Prise connectée",
+            "off",
+            "on",
+            "forte"
+          ],
+          "keywords_en": [
+            "Home",
+            "plug",
+            "off",
+            "on",
+            "forte"
+          ]
+        },
+        {
+          "id": "shutter",
+          "label_fr": "Volet / store roulant",
+          "label_en": "shutter",
+          "states": [
+            {
+              "id": "ferme",
+              "file": "home/shutter/rest-ferme.png",
+              "fr": "ferme",
+              "en": "ferme"
+            },
+            {
+              "id": "mi",
+              "file": "home/shutter/rest-mi.png",
+              "fr": "mi",
+              "en": "mi"
+            },
+            {
+              "id": "ouvert",
+              "file": "home/shutter/rest-ouvert.png",
+              "fr": "ouvert",
+              "en": "ouvert"
+            }
+          ],
+          "animations": [
+            {
+              "id": "ouvrir",
+              "from": "ferme",
+              "to": "ouvert",
+              "file": "home/shutter/ouvrir.gif",
+              "duration_ms": 800,
+              "frames": 17
+            },
+            {
+              "id": "fermer",
+              "from": "ouvert",
+              "to": "ferme",
+              "file": "home/shutter/fermer.gif",
+              "duration_ms": 800,
+              "frames": 16
+            },
+            {
+              "id": "mi-course",
+              "from": "ferme",
+              "to": "mi",
+              "file": "home/shutter/mi-course.gif",
+              "duration_ms": 720,
+              "frames": 15
+            }
+          ],
+          "keywords_fr": [
+            "home",
+            "Volet / store roulant",
+            "ferme",
+            "mi",
+            "ouvert"
+          ],
+          "keywords_en": [
+            "Home",
+            "shutter",
+            "ferme",
+            "mi",
+            "ouvert"
+          ]
+        },
+        {
+          "id": "lock",
+          "label_fr": "Serrure",
+          "label_en": "lock",
+          "states": [
+            {
+              "id": "verrouille",
+              "file": "home/lock/rest-verrouille.png",
+              "fr": "verrouille",
+              "en": "verrouille"
+            },
+            {
+              "id": "deverrouille",
+              "file": "home/lock/rest-deverrouille.png",
+              "fr": "deverrouille",
+              "en": "deverrouille"
+            }
+          ],
+          "animations": [
+            {
+              "id": "deverrouiller",
+              "from": "verrouille",
+              "to": "deverrouille",
+              "file": "home/lock/deverrouiller.gif",
+              "duration_ms": 400,
+              "frames": 9
+            },
+            {
+              "id": "verrouiller",
+              "from": "deverrouille",
+              "to": "verrouille",
+              "file": "home/lock/verrouiller.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "home",
+            "Serrure",
+            "verrouille",
+            "deverrouille"
+          ],
+          "keywords_en": [
+            "Home",
+            "lock",
+            "verrouille",
+            "deverrouille"
+          ]
+        },
+        {
+          "id": "door",
+          "label_fr": "Porte",
+          "label_en": "door",
+          "states": [
+            {
+              "id": "fermee",
+              "file": "home/door/rest-fermee.png",
+              "fr": "fermee",
+              "en": "fermee"
+            },
+            {
+              "id": "ouverte",
+              "file": "home/door/rest-ouverte.png",
+              "fr": "ouverte",
+              "en": "ouverte"
+            }
+          ],
+          "animations": [
+            {
+              "id": "ouvrir",
+              "from": "fermee",
+              "to": "ouverte",
+              "file": "home/door/ouvrir.gif",
+              "duration_ms": 400,
+              "frames": 9
+            },
+            {
+              "id": "fermer",
+              "from": "ouverte",
+              "to": "fermee",
+              "file": "home/door/fermer.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "home",
+            "Porte",
+            "fermee",
+            "ouverte"
+          ],
+          "keywords_en": [
+            "Home",
+            "door",
+            "fermee",
+            "ouverte"
+          ]
+        },
+        {
+          "id": "garage",
+          "label_fr": "Garage",
+          "label_en": "garage",
+          "states": [
+            {
+              "id": "ferme",
+              "file": "home/garage/rest-ferme.png",
+              "fr": "ferme",
+              "en": "ferme"
+            },
+            {
+              "id": "ouvert",
+              "file": "home/garage/rest-ouvert.png",
+              "fr": "ouvert",
+              "en": "ouvert"
+            }
+          ],
+          "animations": [
+            {
+              "id": "ouvrir",
+              "from": "ferme",
+              "to": "ouvert",
+              "file": "home/garage/ouvrir.gif",
+              "duration_ms": 400,
+              "frames": 7
+            },
+            {
+              "id": "fermer",
+              "from": "ouvert",
+              "to": "ferme",
+              "file": "home/garage/fermer.gif",
+              "duration_ms": 400,
+              "frames": 7
+            }
+          ],
+          "keywords_fr": [
+            "home",
+            "Garage",
+            "ferme",
+            "ouvert"
+          ],
+          "keywords_en": [
+            "Home",
+            "garage",
+            "ferme",
+            "ouvert"
+          ]
+        },
+        {
+          "id": "gate",
+          "label_fr": "Portail",
+          "label_en": "gate",
+          "states": [
+            {
+              "id": "ferme",
+              "file": "home/gate/rest-ferme.png",
+              "fr": "ferme",
+              "en": "ferme"
+            },
+            {
+              "id": "ouvert",
+              "file": "home/gate/rest-ouvert.png",
+              "fr": "ouvert",
+              "en": "ouvert"
+            }
+          ],
+          "animations": [
+            {
+              "id": "ouvrir",
+              "from": "ferme",
+              "to": "ouvert",
+              "file": "home/gate/ouvrir.gif",
+              "duration_ms": 440,
+              "frames": 10
+            },
+            {
+              "id": "fermer",
+              "from": "ouvert",
+              "to": "ferme",
+              "file": "home/gate/fermer.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "home",
+            "Portail",
+            "ferme",
+            "ouvert"
+          ],
+          "keywords_en": [
+            "Home",
+            "gate",
+            "ferme",
+            "ouvert"
+          ]
+        },
+        {
+          "id": "thermostat",
+          "label_fr": "Thermostat / chauffage",
+          "label_en": "thermostat",
+          "states": [
+            {
+              "id": "repos19",
+              "file": "home/thermostat/rest-repos19.png",
+              "fr": "repos19",
+              "en": "repos19"
+            },
+            {
+              "id": "repos22",
+              "file": "home/thermostat/rest-repos22.png",
+              "fr": "repos22",
+              "en": "repos22"
+            },
+            {
+              "id": "chauffe21",
+              "file": "home/thermostat/rest-chauffe21.png",
+              "fr": "chauffe21",
+              "en": "chauffe21"
+            }
+          ],
+          "animations": [
+            {
+              "id": "chauffe-on",
+              "from": "repos19",
+              "to": "chauffe21",
+              "file": "home/thermostat/chauffe-on.gif",
+              "duration_ms": 440,
+              "frames": 11
+            },
+            {
+              "id": "chauffe-off",
+              "from": "chauffe21",
+              "to": "repos19",
+              "file": "home/thermostat/chauffe-off.gif",
+              "duration_ms": 440,
+              "frames": 11
+            },
+            {
+              "id": "consigne",
+              "from": "repos19",
+              "to": "repos22",
+              "file": "home/thermostat/consigne.gif",
+              "duration_ms": 400,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "home",
+            "Thermostat / chauffage",
+            "repos19",
+            "repos22",
+            "chauffe21"
+          ],
+          "keywords_en": [
+            "Home",
+            "thermostat",
+            "repos19",
+            "repos22",
+            "chauffe21"
+          ]
+        },
+        {
+          "id": "ac",
+          "label_fr": "Climatisation",
+          "label_en": "ac",
+          "states": [
+            {
+              "id": "off",
+              "file": "home/ac/rest-off.png",
+              "fr": "off",
+              "en": "off"
+            },
+            {
+              "id": "froid",
+              "file": "home/ac/rest-froid.png",
+              "fr": "froid",
+              "en": "froid"
+            }
+          ],
+          "animations": [
+            {
+              "id": "allumer",
+              "from": "off",
+              "to": "froid",
+              "file": "home/ac/allumer.gif",
+              "duration_ms": 400,
+              "frames": 10
+            },
+            {
+              "id": "eteindre",
+              "from": "froid",
+              "to": "off",
+              "file": "home/ac/eteindre.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "home",
+            "Climatisation",
+            "off",
+            "froid"
+          ],
+          "keywords_en": [
+            "Home",
+            "ac",
+            "off",
+            "froid"
+          ]
+        },
+        {
+          "id": "fan",
+          "label_fr": "Ventilateur",
+          "label_en": "fan",
+          "states": [
+            {
+              "id": "off",
+              "file": "home/fan/rest-off.png",
+              "fr": "off",
+              "en": "off"
+            },
+            {
+              "id": "vit1",
+              "file": "home/fan/rest-vit1.png",
+              "fr": "vit1",
+              "en": "vit1"
+            },
+            {
+              "id": "vit3",
+              "file": "home/fan/rest-vit3.png",
+              "fr": "vit3",
+              "en": "vit3"
+            }
+          ],
+          "animations": [
+            {
+              "id": "demarrer",
+              "from": "off",
+              "to": "vit1",
+              "file": "home/fan/demarrer.gif",
+              "duration_ms": 680,
+              "frames": 17
+            },
+            {
+              "id": "accelerer",
+              "from": "vit1",
+              "to": "vit3",
+              "file": "home/fan/accelerer.gif",
+              "duration_ms": 680,
+              "frames": 17
+            },
+            {
+              "id": "arreter",
+              "from": "vit3",
+              "to": "off",
+              "file": "home/fan/arreter.gif",
+              "duration_ms": 680,
+              "frames": 17
+            }
+          ],
+          "keywords_fr": [
+            "home",
+            "Ventilateur",
+            "off",
+            "vit1",
+            "vit3"
+          ],
+          "keywords_en": [
+            "Home",
+            "fan",
+            "off",
+            "vit1",
+            "vit3"
+          ]
+        },
+        {
+          "id": "presence",
+          "label_fr": "Capteur de présence",
+          "label_en": "presence",
+          "states": [
+            {
+              "id": "absent",
+              "file": "home/presence/rest-absent.png",
+              "fr": "absent",
+              "en": "absent"
+            },
+            {
+              "id": "present",
+              "file": "home/presence/rest-present.png",
+              "fr": "present",
+              "en": "present"
+            }
+          ],
+          "animations": [
+            {
+              "id": "detecter",
+              "from": "absent",
+              "to": "present",
+              "file": "home/presence/detecter.gif",
+              "duration_ms": 400,
+              "frames": 9
+            },
+            {
+              "id": "partir",
+              "from": "present",
+              "to": "absent",
+              "file": "home/presence/partir.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "home",
+            "Capteur de présence",
+            "absent",
+            "present"
+          ],
+          "keywords_en": [
+            "Home",
+            "presence",
+            "absent",
+            "present"
+          ]
+        },
+        {
+          "id": "window",
+          "label_fr": "Fenêtre",
+          "label_en": "window",
+          "states": [
+            {
+              "id": "fermee",
+              "file": "home/window/rest-fermee.png",
+              "fr": "fermee",
+              "en": "fermee"
+            },
+            {
+              "id": "ouverte",
+              "file": "home/window/rest-ouverte.png",
+              "fr": "ouverte",
+              "en": "ouverte"
+            }
+          ],
+          "animations": [
+            {
+              "id": "ouvrir",
+              "from": "fermee",
+              "to": "ouverte",
+              "file": "home/window/ouvrir.gif",
+              "duration_ms": 400,
+              "frames": 10
+            },
+            {
+              "id": "fermer",
+              "from": "ouverte",
+              "to": "fermee",
+              "file": "home/window/fermer.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "home",
+            "Fenêtre",
+            "fermee",
+            "ouverte"
+          ],
+          "keywords_en": [
+            "Home",
+            "window",
+            "fermee",
+            "ouverte"
+          ]
+        },
+        {
+          "id": "alarm",
+          "label_fr": "Alarme",
+          "label_en": "alarm",
+          "states": [
+            {
+              "id": "desarmee",
+              "file": "home/alarm/rest-desarmee.png",
+              "fr": "desarmee",
+              "en": "desarmee"
+            },
+            {
+              "id": "armee",
+              "file": "home/alarm/rest-armee.png",
+              "fr": "armee",
+              "en": "armee"
+            },
+            {
+              "id": "declenchee",
+              "file": "home/alarm/rest-declenchee.png",
+              "fr": "declenchee",
+              "en": "declenchee"
+            }
+          ],
+          "animations": [
+            {
+              "id": "armer",
+              "from": "desarmee",
+              "to": "armee",
+              "file": "home/alarm/armer.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "desarmer",
+              "from": "armee",
+              "to": "desarmee",
+              "file": "home/alarm/desarmer.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "declencher",
+              "from": "armee",
+              "to": "declenchee",
+              "file": "home/alarm/declencher.gif",
+              "duration_ms": 480,
+              "frames": 12
+            },
+            {
+              "id": "couper",
+              "from": "declenchee",
+              "to": "desarmee",
+              "file": "home/alarm/couper.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "home",
+            "Alarme",
+            "desarmee",
+            "armee",
+            "declenchee"
+          ],
+          "keywords_en": [
+            "Home",
+            "alarm",
+            "desarmee",
+            "armee",
+            "declenchee"
+          ]
+        },
+        {
+          "id": "vacuum",
+          "label_fr": "Aspirateur robot",
+          "label_en": "vacuum",
+          "states": [
+            {
+              "id": "base",
+              "file": "home/vacuum/rest-base.png",
+              "fr": "base",
+              "en": "base"
+            },
+            {
+              "id": "en-cours",
+              "file": "home/vacuum/rest-en-cours.png",
+              "fr": "en_cours",
+              "en": "en cours"
+            }
+          ],
+          "animations": [
+            {
+              "id": "demarrer",
+              "from": "base",
+              "to": "en-cours",
+              "file": "home/vacuum/demarrer.gif",
+              "duration_ms": 1400,
+              "frames": 23
+            },
+            {
+              "id": "retour",
+              "from": "en-cours",
+              "to": "base",
+              "file": "home/vacuum/retour.gif",
+              "duration_ms": 1400,
+              "frames": 23
+            }
+          ],
+          "keywords_fr": [
+            "home",
+            "Aspirateur robot",
+            "base",
+            "en_cours"
+          ],
+          "keywords_en": [
+            "Home",
+            "vacuum",
+            "base",
+            "en cours"
+          ]
+        },
+        {
+          "id": "camera",
+          "label_fr": "Caméra",
+          "label_en": "camera",
+          "states": [
+            {
+              "id": "live",
+              "file": "home/camera/rest-live.png",
+              "fr": "live",
+              "en": "live"
+            },
+            {
+              "id": "prive",
+              "file": "home/camera/rest-prive.png",
+              "fr": "prive",
+              "en": "prive"
+            }
+          ],
+          "animations": [
+            {
+              "id": "mode-prive",
+              "from": "live",
+              "to": "prive",
+              "file": "home/camera/mode-prive.gif",
+              "duration_ms": 400,
+              "frames": 9
+            },
+            {
+              "id": "mode-live",
+              "from": "prive",
+              "to": "live",
+              "file": "home/camera/mode-live.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "home",
+            "Caméra",
+            "live",
+            "prive"
+          ],
+          "keywords_en": [
+            "Home",
+            "camera",
+            "live",
+            "prive"
+          ]
+        },
+        {
+          "id": "thermo",
+          "label_fr": "Température",
+          "label_en": "thermo",
+          "states": [
+            {
+              "id": "t21",
+              "file": "home/thermo/rest-t21.png",
+              "fr": "t21",
+              "en": "t21"
+            },
+            {
+              "id": "t29",
+              "file": "home/thermo/rest-t29.png",
+              "fr": "t29",
+              "en": "t29"
+            }
+          ],
+          "animations": [
+            {
+              "id": "monter",
+              "from": "t21",
+              "to": "t29",
+              "file": "home/thermo/monter.gif",
+              "duration_ms": 720,
+              "frames": 15
+            },
+            {
+              "id": "descendre",
+              "from": "t29",
+              "to": "t21",
+              "file": "home/thermo/descendre.gif",
+              "duration_ms": 720,
+              "frames": 14
+            }
+          ],
+          "keywords_fr": [
+            "home",
+            "Température",
+            "t21",
+            "t29"
+          ],
+          "keywords_en": [
+            "Home",
+            "thermo",
+            "t21",
+            "t29"
+          ]
+        },
+        {
+          "id": "humidity",
+          "label_fr": "Humidité",
+          "label_en": "humidity",
+          "states": [
+            {
+              "id": "h45",
+              "file": "home/humidity/rest-h45.png",
+              "fr": "h45",
+              "en": "h45"
+            },
+            {
+              "id": "h70",
+              "file": "home/humidity/rest-h70.png",
+              "fr": "h70",
+              "en": "h70"
+            }
+          ],
+          "animations": [
+            {
+              "id": "monter",
+              "from": "h45",
+              "to": "h70",
+              "file": "home/humidity/monter.gif",
+              "duration_ms": 720,
+              "frames": 14
+            },
+            {
+              "id": "descendre",
+              "from": "h70",
+              "to": "h45",
+              "file": "home/humidity/descendre.gif",
+              "duration_ms": 720,
+              "frames": 14
+            }
+          ],
+          "keywords_fr": [
+            "home",
+            "Humidité",
+            "h45",
+            "h70"
+          ],
+          "keywords_en": [
+            "Home",
+            "humidity",
+            "h45",
+            "h70"
+          ]
+        },
+        {
+          "id": "scene",
+          "label_fr": "Scène Home Assistant",
+          "label_en": "scene",
+          "states": [
+            {
+              "id": "repos",
+              "file": "home/scene/rest-repos.png",
+              "fr": "repos",
+              "en": "repos"
+            }
+          ],
+          "animations": [
+            {
+              "id": "activer",
+              "from": "repos",
+              "to": "repos",
+              "file": "home/scene/activer.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "home",
+            "Scène Home Assistant",
+            "repos"
+          ],
+          "keywords_en": [
+            "Home",
+            "scene",
+            "repos"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "media",
+      "label_fr": "Multimédia",
+      "label_en": "Media",
+      "icons": [
+        {
+          "id": "play-pause",
+          "label_fr": "Lecture / pause",
+          "label_en": "play pause",
+          "states": [
+            {
+              "id": "lecture",
+              "file": "media/play-pause/rest-lecture.png",
+              "fr": "lecture",
+              "en": "lecture"
+            },
+            {
+              "id": "pause",
+              "file": "media/play-pause/rest-pause.png",
+              "fr": "pause",
+              "en": "pause"
+            }
+          ],
+          "animations": [
+            {
+              "id": "to-pause",
+              "from": "lecture",
+              "to": "pause",
+              "file": "media/play-pause/to-pause.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "to-play",
+              "from": "pause",
+              "to": "lecture",
+              "file": "media/play-pause/to-play.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "media",
+            "Lecture / pause",
+            "lecture",
+            "pause"
+          ],
+          "keywords_en": [
+            "Media",
+            "play pause",
+            "lecture",
+            "pause"
+          ]
+        },
+        {
+          "id": "next",
+          "label_fr": "Piste suivante",
+          "label_en": "next",
+          "states": [
+            {
+              "id": "actif",
+              "file": "media/next/rest-actif.png",
+              "fr": "actif",
+              "en": "actif"
+            },
+            {
+              "id": "inactif",
+              "file": "media/next/rest-inactif.png",
+              "fr": "inactif",
+              "en": "inactif"
+            }
+          ],
+          "animations": [
+            {
+              "id": "skip",
+              "from": "actif",
+              "to": "actif",
+              "file": "media/next/skip.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "disable",
+              "from": "actif",
+              "to": "inactif",
+              "file": "media/next/disable.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "enable",
+              "from": "inactif",
+              "to": "actif",
+              "file": "media/next/enable.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "media",
+            "Piste suivante",
+            "actif",
+            "inactif"
+          ],
+          "keywords_en": [
+            "Media",
+            "next",
+            "actif",
+            "inactif"
+          ]
+        },
+        {
+          "id": "previous",
+          "label_fr": "Piste précédente",
+          "label_en": "previous",
+          "states": [
+            {
+              "id": "actif",
+              "file": "media/previous/rest-actif.png",
+              "fr": "actif",
+              "en": "actif"
+            },
+            {
+              "id": "inactif",
+              "file": "media/previous/rest-inactif.png",
+              "fr": "inactif",
+              "en": "inactif"
+            }
+          ],
+          "animations": [
+            {
+              "id": "skip",
+              "from": "actif",
+              "to": "actif",
+              "file": "media/previous/skip.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "disable",
+              "from": "actif",
+              "to": "inactif",
+              "file": "media/previous/disable.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "enable",
+              "from": "inactif",
+              "to": "actif",
+              "file": "media/previous/enable.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "media",
+            "Piste précédente",
+            "actif",
+            "inactif"
+          ],
+          "keywords_en": [
+            "Media",
+            "previous",
+            "actif",
+            "inactif"
+          ]
+        },
+        {
+          "id": "track",
+          "label_fr": "Musique : piste suivante",
+          "label_en": "track",
+          "states": [
+            {
+              "id": "lecture",
+              "file": "media/track/rest-lecture.png",
+              "fr": "lecture",
+              "en": "lecture"
+            },
+            {
+              "id": "pause",
+              "file": "media/track/rest-pause.png",
+              "fr": "pause",
+              "en": "pause"
+            }
+          ],
+          "animations": [
+            {
+              "id": "next-track",
+              "from": "lecture",
+              "to": "lecture",
+              "file": "media/track/next-track.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "prev-track",
+              "from": "lecture",
+              "to": "lecture",
+              "file": "media/track/prev-track.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "to-pause",
+              "from": "lecture",
+              "to": "pause",
+              "file": "media/track/to-pause.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "to-play",
+              "from": "pause",
+              "to": "lecture",
+              "file": "media/track/to-play.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "media",
+            "Musique : piste suivante",
+            "lecture",
+            "pause"
+          ],
+          "keywords_en": [
+            "Media",
+            "track",
+            "lecture",
+            "pause"
+          ]
+        },
+        {
+          "id": "audio-output",
+          "label_fr": "Sortie audio : haut-parleur / casque",
+          "label_en": "audio output",
+          "states": [
+            {
+              "id": "haut-parleur",
+              "file": "media/audio-output/rest-haut-parleur.png",
+              "fr": "haut-parleur",
+              "en": "haut parleur"
+            },
+            {
+              "id": "casque",
+              "file": "media/audio-output/rest-casque.png",
+              "fr": "casque",
+              "en": "casque"
+            }
+          ],
+          "animations": [
+            {
+              "id": "to-headphones",
+              "from": "haut-parleur",
+              "to": "casque",
+              "file": "media/audio-output/to-headphones.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "to-speaker",
+              "from": "casque",
+              "to": "haut-parleur",
+              "file": "media/audio-output/to-speaker.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "media",
+            "Sortie audio : haut-parleur / casque",
+            "haut-parleur",
+            "casque"
+          ],
+          "keywords_en": [
+            "Media",
+            "audio output",
+            "haut parleur",
+            "casque"
+          ]
+        },
+        {
+          "id": "mic",
+          "label_fr": "Micro : actif / muet / niveau",
+          "label_en": "mic",
+          "states": [
+            {
+              "id": "actif",
+              "file": "media/mic/rest-actif.png",
+              "fr": "actif",
+              "en": "actif"
+            },
+            {
+              "id": "muet",
+              "file": "media/mic/rest-muet.png",
+              "fr": "muet",
+              "en": "muet"
+            }
+          ],
+          "animations": [
+            {
+              "id": "mute",
+              "from": "actif",
+              "to": "muet",
+              "file": "media/mic/mute.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "unmute",
+              "from": "muet",
+              "to": "actif",
+              "file": "media/mic/unmute.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "level",
+              "from": "actif",
+              "to": "actif",
+              "file": "media/mic/level.gif",
+              "duration_ms": 1080,
+              "frames": 24
+            }
+          ],
+          "keywords_fr": [
+            "media",
+            "Micro : actif / muet / niveau",
+            "actif",
+            "muet"
+          ],
+          "keywords_en": [
+            "Media",
+            "mic",
+            "actif",
+            "muet"
+          ]
+        },
+        {
+          "id": "discord-mute",
+          "label_fr": "Discord : micro coupé",
+          "label_en": "discord mute",
+          "states": [
+            {
+              "id": "actif",
+              "file": "media/discord-mute/rest-actif.png",
+              "fr": "actif",
+              "en": "actif"
+            },
+            {
+              "id": "muet",
+              "file": "media/discord-mute/rest-muet.png",
+              "fr": "muet",
+              "en": "muet"
+            }
+          ],
+          "animations": [
+            {
+              "id": "mute",
+              "from": "actif",
+              "to": "muet",
+              "file": "media/discord-mute/mute.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "unmute",
+              "from": "muet",
+              "to": "actif",
+              "file": "media/discord-mute/unmute.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "media",
+            "Discord : micro coupé",
+            "actif",
+            "muet"
+          ],
+          "keywords_en": [
+            "Media",
+            "discord mute",
+            "actif",
+            "muet"
+          ]
+        },
+        {
+          "id": "discord-deafen",
+          "label_fr": "Discord : sourdine (casque)",
+          "label_en": "discord deafen",
+          "states": [
+            {
+              "id": "actif",
+              "file": "media/discord-deafen/rest-actif.png",
+              "fr": "actif",
+              "en": "actif"
+            },
+            {
+              "id": "sourdine",
+              "file": "media/discord-deafen/rest-sourdine.png",
+              "fr": "sourdine",
+              "en": "sourdine"
+            }
+          ],
+          "animations": [
+            {
+              "id": "deafen",
+              "from": "actif",
+              "to": "sourdine",
+              "file": "media/discord-deafen/deafen.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "undeafen",
+              "from": "sourdine",
+              "to": "actif",
+              "file": "media/discord-deafen/undeafen.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "media",
+            "Discord : sourdine (casque)",
+            "actif",
+            "sourdine"
+          ],
+          "keywords_en": [
+            "Media",
+            "discord deafen",
+            "actif",
+            "sourdine"
+          ]
+        },
+        {
+          "id": "discord-voice",
+          "label_fr": "Discord : en vocal",
+          "label_en": "discord voice",
+          "states": [
+            {
+              "id": "hors-vocal",
+              "file": "media/discord-voice/rest-hors-vocal.png",
+              "fr": "hors-vocal",
+              "en": "hors vocal"
+            },
+            {
+              "id": "en-vocal",
+              "file": "media/discord-voice/rest-en-vocal.png",
+              "fr": "en-vocal",
+              "en": "en vocal"
+            }
+          ],
+          "animations": [
+            {
+              "id": "join",
+              "from": "hors-vocal",
+              "to": "en-vocal",
+              "file": "media/discord-voice/join.gif",
+              "duration_ms": 440,
+              "frames": 9
+            },
+            {
+              "id": "leave",
+              "from": "en-vocal",
+              "to": "hors-vocal",
+              "file": "media/discord-voice/leave.gif",
+              "duration_ms": 440,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "media",
+            "Discord : en vocal",
+            "hors-vocal",
+            "en-vocal"
+          ],
+          "keywords_en": [
+            "Media",
+            "discord voice",
+            "hors vocal",
+            "en vocal"
+          ]
+        },
+        {
+          "id": "obs-rec",
+          "label_fr": "OBS : enregistrement (REC)",
+          "label_en": "obs rec",
+          "states": [
+            {
+              "id": "arret",
+              "file": "media/obs-rec/rest-arret.png",
+              "fr": "arrêt",
+              "en": "arret"
+            },
+            {
+              "id": "enregistrement",
+              "file": "media/obs-rec/rest-enregistrement.png",
+              "fr": "enregistrement",
+              "en": "enregistrement"
+            }
+          ],
+          "animations": [
+            {
+              "id": "start",
+              "from": "arret",
+              "to": "enregistrement",
+              "file": "media/obs-rec/start.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "stop",
+              "from": "enregistrement",
+              "to": "arret",
+              "file": "media/obs-rec/stop.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "media",
+            "OBS : enregistrement (REC)",
+            "arrêt",
+            "enregistrement"
+          ],
+          "keywords_en": [
+            "Media",
+            "obs rec",
+            "arret",
+            "enregistrement"
+          ]
+        },
+        {
+          "id": "obs-live",
+          "label_fr": "OBS : diffusion (LIVE)",
+          "label_en": "obs live",
+          "states": [
+            {
+              "id": "hors-ligne",
+              "file": "media/obs-live/rest-hors-ligne.png",
+              "fr": "hors-ligne",
+              "en": "hors ligne"
+            },
+            {
+              "id": "en-direct",
+              "file": "media/obs-live/rest-en-direct.png",
+              "fr": "en-direct",
+              "en": "en direct"
+            }
+          ],
+          "animations": [
+            {
+              "id": "go-live",
+              "from": "hors-ligne",
+              "to": "en-direct",
+              "file": "media/obs-live/go-live.gif",
+              "duration_ms": 440,
+              "frames": 9
+            },
+            {
+              "id": "end-live",
+              "from": "en-direct",
+              "to": "hors-ligne",
+              "file": "media/obs-live/end-live.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "media",
+            "OBS : diffusion (LIVE)",
+            "hors-ligne",
+            "en-direct"
+          ],
+          "keywords_en": [
+            "Media",
+            "obs live",
+            "hors ligne",
+            "en direct"
+          ]
+        },
+        {
+          "id": "obs-scene",
+          "label_fr": "OBS : scène changée",
+          "label_en": "obs scene",
+          "states": [
+            {
+              "id": "scene-1",
+              "file": "media/obs-scene/rest-scene-1.png",
+              "fr": "scène-1",
+              "en": "scene 1"
+            },
+            {
+              "id": "scene-2",
+              "file": "media/obs-scene/rest-scene-2.png",
+              "fr": "scène-2",
+              "en": "scene 2"
+            },
+            {
+              "id": "scene-3",
+              "file": "media/obs-scene/rest-scene-3.png",
+              "fr": "scène-3",
+              "en": "scene 3"
+            }
+          ],
+          "animations": [
+            {
+              "id": "to-2",
+              "from": "scene-1",
+              "to": "scene-2",
+              "file": "media/obs-scene/to-2.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "to-3",
+              "from": "scene-2",
+              "to": "scene-3",
+              "file": "media/obs-scene/to-3.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "to-1",
+              "from": "scene-3",
+              "to": "scene-1",
+              "file": "media/obs-scene/to-1.gif",
+              "duration_ms": 440,
+              "frames": 11
+            }
+          ],
+          "keywords_fr": [
+            "media",
+            "OBS : scène changée",
+            "scène-1",
+            "scène-2",
+            "scène-3"
+          ],
+          "keywords_en": [
+            "Media",
+            "obs scene",
+            "scene 1",
+            "scene 2",
+            "scene 3"
+          ]
+        },
+        {
+          "id": "obs-source",
+          "label_fr": "OBS : source masquée",
+          "label_en": "obs source",
+          "states": [
+            {
+              "id": "visible",
+              "file": "media/obs-source/rest-visible.png",
+              "fr": "visible",
+              "en": "visible"
+            },
+            {
+              "id": "masquee",
+              "file": "media/obs-source/rest-masquee.png",
+              "fr": "masquée",
+              "en": "masquee"
+            }
+          ],
+          "animations": [
+            {
+              "id": "hide",
+              "from": "visible",
+              "to": "masquee",
+              "file": "media/obs-source/hide.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "show",
+              "from": "masquee",
+              "to": "visible",
+              "file": "media/obs-source/show.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "media",
+            "OBS : source masquée",
+            "visible",
+            "masquée"
+          ],
+          "keywords_en": [
+            "Media",
+            "obs source",
+            "visible",
+            "masquee"
+          ]
+        },
+        {
+          "id": "obs-replay",
+          "label_fr": "OBS : replay buffer sauvegardé",
+          "label_en": "obs replay",
+          "states": [
+            {
+              "id": "actif",
+              "file": "media/obs-replay/rest-actif.png",
+              "fr": "actif",
+              "en": "actif"
+            },
+            {
+              "id": "inactif",
+              "file": "media/obs-replay/rest-inactif.png",
+              "fr": "inactif",
+              "en": "inactif"
+            }
+          ],
+          "animations": [
+            {
+              "id": "saved",
+              "from": "actif",
+              "to": "actif",
+              "file": "media/obs-replay/saved.gif",
+              "duration_ms": 520,
+              "frames": 11
+            },
+            {
+              "id": "disable",
+              "from": "actif",
+              "to": "inactif",
+              "file": "media/obs-replay/disable.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "enable",
+              "from": "inactif",
+              "to": "actif",
+              "file": "media/obs-replay/enable.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "media",
+            "OBS : replay buffer sauvegardé",
+            "actif",
+            "inactif"
+          ],
+          "keywords_en": [
+            "Media",
+            "obs replay",
+            "actif",
+            "inactif"
+          ]
+        },
+        {
+          "id": "obs-vcam",
+          "label_fr": "OBS : caméra virtuelle",
+          "label_en": "obs vcam",
+          "states": [
+            {
+              "id": "arretee",
+              "file": "media/obs-vcam/rest-arretee.png",
+              "fr": "arrêtée",
+              "en": "arretee"
+            },
+            {
+              "id": "active",
+              "file": "media/obs-vcam/rest-active.png",
+              "fr": "active",
+              "en": "active"
+            }
+          ],
+          "animations": [
+            {
+              "id": "start",
+              "from": "arretee",
+              "to": "active",
+              "file": "media/obs-vcam/start.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "stop",
+              "from": "active",
+              "to": "arretee",
+              "file": "media/obs-vcam/stop.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "media",
+            "OBS : caméra virtuelle",
+            "arrêtée",
+            "active"
+          ],
+          "keywords_en": [
+            "Media",
+            "obs vcam",
+            "arretee",
+            "active"
+          ]
+        },
+        {
+          "id": "screenshot",
+          "label_fr": "Capture d'écran (flash)",
+          "label_en": "screenshot",
+          "states": [
+            {
+              "id": "repos",
+              "file": "media/screenshot/rest-repos.png",
+              "fr": "repos",
+              "en": "repos"
+            }
+          ],
+          "animations": [
+            {
+              "id": "capture",
+              "from": "repos",
+              "to": "repos",
+              "file": "media/screenshot/capture.gif",
+              "duration_ms": 440,
+              "frames": 11
+            }
+          ],
+          "keywords_fr": [
+            "media",
+            "Capture d'écran (flash)",
+            "repos"
+          ],
+          "keywords_en": [
+            "Media",
+            "screenshot",
+            "repos"
+          ]
+        },
+        {
+          "id": "clip",
+          "label_fr": "Clip enregistré",
+          "label_en": "clip",
+          "states": [
+            {
+              "id": "repos",
+              "file": "media/clip/rest-repos.png",
+              "fr": "repos",
+              "en": "repos"
+            }
+          ],
+          "animations": [
+            {
+              "id": "saved",
+              "from": "repos",
+              "to": "repos",
+              "file": "media/clip/saved.gif",
+              "duration_ms": 560,
+              "frames": 13
+            }
+          ],
+          "keywords_fr": [
+            "media",
+            "Clip enregistré",
+            "repos"
+          ],
+          "keywords_en": [
+            "Media",
+            "clip",
+            "repos"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "system",
+      "label_fr": "Système",
+      "label_en": "System",
+      "icons": [
+        {
+          "id": "lock",
+          "label_fr": "Verrouiller le PC",
+          "label_en": "lock",
+          "states": [
+            {
+              "id": "verrouille",
+              "file": "system/lock/rest-verrouille.png",
+              "fr": "verrouille",
+              "en": "verrouille"
+            },
+            {
+              "id": "deverrouille",
+              "file": "system/lock/rest-deverrouille.png",
+              "fr": "deverrouille",
+              "en": "deverrouille"
+            }
+          ],
+          "animations": [
+            {
+              "id": "lock",
+              "from": "deverrouille",
+              "to": "verrouille",
+              "file": "system/lock/lock.gif",
+              "duration_ms": 680,
+              "frames": 16
+            },
+            {
+              "id": "unlock",
+              "from": "verrouille",
+              "to": "deverrouille",
+              "file": "system/lock/unlock.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "Verrouiller le PC",
+            "verrouille",
+            "deverrouille"
+          ],
+          "keywords_en": [
+            "System",
+            "lock",
+            "verrouille",
+            "deverrouille"
+          ]
+        },
+        {
+          "id": "sleep",
+          "label_fr": "Veille",
+          "label_en": "sleep",
+          "states": [
+            {
+              "id": "eveille",
+              "file": "system/sleep/rest-eveille.png",
+              "fr": "eveille",
+              "en": "eveille"
+            },
+            {
+              "id": "veille",
+              "file": "system/sleep/rest-veille.png",
+              "fr": "veille",
+              "en": "veille"
+            }
+          ],
+          "animations": [
+            {
+              "id": "sleep",
+              "from": "eveille",
+              "to": "veille",
+              "file": "system/sleep/sleep.gif",
+              "duration_ms": 440,
+              "frames": 10
+            },
+            {
+              "id": "wake",
+              "from": "veille",
+              "to": "eveille",
+              "file": "system/sleep/wake.gif",
+              "duration_ms": 440,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "Veille",
+            "eveille",
+            "veille"
+          ],
+          "keywords_en": [
+            "System",
+            "sleep",
+            "eveille",
+            "veille"
+          ]
+        },
+        {
+          "id": "power",
+          "label_fr": "Arrêt",
+          "label_en": "power",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/power/rest-repos.png",
+              "fr": "repos",
+              "en": "repos"
+            }
+          ],
+          "animations": [
+            {
+              "id": "hold-confirm",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/power/hold-confirm.gif",
+              "duration_ms": 840,
+              "frames": 20
+            },
+            {
+              "id": "hold-cancel",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/power/hold-cancel.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "Arrêt",
+            "repos"
+          ],
+          "keywords_en": [
+            "System",
+            "power",
+            "repos"
+          ]
+        },
+        {
+          "id": "restart",
+          "label_fr": "Redémarrer",
+          "label_en": "restart",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/restart/rest-repos.png",
+              "fr": "repos",
+              "en": "repos"
+            }
+          ],
+          "animations": [
+            {
+              "id": "hold-spin",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/restart/hold-spin.gif",
+              "duration_ms": 760,
+              "frames": 19
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "Redémarrer",
+            "repos"
+          ],
+          "keywords_en": [
+            "System",
+            "restart",
+            "repos"
+          ]
+        },
+        {
+          "id": "brightness",
+          "label_fr": "Luminosité écran",
+          "label_en": "brightness",
+          "states": [
+            {
+              "id": "basse",
+              "file": "system/brightness/rest-basse.png",
+              "fr": "basse",
+              "en": "basse"
+            },
+            {
+              "id": "haute",
+              "file": "system/brightness/rest-haute.png",
+              "fr": "haute",
+              "en": "haute"
+            }
+          ],
+          "animations": [
+            {
+              "id": "up",
+              "from": "basse",
+              "to": "haute",
+              "file": "system/brightness/up.gif",
+              "duration_ms": 760,
+              "frames": 17
+            },
+            {
+              "id": "down",
+              "from": "haute",
+              "to": "basse",
+              "file": "system/brightness/down.gif",
+              "duration_ms": 760,
+              "frames": 17
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "Luminosité écran",
+            "basse",
+            "haute"
+          ],
+          "keywords_en": [
+            "System",
+            "brightness",
+            "basse",
+            "haute"
+          ]
+        },
+        {
+          "id": "theme",
+          "label_fr": "Mode sombre / clair",
+          "label_en": "theme",
+          "states": [
+            {
+              "id": "sombre",
+              "file": "system/theme/rest-sombre.png",
+              "fr": "sombre",
+              "en": "sombre"
+            },
+            {
+              "id": "clair",
+              "file": "system/theme/rest-clair.png",
+              "fr": "clair",
+              "en": "clair"
+            }
+          ],
+          "animations": [
+            {
+              "id": "to-light",
+              "from": "sombre",
+              "to": "clair",
+              "file": "system/theme/to-light.gif",
+              "duration_ms": 440,
+              "frames": 11
+            },
+            {
+              "id": "to-dark",
+              "from": "clair",
+              "to": "sombre",
+              "file": "system/theme/to-dark.gif",
+              "duration_ms": 440,
+              "frames": 11
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "Mode sombre / clair",
+            "sombre",
+            "clair"
+          ],
+          "keywords_en": [
+            "System",
+            "theme",
+            "sombre",
+            "clair"
+          ]
+        },
+        {
+          "id": "wifi",
+          "label_fr": "Wi-Fi / réseau",
+          "label_en": "wifi",
+          "states": [
+            {
+              "id": "connecte",
+              "file": "system/wifi/rest-connecte.png",
+              "fr": "connecte",
+              "en": "connecte"
+            },
+            {
+              "id": "faible",
+              "file": "system/wifi/rest-faible.png",
+              "fr": "faible",
+              "en": "faible"
+            },
+            {
+              "id": "deconnecte",
+              "file": "system/wifi/rest-deconnecte.png",
+              "fr": "deconnecte",
+              "en": "deconnecte"
+            }
+          ],
+          "animations": [
+            {
+              "id": "connect",
+              "from": "deconnecte",
+              "to": "connecte",
+              "file": "system/wifi/connect.gif",
+              "duration_ms": 680,
+              "frames": 17
+            },
+            {
+              "id": "disconnect",
+              "from": "connecte",
+              "to": "deconnecte",
+              "file": "system/wifi/disconnect.gif",
+              "duration_ms": 560,
+              "frames": 14
+            },
+            {
+              "id": "signal-drop",
+              "from": "connecte",
+              "to": "faible",
+              "file": "system/wifi/signal-drop.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "scan",
+              "from": "connecte",
+              "to": "connecte",
+              "file": "system/wifi/scan.gif",
+              "duration_ms": 520,
+              "frames": 12
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "Wi-Fi / réseau",
+            "connecte",
+            "faible",
+            "deconnecte"
+          ],
+          "keywords_en": [
+            "System",
+            "wifi",
+            "connecte",
+            "faible",
+            "deconnecte"
+          ]
+        },
+        {
+          "id": "netspeed",
+          "label_fr": "Débit réseau",
+          "label_en": "netspeed",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/netspeed/rest-repos.png",
+              "fr": "repos",
+              "en": "repos"
+            }
+          ],
+          "animations": [
+            {
+              "id": "rate",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/netspeed/rate.gif",
+              "duration_ms": 760,
+              "frames": 17
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "Débit réseau",
+            "repos"
+          ],
+          "keywords_en": [
+            "System",
+            "netspeed",
+            "repos"
+          ]
+        },
+        {
+          "id": "battery",
+          "label_fr": "Batterie",
+          "label_en": "battery",
+          "states": [
+            {
+              "id": "normale",
+              "file": "system/battery/rest-normale.png",
+              "fr": "normale",
+              "en": "normale"
+            },
+            {
+              "id": "charge",
+              "file": "system/battery/rest-charge.png",
+              "fr": "charge",
+              "en": "charge"
+            },
+            {
+              "id": "faible",
+              "file": "system/battery/rest-faible.png",
+              "fr": "faible",
+              "en": "faible"
+            }
+          ],
+          "animations": [
+            {
+              "id": "plug",
+              "from": "normale",
+              "to": "charge",
+              "file": "system/battery/plug.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "unplug",
+              "from": "charge",
+              "to": "normale",
+              "file": "system/battery/unplug.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "drain",
+              "from": "normale",
+              "to": "faible",
+              "file": "system/battery/drain.gif",
+              "duration_ms": 440,
+              "frames": 11
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "Batterie",
+            "normale",
+            "charge",
+            "faible"
+          ],
+          "keywords_en": [
+            "System",
+            "battery",
+            "normale",
+            "charge",
+            "faible"
+          ]
+        },
+        {
+          "id": "cpu",
+          "label_fr": "CPU (valeur)",
+          "label_en": "cpu",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/cpu/rest-repos.png",
+              "fr": "repos",
+              "en": "repos"
+            }
+          ],
+          "animations": [
+            {
+              "id": "gauge",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/cpu/gauge.gif",
+              "duration_ms": 760,
+              "frames": 18
+            },
+            {
+              "id": "overload",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/cpu/overload.gif",
+              "duration_ms": 760,
+              "frames": 17
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "CPU (valeur)",
+            "repos"
+          ],
+          "keywords_en": [
+            "System",
+            "cpu",
+            "repos"
+          ]
+        },
+        {
+          "id": "gpu",
+          "label_fr": "GPU (valeur)",
+          "label_en": "gpu",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/gpu/rest-repos.png",
+              "fr": "repos",
+              "en": "repos"
+            }
+          ],
+          "animations": [
+            {
+              "id": "gauge",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/gpu/gauge.gif",
+              "duration_ms": 760,
+              "frames": 18
+            },
+            {
+              "id": "overload",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/gpu/overload.gif",
+              "duration_ms": 760,
+              "frames": 17
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "GPU (valeur)",
+            "repos"
+          ],
+          "keywords_en": [
+            "System",
+            "gpu",
+            "repos"
+          ]
+        },
+        {
+          "id": "ram",
+          "label_fr": "RAM (valeur)",
+          "label_en": "ram",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/ram/rest-repos.png",
+              "fr": "repos",
+              "en": "repos"
+            }
+          ],
+          "animations": [
+            {
+              "id": "gauge",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/ram/gauge.gif",
+              "duration_ms": 760,
+              "frames": 18
+            },
+            {
+              "id": "overload",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/ram/overload.gif",
+              "duration_ms": 760,
+              "frames": 17
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "RAM (valeur)",
+            "repos"
+          ],
+          "keywords_en": [
+            "System",
+            "ram",
+            "repos"
+          ]
+        },
+        {
+          "id": "thermo",
+          "label_fr": "Température",
+          "label_en": "thermo",
+          "states": [
+            {
+              "id": "froid",
+              "file": "system/thermo/rest-froid.png",
+              "fr": "froid",
+              "en": "froid"
+            },
+            {
+              "id": "chaud",
+              "file": "system/thermo/rest-chaud.png",
+              "fr": "chaud",
+              "en": "chaud"
+            }
+          ],
+          "animations": [
+            {
+              "id": "heat",
+              "from": "froid",
+              "to": "chaud",
+              "file": "system/thermo/heat.gif",
+              "duration_ms": 400,
+              "frames": 10
+            },
+            {
+              "id": "cool",
+              "from": "chaud",
+              "to": "froid",
+              "file": "system/thermo/cool.gif",
+              "duration_ms": 440,
+              "frames": 11
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "Température",
+            "froid",
+            "chaud"
+          ],
+          "keywords_en": [
+            "System",
+            "thermo",
+            "froid",
+            "chaud"
+          ]
+        },
+        {
+          "id": "clipboard",
+          "label_fr": "Presse-papiers",
+          "label_en": "clipboard",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/clipboard/rest-repos.png",
+              "fr": "repos",
+              "en": "repos"
+            }
+          ],
+          "animations": [
+            {
+              "id": "copied",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/clipboard/copied.gif",
+              "duration_ms": 760,
+              "frames": 17
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "Presse-papiers",
+            "repos"
+          ],
+          "keywords_en": [
+            "System",
+            "clipboard",
+            "repos"
+          ]
+        },
+        {
+          "id": "timer",
+          "label_fr": "Minuteur / chrono",
+          "label_en": "timer",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/timer/rest-repos.png",
+              "fr": "repos",
+              "en": "repos"
+            }
+          ],
+          "animations": [
+            {
+              "id": "countdown",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/timer/countdown.gif",
+              "duration_ms": 1080,
+              "frames": 27
+            },
+            {
+              "id": "chrono",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/timer/chrono.gif",
+              "duration_ms": 1000,
+              "frames": 24
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "Minuteur / chrono",
+            "repos"
+          ],
+          "keywords_en": [
+            "System",
+            "timer",
+            "repos"
+          ]
+        },
+        {
+          "id": "pomodoro",
+          "label_fr": "Pomodoro",
+          "label_en": "pomodoro",
+          "states": [
+            {
+              "id": "inactif",
+              "file": "system/pomodoro/rest-inactif.png",
+              "fr": "inactif",
+              "en": "inactif"
+            },
+            {
+              "id": "focus",
+              "file": "system/pomodoro/rest-focus.png",
+              "fr": "focus",
+              "en": "focus"
+            },
+            {
+              "id": "pause",
+              "file": "system/pomodoro/rest-pause.png",
+              "fr": "pause",
+              "en": "pause"
+            }
+          ],
+          "animations": [
+            {
+              "id": "start",
+              "from": "inactif",
+              "to": "focus",
+              "file": "system/pomodoro/start.gif",
+              "duration_ms": 680,
+              "frames": 16
+            },
+            {
+              "id": "session",
+              "from": "focus",
+              "to": "pause",
+              "file": "system/pomodoro/session.gif",
+              "duration_ms": 1280,
+              "frames": 21
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "Pomodoro",
+            "inactif",
+            "focus",
+            "pause"
+          ],
+          "keywords_en": [
+            "System",
+            "pomodoro",
+            "inactif",
+            "focus",
+            "pause"
+          ]
+        },
+        {
+          "id": "dnd",
+          "label_fr": "Notifications / Ne pas déranger",
+          "label_en": "dnd",
+          "states": [
+            {
+              "id": "actives",
+              "file": "system/dnd/rest-actives.png",
+              "fr": "actives",
+              "en": "actives"
+            },
+            {
+              "id": "npd",
+              "file": "system/dnd/rest-npd.png",
+              "fr": "npd",
+              "en": "npd"
+            }
+          ],
+          "animations": [
+            {
+              "id": "dnd-on",
+              "from": "actives",
+              "to": "npd",
+              "file": "system/dnd/dnd-on.gif",
+              "duration_ms": 440,
+              "frames": 11
+            },
+            {
+              "id": "dnd-off",
+              "from": "npd",
+              "to": "actives",
+              "file": "system/dnd/dnd-off.gif",
+              "duration_ms": 440,
+              "frames": 11
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "Notifications / Ne pas déranger",
+            "actives",
+            "npd"
+          ],
+          "keywords_en": [
+            "System",
+            "dnd",
+            "actives",
+            "npd"
+          ]
+        },
+        {
+          "id": "launch",
+          "label_fr": "Lancement d'application",
+          "label_en": "launch",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/launch/rest-repos.png",
+              "fr": "repos",
+              "en": "repos"
+            }
+          ],
+          "animations": [
+            {
+              "id": "launch",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/launch/launch.gif",
+              "duration_ms": 1000,
+              "frames": 25
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "Lancement d'application",
+            "repos"
+          ],
+          "keywords_en": [
+            "System",
+            "launch",
+            "repos"
+          ]
+        },
+        {
+          "id": "folder",
+          "label_fr": "Dossier",
+          "label_en": "folder",
+          "states": [
+            {
+              "id": "ferme",
+              "file": "system/folder/rest-ferme.png",
+              "fr": "ferme",
+              "en": "ferme"
+            },
+            {
+              "id": "ouvert",
+              "file": "system/folder/rest-ouvert.png",
+              "fr": "ouvert",
+              "en": "ouvert"
+            }
+          ],
+          "animations": [
+            {
+              "id": "open",
+              "from": "ferme",
+              "to": "ouvert",
+              "file": "system/folder/open.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "close",
+              "from": "ouvert",
+              "to": "ferme",
+              "file": "system/folder/close.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "Dossier",
+            "ferme",
+            "ouvert"
+          ],
+          "keywords_en": [
+            "System",
+            "folder",
+            "ferme",
+            "ouvert"
+          ]
+        },
+        {
+          "id": "browser",
+          "label_fr": "Navigateur / URL",
+          "label_en": "browser",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/browser/rest-repos.png",
+              "fr": "repos",
+              "en": "repos"
+            }
+          ],
+          "animations": [
+            {
+              "id": "navigate",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/browser/navigate.gif",
+              "duration_ms": 680,
+              "frames": 17
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "Navigateur / URL",
+            "repos"
+          ],
+          "keywords_en": [
+            "System",
+            "browser",
+            "repos"
+          ]
+        },
+        {
+          "id": "calc",
+          "label_fr": "Calculatrice",
+          "label_en": "calc",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/calc/rest-repos.png",
+              "fr": "repos",
+              "en": "repos"
+            }
+          ],
+          "animations": [
+            {
+              "id": "compute",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/calc/compute.gif",
+              "duration_ms": 840,
+              "frames": 19
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "Calculatrice",
+            "repos"
+          ],
+          "keywords_en": [
+            "System",
+            "calc",
+            "repos"
+          ]
+        },
+        {
+          "id": "macro",
+          "label_fr": "Macro clavier",
+          "label_en": "macro",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/macro/rest-repos.png",
+              "fr": "repos",
+              "en": "repos"
+            }
+          ],
+          "animations": [
+            {
+              "id": "send",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/macro/send.gif",
+              "duration_ms": 800,
+              "frames": 19
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "Macro clavier",
+            "repos"
+          ],
+          "keywords_en": [
+            "System",
+            "macro",
+            "repos"
+          ]
+        },
+        {
+          "id": "desktops",
+          "label_fr": "Bureaux virtuels",
+          "label_en": "desktops",
+          "states": [
+            {
+              "id": "bureau1",
+              "file": "system/desktops/rest-bureau1.png",
+              "fr": "bureau1",
+              "en": "bureau1"
+            },
+            {
+              "id": "bureau2",
+              "file": "system/desktops/rest-bureau2.png",
+              "fr": "bureau2",
+              "en": "bureau2"
+            },
+            {
+              "id": "bureau3",
+              "file": "system/desktops/rest-bureau3.png",
+              "fr": "bureau3",
+              "en": "bureau3"
+            }
+          ],
+          "animations": [
+            {
+              "id": "next",
+              "from": "bureau1",
+              "to": "bureau2",
+              "file": "system/desktops/next.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "prev",
+              "from": "bureau2",
+              "to": "bureau1",
+              "file": "system/desktops/prev.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "jump",
+              "from": "bureau1",
+              "to": "bureau3",
+              "file": "system/desktops/jump.gif",
+              "duration_ms": 440,
+              "frames": 11
+            },
+            {
+              "id": "wrap",
+              "from": "bureau3",
+              "to": "bureau1",
+              "file": "system/desktops/wrap.gif",
+              "duration_ms": 440,
+              "frames": 11
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "Bureaux virtuels",
+            "bureau1",
+            "bureau2",
+            "bureau3"
+          ],
+          "keywords_en": [
+            "System",
+            "desktops",
+            "bureau1",
+            "bureau2",
+            "bureau3"
+          ]
+        },
+        {
+          "id": "display",
+          "label_fr": "Sortie vidéo / écran",
+          "label_en": "display",
+          "states": [
+            {
+              "id": "ecran1",
+              "file": "system/display/rest-ecran1.png",
+              "fr": "ecran1",
+              "en": "ecran1"
+            },
+            {
+              "id": "ecran2",
+              "file": "system/display/rest-ecran2.png",
+              "fr": "ecran2",
+              "en": "ecran2"
+            }
+          ],
+          "animations": [
+            {
+              "id": "to-screen2",
+              "from": "ecran1",
+              "to": "ecran2",
+              "file": "system/display/to-screen2.gif",
+              "duration_ms": 520,
+              "frames": 13
+            },
+            {
+              "id": "to-screen1",
+              "from": "ecran2",
+              "to": "ecran1",
+              "file": "system/display/to-screen1.gif",
+              "duration_ms": 520,
+              "frames": 13
+            }
+          ],
+          "keywords_fr": [
+            "system",
+            "Sortie vidéo / écran",
+            "ecran1",
+            "ecran2"
+          ],
+          "keywords_en": [
+            "System",
+            "display",
+            "ecran1",
+            "ecran2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gaming",
+      "label_fr": "Jeux",
+      "label_en": "Gaming",
+      "icons": [
+        {
+          "id": "gamepad",
+          "label_fr": "Manette",
+          "label_en": "gamepad",
+          "states": [
+            {
+              "id": "deconnectee",
+              "file": "gaming/gamepad/rest-deconnectee.png",
+              "fr": "deconnectee",
+              "en": "deconnectee"
+            },
+            {
+              "id": "connectee",
+              "file": "gaming/gamepad/rest-connectee.png",
+              "fr": "connectee",
+              "en": "connectee"
+            },
+            {
+              "id": "batterie-faible",
+              "file": "gaming/gamepad/rest-batterie-faible.png",
+              "fr": "batterie_faible",
+              "en": "batterie faible"
+            }
+          ],
+          "animations": [
+            {
+              "id": "connecter",
+              "from": "deconnectee",
+              "to": "connectee",
+              "file": "gaming/gamepad/connecter.gif",
+              "duration_ms": 720,
+              "frames": 15
+            },
+            {
+              "id": "deconnecter",
+              "from": "connectee",
+              "to": "deconnectee",
+              "file": "gaming/gamepad/deconnecter.gif",
+              "duration_ms": 400,
+              "frames": 10
+            },
+            {
+              "id": "batterie",
+              "from": "connectee",
+              "to": "batterie-faible",
+              "file": "gaming/gamepad/batterie.gif",
+              "duration_ms": 720,
+              "frames": 15
+            }
+          ],
+          "keywords_fr": [
+            "gaming",
+            "Manette",
+            "deconnectee",
+            "connectee",
+            "batterie_faible"
+          ],
+          "keywords_en": [
+            "Gaming",
+            "gamepad",
+            "deconnectee",
+            "connectee",
+            "batterie faible"
+          ]
+        },
+        {
+          "id": "launch",
+          "label_fr": "Lancement de jeu (Steam)",
+          "label_en": "launch",
+          "states": [
+            {
+              "id": "pret",
+              "file": "gaming/launch/rest-pret.png",
+              "fr": "pret",
+              "en": "pret"
+            },
+            {
+              "id": "lance",
+              "file": "gaming/launch/rest-lance.png",
+              "fr": "lance",
+              "en": "lance"
+            }
+          ],
+          "animations": [
+            {
+              "id": "lancer",
+              "from": "pret",
+              "to": "lance",
+              "file": "gaming/launch/lancer.gif",
+              "duration_ms": 1160,
+              "frames": 5
+            },
+            {
+              "id": "quitter",
+              "from": "lance",
+              "to": "pret",
+              "file": "gaming/launch/quitter.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "gaming",
+            "Lancement de jeu (Steam)",
+            "pret",
+            "lance"
+          ],
+          "keywords_en": [
+            "Gaming",
+            "launch",
+            "pret",
+            "lance"
+          ]
+        },
+        {
+          "id": "gamemode",
+          "label_fr": "Mode jeu Windows",
+          "label_en": "gamemode",
+          "states": [
+            {
+              "id": "off",
+              "file": "gaming/gamemode/rest-off.png",
+              "fr": "off",
+              "en": "off"
+            },
+            {
+              "id": "on",
+              "file": "gaming/gamemode/rest-on.png",
+              "fr": "on",
+              "en": "on"
+            }
+          ],
+          "animations": [
+            {
+              "id": "activer",
+              "from": "off",
+              "to": "on",
+              "file": "gaming/gamemode/activer.gif",
+              "duration_ms": 400,
+              "frames": 9
+            },
+            {
+              "id": "desactiver",
+              "from": "on",
+              "to": "off",
+              "file": "gaming/gamemode/desactiver.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "gaming",
+            "Mode jeu Windows",
+            "off",
+            "on"
+          ],
+          "keywords_en": [
+            "Gaming",
+            "gamemode",
+            "off",
+            "on"
+          ]
+        },
+        {
+          "id": "fps",
+          "label_fr": "FPS",
+          "label_en": "fps",
+          "states": [
+            {
+              "id": "f144",
+              "file": "gaming/fps/rest-f144.png",
+              "fr": "f144",
+              "en": "f144"
+            },
+            {
+              "id": "f60",
+              "file": "gaming/fps/rest-f60.png",
+              "fr": "f60",
+              "en": "f60"
+            },
+            {
+              "id": "f24",
+              "file": "gaming/fps/rest-f24.png",
+              "fr": "f24",
+              "en": "f24"
+            }
+          ],
+          "animations": [
+            {
+              "id": "monter",
+              "from": "f60",
+              "to": "f144",
+              "file": "gaming/fps/monter.gif",
+              "duration_ms": 720,
+              "frames": 15
+            },
+            {
+              "id": "chute",
+              "from": "f144",
+              "to": "f24",
+              "file": "gaming/fps/chute.gif",
+              "duration_ms": 720,
+              "frames": 15
+            }
+          ],
+          "keywords_fr": [
+            "gaming",
+            "FPS",
+            "f144",
+            "f60",
+            "f24"
+          ],
+          "keywords_en": [
+            "Gaming",
+            "fps",
+            "f144",
+            "f60",
+            "f24"
+          ]
+        },
+        {
+          "id": "ping",
+          "label_fr": "Ping / latence",
+          "label_en": "ping",
+          "states": [
+            {
+              "id": "bon",
+              "file": "gaming/ping/rest-bon.png",
+              "fr": "bon",
+              "en": "bon"
+            },
+            {
+              "id": "moyen",
+              "file": "gaming/ping/rest-moyen.png",
+              "fr": "moyen",
+              "en": "moyen"
+            },
+            {
+              "id": "mauvais",
+              "file": "gaming/ping/rest-mauvais.png",
+              "fr": "mauvais",
+              "en": "mauvais"
+            }
+          ],
+          "animations": [
+            {
+              "id": "degrader",
+              "from": "bon",
+              "to": "moyen",
+              "file": "gaming/ping/degrader.gif",
+              "duration_ms": 720,
+              "frames": 15
+            },
+            {
+              "id": "effondrer",
+              "from": "moyen",
+              "to": "mauvais",
+              "file": "gaming/ping/effondrer.gif",
+              "duration_ms": 720,
+              "frames": 15
+            },
+            {
+              "id": "retablir",
+              "from": "mauvais",
+              "to": "bon",
+              "file": "gaming/ping/retablir.gif",
+              "duration_ms": 720,
+              "frames": 15
+            }
+          ],
+          "keywords_fr": [
+            "gaming",
+            "Ping / latence",
+            "bon",
+            "moyen",
+            "mauvais"
+          ],
+          "keywords_en": [
+            "Gaming",
+            "ping",
+            "bon",
+            "moyen",
+            "mauvais"
+          ]
+        },
+        {
+          "id": "record",
+          "label_fr": "Enregistrement (Game Bar)",
+          "label_en": "record",
+          "states": [
+            {
+              "id": "arret",
+              "file": "gaming/record/rest-arret.png",
+              "fr": "arret",
+              "en": "arret"
+            },
+            {
+              "id": "enregistre",
+              "file": "gaming/record/rest-enregistre.png",
+              "fr": "enregistre",
+              "en": "enregistre"
+            }
+          ],
+          "animations": [
+            {
+              "id": "demarrer",
+              "from": "arret",
+              "to": "enregistre",
+              "file": "gaming/record/demarrer.gif",
+              "duration_ms": 400,
+              "frames": 8
+            },
+            {
+              "id": "arreter",
+              "from": "enregistre",
+              "to": "arret",
+              "file": "gaming/record/arreter.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "gaming",
+            "Enregistrement (Game Bar)",
+            "arret",
+            "enregistre"
+          ],
+          "keywords_en": [
+            "Gaming",
+            "record",
+            "arret",
+            "enregistre"
+          ]
+        },
+        {
+          "id": "capture",
+          "label_fr": "Capture d'écran",
+          "label_en": "capture",
+          "states": [
+            {
+              "id": "repos",
+              "file": "gaming/capture/rest-repos.png",
+              "fr": "repos",
+              "en": "repos"
+            }
+          ],
+          "animations": [
+            {
+              "id": "capturer",
+              "from": "repos",
+              "to": "repos",
+              "file": "gaming/capture/capturer.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "gaming",
+            "Capture d'écran",
+            "repos"
+          ],
+          "keywords_en": [
+            "Gaming",
+            "capture",
+            "repos"
+          ]
+        },
+        {
+          "id": "trophy",
+          "label_fr": "Succès débloqué",
+          "label_en": "trophy",
+          "states": [
+            {
+              "id": "verrouille",
+              "file": "gaming/trophy/rest-verrouille.png",
+              "fr": "verrouille",
+              "en": "verrouille"
+            },
+            {
+              "id": "debloque",
+              "file": "gaming/trophy/rest-debloque.png",
+              "fr": "debloque",
+              "en": "debloque"
+            }
+          ],
+          "animations": [
+            {
+              "id": "debloquer",
+              "from": "verrouille",
+              "to": "debloque",
+              "file": "gaming/trophy/debloquer.gif",
+              "duration_ms": 440,
+              "frames": 11
+            }
+          ],
+          "keywords_fr": [
+            "gaming",
+            "Succès débloqué",
+            "verrouille",
+            "debloque"
+          ],
+          "keywords_en": [
+            "Gaming",
+            "trophy",
+            "verrouille",
+            "debloque"
+          ]
+        },
+        {
+          "id": "status",
+          "label_fr": "Statut en ligne",
+          "label_en": "status",
+          "states": [
+            {
+              "id": "en-ligne",
+              "file": "gaming/status/rest-en-ligne.png",
+              "fr": "en_ligne",
+              "en": "en ligne"
+            },
+            {
+              "id": "absent",
+              "file": "gaming/status/rest-absent.png",
+              "fr": "absent",
+              "en": "absent"
+            },
+            {
+              "id": "dnd",
+              "file": "gaming/status/rest-dnd.png",
+              "fr": "dnd",
+              "en": "dnd"
+            }
+          ],
+          "animations": [
+            {
+              "id": "absent",
+              "from": "en-ligne",
+              "to": "absent",
+              "file": "gaming/status/absent.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "dnd",
+              "from": "absent",
+              "to": "dnd",
+              "file": "gaming/status/dnd.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "retour",
+              "from": "dnd",
+              "to": "en-ligne",
+              "file": "gaming/status/retour.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "gaming",
+            "Statut en ligne",
+            "en_ligne",
+            "absent",
+            "dnd"
+          ],
+          "keywords_en": [
+            "Gaming",
+            "status",
+            "en ligne",
+            "absent",
+            "dnd"
+          ]
+        },
+        {
+          "id": "ptt",
+          "label_fr": "Chat vocal (push-to-talk)",
+          "label_en": "ptt",
+          "states": [
+            {
+              "id": "muet",
+              "file": "gaming/ptt/rest-muet.png",
+              "fr": "muet",
+              "en": "muet"
+            },
+            {
+              "id": "parle",
+              "file": "gaming/ptt/rest-parle.png",
+              "fr": "parle",
+              "en": "parle"
+            }
+          ],
+          "animations": [
+            {
+              "id": "parler",
+              "from": "muet",
+              "to": "parle",
+              "file": "gaming/ptt/parler.gif",
+              "duration_ms": 800,
+              "frames": 14
+            },
+            {
+              "id": "relacher",
+              "from": "parle",
+              "to": "muet",
+              "file": "gaming/ptt/relacher.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "gaming",
+            "Chat vocal (push-to-talk)",
+            "muet",
+            "parle"
+          ],
+          "keywords_en": [
+            "Gaming",
+            "ptt",
+            "muet",
+            "parle"
+          ]
+        },
+        {
+          "id": "overlay",
+          "label_fr": "Overlay",
+          "label_en": "overlay",
+          "states": [
+            {
+              "id": "off",
+              "file": "gaming/overlay/rest-off.png",
+              "fr": "off",
+              "en": "off"
+            },
+            {
+              "id": "on",
+              "file": "gaming/overlay/rest-on.png",
+              "fr": "on",
+              "en": "on"
+            }
+          ],
+          "animations": [
+            {
+              "id": "afficher",
+              "from": "off",
+              "to": "on",
+              "file": "gaming/overlay/afficher.gif",
+              "duration_ms": 400,
+              "frames": 9
+            },
+            {
+              "id": "masquer",
+              "from": "on",
+              "to": "off",
+              "file": "gaming/overlay/masquer.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "gaming",
+            "Overlay",
+            "off",
+            "on"
+          ],
+          "keywords_en": [
+            "Gaming",
+            "overlay",
+            "off",
+            "on"
+          ]
+        },
+        {
+          "id": "rgb",
+          "label_fr": "Profil RGB",
+          "label_en": "rgb",
+          "states": [
+            {
+              "id": "p1",
+              "file": "gaming/rgb/rest-p1.png",
+              "fr": "p1",
+              "en": "p1"
+            },
+            {
+              "id": "p2",
+              "file": "gaming/rgb/rest-p2.png",
+              "fr": "p2",
+              "en": "p2"
+            },
+            {
+              "id": "p3",
+              "file": "gaming/rgb/rest-p3.png",
+              "fr": "p3",
+              "en": "p3"
+            }
+          ],
+          "animations": [
+            {
+              "id": "p1-vers-p2",
+              "from": "p1",
+              "to": "p2",
+              "file": "gaming/rgb/p1-vers-p2.gif",
+              "duration_ms": 520,
+              "frames": 13
+            },
+            {
+              "id": "p2-vers-p3",
+              "from": "p2",
+              "to": "p3",
+              "file": "gaming/rgb/p2-vers-p3.gif",
+              "duration_ms": 520,
+              "frames": 13
+            },
+            {
+              "id": "p3-vers-p1",
+              "from": "p3",
+              "to": "p1",
+              "file": "gaming/rgb/p3-vers-p1.gif",
+              "duration_ms": 520,
+              "frames": 13
+            }
+          ],
+          "keywords_fr": [
+            "gaming",
+            "Profil RGB",
+            "p1",
+            "p2",
+            "p3"
+          ],
+          "keywords_en": [
+            "Gaming",
+            "rgb",
+            "p1",
+            "p2",
+            "p3"
+          ]
+        },
+        {
+          "id": "crosshair",
+          "label_fr": "Viseur (crosshair)",
+          "label_en": "crosshair",
+          "states": [
+            {
+              "id": "libre",
+              "file": "gaming/crosshair/rest-libre.png",
+              "fr": "libre",
+              "en": "libre"
+            },
+            {
+              "id": "verrouille",
+              "file": "gaming/crosshair/rest-verrouille.png",
+              "fr": "verrouille",
+              "en": "verrouille"
+            }
+          ],
+          "animations": [
+            {
+              "id": "verrouiller",
+              "from": "libre",
+              "to": "verrouille",
+              "file": "gaming/crosshair/verrouiller.gif",
+              "duration_ms": 400,
+              "frames": 9
+            },
+            {
+              "id": "liberer",
+              "from": "verrouille",
+              "to": "libre",
+              "file": "gaming/crosshair/liberer.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "gaming",
+            "Viseur (crosshair)",
+            "libre",
+            "verrouille"
+          ],
+          "keywords_en": [
+            "Gaming",
+            "crosshair",
+            "libre",
+            "verrouille"
+          ]
+        },
+        {
+          "id": "victory",
+          "label_fr": "Victoire",
+          "label_en": "victory",
+          "states": [
+            {
+              "id": "partie",
+              "file": "gaming/victory/rest-partie.png",
+              "fr": "partie",
+              "en": "partie"
+            },
+            {
+              "id": "victoire",
+              "file": "gaming/victory/rest-victoire.png",
+              "fr": "victoire",
+              "en": "victoire"
+            }
+          ],
+          "animations": [
+            {
+              "id": "gagner",
+              "from": "partie",
+              "to": "victoire",
+              "file": "gaming/victory/gagner.gif",
+              "duration_ms": 440,
+              "frames": 11
+            }
+          ],
+          "keywords_fr": [
+            "gaming",
+            "Victoire",
+            "partie",
+            "victoire"
+          ],
+          "keywords_en": [
+            "Gaming",
+            "victory",
+            "partie",
+            "victoire"
+          ]
+        },
+        {
+          "id": "endgame",
+          "label_fr": "Fin de partie",
+          "label_en": "endgame",
+          "states": [
+            {
+              "id": "en-cours",
+              "file": "gaming/endgame/rest-en-cours.png",
+              "fr": "en_cours",
+              "en": "en cours"
+            },
+            {
+              "id": "terminee",
+              "file": "gaming/endgame/rest-terminee.png",
+              "fr": "terminee",
+              "en": "terminee"
+            }
+          ],
+          "animations": [
+            {
+              "id": "terminer",
+              "from": "en-cours",
+              "to": "terminee",
+              "file": "gaming/endgame/terminer.gif",
+              "duration_ms": 400,
+              "frames": 9
+            },
+            {
+              "id": "rejouer",
+              "from": "terminee",
+              "to": "en-cours",
+              "file": "gaming/endgame/rejouer.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "gaming",
+            "Fin de partie",
+            "en_cours",
+            "terminee"
+          ],
+          "keywords_en": [
+            "Gaming",
+            "endgame",
+            "en cours",
+            "terminee"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "comms",
+      "label_fr": "Communication",
+      "label_en": "Communication",
+      "icons": [
+        {
+          "id": "call",
+          "label_fr": "Appel (entrant / décroché / raccroché)",
+          "label_en": "call",
+          "states": [
+            {
+              "id": "libre",
+              "file": "comms/call/rest-libre.png",
+              "fr": "libre",
+              "en": "libre"
+            },
+            {
+              "id": "entrant",
+              "file": "comms/call/rest-entrant.png",
+              "fr": "entrant",
+              "en": "entrant"
+            },
+            {
+              "id": "en-appel",
+              "file": "comms/call/rest-en-appel.png",
+              "fr": "en_appel",
+              "en": "en appel"
+            }
+          ],
+          "animations": [
+            {
+              "id": "sonner",
+              "from": "libre",
+              "to": "entrant",
+              "file": "comms/call/sonner.gif",
+              "duration_ms": 440,
+              "frames": 10
+            },
+            {
+              "id": "decrocher",
+              "from": "entrant",
+              "to": "en-appel",
+              "file": "comms/call/decrocher.gif",
+              "duration_ms": 400,
+              "frames": 10
+            },
+            {
+              "id": "raccrocher",
+              "from": "en-appel",
+              "to": "libre",
+              "file": "comms/call/raccrocher.gif",
+              "duration_ms": 520,
+              "frames": 11
+            }
+          ],
+          "keywords_fr": [
+            "comms",
+            "Appel (entrant / décroché / raccroché)",
+            "libre",
+            "entrant",
+            "en_appel"
+          ],
+          "keywords_en": [
+            "Communication",
+            "call",
+            "libre",
+            "entrant",
+            "en appel"
+          ]
+        },
+        {
+          "id": "camera",
+          "label_fr": "Visio — caméra",
+          "label_en": "camera",
+          "states": [
+            {
+              "id": "on",
+              "file": "comms/camera/rest-on.png",
+              "fr": "on",
+              "en": "on"
+            },
+            {
+              "id": "off",
+              "file": "comms/camera/rest-off.png",
+              "fr": "off",
+              "en": "off"
+            }
+          ],
+          "animations": [
+            {
+              "id": "couper",
+              "from": "on",
+              "to": "off",
+              "file": "comms/camera/couper.gif",
+              "duration_ms": 400,
+              "frames": 10
+            },
+            {
+              "id": "allumer",
+              "from": "off",
+              "to": "on",
+              "file": "comms/camera/allumer.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "comms",
+            "Visio — caméra",
+            "on",
+            "off"
+          ],
+          "keywords_en": [
+            "Communication",
+            "camera",
+            "on",
+            "off"
+          ]
+        },
+        {
+          "id": "share",
+          "label_fr": "Partage d'écran",
+          "label_en": "share",
+          "states": [
+            {
+              "id": "off",
+              "file": "comms/share/rest-off.png",
+              "fr": "off",
+              "en": "off"
+            },
+            {
+              "id": "on",
+              "file": "comms/share/rest-on.png",
+              "fr": "on",
+              "en": "on"
+            }
+          ],
+          "animations": [
+            {
+              "id": "partager",
+              "from": "off",
+              "to": "on",
+              "file": "comms/share/partager.gif",
+              "duration_ms": 400,
+              "frames": 9
+            },
+            {
+              "id": "arreter",
+              "from": "on",
+              "to": "off",
+              "file": "comms/share/arreter.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "comms",
+            "Partage d'écran",
+            "off",
+            "on"
+          ],
+          "keywords_en": [
+            "Communication",
+            "share",
+            "off",
+            "on"
+          ]
+        },
+        {
+          "id": "hand",
+          "label_fr": "Lever la main",
+          "label_en": "hand",
+          "states": [
+            {
+              "id": "baissee",
+              "file": "comms/hand/rest-baissee.png",
+              "fr": "baissee",
+              "en": "baissee"
+            },
+            {
+              "id": "levee",
+              "file": "comms/hand/rest-levee.png",
+              "fr": "levee",
+              "en": "levee"
+            }
+          ],
+          "animations": [
+            {
+              "id": "lever",
+              "from": "baissee",
+              "to": "levee",
+              "file": "comms/hand/lever.gif",
+              "duration_ms": 440,
+              "frames": 11
+            },
+            {
+              "id": "baisser",
+              "from": "levee",
+              "to": "baissee",
+              "file": "comms/hand/baisser.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "comms",
+            "Lever la main",
+            "baissee",
+            "levee"
+          ],
+          "keywords_en": [
+            "Communication",
+            "hand",
+            "baissee",
+            "levee"
+          ]
+        },
+        {
+          "id": "micmute",
+          "label_fr": "Micro muet (Teams / Zoom)",
+          "label_en": "micmute",
+          "states": [
+            {
+              "id": "actif",
+              "file": "comms/micmute/rest-actif.png",
+              "fr": "actif",
+              "en": "actif"
+            },
+            {
+              "id": "muet",
+              "file": "comms/micmute/rest-muet.png",
+              "fr": "muet",
+              "en": "muet"
+            }
+          ],
+          "animations": [
+            {
+              "id": "couper",
+              "from": "actif",
+              "to": "muet",
+              "file": "comms/micmute/couper.gif",
+              "duration_ms": 400,
+              "frames": 10
+            },
+            {
+              "id": "reactiver",
+              "from": "muet",
+              "to": "actif",
+              "file": "comms/micmute/reactiver.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "comms",
+            "Micro muet (Teams / Zoom)",
+            "actif",
+            "muet"
+          ],
+          "keywords_en": [
+            "Communication",
+            "micmute",
+            "actif",
+            "muet"
+          ]
+        },
+        {
+          "id": "mail",
+          "label_fr": "Mail",
+          "label_en": "mail",
+          "states": [
+            {
+              "id": "lu",
+              "file": "comms/mail/rest-lu.png",
+              "fr": "lu",
+              "en": "lu"
+            },
+            {
+              "id": "nouveau",
+              "file": "comms/mail/rest-nouveau.png",
+              "fr": "nouveau",
+              "en": "nouveau"
+            },
+            {
+              "id": "envoye",
+              "file": "comms/mail/rest-envoye.png",
+              "fr": "envoye",
+              "en": "envoye"
+            }
+          ],
+          "animations": [
+            {
+              "id": "recevoir",
+              "from": "lu",
+              "to": "nouveau",
+              "file": "comms/mail/recevoir.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "lire",
+              "from": "nouveau",
+              "to": "lu",
+              "file": "comms/mail/lire.gif",
+              "duration_ms": 320,
+              "frames": 8
+            },
+            {
+              "id": "envoyer",
+              "from": "lu",
+              "to": "envoye",
+              "file": "comms/mail/envoyer.gif",
+              "duration_ms": 440,
+              "frames": 11
+            }
+          ],
+          "keywords_fr": [
+            "comms",
+            "Mail",
+            "lu",
+            "nouveau",
+            "envoye"
+          ],
+          "keywords_en": [
+            "Communication",
+            "mail",
+            "lu",
+            "nouveau",
+            "envoye"
+          ]
+        },
+        {
+          "id": "chat",
+          "label_fr": "Message / chat (non lus)",
+          "label_en": "chat",
+          "states": [
+            {
+              "id": "aucun",
+              "file": "comms/chat/rest-aucun.png",
+              "fr": "aucun",
+              "en": "aucun"
+            },
+            {
+              "id": "trois",
+              "file": "comms/chat/rest-trois.png",
+              "fr": "trois",
+              "en": "trois"
+            },
+            {
+              "id": "douze",
+              "file": "comms/chat/rest-douze.png",
+              "fr": "douze",
+              "en": "douze"
+            }
+          ],
+          "animations": [
+            {
+              "id": "recevoir",
+              "from": "aucun",
+              "to": "trois",
+              "file": "comms/chat/recevoir.gif",
+              "duration_ms": 440,
+              "frames": 9
+            },
+            {
+              "id": "compteur",
+              "from": "trois",
+              "to": "douze",
+              "file": "comms/chat/compteur.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "tout-lire",
+              "from": "douze",
+              "to": "aucun",
+              "file": "comms/chat/tout-lire.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "comms",
+            "Message / chat (non lus)",
+            "aucun",
+            "trois",
+            "douze"
+          ],
+          "keywords_en": [
+            "Communication",
+            "chat",
+            "aucun",
+            "trois",
+            "douze"
+          ]
+        },
+        {
+          "id": "bell",
+          "label_fr": "Notification",
+          "label_en": "bell",
+          "states": [
+            {
+              "id": "repos",
+              "file": "comms/bell/rest-repos.png",
+              "fr": "repos",
+              "en": "repos"
+            },
+            {
+              "id": "notif",
+              "file": "comms/bell/rest-notif.png",
+              "fr": "notif",
+              "en": "notif"
+            },
+            {
+              "id": "silence",
+              "file": "comms/bell/rest-silence.png",
+              "fr": "silence",
+              "en": "silence"
+            }
+          ],
+          "animations": [
+            {
+              "id": "sonner",
+              "from": "repos",
+              "to": "notif",
+              "file": "comms/bell/sonner.gif",
+              "duration_ms": 520,
+              "frames": 13
+            },
+            {
+              "id": "lire",
+              "from": "notif",
+              "to": "repos",
+              "file": "comms/bell/lire.gif",
+              "duration_ms": 320,
+              "frames": 8
+            },
+            {
+              "id": "silencer",
+              "from": "repos",
+              "to": "silence",
+              "file": "comms/bell/silencer.gif",
+              "duration_ms": 400,
+              "frames": 9
+            },
+            {
+              "id": "reactiver",
+              "from": "silence",
+              "to": "repos",
+              "file": "comms/bell/reactiver.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "comms",
+            "Notification",
+            "repos",
+            "notif",
+            "silence"
+          ],
+          "keywords_en": [
+            "Communication",
+            "bell",
+            "repos",
+            "notif",
+            "silence"
+          ]
+        },
+        {
+          "id": "calendar",
+          "label_fr": "Calendrier (réunion imminente)",
+          "label_en": "calendar",
+          "states": [
+            {
+              "id": "agenda",
+              "file": "comms/calendar/rest-agenda.png",
+              "fr": "agenda",
+              "en": "agenda"
+            },
+            {
+              "id": "imminent",
+              "file": "comms/calendar/rest-imminent.png",
+              "fr": "imminent",
+              "en": "imminent"
+            }
+          ],
+          "animations": [
+            {
+              "id": "rappel",
+              "from": "agenda",
+              "to": "imminent",
+              "file": "comms/calendar/rappel.gif",
+              "duration_ms": 1320,
+              "frames": 17
+            },
+            {
+              "id": "passee",
+              "from": "imminent",
+              "to": "agenda",
+              "file": "comms/calendar/passee.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "comms",
+            "Calendrier (réunion imminente)",
+            "agenda",
+            "imminent"
+          ],
+          "keywords_en": [
+            "Communication",
+            "calendar",
+            "agenda",
+            "imminent"
+          ]
+        },
+        {
+          "id": "presence",
+          "label_fr": "Statut (disponible / occupé / absent)",
+          "label_en": "presence",
+          "states": [
+            {
+              "id": "disponible",
+              "file": "comms/presence/rest-disponible.png",
+              "fr": "disponible",
+              "en": "disponible"
+            },
+            {
+              "id": "occupe",
+              "file": "comms/presence/rest-occupe.png",
+              "fr": "occupe",
+              "en": "occupe"
+            },
+            {
+              "id": "absent",
+              "file": "comms/presence/rest-absent.png",
+              "fr": "absent",
+              "en": "absent"
+            }
+          ],
+          "animations": [
+            {
+              "id": "occuper",
+              "from": "disponible",
+              "to": "occupe",
+              "file": "comms/presence/occuper.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "absenter",
+              "from": "occupe",
+              "to": "absent",
+              "file": "comms/presence/absenter.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "revenir",
+              "from": "absent",
+              "to": "disponible",
+              "file": "comms/presence/revenir.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "comms",
+            "Statut (disponible / occupé / absent)",
+            "disponible",
+            "occupe",
+            "absent"
+          ],
+          "keywords_en": [
+            "Communication",
+            "presence",
+            "disponible",
+            "occupe",
+            "absent"
+          ]
+        },
+        {
+          "id": "meetrec",
+          "label_fr": "Enregistrement de réunion",
+          "label_en": "meetrec",
+          "states": [
+            {
+              "id": "arret",
+              "file": "comms/meetrec/rest-arret.png",
+              "fr": "arret",
+              "en": "arret"
+            },
+            {
+              "id": "enregistre",
+              "file": "comms/meetrec/rest-enregistre.png",
+              "fr": "enregistre",
+              "en": "enregistre"
+            },
+            {
+              "id": "pause",
+              "file": "comms/meetrec/rest-pause.png",
+              "fr": "pause",
+              "en": "pause"
+            }
+          ],
+          "animations": [
+            {
+              "id": "demarrer",
+              "from": "arret",
+              "to": "enregistre",
+              "file": "comms/meetrec/demarrer.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "pause",
+              "from": "enregistre",
+              "to": "pause",
+              "file": "comms/meetrec/pause.gif",
+              "duration_ms": 320,
+              "frames": 8
+            },
+            {
+              "id": "reprendre",
+              "from": "pause",
+              "to": "enregistre",
+              "file": "comms/meetrec/reprendre.gif",
+              "duration_ms": 320,
+              "frames": 8
+            },
+            {
+              "id": "arreter",
+              "from": "enregistre",
+              "to": "arret",
+              "file": "comms/meetrec/arreter.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "comms",
+            "Enregistrement de réunion",
+            "arret",
+            "enregistre",
+            "pause"
+          ],
+          "keywords_en": [
+            "Communication",
+            "meetrec",
+            "arret",
+            "enregistre",
+            "pause"
+          ]
+        },
+        {
+          "id": "reaction",
+          "label_fr": "Réaction (pouce / cœur)",
+          "label_en": "reaction",
+          "states": [
+            {
+              "id": "neutre",
+              "file": "comms/reaction/rest-neutre.png",
+              "fr": "neutre",
+              "en": "neutre"
+            }
+          ],
+          "animations": [
+            {
+              "id": "pouce",
+              "from": "neutre",
+              "to": "neutre",
+              "file": "comms/reaction/pouce.gif",
+              "duration_ms": 740,
+              "frames": 11
+            },
+            {
+              "id": "coeur",
+              "from": "neutre",
+              "to": "neutre",
+              "file": "comms/reaction/coeur.gif",
+              "duration_ms": 740,
+              "frames": 11
+            }
+          ],
+          "keywords_fr": [
+            "comms",
+            "Réaction (pouce / cœur)",
+            "neutre"
+          ],
+          "keywords_en": [
+            "Communication",
+            "reaction",
+            "neutre"
+          ]
+        },
+        {
+          "id": "translate",
+          "label_fr": "Traduction",
+          "label_en": "translate",
+          "states": [
+            {
+              "id": "off",
+              "file": "comms/translate/rest-off.png",
+              "fr": "off",
+              "en": "off"
+            },
+            {
+              "id": "on",
+              "file": "comms/translate/rest-on.png",
+              "fr": "on",
+              "en": "on"
+            }
+          ],
+          "animations": [
+            {
+              "id": "activer",
+              "from": "off",
+              "to": "on",
+              "file": "comms/translate/activer.gif",
+              "duration_ms": 400,
+              "frames": 9
+            },
+            {
+              "id": "desactiver",
+              "from": "on",
+              "to": "off",
+              "file": "comms/translate/desactiver.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "comms",
+            "Traduction",
+            "off",
+            "on"
+          ],
+          "keywords_en": [
+            "Communication",
+            "translate",
+            "off",
+            "on"
+          ]
+        },
+        {
+          "id": "captions",
+          "label_fr": "Sous-titres",
+          "label_en": "captions",
+          "states": [
+            {
+              "id": "off",
+              "file": "comms/captions/rest-off.png",
+              "fr": "off",
+              "en": "off"
+            },
+            {
+              "id": "on",
+              "file": "comms/captions/rest-on.png",
+              "fr": "on",
+              "en": "on"
+            }
+          ],
+          "animations": [
+            {
+              "id": "activer",
+              "from": "off",
+              "to": "on",
+              "file": "comms/captions/activer.gif",
+              "duration_ms": 400,
+              "frames": 9
+            },
+            {
+              "id": "desactiver",
+              "from": "on",
+              "to": "off",
+              "file": "comms/captions/desactiver.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "comms",
+            "Sous-titres",
+            "off",
+            "on"
+          ],
+          "keywords_en": [
+            "Communication",
+            "captions",
+            "off",
+            "on"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "creative",
+      "label_fr": "Création",
+      "label_en": "Creative",
+      "icons": [
+        {
+          "id": "terminal",
+          "label_fr": "Terminal",
+          "label_en": "terminal",
+          "states": [
+            {
+              "id": "repos",
+              "file": "creative/terminal/rest-repos.png",
+              "fr": "repos",
+              "en": "repos"
+            },
+            {
+              "id": "succes",
+              "file": "creative/terminal/rest-succes.png",
+              "fr": "succes",
+              "en": "succes"
+            },
+            {
+              "id": "echec",
+              "file": "creative/terminal/rest-echec.png",
+              "fr": "echec",
+              "en": "echec"
+            }
+          ],
+          "animations": [
+            {
+              "id": "lancer",
+              "from": "repos",
+              "to": "succes",
+              "file": "creative/terminal/lancer.gif",
+              "duration_ms": 1320,
+              "frames": 21
+            },
+            {
+              "id": "lancer-echec",
+              "from": "repos",
+              "to": "echec",
+              "file": "creative/terminal/lancer-echec.gif",
+              "duration_ms": 1320,
+              "frames": 21
+            },
+            {
+              "id": "effacer",
+              "from": "succes",
+              "to": "repos",
+              "file": "creative/terminal/effacer.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "echec",
+              "from": "succes",
+              "to": "echec",
+              "file": "creative/terminal/echec.gif",
+              "duration_ms": 480,
+              "frames": 12
+            }
+          ],
+          "keywords_fr": [
+            "creative",
+            "Terminal",
+            "repos",
+            "succes",
+            "echec"
+          ],
+          "keywords_en": [
+            "Creative",
+            "terminal",
+            "repos",
+            "succes",
+            "echec"
+          ]
+        },
+        {
+          "id": "git-commit",
+          "label_fr": "Git — commit",
+          "label_en": "git commit",
+          "states": [
+            {
+              "id": "avant",
+              "file": "creative/git-commit/rest-avant.png",
+              "fr": "avant",
+              "en": "avant"
+            },
+            {
+              "id": "commit",
+              "file": "creative/git-commit/rest-commit.png",
+              "fr": "commit",
+              "en": "commit"
+            }
+          ],
+          "animations": [
+            {
+              "id": "commit",
+              "from": "avant",
+              "to": "commit",
+              "file": "creative/git-commit/commit.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "annuler",
+              "from": "commit",
+              "to": "avant",
+              "file": "creative/git-commit/annuler.gif",
+              "duration_ms": 320,
+              "frames": 8
+            }
+          ],
+          "keywords_fr": [
+            "creative",
+            "Git — commit",
+            "avant",
+            "commit"
+          ],
+          "keywords_en": [
+            "Creative",
+            "git commit",
+            "avant",
+            "commit"
+          ]
+        },
+        {
+          "id": "git-push",
+          "label_fr": "Git — push",
+          "label_en": "git push",
+          "states": [
+            {
+              "id": "local",
+              "file": "creative/git-push/rest-local.png",
+              "fr": "local",
+              "en": "local"
+            },
+            {
+              "id": "pousse",
+              "file": "creative/git-push/rest-pousse.png",
+              "fr": "pousse",
+              "en": "pousse"
+            }
+          ],
+          "animations": [
+            {
+              "id": "pousser",
+              "from": "local",
+              "to": "pousse",
+              "file": "creative/git-push/pousser.gif",
+              "duration_ms": 1400,
+              "frames": 23
+            },
+            {
+              "id": "reinit",
+              "from": "pousse",
+              "to": "local",
+              "file": "creative/git-push/reinit.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "creative",
+            "Git — push",
+            "local",
+            "pousse"
+          ],
+          "keywords_en": [
+            "Creative",
+            "git push",
+            "local",
+            "pousse"
+          ]
+        },
+        {
+          "id": "git-pull",
+          "label_fr": "Git — pull",
+          "label_en": "git pull",
+          "states": [
+            {
+              "id": "local",
+              "file": "creative/git-pull/rest-local.png",
+              "fr": "local",
+              "en": "local"
+            },
+            {
+              "id": "tire",
+              "file": "creative/git-pull/rest-tire.png",
+              "fr": "tire",
+              "en": "tire"
+            }
+          ],
+          "animations": [
+            {
+              "id": "tirer",
+              "from": "local",
+              "to": "tire",
+              "file": "creative/git-pull/tirer.gif",
+              "duration_ms": 1400,
+              "frames": 23
+            },
+            {
+              "id": "reinit",
+              "from": "tire",
+              "to": "local",
+              "file": "creative/git-pull/reinit.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "creative",
+            "Git — pull",
+            "local",
+            "tire"
+          ],
+          "keywords_en": [
+            "Creative",
+            "git pull",
+            "local",
+            "tire"
+          ]
+        },
+        {
+          "id": "build",
+          "label_fr": "Build / compilation",
+          "label_en": "build",
+          "states": [
+            {
+              "id": "repos",
+              "file": "creative/build/rest-repos.png",
+              "fr": "repos",
+              "en": "repos"
+            },
+            {
+              "id": "reussi",
+              "file": "creative/build/rest-reussi.png",
+              "fr": "reussi",
+              "en": "reussi"
+            },
+            {
+              "id": "echoue",
+              "file": "creative/build/rest-echoue.png",
+              "fr": "echoue",
+              "en": "echoue"
+            }
+          ],
+          "animations": [
+            {
+              "id": "construire",
+              "from": "repos",
+              "to": "reussi",
+              "file": "creative/build/construire.gif",
+              "duration_ms": 1400,
+              "frames": 23
+            },
+            {
+              "id": "construire-echec",
+              "from": "repos",
+              "to": "echoue",
+              "file": "creative/build/construire-echec.gif",
+              "duration_ms": 1400,
+              "frames": 23
+            }
+          ],
+          "keywords_fr": [
+            "creative",
+            "Build / compilation",
+            "repos",
+            "reussi",
+            "echoue"
+          ],
+          "keywords_en": [
+            "Creative",
+            "build",
+            "repos",
+            "reussi",
+            "echoue"
+          ]
+        },
+        {
+          "id": "server",
+          "label_fr": "Serveur local",
+          "label_en": "server",
+          "states": [
+            {
+              "id": "arrete",
+              "file": "creative/server/rest-arrete.png",
+              "fr": "arrete",
+              "en": "arrete"
+            },
+            {
+              "id": "demarre",
+              "file": "creative/server/rest-demarre.png",
+              "fr": "demarre",
+              "en": "demarre"
+            },
+            {
+              "id": "erreur",
+              "file": "creative/server/rest-erreur.png",
+              "fr": "erreur",
+              "en": "erreur"
+            }
+          ],
+          "animations": [
+            {
+              "id": "demarrer",
+              "from": "arrete",
+              "to": "demarre",
+              "file": "creative/server/demarrer.gif",
+              "duration_ms": 440,
+              "frames": 10
+            },
+            {
+              "id": "arreter",
+              "from": "demarre",
+              "to": "arrete",
+              "file": "creative/server/arreter.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "planter",
+              "from": "demarre",
+              "to": "erreur",
+              "file": "creative/server/planter.gif",
+              "duration_ms": 480,
+              "frames": 11
+            }
+          ],
+          "keywords_fr": [
+            "creative",
+            "Serveur local",
+            "arrete",
+            "demarre",
+            "erreur"
+          ],
+          "keywords_en": [
+            "Creative",
+            "server",
+            "arrete",
+            "demarre",
+            "erreur"
+          ]
+        },
+        {
+          "id": "deploy",
+          "label_fr": "Déploiement",
+          "label_en": "deploy",
+          "states": [
+            {
+              "id": "pret",
+              "file": "creative/deploy/rest-pret.png",
+              "fr": "pret",
+              "en": "pret"
+            },
+            {
+              "id": "deploye",
+              "file": "creative/deploy/rest-deploye.png",
+              "fr": "deploye",
+              "en": "deploye"
+            }
+          ],
+          "animations": [
+            {
+              "id": "deployer",
+              "from": "pret",
+              "to": "deploye",
+              "file": "creative/deploy/deployer.gif",
+              "duration_ms": 1400,
+              "frames": 23
+            },
+            {
+              "id": "reinit",
+              "from": "deploye",
+              "to": "pret",
+              "file": "creative/deploy/reinit.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "creative",
+            "Déploiement",
+            "pret",
+            "deploye"
+          ],
+          "keywords_en": [
+            "Creative",
+            "deploy",
+            "pret",
+            "deploye"
+          ]
+        },
+        {
+          "id": "breakpoint",
+          "label_fr": "Débogueur — point d'arrêt",
+          "label_en": "breakpoint",
+          "states": [
+            {
+              "id": "aucun",
+              "file": "creative/breakpoint/rest-aucun.png",
+              "fr": "aucun",
+              "en": "aucun"
+            },
+            {
+              "id": "pose",
+              "file": "creative/breakpoint/rest-pose.png",
+              "fr": "pose",
+              "en": "pose"
+            },
+            {
+              "id": "atteint",
+              "file": "creative/breakpoint/rest-atteint.png",
+              "fr": "atteint",
+              "en": "atteint"
+            }
+          ],
+          "animations": [
+            {
+              "id": "poser",
+              "from": "aucun",
+              "to": "pose",
+              "file": "creative/breakpoint/poser.gif",
+              "duration_ms": 320,
+              "frames": 7
+            },
+            {
+              "id": "atteindre",
+              "from": "pose",
+              "to": "atteint",
+              "file": "creative/breakpoint/atteindre.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "retirer",
+              "from": "atteint",
+              "to": "aucun",
+              "file": "creative/breakpoint/retirer.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "creative",
+            "Débogueur — point d'arrêt",
+            "aucun",
+            "pose",
+            "atteint"
+          ],
+          "keywords_en": [
+            "Creative",
+            "breakpoint",
+            "aucun",
+            "pose",
+            "atteint"
+          ]
+        },
+        {
+          "id": "debug-pause",
+          "label_fr": "Débogueur — pause/reprise",
+          "label_en": "debug pause",
+          "states": [
+            {
+              "id": "execution",
+              "file": "creative/debug-pause/rest-execution.png",
+              "fr": "execution",
+              "en": "execution"
+            },
+            {
+              "id": "pause",
+              "file": "creative/debug-pause/rest-pause.png",
+              "fr": "pause",
+              "en": "pause"
+            }
+          ],
+          "animations": [
+            {
+              "id": "pause",
+              "from": "execution",
+              "to": "pause",
+              "file": "creative/debug-pause/pause.gif",
+              "duration_ms": 360,
+              "frames": 8
+            },
+            {
+              "id": "reprise",
+              "from": "pause",
+              "to": "execution",
+              "file": "creative/debug-pause/reprise.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "creative",
+            "Débogueur — pause/reprise",
+            "execution",
+            "pause"
+          ],
+          "keywords_en": [
+            "Creative",
+            "debug pause",
+            "execution",
+            "pause"
+          ]
+        },
+        {
+          "id": "editor",
+          "label_fr": "Éditeur de code",
+          "label_en": "editor",
+          "states": [
+            {
+              "id": "vide",
+              "file": "creative/editor/rest-vide.png",
+              "fr": "vide",
+              "en": "vide"
+            },
+            {
+              "id": "code",
+              "file": "creative/editor/rest-code.png",
+              "fr": "code",
+              "en": "code"
+            }
+          ],
+          "animations": [
+            {
+              "id": "ecrire",
+              "from": "vide",
+              "to": "code",
+              "file": "creative/editor/ecrire.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "effacer",
+              "from": "code",
+              "to": "vide",
+              "file": "creative/editor/effacer.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "creative",
+            "Éditeur de code",
+            "vide",
+            "code"
+          ],
+          "keywords_en": [
+            "Creative",
+            "editor",
+            "vide",
+            "code"
+          ]
+        },
+        {
+          "id": "layers",
+          "label_fr": "Calques",
+          "label_en": "layers",
+          "states": [
+            {
+              "id": "un",
+              "file": "creative/layers/rest-un.png",
+              "fr": "un",
+              "en": "un"
+            },
+            {
+              "id": "trois",
+              "file": "creative/layers/rest-trois.png",
+              "fr": "trois",
+              "en": "trois"
+            }
+          ],
+          "animations": [
+            {
+              "id": "ajouter",
+              "from": "un",
+              "to": "trois",
+              "file": "creative/layers/ajouter.gif",
+              "duration_ms": 400,
+              "frames": 9
+            },
+            {
+              "id": "fusionner",
+              "from": "trois",
+              "to": "un",
+              "file": "creative/layers/fusionner.gif",
+              "duration_ms": 400,
+              "frames": 10
+            }
+          ],
+          "keywords_fr": [
+            "creative",
+            "Calques",
+            "un",
+            "trois"
+          ],
+          "keywords_en": [
+            "Creative",
+            "layers",
+            "un",
+            "trois"
+          ]
+        },
+        {
+          "id": "undo-redo",
+          "label_fr": "Annuler / rétablir",
+          "label_en": "undo redo",
+          "states": [
+            {
+              "id": "annuler",
+              "file": "creative/undo-redo/rest-annuler.png",
+              "fr": "annuler",
+              "en": "annuler"
+            },
+            {
+              "id": "retablir",
+              "file": "creative/undo-redo/rest-retablir.png",
+              "fr": "retablir",
+              "en": "retablir"
+            }
+          ],
+          "animations": [
+            {
+              "id": "annule",
+              "from": "annuler",
+              "to": "retablir",
+              "file": "creative/undo-redo/annule.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "retablit",
+              "from": "retablir",
+              "to": "annuler",
+              "file": "creative/undo-redo/retablit.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "creative",
+            "Annuler / rétablir",
+            "annuler",
+            "retablir"
+          ],
+          "keywords_en": [
+            "Creative",
+            "undo redo",
+            "annuler",
+            "retablir"
+          ]
+        },
+        {
+          "id": "render",
+          "label_fr": "Rendu vidéo",
+          "label_en": "render",
+          "states": [
+            {
+              "id": "attente",
+              "file": "creative/render/rest-attente.png",
+              "fr": "attente",
+              "en": "attente"
+            },
+            {
+              "id": "termine",
+              "file": "creative/render/rest-termine.png",
+              "fr": "termine",
+              "en": "termine"
+            }
+          ],
+          "animations": [
+            {
+              "id": "rendre",
+              "from": "attente",
+              "to": "termine",
+              "file": "creative/render/rendre.gif",
+              "duration_ms": 1000,
+              "frames": 20
+            },
+            {
+              "id": "raz",
+              "from": "termine",
+              "to": "attente",
+              "file": "creative/render/raz.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "creative",
+            "Rendu vidéo",
+            "attente",
+            "termine"
+          ],
+          "keywords_en": [
+            "Creative",
+            "render",
+            "attente",
+            "termine"
+          ]
+        },
+        {
+          "id": "export",
+          "label_fr": "Export",
+          "label_en": "export",
+          "states": [
+            {
+              "id": "pret",
+              "file": "creative/export/rest-pret.png",
+              "fr": "pret",
+              "en": "pret"
+            },
+            {
+              "id": "exporte",
+              "file": "creative/export/rest-exporte.png",
+              "fr": "exporte",
+              "en": "exporte"
+            }
+          ],
+          "animations": [
+            {
+              "id": "exporter",
+              "from": "pret",
+              "to": "exporte",
+              "file": "creative/export/exporter.gif",
+              "duration_ms": 1100,
+              "frames": 20
+            },
+            {
+              "id": "reinit",
+              "from": "exporte",
+              "to": "pret",
+              "file": "creative/export/reinit.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "creative",
+            "Export",
+            "pret",
+            "exporte"
+          ],
+          "keywords_en": [
+            "Creative",
+            "export",
+            "pret",
+            "exporte"
+          ]
+        },
+        {
+          "id": "eyedropper",
+          "label_fr": "Pipette couleur",
+          "label_en": "eyedropper",
+          "states": [
+            {
+              "id": "vide",
+              "file": "creative/eyedropper/rest-vide.png",
+              "fr": "vide",
+              "en": "vide"
+            },
+            {
+              "id": "choisie",
+              "file": "creative/eyedropper/rest-choisie.png",
+              "fr": "choisie",
+              "en": "choisie"
+            }
+          ],
+          "animations": [
+            {
+              "id": "choisir",
+              "from": "vide",
+              "to": "choisie",
+              "file": "creative/eyedropper/choisir.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "lacher",
+              "from": "choisie",
+              "to": "vide",
+              "file": "creative/eyedropper/lacher.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "creative",
+            "Pipette couleur",
+            "vide",
+            "choisie"
+          ],
+          "keywords_en": [
+            "Creative",
+            "eyedropper",
+            "vide",
+            "choisie"
+          ]
+        },
+        {
+          "id": "ruler-grid",
+          "label_fr": "Règle / grille",
+          "label_en": "ruler grid",
+          "states": [
+            {
+              "id": "regle",
+              "file": "creative/ruler-grid/rest-regle.png",
+              "fr": "regle",
+              "en": "regle"
+            },
+            {
+              "id": "grille",
+              "file": "creative/ruler-grid/rest-grille.png",
+              "fr": "grille",
+              "en": "grille"
+            }
+          ],
+          "animations": [
+            {
+              "id": "grille-on",
+              "from": "regle",
+              "to": "grille",
+              "file": "creative/ruler-grid/grille-on.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "grille-off",
+              "from": "grille",
+              "to": "regle",
+              "file": "creative/ruler-grid/grille-off.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "creative",
+            "Règle / grille",
+            "regle",
+            "grille"
+          ],
+          "keywords_en": [
+            "Creative",
+            "ruler grid",
+            "regle",
+            "grille"
+          ]
+        },
+        {
+          "id": "palette",
+          "label_fr": "Palette",
+          "label_en": "palette",
+          "states": [
+            {
+              "id": "repos",
+              "file": "creative/palette/rest-repos.png",
+              "fr": "repos",
+              "en": "repos"
+            },
+            {
+              "id": "choisie",
+              "file": "creative/palette/rest-choisie.png",
+              "fr": "choisie",
+              "en": "choisie"
+            }
+          ],
+          "animations": [
+            {
+              "id": "choisir",
+              "from": "repos",
+              "to": "choisie",
+              "file": "creative/palette/choisir.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "deselectionner",
+              "from": "choisie",
+              "to": "repos",
+              "file": "creative/palette/deselectionner.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "creative",
+            "Palette",
+            "repos",
+            "choisie"
+          ],
+          "keywords_en": [
+            "Creative",
+            "palette",
+            "repos",
+            "choisie"
+          ]
+        },
+        {
+          "id": "timeline",
+          "label_fr": "Timeline — marqueur",
+          "label_en": "timeline",
+          "states": [
+            {
+              "id": "debut",
+              "file": "creative/timeline/rest-debut.png",
+              "fr": "debut",
+              "en": "debut"
+            },
+            {
+              "id": "milieu",
+              "file": "creative/timeline/rest-milieu.png",
+              "fr": "milieu",
+              "en": "milieu"
+            },
+            {
+              "id": "marque",
+              "file": "creative/timeline/rest-marque.png",
+              "fr": "marque",
+              "en": "marque"
+            }
+          ],
+          "animations": [
+            {
+              "id": "deplacer",
+              "from": "debut",
+              "to": "milieu",
+              "file": "creative/timeline/deplacer.gif",
+              "duration_ms": 400,
+              "frames": 10
+            },
+            {
+              "id": "marquer",
+              "from": "milieu",
+              "to": "marque",
+              "file": "creative/timeline/marquer.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "effacer",
+              "from": "marque",
+              "to": "milieu",
+              "file": "creative/timeline/effacer.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "creative",
+            "Timeline — marqueur",
+            "debut",
+            "milieu",
+            "marque"
+          ],
+          "keywords_en": [
+            "Creative",
+            "timeline",
+            "debut",
+            "milieu",
+            "marque"
+          ]
+        },
+        {
+          "id": "save",
+          "label_fr": "Sauvegarde",
+          "label_en": "save",
+          "states": [
+            {
+              "id": "modifie",
+              "file": "creative/save/rest-modifie.png",
+              "fr": "modifie",
+              "en": "modifie"
+            },
+            {
+              "id": "enregistre",
+              "file": "creative/save/rest-enregistre.png",
+              "fr": "enregistre",
+              "en": "enregistre"
+            }
+          ],
+          "animations": [
+            {
+              "id": "enregistrer",
+              "from": "modifie",
+              "to": "enregistre",
+              "file": "creative/save/enregistrer.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "modifier",
+              "from": "enregistre",
+              "to": "modifie",
+              "file": "creative/save/modifier.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "creative",
+            "Sauvegarde",
+            "modifie",
+            "enregistre"
+          ],
+          "keywords_en": [
+            "Creative",
+            "save",
+            "modifie",
+            "enregistre"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "audio",
+      "label_fr": "Audio",
+      "label_en": "Audio",
+      "icons": [
+        {
+          "id": "output-switch",
+          "label_fr": "Bascule sortie audio : cinq périphériques",
+          "label_en": "output switch",
+          "states": [
+            {
+              "id": "headphones",
+              "file": "audio/output-switch/rest-headphones.png",
+              "fr": "headphones",
+              "en": "headphones"
+            },
+            {
+              "id": "speakers",
+              "file": "audio/output-switch/rest-speakers.png",
+              "fr": "speakers",
+              "en": "speakers"
+            },
+            {
+              "id": "hdmi",
+              "file": "audio/output-switch/rest-hdmi.png",
+              "fr": "hdmi",
+              "en": "hdmi"
+            },
+            {
+              "id": "bluetooth",
+              "file": "audio/output-switch/rest-bluetooth.png",
+              "fr": "bluetooth",
+              "en": "bluetooth"
+            },
+            {
+              "id": "soundbar",
+              "file": "audio/output-switch/rest-soundbar.png",
+              "fr": "soundbar",
+              "en": "soundbar"
+            }
+          ],
+          "animations": [
+            {
+              "id": "to-speakers",
+              "from": "headphones",
+              "to": "speakers",
+              "file": "audio/output-switch/to-speakers.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "to-headphones",
+              "from": "speakers",
+              "to": "headphones",
+              "file": "audio/output-switch/to-headphones.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "to-hdmi",
+              "from": "speakers",
+              "to": "hdmi",
+              "file": "audio/output-switch/to-hdmi.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "hdmi-to-speakers",
+              "from": "hdmi",
+              "to": "speakers",
+              "file": "audio/output-switch/hdmi-to-speakers.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "to-bluetooth",
+              "from": "headphones",
+              "to": "bluetooth",
+              "file": "audio/output-switch/to-bluetooth.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "bluetooth-to-headphones",
+              "from": "bluetooth",
+              "to": "headphones",
+              "file": "audio/output-switch/bluetooth-to-headphones.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "to-soundbar",
+              "from": "hdmi",
+              "to": "soundbar",
+              "file": "audio/output-switch/to-soundbar.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "soundbar-to-hdmi",
+              "from": "soundbar",
+              "to": "hdmi",
+              "file": "audio/output-switch/soundbar-to-hdmi.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "cycle-headphones",
+              "from": "headphones",
+              "to": "speakers",
+              "file": "audio/output-switch/cycle-headphones.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "cycle-speakers",
+              "from": "speakers",
+              "to": "hdmi",
+              "file": "audio/output-switch/cycle-speakers.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "cycle-hdmi",
+              "from": "hdmi",
+              "to": "bluetooth",
+              "file": "audio/output-switch/cycle-hdmi.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "cycle-bluetooth",
+              "from": "bluetooth",
+              "to": "soundbar",
+              "file": "audio/output-switch/cycle-bluetooth.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "cycle-soundbar",
+              "from": "soundbar",
+              "to": "headphones",
+              "file": "audio/output-switch/cycle-soundbar.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "audio",
+            "Bascule sortie audio : cinq périphériques",
+            "headphones",
+            "speakers",
+            "hdmi",
+            "bluetooth",
+            "soundbar"
+          ],
+          "keywords_en": [
+            "Audio",
+            "output switch",
+            "headphones",
+            "speakers",
+            "hdmi",
+            "bluetooth",
+            "soundbar"
+          ]
+        },
+        {
+          "id": "output-headphones",
+          "label_fr": "Sortie : headphones",
+          "label_en": "output headphones",
+          "states": [
+            {
+              "id": "disponible",
+              "file": "audio/output-headphones/rest-disponible.png",
+              "fr": "disponible",
+              "en": "disponible"
+            },
+            {
+              "id": "selectionne",
+              "file": "audio/output-headphones/rest-selectionne.png",
+              "fr": "sélectionné",
+              "en": "selectionne"
+            }
+          ],
+          "animations": [
+            {
+              "id": "select",
+              "from": "disponible",
+              "to": "selectionne",
+              "file": "audio/output-headphones/select.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "deselect",
+              "from": "selectionne",
+              "to": "disponible",
+              "file": "audio/output-headphones/deselect.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "audio",
+            "Sortie : headphones",
+            "disponible",
+            "sélectionné"
+          ],
+          "keywords_en": [
+            "Audio",
+            "output headphones",
+            "disponible",
+            "selectionne"
+          ]
+        },
+        {
+          "id": "output-speakers",
+          "label_fr": "Sortie : speakers",
+          "label_en": "output speakers",
+          "states": [
+            {
+              "id": "disponible",
+              "file": "audio/output-speakers/rest-disponible.png",
+              "fr": "disponible",
+              "en": "disponible"
+            },
+            {
+              "id": "selectionne",
+              "file": "audio/output-speakers/rest-selectionne.png",
+              "fr": "sélectionné",
+              "en": "selectionne"
+            }
+          ],
+          "animations": [
+            {
+              "id": "select",
+              "from": "disponible",
+              "to": "selectionne",
+              "file": "audio/output-speakers/select.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "deselect",
+              "from": "selectionne",
+              "to": "disponible",
+              "file": "audio/output-speakers/deselect.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "audio",
+            "Sortie : speakers",
+            "disponible",
+            "sélectionné"
+          ],
+          "keywords_en": [
+            "Audio",
+            "output speakers",
+            "disponible",
+            "selectionne"
+          ]
+        },
+        {
+          "id": "output-hdmi",
+          "label_fr": "Sortie : hdmi",
+          "label_en": "output hdmi",
+          "states": [
+            {
+              "id": "disponible",
+              "file": "audio/output-hdmi/rest-disponible.png",
+              "fr": "disponible",
+              "en": "disponible"
+            },
+            {
+              "id": "selectionne",
+              "file": "audio/output-hdmi/rest-selectionne.png",
+              "fr": "sélectionné",
+              "en": "selectionne"
+            }
+          ],
+          "animations": [
+            {
+              "id": "select",
+              "from": "disponible",
+              "to": "selectionne",
+              "file": "audio/output-hdmi/select.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "deselect",
+              "from": "selectionne",
+              "to": "disponible",
+              "file": "audio/output-hdmi/deselect.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "audio",
+            "Sortie : hdmi",
+            "disponible",
+            "sélectionné"
+          ],
+          "keywords_en": [
+            "Audio",
+            "output hdmi",
+            "disponible",
+            "selectionne"
+          ]
+        },
+        {
+          "id": "output-bluetooth",
+          "label_fr": "Sortie : bluetooth",
+          "label_en": "output bluetooth",
+          "states": [
+            {
+              "id": "disponible",
+              "file": "audio/output-bluetooth/rest-disponible.png",
+              "fr": "disponible",
+              "en": "disponible"
+            },
+            {
+              "id": "selectionne",
+              "file": "audio/output-bluetooth/rest-selectionne.png",
+              "fr": "sélectionné",
+              "en": "selectionne"
+            }
+          ],
+          "animations": [
+            {
+              "id": "select",
+              "from": "disponible",
+              "to": "selectionne",
+              "file": "audio/output-bluetooth/select.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "deselect",
+              "from": "selectionne",
+              "to": "disponible",
+              "file": "audio/output-bluetooth/deselect.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "audio",
+            "Sortie : bluetooth",
+            "disponible",
+            "sélectionné"
+          ],
+          "keywords_en": [
+            "Audio",
+            "output bluetooth",
+            "disponible",
+            "selectionne"
+          ]
+        },
+        {
+          "id": "output-soundbar",
+          "label_fr": "Sortie : soundbar",
+          "label_en": "output soundbar",
+          "states": [
+            {
+              "id": "disponible",
+              "file": "audio/output-soundbar/rest-disponible.png",
+              "fr": "disponible",
+              "en": "disponible"
+            },
+            {
+              "id": "selectionne",
+              "file": "audio/output-soundbar/rest-selectionne.png",
+              "fr": "sélectionné",
+              "en": "selectionne"
+            }
+          ],
+          "animations": [
+            {
+              "id": "select",
+              "from": "disponible",
+              "to": "selectionne",
+              "file": "audio/output-soundbar/select.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "deselect",
+              "from": "selectionne",
+              "to": "disponible",
+              "file": "audio/output-soundbar/deselect.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "audio",
+            "Sortie : soundbar",
+            "disponible",
+            "sélectionné"
+          ],
+          "keywords_en": [
+            "Audio",
+            "output soundbar",
+            "disponible",
+            "selectionne"
+          ]
+        },
+        {
+          "id": "input-switch",
+          "label_fr": "Entrée : micro casque ↔ USB/studio",
+          "label_en": "input switch",
+          "states": [
+            {
+              "id": "casque",
+              "file": "audio/input-switch/rest-casque.png",
+              "fr": "casque",
+              "en": "casque"
+            },
+            {
+              "id": "usb-studio",
+              "file": "audio/input-switch/rest-usb-studio.png",
+              "fr": "usb-studio",
+              "en": "usb studio"
+            }
+          ],
+          "animations": [
+            {
+              "id": "to-studio",
+              "from": "casque",
+              "to": "usb-studio",
+              "file": "audio/input-switch/to-studio.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "to-headset",
+              "from": "usb-studio",
+              "to": "casque",
+              "file": "audio/input-switch/to-headset.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "audio",
+            "Entrée : micro casque ↔ USB/studio",
+            "casque",
+            "usb-studio"
+          ],
+          "keywords_en": [
+            "Audio",
+            "input switch",
+            "casque",
+            "usb studio"
+          ]
+        },
+        {
+          "id": "disconnected",
+          "label_fr": "Périphérique déconnecté / indisponible",
+          "label_en": "disconnected",
+          "states": [
+            {
+              "id": "connecte",
+              "file": "audio/disconnected/rest-connecte.png",
+              "fr": "connecté",
+              "en": "connecte"
+            },
+            {
+              "id": "indisponible",
+              "file": "audio/disconnected/rest-indisponible.png",
+              "fr": "indisponible",
+              "en": "indisponible"
+            }
+          ],
+          "animations": [
+            {
+              "id": "lost",
+              "from": "connecte",
+              "to": "indisponible",
+              "file": "audio/disconnected/lost.gif",
+              "duration_ms": 440,
+              "frames": 7
+            },
+            {
+              "id": "restored",
+              "from": "indisponible",
+              "to": "connecte",
+              "file": "audio/disconnected/restored.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "audio",
+            "Périphérique déconnecté / indisponible",
+            "connecté",
+            "indisponible"
+          ],
+          "keywords_en": [
+            "Audio",
+            "disconnected",
+            "connecte",
+            "indisponible"
+          ]
+        },
+        {
+          "id": "app-generic-ring",
+          "label_fr": "Volume application : generic / anneau",
+          "label_en": "app generic ring",
+          "states": [
+            {
+              "id": "0",
+              "file": "audio/app-generic-ring/rest-0.png",
+              "fr": "0",
+              "en": "0"
+            },
+            {
+              "id": "25",
+              "file": "audio/app-generic-ring/rest-25.png",
+              "fr": "25",
+              "en": "25"
+            },
+            {
+              "id": "50",
+              "file": "audio/app-generic-ring/rest-50.png",
+              "fr": "50",
+              "en": "50"
+            },
+            {
+              "id": "75",
+              "file": "audio/app-generic-ring/rest-75.png",
+              "fr": "75",
+              "en": "75"
+            },
+            {
+              "id": "100",
+              "file": "audio/app-generic-ring/rest-100.png",
+              "fr": "100",
+              "en": "100"
+            },
+            {
+              "id": "muet",
+              "file": "audio/app-generic-ring/rest-muet.png",
+              "fr": "muet",
+              "en": "muet"
+            }
+          ],
+          "animations": [
+            {
+              "id": "raise",
+              "from": "25",
+              "to": "75",
+              "file": "audio/app-generic-ring/raise.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "lower",
+              "from": "75",
+              "to": "25",
+              "file": "audio/app-generic-ring/lower.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "mute",
+              "from": "50",
+              "to": "muet",
+              "file": "audio/app-generic-ring/mute.gif",
+              "duration_ms": 360,
+              "frames": 8
+            },
+            {
+              "id": "unmute",
+              "from": "muet",
+              "to": "50",
+              "file": "audio/app-generic-ring/unmute.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "from-zero",
+              "from": "0",
+              "to": "25",
+              "file": "audio/app-generic-ring/from-zero.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "to-max",
+              "from": "75",
+              "to": "100",
+              "file": "audio/app-generic-ring/to-max.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "audio",
+            "Volume application : generic / anneau",
+            "0",
+            "25",
+            "50",
+            "75",
+            "100",
+            "muet"
+          ],
+          "keywords_en": [
+            "Audio",
+            "app generic ring",
+            "0",
+            "25",
+            "50",
+            "75",
+            "100",
+            "muet"
+          ]
+        },
+        {
+          "id": "app-generic-bar",
+          "label_fr": "Volume application : generic / barre",
+          "label_en": "app generic bar",
+          "states": [
+            {
+              "id": "0",
+              "file": "audio/app-generic-bar/rest-0.png",
+              "fr": "0",
+              "en": "0"
+            },
+            {
+              "id": "25",
+              "file": "audio/app-generic-bar/rest-25.png",
+              "fr": "25",
+              "en": "25"
+            },
+            {
+              "id": "50",
+              "file": "audio/app-generic-bar/rest-50.png",
+              "fr": "50",
+              "en": "50"
+            },
+            {
+              "id": "75",
+              "file": "audio/app-generic-bar/rest-75.png",
+              "fr": "75",
+              "en": "75"
+            },
+            {
+              "id": "100",
+              "file": "audio/app-generic-bar/rest-100.png",
+              "fr": "100",
+              "en": "100"
+            },
+            {
+              "id": "muet",
+              "file": "audio/app-generic-bar/rest-muet.png",
+              "fr": "muet",
+              "en": "muet"
+            }
+          ],
+          "animations": [
+            {
+              "id": "raise",
+              "from": "25",
+              "to": "75",
+              "file": "audio/app-generic-bar/raise.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "lower",
+              "from": "75",
+              "to": "25",
+              "file": "audio/app-generic-bar/lower.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "mute",
+              "from": "50",
+              "to": "muet",
+              "file": "audio/app-generic-bar/mute.gif",
+              "duration_ms": 360,
+              "frames": 8
+            },
+            {
+              "id": "unmute",
+              "from": "muet",
+              "to": "50",
+              "file": "audio/app-generic-bar/unmute.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "from-zero",
+              "from": "0",
+              "to": "25",
+              "file": "audio/app-generic-bar/from-zero.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "to-max",
+              "from": "75",
+              "to": "100",
+              "file": "audio/app-generic-bar/to-max.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "audio",
+            "Volume application : generic / barre",
+            "0",
+            "25",
+            "50",
+            "75",
+            "100",
+            "muet"
+          ],
+          "keywords_en": [
+            "Audio",
+            "app generic bar",
+            "0",
+            "25",
+            "50",
+            "75",
+            "100",
+            "muet"
+          ]
+        },
+        {
+          "id": "app-browser-ring",
+          "label_fr": "Volume application : browser / anneau",
+          "label_en": "app browser ring",
+          "states": [
+            {
+              "id": "0",
+              "file": "audio/app-browser-ring/rest-0.png",
+              "fr": "0",
+              "en": "0"
+            },
+            {
+              "id": "25",
+              "file": "audio/app-browser-ring/rest-25.png",
+              "fr": "25",
+              "en": "25"
+            },
+            {
+              "id": "50",
+              "file": "audio/app-browser-ring/rest-50.png",
+              "fr": "50",
+              "en": "50"
+            },
+            {
+              "id": "75",
+              "file": "audio/app-browser-ring/rest-75.png",
+              "fr": "75",
+              "en": "75"
+            },
+            {
+              "id": "100",
+              "file": "audio/app-browser-ring/rest-100.png",
+              "fr": "100",
+              "en": "100"
+            },
+            {
+              "id": "muet",
+              "file": "audio/app-browser-ring/rest-muet.png",
+              "fr": "muet",
+              "en": "muet"
+            }
+          ],
+          "animations": [
+            {
+              "id": "raise",
+              "from": "25",
+              "to": "75",
+              "file": "audio/app-browser-ring/raise.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "lower",
+              "from": "75",
+              "to": "25",
+              "file": "audio/app-browser-ring/lower.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "mute",
+              "from": "50",
+              "to": "muet",
+              "file": "audio/app-browser-ring/mute.gif",
+              "duration_ms": 360,
+              "frames": 8
+            },
+            {
+              "id": "unmute",
+              "from": "muet",
+              "to": "50",
+              "file": "audio/app-browser-ring/unmute.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "from-zero",
+              "from": "0",
+              "to": "25",
+              "file": "audio/app-browser-ring/from-zero.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "to-max",
+              "from": "75",
+              "to": "100",
+              "file": "audio/app-browser-ring/to-max.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "audio",
+            "Volume application : browser / anneau",
+            "0",
+            "25",
+            "50",
+            "75",
+            "100",
+            "muet"
+          ],
+          "keywords_en": [
+            "Audio",
+            "app browser ring",
+            "0",
+            "25",
+            "50",
+            "75",
+            "100",
+            "muet"
+          ]
+        },
+        {
+          "id": "app-game-ring",
+          "label_fr": "Volume application : game / anneau",
+          "label_en": "app game ring",
+          "states": [
+            {
+              "id": "0",
+              "file": "audio/app-game-ring/rest-0.png",
+              "fr": "0",
+              "en": "0"
+            },
+            {
+              "id": "25",
+              "file": "audio/app-game-ring/rest-25.png",
+              "fr": "25",
+              "en": "25"
+            },
+            {
+              "id": "50",
+              "file": "audio/app-game-ring/rest-50.png",
+              "fr": "50",
+              "en": "50"
+            },
+            {
+              "id": "75",
+              "file": "audio/app-game-ring/rest-75.png",
+              "fr": "75",
+              "en": "75"
+            },
+            {
+              "id": "100",
+              "file": "audio/app-game-ring/rest-100.png",
+              "fr": "100",
+              "en": "100"
+            },
+            {
+              "id": "muet",
+              "file": "audio/app-game-ring/rest-muet.png",
+              "fr": "muet",
+              "en": "muet"
+            }
+          ],
+          "animations": [
+            {
+              "id": "raise",
+              "from": "25",
+              "to": "75",
+              "file": "audio/app-game-ring/raise.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "lower",
+              "from": "75",
+              "to": "25",
+              "file": "audio/app-game-ring/lower.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "mute",
+              "from": "50",
+              "to": "muet",
+              "file": "audio/app-game-ring/mute.gif",
+              "duration_ms": 360,
+              "frames": 8
+            },
+            {
+              "id": "unmute",
+              "from": "muet",
+              "to": "50",
+              "file": "audio/app-game-ring/unmute.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "from-zero",
+              "from": "0",
+              "to": "25",
+              "file": "audio/app-game-ring/from-zero.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "to-max",
+              "from": "75",
+              "to": "100",
+              "file": "audio/app-game-ring/to-max.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "audio",
+            "Volume application : game / anneau",
+            "0",
+            "25",
+            "50",
+            "75",
+            "100",
+            "muet"
+          ],
+          "keywords_en": [
+            "Audio",
+            "app game ring",
+            "0",
+            "25",
+            "50",
+            "75",
+            "100",
+            "muet"
+          ]
+        },
+        {
+          "id": "app-voice-ring",
+          "label_fr": "Volume application : voice / anneau",
+          "label_en": "app voice ring",
+          "states": [
+            {
+              "id": "0",
+              "file": "audio/app-voice-ring/rest-0.png",
+              "fr": "0",
+              "en": "0"
+            },
+            {
+              "id": "25",
+              "file": "audio/app-voice-ring/rest-25.png",
+              "fr": "25",
+              "en": "25"
+            },
+            {
+              "id": "50",
+              "file": "audio/app-voice-ring/rest-50.png",
+              "fr": "50",
+              "en": "50"
+            },
+            {
+              "id": "75",
+              "file": "audio/app-voice-ring/rest-75.png",
+              "fr": "75",
+              "en": "75"
+            },
+            {
+              "id": "100",
+              "file": "audio/app-voice-ring/rest-100.png",
+              "fr": "100",
+              "en": "100"
+            },
+            {
+              "id": "muet",
+              "file": "audio/app-voice-ring/rest-muet.png",
+              "fr": "muet",
+              "en": "muet"
+            }
+          ],
+          "animations": [
+            {
+              "id": "raise",
+              "from": "25",
+              "to": "75",
+              "file": "audio/app-voice-ring/raise.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "lower",
+              "from": "75",
+              "to": "25",
+              "file": "audio/app-voice-ring/lower.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "mute",
+              "from": "50",
+              "to": "muet",
+              "file": "audio/app-voice-ring/mute.gif",
+              "duration_ms": 360,
+              "frames": 8
+            },
+            {
+              "id": "unmute",
+              "from": "muet",
+              "to": "50",
+              "file": "audio/app-voice-ring/unmute.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "from-zero",
+              "from": "0",
+              "to": "25",
+              "file": "audio/app-voice-ring/from-zero.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "to-max",
+              "from": "75",
+              "to": "100",
+              "file": "audio/app-voice-ring/to-max.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "audio",
+            "Volume application : voice / anneau",
+            "0",
+            "25",
+            "50",
+            "75",
+            "100",
+            "muet"
+          ],
+          "keywords_en": [
+            "Audio",
+            "app voice ring",
+            "0",
+            "25",
+            "50",
+            "75",
+            "100",
+            "muet"
+          ]
+        },
+        {
+          "id": "app-music-ring",
+          "label_fr": "Volume application : music / anneau",
+          "label_en": "app music ring",
+          "states": [
+            {
+              "id": "0",
+              "file": "audio/app-music-ring/rest-0.png",
+              "fr": "0",
+              "en": "0"
+            },
+            {
+              "id": "25",
+              "file": "audio/app-music-ring/rest-25.png",
+              "fr": "25",
+              "en": "25"
+            },
+            {
+              "id": "50",
+              "file": "audio/app-music-ring/rest-50.png",
+              "fr": "50",
+              "en": "50"
+            },
+            {
+              "id": "75",
+              "file": "audio/app-music-ring/rest-75.png",
+              "fr": "75",
+              "en": "75"
+            },
+            {
+              "id": "100",
+              "file": "audio/app-music-ring/rest-100.png",
+              "fr": "100",
+              "en": "100"
+            },
+            {
+              "id": "muet",
+              "file": "audio/app-music-ring/rest-muet.png",
+              "fr": "muet",
+              "en": "muet"
+            }
+          ],
+          "animations": [
+            {
+              "id": "raise",
+              "from": "25",
+              "to": "75",
+              "file": "audio/app-music-ring/raise.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "lower",
+              "from": "75",
+              "to": "25",
+              "file": "audio/app-music-ring/lower.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "mute",
+              "from": "50",
+              "to": "muet",
+              "file": "audio/app-music-ring/mute.gif",
+              "duration_ms": 360,
+              "frames": 8
+            },
+            {
+              "id": "unmute",
+              "from": "muet",
+              "to": "50",
+              "file": "audio/app-music-ring/unmute.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "from-zero",
+              "from": "0",
+              "to": "25",
+              "file": "audio/app-music-ring/from-zero.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "to-max",
+              "from": "75",
+              "to": "100",
+              "file": "audio/app-music-ring/to-max.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "audio",
+            "Volume application : music / anneau",
+            "0",
+            "25",
+            "50",
+            "75",
+            "100",
+            "muet"
+          ],
+          "keywords_en": [
+            "Audio",
+            "app music ring",
+            "0",
+            "25",
+            "50",
+            "75",
+            "100",
+            "muet"
+          ]
+        },
+        {
+          "id": "master-speaker-ring",
+          "label_fr": "Volume général / anneau",
+          "label_en": "master speaker ring",
+          "states": [
+            {
+              "id": "0",
+              "file": "audio/master-speaker-ring/rest-0.png",
+              "fr": "0",
+              "en": "0"
+            },
+            {
+              "id": "25",
+              "file": "audio/master-speaker-ring/rest-25.png",
+              "fr": "25",
+              "en": "25"
+            },
+            {
+              "id": "50",
+              "file": "audio/master-speaker-ring/rest-50.png",
+              "fr": "50",
+              "en": "50"
+            },
+            {
+              "id": "75",
+              "file": "audio/master-speaker-ring/rest-75.png",
+              "fr": "75",
+              "en": "75"
+            },
+            {
+              "id": "100",
+              "file": "audio/master-speaker-ring/rest-100.png",
+              "fr": "100",
+              "en": "100"
+            },
+            {
+              "id": "muet",
+              "file": "audio/master-speaker-ring/rest-muet.png",
+              "fr": "muet",
+              "en": "muet"
+            }
+          ],
+          "animations": [
+            {
+              "id": "raise",
+              "from": "25",
+              "to": "75",
+              "file": "audio/master-speaker-ring/raise.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "lower",
+              "from": "75",
+              "to": "25",
+              "file": "audio/master-speaker-ring/lower.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "mute",
+              "from": "50",
+              "to": "muet",
+              "file": "audio/master-speaker-ring/mute.gif",
+              "duration_ms": 360,
+              "frames": 8
+            },
+            {
+              "id": "unmute",
+              "from": "muet",
+              "to": "50",
+              "file": "audio/master-speaker-ring/unmute.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "from-zero",
+              "from": "0",
+              "to": "25",
+              "file": "audio/master-speaker-ring/from-zero.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "to-max",
+              "from": "75",
+              "to": "100",
+              "file": "audio/master-speaker-ring/to-max.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "audio",
+            "Volume général / anneau",
+            "0",
+            "25",
+            "50",
+            "75",
+            "100",
+            "muet"
+          ],
+          "keywords_en": [
+            "Audio",
+            "master speaker ring",
+            "0",
+            "25",
+            "50",
+            "75",
+            "100",
+            "muet"
+          ]
+        },
+        {
+          "id": "master-speaker-bar",
+          "label_fr": "Volume général / barre",
+          "label_en": "master speaker bar",
+          "states": [
+            {
+              "id": "0",
+              "file": "audio/master-speaker-bar/rest-0.png",
+              "fr": "0",
+              "en": "0"
+            },
+            {
+              "id": "25",
+              "file": "audio/master-speaker-bar/rest-25.png",
+              "fr": "25",
+              "en": "25"
+            },
+            {
+              "id": "50",
+              "file": "audio/master-speaker-bar/rest-50.png",
+              "fr": "50",
+              "en": "50"
+            },
+            {
+              "id": "75",
+              "file": "audio/master-speaker-bar/rest-75.png",
+              "fr": "75",
+              "en": "75"
+            },
+            {
+              "id": "100",
+              "file": "audio/master-speaker-bar/rest-100.png",
+              "fr": "100",
+              "en": "100"
+            },
+            {
+              "id": "muet",
+              "file": "audio/master-speaker-bar/rest-muet.png",
+              "fr": "muet",
+              "en": "muet"
+            }
+          ],
+          "animations": [
+            {
+              "id": "raise",
+              "from": "25",
+              "to": "75",
+              "file": "audio/master-speaker-bar/raise.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "lower",
+              "from": "75",
+              "to": "25",
+              "file": "audio/master-speaker-bar/lower.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "mute",
+              "from": "50",
+              "to": "muet",
+              "file": "audio/master-speaker-bar/mute.gif",
+              "duration_ms": 360,
+              "frames": 8
+            },
+            {
+              "id": "unmute",
+              "from": "muet",
+              "to": "50",
+              "file": "audio/master-speaker-bar/unmute.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "from-zero",
+              "from": "0",
+              "to": "25",
+              "file": "audio/master-speaker-bar/from-zero.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "to-max",
+              "from": "75",
+              "to": "100",
+              "file": "audio/master-speaker-bar/to-max.gif",
+              "duration_ms": 360,
+              "frames": 9
+            }
+          ],
+          "keywords_fr": [
+            "audio",
+            "Volume général / barre",
+            "0",
+            "25",
+            "50",
+            "75",
+            "100",
+            "muet"
+          ],
+          "keywords_en": [
+            "Audio",
+            "master speaker bar",
+            "0",
+            "25",
+            "50",
+            "75",
+            "100",
+            "muet"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lights",
+      "label_fr": "Lumières",
+      "label_en": "Lights",
+      "icons": [
+        {
+          "id": "ampoule",
+          "label_fr": "Ampoule connectée",
+          "label_en": "ampoule",
+          "states": [
+            {
+              "id": "eteinte",
+              "file": "lights/ampoule/rest-eteinte.png",
+              "fr": "eteinte",
+              "en": "eteinte"
+            },
+            {
+              "id": "chaud-25",
+              "file": "lights/ampoule/rest-chaud-25.png",
+              "fr": "chaud-25",
+              "en": "chaud 25"
+            },
+            {
+              "id": "chaud-60",
+              "file": "lights/ampoule/rest-chaud-60.png",
+              "fr": "chaud-60",
+              "en": "chaud 60"
+            },
+            {
+              "id": "chaud-80",
+              "file": "lights/ampoule/rest-chaud-80.png",
+              "fr": "chaud-80",
+              "en": "chaud 80"
+            },
+            {
+              "id": "chaud-100",
+              "file": "lights/ampoule/rest-chaud-100.png",
+              "fr": "chaud-100",
+              "en": "chaud 100"
+            },
+            {
+              "id": "bleu-60",
+              "file": "lights/ampoule/rest-bleu-60.png",
+              "fr": "bleu-60",
+              "en": "bleu 60"
+            },
+            {
+              "id": "injoignable",
+              "file": "lights/ampoule/rest-injoignable.png",
+              "fr": "injoignable",
+              "en": "injoignable"
+            },
+            {
+              "id": "chaud-30",
+              "file": "lights/ampoule/rest-chaud-30.png",
+              "fr": "chaud-30",
+              "en": "chaud 30"
+            }
+          ],
+          "animations": [
+            {
+              "id": "allumer",
+              "from": "eteinte",
+              "to": "chaud-80",
+              "file": "lights/ampoule/allumer.gif",
+              "duration_ms": 520,
+              "frames": 13
+            },
+            {
+              "id": "eteindre",
+              "from": "chaud-80",
+              "to": "eteinte",
+              "file": "lights/ampoule/eteindre.gif",
+              "duration_ms": 440,
+              "frames": 11
+            },
+            {
+              "id": "ajuster",
+              "from": "chaud-25",
+              "to": "chaud-80",
+              "file": "lights/ampoule/ajuster.gif",
+              "duration_ms": 760,
+              "frames": 18
+            },
+            {
+              "id": "couleur",
+              "from": "chaud-60",
+              "to": "bleu-60",
+              "file": "lights/ampoule/couleur.gif",
+              "duration_ms": 440,
+              "frames": 11
+            },
+            {
+              "id": "indisponible",
+              "from": "chaud-60",
+              "to": "injoignable",
+              "file": "lights/ampoule/indisponible.gif",
+              "duration_ms": 440,
+              "frames": 11
+            },
+            {
+              "id": "groupe",
+              "from": "chaud-80",
+              "to": "chaud-80",
+              "file": "lights/ampoule/groupe.gif",
+              "duration_ms": 600,
+              "frames": 15
+            },
+            {
+              "id": "externe",
+              "from": "chaud-30",
+              "to": "chaud-80",
+              "file": "lights/ampoule/externe.gif",
+              "duration_ms": 160,
+              "frames": 4
+            }
+          ],
+          "keywords_fr": [
+            "lights",
+            "Ampoule connectée",
+            "eteinte",
+            "chaud-25",
+            "chaud-60",
+            "chaud-80",
+            "chaud-100",
+            "bleu-60",
+            "injoignable",
+            "chaud-30"
+          ],
+          "keywords_en": [
+            "Lights",
+            "ampoule",
+            "eteinte",
+            "chaud 25",
+            "chaud 60",
+            "chaud 80",
+            "chaud 100",
+            "bleu 60",
+            "injoignable",
+            "chaud 30"
+          ]
+        }
+      ]
+    }
+  ]
+}
