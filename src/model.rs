@@ -971,37 +971,111 @@ fn keys_same(a: &[Key], b: &[Key]) -> bool {
 }
 impl Key {
     /// Égalité des champs persistés (les champs `runtime_*` et `display_kind` sont ignorés).
+    /// Destructuration exhaustive : tout nouveau champ de `Key` casse la compilation ici et force à
+    /// décider s'il est persisté (comparé) ou `#[serde(skip)]` (ignoré explicitement).
     pub fn same_persisted(&self, o: &Key) -> bool {
-        self.label == o.label
-            && self.color == o.color
-            && self.background == o.background
-            && self.label_overlay == o.label_overlay
-            && self.image == o.image
-            && self.repeat == o.repeat
-            && self.run_mode == o.run_mode
-            && self.debounce_ms == o.debounce_ms
-            && self.title_size == o.title_size
-            && self.icon_scale == o.icon_scale
-            && self.plugin == o.plugin
-            && self.steps == o.steps
-            && self.automatic_steps == o.automatic_steps
-            && self.state_display == o.state_display
-            && self.plugin_state == o.plugin_state
-            && self.long_steps == o.long_steps
+        let Key {
+            label,
+            color,
+            background,
+            label_overlay,
+            image,
+            repeat,
+            run_mode,
+            debounce_ms,
+            title_size,
+            icon_scale,
+            plugin,
+            steps,
+            automatic_steps,
+            state_display,
+            plugin_state,
+            long_steps,
+            display_kind: _,
+            runtime_badge: _,
+            runtime_id: _,
+            runtime_auto: _,
+            runtime_run: _,
+        } = self;
+        let Key {
+            label: o_label,
+            color: o_color,
+            background: o_background,
+            label_overlay: o_label_overlay,
+            image: o_image,
+            repeat: o_repeat,
+            run_mode: o_run_mode,
+            debounce_ms: o_debounce_ms,
+            title_size: o_title_size,
+            icon_scale: o_icon_scale,
+            plugin: o_plugin,
+            steps: o_steps,
+            automatic_steps: o_automatic_steps,
+            state_display: o_state_display,
+            plugin_state: o_plugin_state,
+            long_steps: o_long_steps,
+            display_kind: _,
+            runtime_badge: _,
+            runtime_id: _,
+            runtime_auto: _,
+            runtime_run: _,
+        } = o;
+        label == o_label
+            && color == o_color
+            && background == o_background
+            && label_overlay == o_label_overlay
+            && image == o_image
+            && repeat == o_repeat
+            && run_mode == o_run_mode
+            && debounce_ms == o_debounce_ms
+            && title_size == o_title_size
+            && icon_scale == o_icon_scale
+            && plugin == o_plugin
+            && steps == o_steps
+            && automatic_steps == o_automatic_steps
+            && state_display == o_state_display
+            && plugin_state == o_plugin_state
+            && long_steps == o_long_steps
+    }
+}
+impl Page {
+    /// Égalité des champs persistés (destructuration exhaustive, voir `Key::same_persisted`).
+    pub fn same_as(&self, o: &Page) -> bool {
+        let Page {
+            id,
+            name,
+            folder,
+            keys,
+        } = self;
+        let Page {
+            id: o_id,
+            name: o_name,
+            folder: o_folder,
+            keys: o_keys,
+        } = o;
+        id == o_id && name == o_name && folder == o_folder && keys_same(keys, o_keys)
     }
 }
 impl Profile {
+    /// Égalité des champs persistés (destructuration exhaustive, voir `Key::same_persisted`).
     pub fn same_as(&self, o: &Profile) -> bool {
-        self.name == o.name
-            && self.apps == o.apps
-            && keys_same(&self.keys, &o.keys)
-            && self.pages.len() == o.pages.len()
-            && self.pages.iter().zip(&o.pages).all(|(a, b)| {
-                a.id == b.id
-                    && a.name == b.name
-                    && a.folder == b.folder
-                    && keys_same(&a.keys, &b.keys)
-            })
+        let Profile {
+            name,
+            keys,
+            pages,
+            apps,
+        } = self;
+        let Profile {
+            name: o_name,
+            keys: o_keys,
+            pages: o_pages,
+            apps: o_apps,
+        } = o;
+        name == o_name
+            && apps == o_apps
+            && keys_same(keys, o_keys)
+            && pages.len() == o_pages.len()
+            && pages.iter().zip(o_pages).all(|(a, b)| a.same_as(b))
     }
 }
 /// Les pages gardent leur contenu lors d'un changement de périphérique.
@@ -1200,27 +1274,59 @@ impl Config {
     /// appelée à chaque image où une entrée a pu l'éditer). Ignore les champs `#[serde(skip)]` (état
     /// d'exécution) comme le faisait la comparaison JSON ; le mot de passe OBS est comparé en clair.
     pub fn same_as(&self, other: &Config) -> bool {
-        self.schema == other.schema
-            && self.obs == other.obs
-            && self.brightness == other.brightness
-            && self.auto_profile == other.auto_profile
-            && self.sleep_after_min == other.sleep_after_min
-            && self.sleep_brightness == other.sleep_brightness
-            && self.long_press_ms == other.long_press_ms
-            && self.d6_animations == other.d6_animations
-            && self.animation_fps == other.animation_fps
-            && self.active == other.active
-            && self.flip_input_rows == other.flip_input_rows
-            && self.image_size == other.image_size
-            && self.page == other.page
-            && self.trail == other.trail
-            && self.secrets_stripped == other.secrets_stripped
-            && self.profiles.len() == other.profiles.len()
-            && self
-                .profiles
-                .iter()
-                .zip(&other.profiles)
-                .all(|(a, b)| a.same_as(b))
+        let Config {
+            schema,
+            obs,
+            brightness,
+            auto_profile,
+            sleep_after_min,
+            sleep_brightness,
+            long_press_ms,
+            d6_animations,
+            animation_fps,
+            active,
+            profiles,
+            flip_input_rows,
+            image_size,
+            page,
+            trail,
+            secrets_stripped,
+        } = self;
+        let Config {
+            schema: o_schema,
+            obs: o_obs,
+            brightness: o_brightness,
+            auto_profile: o_auto_profile,
+            sleep_after_min: o_sleep_after_min,
+            sleep_brightness: o_sleep_brightness,
+            long_press_ms: o_long_press_ms,
+            d6_animations: o_d6_animations,
+            animation_fps: o_animation_fps,
+            active: o_active,
+            profiles: o_profiles,
+            flip_input_rows: o_flip_input_rows,
+            image_size: o_image_size,
+            page: o_page,
+            trail: o_trail,
+            secrets_stripped: o_secrets_stripped,
+        } = other;
+        schema == o_schema
+            && obs == o_obs
+            && brightness == o_brightness
+            && auto_profile == o_auto_profile
+            && sleep_after_min == o_sleep_after_min
+            && sleep_brightness == o_sleep_brightness
+            && long_press_ms == o_long_press_ms
+            && d6_animations == o_d6_animations
+            && animation_fps == o_animation_fps
+            && active == o_active
+            && flip_input_rows == o_flip_input_rows
+            && image_size == o_image_size
+            && page == o_page
+            && trail == o_trail
+            && secrets_stripped == o_secrets_stripped
+            && profiles.len() == o_profiles.len()
+            && profiles.iter().zip(o_profiles).all(|(a, b)| a.same_as(b))
     }
     /// Copie sans secrets pour l'export : ni mot de passe OBS ni réglages de plugin (`secrets_stripped` le signale à l'import).
     pub fn without_secrets(&self) -> Config {
@@ -3711,5 +3817,204 @@ mod same_as_tests {
         let mut f = a.clone();
         f.brightness = f.brightness.wrapping_add(1);
         assert!(!a.same_as(&f));
+    }
+}
+
+#[cfg(test)]
+mod same_as_guard_tests {
+    use super::*;
+
+    /// Ancienne comparaison (avant `same_as` structurel) : JSON des données persistées.
+    fn legacy_json_same(a: &Config, b: &Config) -> bool {
+        let plain = |c: &Config| {
+            let mut copy = c.clone();
+            copy.obs.password.clear();
+            serde_json::to_value(&copy).ok()
+        };
+        a.obs.password == b.obs.password && plain(a) == plain(b)
+    }
+
+    fn base() -> Config {
+        let mut c = Config::default();
+        c.profiles[0]
+            .pages
+            .push(Page::new("p1".into(), "Page".into(), false));
+        c
+    }
+
+    type KeyCase = (&'static str, fn(&mut Key), bool);
+    type CfgCase = (&'static str, fn(&mut Config));
+
+    /// `same` : l'état doit rester « identique » (champ `#[serde(skip)]` ou valeur inchangée).
+    fn kc(name: &'static str, f: fn(&mut Key), same: bool) -> KeyCase {
+        (name, f, same)
+    }
+    fn cc(name: &'static str, f: fn(&mut Config)) -> CfgCase {
+        (name, f)
+    }
+
+    #[test]
+    fn same_as_matches_legacy_json_for_each_single_field_mutation() {
+        let key_cases: Vec<KeyCase> = vec![
+            kc("label", |k| k.label = "x".into(), false),
+            kc("color", |k| k.color = [1, 2, 3], false),
+            kc("background", |k| k.background = !k.background, false),
+            kc(
+                "label_overlay",
+                |k| k.label_overlay = !k.label_overlay,
+                false,
+            ),
+            kc("image", |k| k.image = "i.png".into(), false),
+            kc("repeat", |k| k.repeat += 1, false),
+            kc(
+                "run_mode None->Some(défaut)",
+                |k| k.run_mode = Some(RunMode::default()),
+                false,
+            ),
+            kc(
+                "run_mode Some(Restart)",
+                |k| k.run_mode = Some(RunMode::Restart),
+                false,
+            ),
+            kc("debounce_ms", |k| k.debounce_ms = 5, false),
+            kc("title_size", |k| k.title_size = 20, false),
+            kc(
+                "title_size valeur par défaut (inchangée)",
+                |k| k.title_size = 14,
+                true,
+            ),
+            kc("icon_scale", |k| k.icon_scale = 50, false),
+            kc(
+                "plugin None->Some",
+                |k| {
+                    k.plugin = Some(PluginBinding {
+                        plugin: "p".into(),
+                        action: "a".into(),
+                        settings: serde_json::Value::Null,
+                        state: 0,
+                    })
+                },
+                false,
+            ),
+            kc("steps", |k| k.steps.push(Step::Back), false),
+            kc(
+                "automatic_steps None->Some(vide)",
+                |k| k.automatic_steps = Some(vec![]),
+                false,
+            ),
+            kc(
+                "state_display None->Some(défaut)",
+                |k| k.state_display = Some(StateDisplay::default()),
+                false,
+            ),
+            kc(
+                "plugin_state None->Some",
+                |k| k.plugin_state = Some(PluginStateTarget::Direct),
+                false,
+            ),
+            kc(
+                "long_steps vide->1",
+                |k| k.long_steps.push(Step::Back),
+                false,
+            ),
+            kc("skip: display_kind", |k| k.display_kind = Some(3), true),
+            kc(
+                "skip: runtime_badge",
+                |k| k.runtime_badge = Some("b".into()),
+                true,
+            ),
+            kc(
+                "skip: runtime_id",
+                |k| k.runtime_id = Some("id".into()),
+                true,
+            ),
+            kc(
+                "skip: runtime_auto",
+                |k| k.runtime_auto = Some(("a".into(), "b".into(), 1, true)),
+                true,
+            ),
+            kc("skip: runtime_run", |k| k.runtime_run = 9, true),
+        ];
+        let a = base();
+        assert!(a.same_as(&a.clone()) && legacy_json_same(&a, &a.clone()));
+        for (name, mutate, expect_same) in key_cases {
+            // Touche du profil seule, puis touche de page seule : chaque liste est bien comparée.
+            let mut in_profile = a.clone();
+            mutate(&mut in_profile.profiles[0].keys[0]);
+            assert_eq!(
+                a.same_as(&in_profile),
+                legacy_json_same(&a, &in_profile),
+                "Profile.keys: {name}"
+            );
+            assert_eq!(
+                a.same_as(&in_profile),
+                expect_same,
+                "Profile.keys (attendu): {name}"
+            );
+            let mut in_page = a.clone();
+            mutate(&mut in_page.profiles[0].pages[0].keys[0]);
+            assert_eq!(
+                a.same_as(&in_page),
+                legacy_json_same(&a, &in_page),
+                "Page.keys: {name}"
+            );
+            assert_eq!(
+                a.same_as(&in_page),
+                expect_same,
+                "Page.keys (attendu): {name}"
+            );
+        }
+
+        let cfg_cases: Vec<CfgCase> = vec![
+            cc("schema", |c| c.schema += 1),
+            cc("obs.host", |c| c.obs.host = "h".into()),
+            cc("obs.port", |c| c.obs.port += 1),
+            cc("obs.password", |c| c.obs.password = "pw".into()),
+            cc("brightness", |c| {
+                c.brightness = c.brightness.wrapping_add(1)
+            }),
+            cc("auto_profile", |c| c.auto_profile = !c.auto_profile),
+            cc("sleep_after_min", |c| c.sleep_after_min += 1),
+            cc("sleep_brightness", |c| c.sleep_brightness += 1),
+            cc("long_press_ms", |c| c.long_press_ms += 1),
+            cc("d6_animations", |c| c.d6_animations = !c.d6_animations),
+            cc("animation_fps", |c| {
+                c.animation_fps = c.animation_fps.wrapping_add(1)
+            }),
+            cc("active", |c| c.active += 1),
+            cc("flip_input_rows", |c| {
+                c.flip_input_rows = !c.flip_input_rows
+            }),
+            cc("image_size", |c| c.image_size += 1),
+            cc("page", |c| c.page = "p1".into()),
+            cc("trail", |c| c.trail.push("t".into())),
+            cc("secrets_stripped", |c| c.secrets_stripped = true),
+            cc("profiles: ajout", |c| {
+                let extra = c.profiles[0].clone();
+                c.profiles.push(extra);
+            }),
+            cc("Profile.name", |c| c.profiles[0].name = "N".into()),
+            cc("Profile.apps", |c| c.profiles[0].apps.push("a.exe".into())),
+            cc("Profile.keys len", |c| {
+                c.profiles[0].keys.push(Key::default())
+            }),
+            cc("Profile.pages len", |c| {
+                c.profiles[0]
+                    .pages
+                    .push(Page::new("p2".into(), "Q".into(), true));
+            }),
+            cc("Page.id", |c| c.profiles[0].pages[0].id = "z".into()),
+            cc("Page.name", |c| c.profiles[0].pages[0].name = "Z".into()),
+            cc("Page.folder", |c| c.profiles[0].pages[0].folder = true),
+            cc("Page.keys len", |c| {
+                c.profiles[0].pages[0].keys.push(Key::default())
+            }),
+        ];
+        for (name, mutate) in cfg_cases {
+            let mut b = a.clone();
+            mutate(&mut b);
+            assert_eq!(a.same_as(&b), legacy_json_same(&a, &b), "Config: {name}");
+            assert!(!a.same_as(&b), "Config (doit différer): {name}");
+        }
     }
 }
