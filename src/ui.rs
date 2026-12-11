@@ -1262,9 +1262,9 @@ impl App {
                 )?
                 .1
             });
-            if let Some(gif) =
-                transition.filter(|_| self.applied.d6_animations && !self.sleep.sleeping)
-            {
+            if let Some(gif) = transition.filter(|_| {
+                self.applied.d6_animations && !self.sleep.sleeping && self.folder_overlay.is_none()
+            }) {
                 if let Some((mut key, rest)) = self.rendered_face(index) {
                     key.image = gif.to_string_lossy().into_owned();
                     let _ = self.key_anim.send(crate::key_anim::Request {
@@ -1284,9 +1284,7 @@ impl App {
                 .as_ref()
                 .is_some_and(|icon| icon.variant == "switch")
             {
-                if let Some((_, rest)) = self.rendered_face(index) {
-                    let _ = self.device.send(Command::KeyImage(index, rest));
-                }
+                self.send_applied_face(index);
             } else {
                 self.send_state_face(index);
             }
@@ -2138,7 +2136,7 @@ impl App {
                                     )
                                 });
                         if let Some((_, Some(gif))) = face {
-                            if !self.sleep.sleeping {
+                            if !self.sleep.sleeping && self.folder_overlay.is_none() {
                                 if let Some((mut rendered, rest)) = self.rendered_face(index) {
                                     rendered.image = gif.to_string_lossy().into_owned();
                                     let _ = self.key_anim.send(crate::key_anim::Request {
