@@ -83,6 +83,33 @@ fn audio_icon_label(id: &str) -> &str {
     }
 }
 
+#[cfg(test)]
+#[test]
+fn static_volume_gif_replaced_before_upload() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("res/animated-icons");
+    let mut key = Key {
+        image: "old.gif".into(),
+        audio_icon: Some(crate::model::AudioIcon {
+            variant: "master-speaker-ring".into(),
+            ..Default::default()
+        }),
+        steps: vec![Step::DeviceVolume {
+            input: false,
+            device: String::new(),
+            action: "up".into(),
+            step: 10,
+            level: 50,
+            hold_accelerate: false,
+        }],
+        ..Default::default()
+    };
+    App::volume_upload_face(&mut key, &root, None);
+    assert!(key.image.ends_with("rest-50.png"));
+    key.image = "old.gif".into();
+    App::volume_upload_face(&mut key, &root, Some((25.0, Some(true))));
+    assert!(key.image.ends_with("rest-muet.png"));
+}
+
 /// title-roll : titre numérique qui change (le seuil de 1 s est celui de state-fade).
 fn title_roll_applies(old: Option<&str>, new: &str) -> bool {
     let numeric = |text: &str| text.chars().any(|c| c.is_ascii_digit());
@@ -1150,6 +1177,24 @@ impl App {
             _ => None,
         }
     }
+    fn volume_upload_face(
+        key: &mut Key,
+        root: &std::path::Path,
+        state: Option<(f32, Option<bool>)>,
+    ) {
+        if !key.image.to_ascii_lowercase().ends_with(".gif") {
+            return;
+        }
+        let Some(icon) = Self::volume_icon(key) else {
+            return;
+        };
+        let (level, muted) = state.unwrap_or((50.0, None));
+        if let Some((rest, _)) =
+            crate::assets::animated::volume_face_state(root, icon, None, level, muted, true)
+        {
+            key.image = rest.to_string_lossy().into_owned();
+        }
+    }
     fn state_key_in(&self, config: &Config, index: usize, key: Key) -> Key {
         if key.plugin_state.is_some() {
             return self.plugin_states.apply(config, index, &key);
@@ -1598,15 +1643,26 @@ impl App {
                 return;
             }
         };
+        let animated_root = crate::assets::animated::installed_root().ok();
         for p in &mut deployed.profiles {
-            for keys in
-                std::iter::once(&mut p.keys).chain(p.pages.iter_mut().map(|page| &mut page.keys))
-            {
-                for key in keys.iter_mut() {
+            let profile_name = p.name.clone();
+            for (page_id, keys) in std::iter::once(("", &mut p.keys)).chain(
+                p.pages
+                    .iter_mut()
+                    .map(|page| (page.id.as_str(), &mut page.keys)),
+            ) {
+                for (index, key) in keys.iter_mut().enumerate() {
                     *key = crate::obs_monitor::present_key(
                         &crate::audio::present_key(key, &self.audio),
                         &self.obs_state,
                     );
+                    if let Some(root) = &animated_root {
+                        let state = self
+                            .volume_levels
+                            .get(&crate::engine::identity(&profile_name, page_id, index))
+                            .copied();
+                        Self::volume_upload_face(key, root, state);
+                    }
                 }
             }
         }
