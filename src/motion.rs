@@ -286,6 +286,50 @@ pub fn paint_loader(
     }
 }
 
+/// Cadence plafonnée des animations d'attente (~30 images/s).
+const WAIT_FRAME: std::time::Duration = std::time::Duration::from_millis(33);
+
+/// Délai du prochain repaint d'une animation d'attente : `None` = immédiat. Pendant un déplacement
+/// de la fenêtre, la boucle modale de Windows ne sert pas `request_repaint_after` : on repeint
+/// alors tout de suite pour ne pas saccader.
+fn wait_repaint_delay(window_moved: bool) -> Option<std::time::Duration> {
+    if window_moved {
+        None
+    } else {
+        Some(WAIT_FRAME)
+    }
+}
+
+/// La position de la fenêtre a-t-elle changé entre deux frames ?
+fn window_moved(previous: Option<egui::Rect>, current: Option<egui::Rect>) -> bool {
+    matches!((previous, current), (Some(a), Some(b)) if a.min != b.min)
+}
+
+#[derive(Clone, Copy, Default)]
+struct MoveState {
+    pass: u64,
+    last: Option<egui::Rect>,
+    moved: bool,
+}
+
+/// Point unique de demande de repaint des animations d'attente (loader, point d'état).
+fn request_wait_repaint(ctx: &egui::Context) {
+    let id = egui::Id::new("motion-wait-repaint");
+    let pass = ctx.cumulative_pass_nr();
+    let mut state: MoveState = ctx.data(|d| d.get_temp(id)).unwrap_or_default();
+    if state.pass != pass {
+        let current = ctx.input(|i| i.viewport().outer_rect);
+        state.moved = window_moved(state.last, current);
+        state.last = current;
+        state.pass = pass;
+        ctx.data_mut(|d| d.insert_temp(id, state));
+    }
+    match wait_repaint_delay(state.moved) {
+        None => ctx.request_repaint(),
+        Some(delay) => ctx.request_repaint_after(delay),
+    }
+}
+
 /// Indicateur de chargement (remplace `ui.spinner()`), animé tant qu'il est visible.
 pub fn loader(ui: &mut egui::Ui, size: f32) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), egui::Sense::hover());
@@ -297,7 +341,7 @@ pub fn loader(ui: &mut egui::Ui, size: f32) -> egui::Response {
             crate::theme::accent(),
             now(ui.ctx()),
         );
-        ui.ctx().request_repaint();
+        request_wait_repaint(ui.ctx());
     }
     response
 }
@@ -325,7 +369,7 @@ pub fn status_dot(
             4.0 + 6.0 * ease_out(t),
             color.gamma_multiply(0.45 * (1.0 - t)),
         );
-        painter.ctx().request_repaint();
+        request_wait_repaint(painter.ctx());
     }
     painter.circle_filled(center, 4.0, color);
 }
@@ -385,6 +429,19 @@ pub fn intro(ctx: &egui::Context, logo: &egui::TextureHandle, enabled: bool) -> 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn wait_repaint_is_capped_unless_window_moves() {
+        let rect = |x: f32| egui::Rect::from_min_size(egui::pos2(x, 0.0), Vec2::splat(100.0));
+        assert!(!window_moved(None, Some(rect(0.0))));
+        assert!(!window_moved(Some(rect(0.0)), Some(rect(0.0))));
+        assert!(window_moved(Some(rect(0.0)), Some(rect(5.0))));
+        assert_eq!(
+            wait_repaint_delay(false),
+            Some(std::time::Duration::from_millis(33))
+        );
+        assert_eq!(wait_repaint_delay(true), None);
+    }
+
     use super::*;
 
     fn frame(ctx: &egui::Context, time: f64, add: impl FnMut(&mut egui::Ui)) {
