@@ -308,8 +308,9 @@ pub fn device_volume(
         }
     }
 }
-/// Relecture immédiate du niveau réel (après l'action), sans poll audio périodique.
-pub fn read_level(device: &str, input: bool) -> Option<f32> {
+/// Relecture immédiate du niveau et du muet réels (après l'action), sans poll audio périodique.
+/// Une erreur GetMute ne doit jamais être interprétée comme « non muet ».
+pub fn read_state(device: &str, input: bool) -> Option<(f32, Option<bool>)> {
     let _com = Com::new().ok()?;
     unsafe {
         let e = enumerator().ok()?;
@@ -324,8 +325,14 @@ pub fn read_level(device: &str, input: bool) -> Option<f32> {
         };
         let volume: windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume =
             endpoint.Activate(CLSCTX_ALL, None).ok()?;
-        volume.GetMasterVolumeLevelScalar().ok()
+        Some((
+            volume.GetMasterVolumeLevelScalar().ok()?,
+            volume.GetMute().ok().map(|mute| mute.as_bool()),
+        ))
     }
+}
+pub fn read_level(device: &str, input: bool) -> Option<f32> {
+    read_state(device, input).map(|(level, _)| level)
 }
 /// IPolicyConfig's stable Windows desktop ABI (not part of the public SDK).
 /// Failures are surfaced to the user; no registry or elevated fallback is used.

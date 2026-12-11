@@ -89,6 +89,7 @@ pub enum Event {
         key: String,
         source: key_anim::ValueSource,
         level: f32,
+        muted: Option<bool>,
     },
     AnimFrame {
         key: String,

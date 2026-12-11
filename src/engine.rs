@@ -1321,7 +1321,7 @@ fn run_steps(
             } => {
                 let message = crate::audio::device_volume(device, *input, action, *step, *level)?;
                 let _ = tx.send(Event::Log(message));
-                if let Some(level) = crate::audio::read_level(device, *input) {
+                if let Some((level, muted)) = crate::audio::read_state(device, *input) {
                     let key = ACTIVE_KEY.with(|id| id.borrow().clone());
                     let _ = tx.send(Event::ValueChanged {
                         key,
@@ -1330,6 +1330,7 @@ fn run_steps(
                             device: device.clone(),
                         },
                         level: level * 100.0,
+                        muted,
                     });
                 }
             }
@@ -1350,7 +1351,7 @@ fn run_steps(
                 };
                 let message = crate::app_audio::apply(&selected, action, *step, *level)?;
                 let _ = tx.send(Event::Log(message));
-                if let Some(level) = crate::app_audio::read_level(&selected) {
+                if let Some((level, muted)) = crate::app_audio::read_state(&selected) {
                     let key = ACTIVE_KEY.with(|id| id.borrow().clone());
                     let _ = tx.send(Event::ValueChanged {
                         key,
@@ -1359,6 +1360,7 @@ fn run_steps(
                             include_children: *include_children,
                         },
                         level: level * 100.0,
+                        muted,
                     });
                 }
             }

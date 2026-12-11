@@ -408,7 +408,7 @@ pub struct App {
     key_previews: key_preview::Cache,
     key_anim: Sender<crate::key_anim::Request>,
     anim_levels: std::collections::HashMap<String, f32>,
-    volume_levels: HashMap<String, f32>,
+    volume_levels: HashMap<String, (f32, Option<bool>)>,
     face_frames: std::cell::RefCell<HashMap<String, (Vec<u8>, Instant)>>,
     face_titles: std::cell::RefCell<HashMap<String, String>>,
     plugins: Option<crate::plugin_runtime::Manager>,
@@ -1148,9 +1148,9 @@ impl App {
                 crate::engine::identity(&config.profiles[config.active].name, &config.page, index);
             if let Some(level) = self.volume_levels.get(&id) {
                 if let Ok(root) = crate::assets::animated::installed_root() {
-                    if let Some((rest, _)) =
-                        crate::assets::animated::volume_face(&root, icon, None, *level, true)
-                    {
+                    if let Some((rest, _)) = crate::assets::animated::volume_face_state(
+                        &root, icon, None, level.0, level.1, true,
+                    ) {
                         key.image = rest.to_string_lossy().into_owned();
                     }
                 }
@@ -1199,7 +1199,7 @@ impl App {
                 }
                 let level = match key.steps.as_slice() {
                     [Step::DeviceVolume { input, device, .. }] => {
-                        crate::audio::read_level(device, *input)
+                        crate::audio::read_state(device, *input)
                     }
                     [Step::AppVolume {
                         target,
@@ -1207,12 +1207,12 @@ impl App {
                         ..
                     }] => crate::app_audio::capture(target, *include_children)
                         .ok()
-                        .and_then(|selected| crate::app_audio::read_level(&selected)),
+                        .and_then(|selected| crate::app_audio::read_state(&selected)),
                     _ => None,
                 };
                 if let Some(level) = level {
                     self.volume_levels
-                        .insert(self.face_id(index), level * 100.0);
+                        .insert(self.face_id(index), (level.0 * 100.0, level.1));
                     self.send_state_face(index);
                 }
             }
@@ -2083,7 +2083,12 @@ impl App {
                 break;
             };
             match event {
-                Event::ValueChanged { key, source, level } => {
+                Event::ValueChanged {
+                    key,
+                    source,
+                    level,
+                    muted,
+                } => {
                     if self.pending.is_some() || self.gate.dirty {
                         continue;
                     }
@@ -2128,16 +2133,17 @@ impl App {
                         if !matching {
                             continue;
                         }
-                        let previous = self.volume_levels.insert(key.clone(), level);
+                        let previous = self.volume_levels.insert(key.clone(), (level, muted));
                         let face =
                             crate::assets::animated::installed_root()
                                 .ok()
                                 .and_then(|root| {
-                                    crate::assets::animated::volume_face(
+                                    crate::assets::animated::volume_face_state(
                                         &root,
                                         icon,
                                         previous,
                                         level,
+                                        muted,
                                         self.preferences.reduce_motion
                                             || !self.applied.d6_animations,
                                     )
