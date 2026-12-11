@@ -16,6 +16,19 @@ pub enum Effect {
     Confirm,
     Error,
     StateFade,
+    NavNext,
+    NavBack,
+    TitleRoll,
+}
+
+/// Images d'une transition à deux faces : `value` porte le budget de navigation (8, ou 4 en mode allégé).
+pub const NAV_FRAMES: usize = 8;
+pub const NAV_LIGHT_FRAMES: usize = 4;
+fn transition_steps(effect: Effect, value: f32) -> usize {
+    match effect {
+        Effect::NavNext | Effect::NavBack => (value as usize).clamp(NAV_LIGHT_FRAMES, NAV_FRAMES),
+        _ => 8,
+    }
 }
 
 /// Intervalle minimal par touche, y compris pendant une reprise de maintien.
@@ -110,14 +123,21 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                 let now = std::time::Instant::now();
                 if let Some((effect, rest)) = &request.effect {
                     let mut frames = std::collections::VecDeque::new();
-                    if *effect == Effect::StateFade {
+                    if matches!(
+                        effect,
+                        Effect::StateFade | Effect::NavNext | Effect::NavBack | Effect::TitleRoll
+                    ) {
                         if let Some(from) = request.fade_from.as_ref() {
                             if !request.reduce_motion {
-                                for i in 1..8 {
-                                    let p = Easing::EaseInOut.sample(i as f32 / 8.0);
-                                    if let Ok(jpeg) =
+                                let steps = transition_steps(*effect, request.value);
+                                for i in 1..steps {
+                                    let p = Easing::EaseInOut.sample(i as f32 / steps as f32);
+                                    let rendered = if *effect == Effect::StateFade {
                                         crate::key_render::state_fade_frame(from, rest, p)
-                                    {
+                                    } else {
+                                        crate::key_render::transition_frame(from, rest, *effect, p)
+                                    };
+                                    if let Ok(jpeg) = rendered {
                                         frames.push_back((0.0, jpeg));
                                     }
                                 }
@@ -689,5 +709,73 @@ mod tests {
             })
             .unwrap();
         assert_eq!(drain(&rx, 400), vec![rest]);
+    }
+
+    fn two_faces() -> (Vec<u8>, Vec<u8>) {
+        let font = crate::key_render::font().unwrap();
+        let face = |label: &str| {
+            crate::key_render::for_plugin(
+                &crate::model::Key {
+                    label: label.into(),
+                    ..crate::model::Key::default()
+                },
+                85,
+                &font,
+                None,
+                None,
+            )
+            .unwrap()
+        };
+        (face("A"), face("42"))
+    }
+
+    #[test]
+    fn nav_slide_and_title_roll_end_on_rest_within_frame_budget() {
+        let (from, rest) = two_faces();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let input = spawn(tx);
+        for (effect, value, max) in [
+            (Effect::NavNext, NAV_FRAMES, NAV_FRAMES),
+            (Effect::NavBack, NAV_FRAMES, NAV_FRAMES),
+            (Effect::NavNext, NAV_LIGHT_FRAMES, NAV_LIGHT_FRAMES),
+            (Effect::TitleRoll, 0, 8),
+        ] {
+            input
+                .send(Request {
+                    id: format!("{effect:?}{value}"),
+                    key: crate::model::Key::default(),
+                    size: 85,
+                    value: value as f32,
+                    reduce_motion: false,
+                    effect: Some((effect, rest.clone())),
+                    fade_from: Some(from.clone()),
+                })
+                .unwrap();
+            let frames = drain(&rx, 600);
+            assert!(frames.len() > 1 && frames.len() <= max, "{effect:?}");
+            assert!(frames[0] != rest, "{effect:?}");
+            assert_eq!(frames.last(), Some(&rest), "{effect:?}");
+        }
+    }
+
+    #[test]
+    fn reduced_nav_and_roll_send_only_final_face() {
+        let (from, rest) = two_faces();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let input = spawn(tx);
+        for effect in [Effect::NavNext, Effect::NavBack, Effect::TitleRoll] {
+            input
+                .send(Request {
+                    id: format!("reduced-{effect:?}"),
+                    key: crate::model::Key::default(),
+                    size: 85,
+                    value: 8.0,
+                    reduce_motion: true,
+                    effect: Some((effect, rest.clone())),
+                    fade_from: Some(from.clone()),
+                })
+                .unwrap();
+            assert_eq!(drain(&rx, 400), vec![rest.clone()], "{effect:?}");
+        }
     }
 }

@@ -177,12 +177,12 @@ pub fn plugin_effect_frame(
                     *source.get_pixel((x as i32 + offset).clamp(0, width as i32 - 1) as u32, y);
                 0.5 * progress
             }
-            crate::key_anim::Effect::StateFade => 0.0,
+            _ => 0.0,
         };
         let color = match effect {
             crate::key_anim::Effect::Confirm => [47, 123, 255],
             crate::key_anim::Effect::Error => [217, 54, 62],
-            crate::key_anim::Effect::StateFade => [0, 0, 0],
+            _ => [0, 0, 0],
         };
         for (channel, target) in pixel.0.iter_mut().zip(color) {
             *channel =
@@ -192,6 +192,67 @@ pub fn plugin_effect_frame(
     let mut bytes = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 88).encode(
         &image,
+        width,
+        height,
+        image::ExtendedColorType::Rgb8,
+    )?;
+    Ok(bytes)
+}
+
+/// Glissement de navigation et roulement de titre entre deux faces JPEG ; p=1 ≈ nouvelle face.
+pub fn transition_frame(
+    from: &[u8],
+    to: &[u8],
+    effect: crate::key_anim::Effect,
+    p: f32,
+) -> Result<Vec<u8>> {
+    use crate::key_anim::Effect;
+    let old = image::load_from_memory(from)?.to_rgb8();
+    let new = image::load_from_memory(to)?.to_rgb8();
+    let (width, height) = new.dimensions();
+    let (w, h, p) = (width as f32, height as f32, p.clamp(0.0, 1.0));
+    // (décalage ancien, décalage nouveau, opacité ancien, opacité nouveau)
+    let (old_off, new_off, old_alpha, new_alpha) = match effect {
+        Effect::NavNext | Effect::NavBack => {
+            let dir = if effect == Effect::NavNext { -1.0 } else { 1.0 };
+            (
+                (dir * p * w, 0.0),
+                (0.0, 0.0),
+                1.0 - (p / 0.6).min(1.0),
+                ((p - 0.4) / 0.6).clamp(0.0, 1.0),
+            )
+        }
+        Effect::TitleRoll => (
+            (0.0, -p * h * 0.35),
+            (0.0, (1.0 - p) * h * 0.35),
+            1.0 - p,
+            p,
+        ),
+        _ => return Ok(to.to_vec()),
+    };
+    let sample = |img: &RgbImage, x: u32, y: u32, off: (f32, f32)| -> [f32; 3] {
+        let sx = x as i32 - off.0.round() as i32;
+        let sy = y as i32 - off.1.round() as i32;
+        if sx < 0 || sy < 0 || sx >= img.width() as i32 || sy >= img.height() as i32 {
+            [0.0; 3]
+        } else {
+            let pixel = img.get_pixel(sx as u32, sy as u32);
+            [pixel[0] as f32, pixel[1] as f32, pixel[2] as f32]
+        }
+    };
+    let mut out = RgbImage::new(width, height);
+    for (x, y, pixel) in out.enumerate_pixels_mut() {
+        let a = sample(&old, x, y, old_off);
+        let b = sample(&new, x, y, new_off);
+        for channel in 0..3 {
+            pixel.0[channel] = (a[channel] * old_alpha + b[channel] * new_alpha)
+                .round()
+                .clamp(0.0, 255.0) as u8;
+        }
+    }
+    let mut bytes = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 88).encode(
+        &out,
         width,
         height,
         image::ExtendedColorType::Rgb8,
