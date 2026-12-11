@@ -8,6 +8,129 @@ use windows::{
     },
 };
 
+/// Classify a Windows friendly name conservatively; the endpoint ID is never a type.
+pub fn endpoint_type(name: &str, input: bool) -> &'static str {
+    let name = name.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|word| name.contains(word));
+    if input {
+        if has(&[
+            "usb",
+            "yeti",
+            "studio",
+            "blue snowball",
+            "elgato wave",
+            "rode",
+            "røde",
+        ]) {
+            "usb-studio"
+        } else {
+            "casque"
+        }
+    } else if has(&["soundbar", "barre de son"]) {
+        "soundbar"
+    } else if has(&["bluetooth", "hands-free", "mains libres", "a2dp"]) {
+        "bluetooth"
+    } else if has(&[
+        "hdmi",
+        "display",
+        "écran",
+        "monitor",
+        "television",
+        "télévision",
+        " tv",
+        "nvidia high definition audio",
+        "amd high definition audio",
+        "intel high definition audio",
+        "screen",
+    ]) {
+        "hdmi"
+    } else if has(&[
+        "headphone",
+        "headset",
+        "casque",
+        "écouteur",
+        "ecouteur",
+        "earbud",
+    ]) {
+        "headphones"
+    } else {
+        "speakers"
+    }
+}
+
+#[cfg(test)]
+mod audio_icon_classification_tests {
+    use super::*;
+
+    #[test]
+    fn friendly_names_fr_en_and_conservative_defaults() {
+        for (name, input, expected) in [
+            ("Headphones (Realtek)", false, "headphones"),
+            ("Casque audio", false, "headphones"),
+            ("Écouteurs filaires", false, "headphones"),
+            ("Headset USB", false, "headphones"),
+            ("Speakers (Realtek)", false, "speakers"),
+            ("Haut-parleurs", false, "speakers"),
+            ("Enceintes bureau", false, "speakers"),
+            ("Périphérique inconnu", false, "speakers"),
+            ("HDMI Output", false, "hdmi"),
+            ("Écran principal", false, "hdmi"),
+            ("NVIDIA High Definition Audio", false, "hdmi"),
+            ("Bluetooth Audio", false, "bluetooth"),
+            ("Hands-free headset", false, "bluetooth"),
+            ("Barre de son", false, "soundbar"),
+            ("Soundbar", false, "soundbar"),
+            ("Micro casque", true, "casque"),
+            ("Headset Microphone", true, "casque"),
+            ("Blue Yeti USB", true, "usb-studio"),
+            ("Micro studio", true, "usb-studio"),
+            ("Micro inconnu", true, "casque"),
+        ] {
+            assert_eq!(endpoint_type(name, input), expected, "{name}");
+        }
+    }
+}
+
+pub fn endpoint_state<'a>(
+    snapshot: &'a Snapshot,
+    input: bool,
+    first: &str,
+    second: &str,
+    override_first: &'a str,
+    override_second: &'a str,
+) -> Option<&'a str> {
+    let active = if input {
+        &snapshot.input
+    } else {
+        &snapshot.output
+    };
+    if active.is_empty()
+        || (snapshot.confirmed
+            && !snapshot
+                .devices
+                .iter()
+                .any(|device| device.id == *active && device.input == input))
+    {
+        return None;
+    }
+    let device = snapshot
+        .devices
+        .iter()
+        .find(|device| device.id == *active && device.input == input)?;
+    let override_type = if active == first {
+        override_first
+    } else if active == second {
+        override_second
+    } else {
+        ""
+    };
+    if !override_type.is_empty() {
+        Some(override_type)
+    } else {
+        Some(endpoint_type(&device.name, input))
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct Endpoint {
     pub id: String,
@@ -437,6 +560,47 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
         second_icon,
     }) = single_switch(&key.steps)
     {
+        if let Some(config) = &key.audio_icon {
+            if config.variant == "switch" {
+                let state = endpoint_state(
+                    snapshot,
+                    *input,
+                    first,
+                    second,
+                    &config.first_type,
+                    &config.second_type,
+                );
+                let icon = if *input {
+                    "input-switch"
+                } else {
+                    "output-switch"
+                };
+                let resolved = state
+                    .and_then(|state| {
+                        crate::assets::animated::audio_face(
+                            &crate::assets::animated::installed_root().ok()?,
+                            icon,
+                            None,
+                            state,
+                            true,
+                        )
+                    })
+                    .or_else(|| {
+                        crate::assets::animated::audio_face(
+                            &crate::assets::animated::installed_root().ok()?,
+                            "disconnected",
+                            None,
+                            "indisponible",
+                            true,
+                        )
+                    });
+                if let Some((rest, _)) = resolved {
+                    shown.image = rest.to_string_lossy().into_owned();
+                    shown.display_kind = None;
+                    return shown;
+                }
+            }
+        }
         let active = if *input {
             &snapshot.input
         } else {

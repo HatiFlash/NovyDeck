@@ -10,12 +10,14 @@ struct Catalog {
 }
 #[derive(Deserialize)]
 struct Lot {
+    id: String,
     label_fr: String,
     label_en: String,
     icons: Vec<CatalogIcon>,
 }
 #[derive(Deserialize)]
 struct CatalogIcon {
+    id: String,
     label_fr: String,
     label_en: String,
     #[serde(default)]
@@ -145,6 +147,81 @@ pub fn load(root: &Path, english: bool) -> Result<Vec<Entry>> {
         bail!("catalogue animé vide");
     }
     Ok(entries)
+}
+
+pub fn audio_face(
+    root: &Path,
+    icon_id: &str,
+    from: Option<&str>,
+    to: &str,
+    reduced: bool,
+) -> Option<(PathBuf, Option<PathBuf>)> {
+    let bytes = std::fs::read(root.join("catalog.json")).ok()?;
+    if bytes.len() > 2_000_000 {
+        return None;
+    }
+    let catalog: Catalog = serde_json::from_slice(&bytes).ok()?;
+    let icon = catalog
+        .lots
+        .iter()
+        .find(|lot| lot.id == "audio")?
+        .icons
+        .iter()
+        .find(|icon| icon.id == icon_id)?;
+    let rest = checked_path(
+        root,
+        &icon.states.iter().find(|state| state.id == to)?.file,
+        "png",
+    )
+    .ok()?;
+    let transition = if reduced {
+        None
+    } else {
+        from.filter(|from| *from != to)
+            .and_then(|from| {
+                icon.animations
+                    .iter()
+                    .find(|animation| animation.from == from && animation.to == to)
+            })
+            .and_then(|animation| checked_path(root, &animation.file, "gif").ok())
+    };
+    Some((rest, transition))
+}
+
+#[cfg(test)]
+mod audio_switch_tests {
+    use super::*;
+
+    #[test]
+    fn catalog_switch_pairs_and_fallbacks() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("res/animated-icons");
+        let (rest, transition) = audio_face(
+            &root,
+            "output-switch",
+            Some("headphones"),
+            "speakers",
+            false,
+        )
+        .unwrap();
+        assert!(rest.ends_with("rest-speakers.png"));
+        assert!(transition.unwrap().ends_with("to-speakers.gif"));
+        let (_, absent) = audio_face(
+            &root,
+            "output-switch",
+            Some("soundbar"),
+            "headphones",
+            false,
+        )
+        .unwrap();
+        assert!(absent.is_none());
+        let (_, reduced) =
+            audio_face(&root, "output-switch", Some("headphones"), "speakers", true).unwrap();
+        assert!(reduced.is_none());
+        let (lost, animation) =
+            audio_face(&root, "disconnected", None, "indisponible", false).unwrap();
+        assert!(lost.ends_with("rest-indisponible.png"));
+        assert!(animation.is_none());
+    }
 }
 
 fn checked_path(root: &Path, relative: &str, extension: &str) -> Result<PathBuf> {
