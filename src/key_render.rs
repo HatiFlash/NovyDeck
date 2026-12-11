@@ -115,6 +115,33 @@ pub fn for_plugin(
     }
     jpeg_with_options(&key, size, font, source.as_ref(), flash)
 }
+/// Fondu entre deux faces rendues avec la même orientation que les JPEG du deck.
+/// La dernière image est le JPEG cible original, sans réencodage.
+pub fn state_fade_frame(from: &[u8], to: &[u8], progress: f32) -> Result<Vec<u8>> {
+    if progress >= 1.0 {
+        return Ok(to.to_vec());
+    }
+    let from = image::load_from_memory(from)?.to_rgb8();
+    let mut target = image::load_from_memory(to)?.to_rgb8();
+    anyhow::ensure!(
+        from.dimensions() == target.dimensions(),
+        "Faces de tailles différentes"
+    );
+    for (a, b) in from.pixels().zip(target.pixels_mut()) {
+        for (old, new) in a.0.iter().zip(b.0.iter_mut()) {
+            *new = (*old as f32 * (1.0 - progress) + *new as f32 * progress).round() as u8;
+        }
+    }
+    let mut bytes = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 88).encode(
+        &target,
+        target.width(),
+        target.height(),
+        image::ExtendedColorType::Rgb8,
+    )?;
+    Ok(bytes)
+}
+
 /// Effet dessiné sur la face JPEG réellement envoyée au deck ; fin sans réencodage.
 pub fn plugin_effect_frame(
     rest: &[u8],
@@ -150,10 +177,12 @@ pub fn plugin_effect_frame(
                     *source.get_pixel((x as i32 + offset).clamp(0, width as i32 - 1) as u32, y);
                 0.5 * progress
             }
+            crate::key_anim::Effect::StateFade => 0.0,
         };
         let color = match effect {
             crate::key_anim::Effect::Confirm => [47, 123, 255],
             crate::key_anim::Effect::Error => [217, 54, 62],
+            crate::key_anim::Effect::StateFade => [0, 0, 0],
         };
         for (channel, target) in pixel.0.iter_mut().zip(color) {
             *channel =

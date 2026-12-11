@@ -8,12 +8,14 @@ pub struct Request {
     pub value: f32,
     pub reduce_motion: bool,
     pub effect: Option<(Effect, Vec<u8>)>,
+    pub fade_from: Option<Vec<u8>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
     Confirm,
     Error,
+    StateFade,
 }
 
 /// Intervalle minimal par touche, y compris pendant une reprise de maintien.
@@ -108,7 +110,21 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                 let now = std::time::Instant::now();
                 if let Some((effect, rest)) = &request.effect {
                     let mut frames = std::collections::VecDeque::new();
-                    if request.reduce_motion {
+                    if *effect == Effect::StateFade {
+                        if let Some(from) = request.fade_from.as_ref() {
+                            if !request.reduce_motion {
+                                for i in 1..8 {
+                                    let p = Easing::EaseInOut.sample(i as f32 / 8.0);
+                                    if let Ok(jpeg) =
+                                        crate::key_render::state_fade_frame(from, rest, p)
+                                    {
+                                        frames.push_back((0.0, jpeg));
+                                    }
+                                }
+                            }
+                            frames.push_back((0.0, rest.clone()));
+                        }
+                    } else if request.reduce_motion {
                         if *effect == Effect::Error {
                             if let Ok(jpeg) =
                                 crate::key_render::plugin_effect_frame(rest, *effect, 1.0)
@@ -500,6 +516,7 @@ mod tests {
                 value: 0.0,
                 reduce_motion: false,
                 effect: Some((Effect::Confirm, rest.clone())),
+                fade_from: None,
             })
             .unwrap();
         let mut frames = Vec::new();
@@ -520,6 +537,7 @@ mod tests {
                 value: 0.0,
                 reduce_motion: true,
                 effect: Some((Effect::Confirm, rest)),
+                fade_from: None,
             })
             .unwrap();
         assert!(rx
@@ -543,6 +561,7 @@ mod tests {
                 value: 0.6,
                 reduce_motion: true,
                 effect: None,
+                fade_from: None,
             })
             .unwrap();
         let first = rx.recv_timeout(std::time::Duration::from_secs(3)).unwrap();
@@ -577,6 +596,7 @@ mod tests {
                 value: 0.6,
                 reduce_motion: false,
                 effect: None,
+                fade_from: None,
             })
             .unwrap();
         let mut last = None;
@@ -598,5 +618,76 @@ mod tests {
             .recv_timeout(std::time::Duration::from_millis(200))
             .is_err());
         drop(input);
+    }
+
+    fn drain(rx: &std::sync::mpsc::Receiver<crate::Event>, ms: u64) -> Vec<Vec<u8>> {
+        let mut out = Vec::new();
+        while let Ok(event) = rx.recv_timeout(std::time::Duration::from_millis(ms)) {
+            if let crate::Event::AnimFrame { jpeg, .. } = event {
+                out.push(jpeg);
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn every_effect_ends_on_rest() {
+        let font = crate::key_render::font().unwrap();
+        let key = crate::model::Key::default();
+        let rest = crate::key_render::for_plugin(&key, 85, &font, None, None).unwrap();
+        let other = crate::key_render::for_plugin(
+            &crate::model::Key {
+                label: "X".into(),
+                ..crate::model::Key::default()
+            },
+            85,
+            &font,
+            None,
+            None,
+        )
+        .unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let input = spawn(tx);
+        for (effect, fade_from) in [
+            (Effect::Confirm, None),
+            (Effect::Error, None),
+            (Effect::StateFade, Some(other.clone())),
+        ] {
+            input
+                .send(Request {
+                    id: format!("{effect:?}"),
+                    key: key.clone(),
+                    size: 85,
+                    value: 0.0,
+                    reduce_motion: false,
+                    effect: Some((effect, rest.clone())),
+                    fade_from,
+                })
+                .unwrap();
+            let frames = drain(&rx, 600);
+            assert!(frames.len() > 1, "{effect:?}");
+            assert_eq!(frames.last(), Some(&rest), "{effect:?}");
+        }
+    }
+
+    #[test]
+    fn reduced_state_fade_sends_only_final_face() {
+        let font = crate::key_render::font().unwrap();
+        let key = crate::model::Key::default();
+        let rest = crate::key_render::for_plugin(&key, 85, &font, None, None).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let input = spawn(tx);
+        input
+            .send(Request {
+                id: "reduced-fade".into(),
+                key,
+                size: 85,
+                value: 0.0,
+                reduce_motion: true,
+                effect: Some((Effect::StateFade, rest.clone())),
+                fade_from: Some(vec![0]),
+            })
+            .unwrap();
+        assert_eq!(drain(&rx, 400), vec![rest]);
     }
 }

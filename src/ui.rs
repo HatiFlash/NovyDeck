@@ -62,6 +62,12 @@ pub(crate) fn plugin_effect_enabled(
         || (preferences.plugin_ok_animation && !preferences.reduce_motion)
 }
 
+/// Fondu d'état : pas pour les GIF, ni pour une face rafraîchie depuis moins
+/// d'une seconde (images plugin en flux), ni en « Réduire les animations ».
+pub(crate) fn state_fade_allowed(since_last: Duration, is_gif: bool, reduce_motion: bool) -> bool {
+    !is_gif && !reduce_motion && since_last >= Duration::from_secs(1)
+}
+
 #[derive(Default, Clone)]
 struct PluginFace {
     title: String,
@@ -70,6 +76,20 @@ struct PluginFace {
     flash: Option<(bool, Instant)>,
     version: u64,
 }
+#[cfg(test)]
+#[test]
+fn state_fade_skips_fast_refresh_gif_and_reduced_motion() {
+    let slow = Duration::from_secs(2);
+    assert!(state_fade_allowed(slow, false, false));
+    assert!(!state_fade_allowed(
+        Duration::from_millis(200),
+        false,
+        false
+    ));
+    assert!(!state_fade_allowed(slow, true, false));
+    assert!(!state_fade_allowed(slow, false, true));
+}
+
 #[cfg(test)]
 #[test]
 fn plugin_image_formats_and_limits() {
@@ -335,6 +355,7 @@ pub struct App {
     key_previews: key_preview::Cache,
     key_anim: Sender<crate::key_anim::Request>,
     anim_levels: std::collections::HashMap<String, f32>,
+    face_frames: std::cell::RefCell<HashMap<String, (Vec<u8>, Instant)>>,
     plugins: Option<crate::plugin_runtime::Manager>,
     block_inspector: Option<plugin_blocks::BlockInspector>,
     block_inspector_nonce: u64,
@@ -784,6 +805,7 @@ impl App {
             key_previews: key_preview::Cache::default(),
             key_anim,
             anim_levels: std::collections::HashMap::new(),
+            face_frames: std::cell::RefCell::new(HashMap::new()),
             plugin_faces: HashMap::new(),
             plugin_states: Default::default(),
             plugin_state_triggers: Default::default(),
@@ -1089,11 +1111,88 @@ impl App {
             self.send_state_face(index);
         }
     }
+    fn face_id(&self, index: usize) -> String {
+        crate::engine::identity(
+            &self.applied.profiles[self.applied.active].name,
+            &self.applied.page,
+            index,
+        )
+    }
+    fn rendered_face(&self, index: usize) -> Option<(Key, Vec<u8>)> {
+        let key = self.state_key_in(
+            &self.applied,
+            index,
+            self.applied.keys().get(index)?.clone(),
+        );
+        let face = self.plugin_face(index);
+        let key = if let Some(face) = face {
+            self.plugin_render_key(index, key, face, &self.applied)
+        } else {
+            key
+        };
+        let jpeg = crate::key_render::for_plugin(
+            &key,
+            self.applied.image_size,
+            &crate::key_render::font().ok()?,
+            self.plugin_image_bytes(index, face, &self.applied),
+            None,
+        )
+        .ok()?;
+        Some((key, jpeg))
+    }
+    fn send_face_transition(&self, index: usize) {
+        if self.folder_overlay.is_some()
+            || !self.wanted
+            || !self.gate.connected
+            || self.gate.dirty
+            || self.pending.is_some()
+            || self.sleep.sleeping
+            || index >= self.device_keys()
+            || !self.applied.d6_animations
+        {
+            return;
+        }
+        let Some((key, target)) = self.rendered_face(index) else {
+            return;
+        };
+        let id = self.face_id(index);
+        let previous = self.face_frames.borrow().get(&id).cloned();
+        self.face_frames
+            .borrow_mut()
+            .insert(id.clone(), (target.clone(), Instant::now()));
+        let is_gif = key.image.to_ascii_lowercase().ends_with(".gif")
+            || self
+                .plugin_face(index)
+                .and_then(|face| face.image_bytes.as_deref())
+                .is_some_and(|bytes| bytes.starts_with(b"GIF8"));
+        if let Some((from, when)) = previous {
+            if from != target
+                && state_fade_allowed(when.elapsed(), is_gif, self.preferences.reduce_motion)
+            {
+                let _ = self.key_anim.send(crate::key_anim::Request {
+                    id,
+                    key,
+                    size: self.applied.image_size,
+                    value: 0.0,
+                    reduce_motion: false,
+                    effect: Some((crate::key_anim::Effect::StateFade, target)),
+                    fade_from: Some(from),
+                });
+                return;
+            }
+        }
+        let _ = self.device.send(Command::KeyImage(index, target));
+    }
     fn send_state_face(&self, index: usize) {
         if self.gate.dirty {
             return;
         }
-        self.send_applied_face(index);
+        let identity = self.face_id(index);
+        if self.anim_levels.contains_key(&identity) {
+            self.send_applied_face(index);
+        } else {
+            self.send_face_transition(index);
+        }
     }
     fn send_applied_face(&self, index: usize) {
         if self.folder_overlay.is_some()
@@ -1147,6 +1246,9 @@ impl App {
                 self.plugin_image_bytes(index, face, &self.applied),
                 None,
             ) {
+                self.face_frames
+                    .borrow_mut()
+                    .insert(self.face_id(index), (jpeg.clone(), Instant::now()));
                 let _ = self.device.send(Command::KeyImage(index, jpeg));
             }
         }
@@ -1723,12 +1825,13 @@ impl App {
                             value,
                             reduce_motion: self.preferences.reduce_motion,
                             effect: None,
+                            fade_from: None,
                         });
                     }
                 }
                 Event::AnimFrame { key, jpeg, effect } => {
-                    if effect
-                        .is_some_and(|effect| !plugin_effect_enabled(&self.preferences, effect))
+                    if effect == Some(crate::key_anim::Effect::Confirm)
+                        && self.preferences.reduce_motion
                     {
                         continue;
                     }
@@ -1777,9 +1880,22 @@ impl App {
                     on,
                     ok,
                     run,
-                } => self
-                    .plugin_state_triggers
-                    .finished(&profile, &page, index, on, ok, run),
+                } => {
+                    self.plugin_state_triggers
+                        .finished(&profile, &page, index, on, ok, run);
+                    if profile == self.applied.profiles[self.applied.active].name
+                        && page == self.applied.page
+                    {
+                        self.send_key_effect(
+                            index,
+                            if ok {
+                                crate::key_anim::Effect::Confirm
+                            } else {
+                                crate::key_anim::Effect::Error
+                            },
+                        );
+                    }
+                }
                 Event::Log(s) => {
                     self.workshop_journal.log(&s);
                     self.log(s);
@@ -6982,6 +7098,11 @@ impl App {
         key
     }
     fn send_plugin_effect(&self, index: usize, effect: crate::key_anim::Effect) {
+        if self.plugin_face(index).is_some() && plugin_effect_enabled(&self.preferences, effect) {
+            self.send_key_effect(index, effect);
+        }
+    }
+    fn send_key_effect(&self, index: usize, effect: crate::key_anim::Effect) {
         if self.folder_overlay.is_some()
             || !self.wanted
             || !self.gate.connected
@@ -6991,15 +7112,17 @@ impl App {
             || !self.applied.d6_animations
             || index >= self.device_keys()
             || index >= self.applied.keys().len()
-            || !plugin_effect_enabled(&self.preferences, effect)
+            || (effect == crate::key_anim::Effect::Confirm && self.preferences.reduce_motion)
         {
             return;
         }
-        let Some(face) = self.plugin_face(index) else {
-            return;
-        };
+        let face = self.plugin_face(index);
         let key = self.state_key_in(&self.applied, index, self.applied.keys()[index].clone());
-        let key = self.plugin_render_key(index, key, face, &self.applied);
+        let key = if let Some(face) = face {
+            self.plugin_render_key(index, key, face, &self.applied)
+        } else {
+            key
+        };
         let Ok(font) = crate::key_render::font() else {
             return;
         };
@@ -7007,7 +7130,7 @@ impl App {
             &key,
             self.applied.image_size,
             &font,
-            self.plugin_image_bytes(index, Some(face), &self.applied),
+            self.plugin_image_bytes(index, face, &self.applied),
             None,
         ) else {
             return;
@@ -7023,6 +7146,7 @@ impl App {
             value: 0.0,
             reduce_motion: self.preferences.reduce_motion,
             effect: Some((effect, rest)),
+            fade_from: None,
         });
     }
     fn send_plugin_face(&self, index: usize) {
@@ -7052,6 +7176,9 @@ impl App {
                     .filter(|(_, when)| when.elapsed() < Duration::from_secs(1))
                     .map(|(ok, _)| ok),
             ) {
+                self.face_frames
+                    .borrow_mut()
+                    .insert(self.face_id(index), (jpeg.clone(), Instant::now()));
                 let _ = self.device.send(Command::KeyImage(index, jpeg));
             }
         }
