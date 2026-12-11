@@ -1856,7 +1856,10 @@ impl App {
                         self.log(message.clone());
                     }
                     self.status = message;
-                    if !connected {
+                    // Sans périphérique, « En attente » revient toutes les ~3 s :
+                    // le nettoyage et l'arrêt du moteur ne valent qu'à la transition
+                    // connecté → déconnecté, sinon une macro en attente d'ACK est annulée.
+                    if !connected && self.gate.connected {
                         self.close_folder_overlay();
                         if let Some(test) = &mut self.hardware_test {
                             test.active = false;
