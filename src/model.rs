@@ -799,6 +799,8 @@ pub struct Key {
     pub state_display: Option<StateDisplay>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin_state: Option<PluginStateTarget>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anim: Option<crate::key_anim::KeyAnim>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub long_steps: Vec<Step>,
     #[serde(skip)]
@@ -835,6 +837,7 @@ impl Default for Key {
             automatic_steps: None,
             state_display: None,
             plugin_state: None,
+            anim: None,
             long_steps: vec![],
             display_kind: None,
             runtime_badge: None,
@@ -990,6 +993,7 @@ impl Key {
             automatic_steps,
             state_display,
             plugin_state,
+            anim,
             long_steps,
             display_kind: _,
             runtime_badge: _,
@@ -1013,6 +1017,7 @@ impl Key {
             automatic_steps: o_automatic_steps,
             state_display: o_state_display,
             plugin_state: o_plugin_state,
+            anim: o_anim,
             long_steps: o_long_steps,
             display_kind: _,
             runtime_badge: _,
@@ -1035,6 +1040,7 @@ impl Key {
             && automatic_steps == o_automatic_steps
             && state_display == o_state_display
             && plugin_state == o_plugin_state
+            && anim == o_anim
             && long_steps == o_long_steps
     }
 }
@@ -1790,6 +1796,9 @@ fn steps_have_hold_accelerate(steps: &[Step]) -> bool {
 }
 pub fn validate_key(key: &Key, config: &Config) -> Result<()> {
     anyhow::ensure!(key.debounce_ms <= 60_000, "Anti-rebond : 60 000 ms maximum");
+    if let Some(anim) = &key.anim {
+        anim.validate()?;
+    }
     if let Some(display) = &key.state_display {
         if key.plugin_state.is_some() {
             StateDisplay {
@@ -3854,6 +3863,15 @@ mod same_as_guard_tests {
     }
 
     #[test]
+    fn legacy_key_round_trip_without_anim() {
+        let old = serde_json::to_value(Key::default()).unwrap();
+        assert!(old.get("anim").is_none());
+        let parsed: Key = serde_json::from_value(old.clone()).unwrap();
+        assert!(parsed.anim.is_none());
+        assert_eq!(serde_json::to_value(parsed).unwrap(), old);
+    }
+
+    #[test]
     fn same_as_matches_legacy_json_for_each_single_field_mutation() {
         let key_cases: Vec<KeyCase> = vec![
             kc("label", |k| k.label = "x".into(), false),
@@ -3910,6 +3928,11 @@ mod same_as_guard_tests {
             kc(
                 "plugin_state None->Some",
                 |k| k.plugin_state = Some(PluginStateTarget::Direct),
+                false,
+            ),
+            kc(
+                "anim None->Some",
+                |k| k.anim = Some(crate::key_anim::KeyAnim::default()),
                 false,
             ),
             kc(

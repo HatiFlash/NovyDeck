@@ -26,6 +26,7 @@ mod https_get;
 mod i18n;
 mod icons;
 mod iconset;
+mod key_anim;
 mod key_icons;
 mod key_render;
 #[allow(dead_code)]
