@@ -6,6 +6,14 @@ pub struct Request {
     pub key: crate::model::Key,
     pub size: u32,
     pub value: f32,
+    pub reduce_motion: bool,
+    pub effect: Option<(Effect, Vec<u8>)>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Effect {
+    Confirm,
+    Error,
 }
 
 /// Intervalle minimal par touche, y compris pendant une reprise de maintien.
@@ -44,7 +52,19 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                     if let Some((value, jpeg)) = state.frames.pop_front() {
                         state.displayed = value;
                         state.last_sent = Some(now);
-                        state.due = if state.frames.len() == 6 {
+                        state.due = if state.request.reduce_motion
+                            && state
+                                .request
+                                .effect
+                                .as_ref()
+                                .is_some_and(|(effect, _)| *effect == Effect::Error)
+                            && state.frames.len() == 1
+                        {
+                            now + std::time::Duration::from_millis(400)
+                        } else if state.request.effect.is_none()
+                            && (state.frames.len() == 6
+                                || (state.request.reduce_motion && state.frames.len() == 1))
+                        {
                             (now + std::time::Duration::from_millis(u64::from(
                                 state
                                     .request
@@ -57,7 +77,14 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                         } else {
                             now + FRAME_INTERVAL
                         };
-                        if tx.send(crate::Event::AnimFrame { key: id, jpeg }).is_err() {
+                        if tx
+                            .send(crate::Event::AnimFrame {
+                                key: id,
+                                jpeg,
+                                effect: state.request.effect.as_ref().map(|(effect, _)| *effect),
+                            })
+                            .is_err()
+                        {
                             return;
                         }
                     } else {
@@ -78,6 +105,50 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                     Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
                     Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
                 };
+                let now = std::time::Instant::now();
+                if let Some((effect, rest)) = &request.effect {
+                    let mut frames = std::collections::VecDeque::new();
+                    if request.reduce_motion {
+                        if *effect == Effect::Error {
+                            if let Ok(jpeg) =
+                                crate::key_render::plugin_effect_frame(rest, *effect, 1.0)
+                            {
+                                frames.push_back((0.0, jpeg));
+                            }
+                            frames.push_back((0.0, rest.clone()));
+                        }
+                    } else {
+                        let count = if *effect == Effect::Confirm { 8 } else { 10 };
+                        for i in 1..=count {
+                            let progress = if i <= 2 {
+                                Easing::EaseOut.sample(i as f32 / 2.0)
+                            } else {
+                                1.0 - Easing::EaseInOut.sample((i - 2) as f32 / (count - 2) as f32)
+                            };
+                            if let Ok(jpeg) =
+                                crate::key_render::plugin_effect_frame(rest, *effect, progress)
+                            {
+                                frames.push_back((0.0, jpeg));
+                            }
+                        }
+                    }
+                    let previous_sent = active.get(&request.id).and_then(|state| state.last_sent);
+                    if !frames.is_empty() {
+                        active.insert(
+                            request.id.clone(),
+                            Active {
+                                request,
+                                displayed: 0.0,
+                                frames,
+                                due: previous_sent
+                                    .map_or(now, |last| (last + FRAME_INTERVAL).max(now)),
+                                hold_until: now,
+                                last_sent: previous_sent,
+                            },
+                        );
+                    }
+                    continue;
+                }
                 let Some(anim) = request.key.anim.as_ref() else {
                     continue;
                 };
@@ -100,31 +171,40 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                 let mut frames = std::collections::VecDeque::new();
                 let render =
                     |v, p| crate::key_render::jpeg_gauge(&request.key, request.size, &font, v, p);
-                if previous.is_none() {
-                    if let Ok(jpeg) = render(start, 0.0) {
-                        frames.push_back((start, jpeg));
-                    }
-                }
-                // Entrée, valeur coalescée, maintien et six images de sortie.
-                let steps = if previous.is_some() { 2 } else { 3 };
-                for i in 1..=steps {
-                    let p = Easing::EaseOut.sample(i as f32 / steps as f32);
-                    let v = start + (request.value - start) * p;
-                    if let Ok(jpeg) = render(v, p) {
-                        frames.push_back((v, jpeg));
-                    }
-                }
-                for i in 1..=8 {
-                    let v =
-                        start + (request.value - start) * Easing::EaseInOut.sample(i as f32 / 8.0);
-                    if let Ok(jpeg) = render(v, 1.0) {
-                        frames.push_back((v, jpeg));
-                    }
-                }
-                for i in 1..=6 {
-                    let p = 1.0 - Easing::EaseInOut.sample(i as f32 / 6.0);
-                    if let Ok(jpeg) = render(request.value, p) {
+                if request.reduce_motion {
+                    if let Ok(jpeg) = render(request.value, 1.0) {
                         frames.push_back((request.value, jpeg));
+                    }
+                    if let Ok(jpeg) = render(request.value, 0.0) {
+                        frames.push_back((request.value, jpeg));
+                    }
+                } else {
+                    if previous.is_none() {
+                        if let Ok(jpeg) = render(start, 0.0) {
+                            frames.push_back((start, jpeg));
+                        }
+                    }
+                    // Entrée, valeur coalescée, maintien et six images de sortie.
+                    let steps = if previous.is_some() { 2 } else { 3 };
+                    for i in 1..=steps {
+                        let p = Easing::EaseOut.sample(i as f32 / steps as f32);
+                        let v = start + (request.value - start) * p;
+                        if let Ok(jpeg) = render(v, p) {
+                            frames.push_back((v, jpeg));
+                        }
+                    }
+                    for i in 1..=8 {
+                        let v = start
+                            + (request.value - start) * Easing::EaseInOut.sample(i as f32 / 8.0);
+                        if let Ok(jpeg) = render(v, 1.0) {
+                            frames.push_back((v, jpeg));
+                        }
+                    }
+                    for i in 1..=6 {
+                        let p = 1.0 - Easing::EaseInOut.sample(i as f32 / 6.0);
+                        if let Ok(jpeg) = render(request.value, p) {
+                            frames.push_back((request.value, jpeg));
+                        }
                     }
                 }
                 let previous_sent = previous.and_then(|state| state.last_sent);
@@ -383,6 +463,99 @@ mod tests {
     }
 
     #[test]
+    fn plugin_confirmation_frames_finish_on_rest_and_reduced_mode_skips_halo() {
+        let mut preferences = crate::catalog::Preferences::default();
+        preferences.plugin_ok_animation = false;
+        assert!(!crate::ui::plugin_effect_enabled(
+            &preferences,
+            Effect::Confirm
+        ));
+        assert!(crate::ui::plugin_effect_enabled(
+            &preferences,
+            Effect::Error
+        ));
+        preferences.plugin_ok_animation = true;
+        assert!(crate::ui::plugin_effect_enabled(
+            &preferences,
+            Effect::Confirm
+        ));
+        preferences.reduce_motion = true;
+        assert!(!crate::ui::plugin_effect_enabled(
+            &preferences,
+            Effect::Confirm
+        ));
+        let font = crate::key_render::font().unwrap();
+        let key = crate::model::Key::default();
+        let rest = crate::key_render::for_plugin(&key, 85, &font, None, None).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let input = spawn(tx);
+        assert!(rx
+            .recv_timeout(std::time::Duration::from_millis(150))
+            .is_err());
+        input
+            .send(Request {
+                id: "on".into(),
+                key: key.clone(),
+                size: 85,
+                value: 0.0,
+                reduce_motion: false,
+                effect: Some((Effect::Confirm, rest.clone())),
+            })
+            .unwrap();
+        let mut frames = Vec::new();
+        for _ in 0..8 {
+            if let crate::Event::AnimFrame { jpeg, .. } =
+                rx.recv_timeout(std::time::Duration::from_secs(3)).unwrap()
+            {
+                frames.push(jpeg);
+            }
+        }
+        assert!(frames[..7].iter().any(|jpeg| jpeg != &rest));
+        assert_eq!(frames.last(), Some(&rest));
+        input
+            .send(Request {
+                id: "reduced".into(),
+                key,
+                size: 85,
+                value: 0.0,
+                reduce_motion: true,
+                effect: Some((Effect::Confirm, rest)),
+            })
+            .unwrap();
+        assert!(rx
+            .recv_timeout(std::time::Duration::from_millis(200))
+            .is_err());
+    }
+
+    #[test]
+    fn reduced_gauge_sends_only_active_and_rest() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let input = spawn(tx);
+        let key = crate::model::Key {
+            anim: Some(KeyAnim::default()),
+            ..crate::model::Key::default()
+        };
+        input
+            .send(Request {
+                id: "reduced-gauge".into(),
+                key,
+                size: 85,
+                value: 0.6,
+                reduce_motion: true,
+                effect: None,
+            })
+            .unwrap();
+        let first = rx.recv_timeout(std::time::Duration::from_secs(3)).unwrap();
+        let last = rx.recv_timeout(std::time::Duration::from_secs(3)).unwrap();
+        assert!(
+            matches!((&first, &last), (crate::Event::AnimFrame { jpeg: a, .. }, crate::Event::AnimFrame { jpeg: b, .. }) if a != b)
+        );
+        assert!(rx
+            .recv_timeout(std::time::Duration::from_millis(200))
+            .is_err());
+    }
+
+    #[test]
     fn final_frame_is_persistent_rest_and_idle_emits_nothing() {
         let (tx, rx) = std::sync::mpsc::channel();
         let input = spawn(tx);
@@ -402,6 +575,8 @@ mod tests {
                 key,
                 size: 85,
                 value: 0.6,
+                reduce_motion: false,
+                effect: None,
             })
             .unwrap();
         let mut last = None;

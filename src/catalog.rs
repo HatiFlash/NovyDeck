@@ -906,6 +906,9 @@ pub struct Preferences {
     /// Coupe l'intro et les fondus (l'indicateur de chargement reste).
     #[serde(default)]
     pub reduce_motion: bool,
+    /// Affiche le signal visuel de confirmation envoyé par les plugins.
+    #[serde(default = "default_true")]
+    pub plugin_ok_animation: bool,
     /// Animation des éléments de l'interface (indépendante des médias envoyés au deck).
     #[serde(default = "default_true")]
     pub interface_animations: bool,
@@ -973,6 +976,7 @@ impl Default for Preferences {
             activity_collapsed: false,
             local_ai: LocalAi::default(),
             reduce_motion: false,
+            plugin_ok_animation: true,
             interface_animations: true,
             language: String::new(),
             update_check: None,
@@ -1021,6 +1025,19 @@ impl Preferences {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn plugin_ok_preference_defaults_true_and_roundtrips_false() {
+        let mut value = serde_json::to_value(Preferences::default()).unwrap();
+        value.as_object_mut().unwrap().remove("plugin_ok_animation");
+        let legacy: Preferences = serde_json::from_value(value).unwrap();
+        assert!(legacy.plugin_ok_animation);
+        let mut disabled = legacy;
+        disabled.plugin_ok_animation = false;
+        let loaded: Preferences =
+            serde_json::from_str(&serde_json::to_string(&disabled).unwrap()).unwrap();
+        assert!(!loaded.plugin_ok_animation);
+    }
+
     #[test]
     fn legacy_0190_home_assistant_preferences_load_without_panic() {
         let dir = tempfile::tempdir().unwrap();
