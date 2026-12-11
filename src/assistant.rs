@@ -320,6 +320,22 @@ fn describe(key: &Key) -> String {
 mod tests {
     use super::*;
     #[test]
+    fn configure_key_keeps_animation_when_binding_changes() {
+        let mut c = Config::default();
+        c.keys_mut()[1].anim = Some(crate::key_anim::KeyAnim::default());
+        let mut q = Proposals::default();
+        q.propose(
+            "deckforge_configure_key",
+            &json!({"profile":"Bureau","key":2,"label":"Volume","steps":[]}),
+            &c,
+        )
+        .unwrap();
+        let Some(Change::Config(next)) = q.decide(true, &c).unwrap() else {
+            panic!()
+        };
+        assert_eq!(next.keys()[1].anim, c.keys()[1].anim);
+    }
+    #[test]
     fn mcp_background_choice_is_reviewed_and_omission_keeps_the_existing_setting() {
         let mut c = Config::default();
         let original = c.keys()[1].color;
