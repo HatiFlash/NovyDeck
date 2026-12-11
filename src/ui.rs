@@ -1143,7 +1143,7 @@ impl App {
             self.send_state_face(index);
         }
     }
-    fn refresh_audio_faces(&mut self) {
+    fn refresh_audio_faces(&mut self, before: Option<&crate::audio::Snapshot>) {
         // Core Audio's default-endpoint notification is not a profile edit. A full
         // HID Update clears and repaints every key, briefly exposing plugin defaults.
         if !self.wanted || !self.gate.connected || self.gate.dirty || self.pending.is_some() {
@@ -1168,7 +1168,88 @@ impl App {
             current.image = shown.image;
             current.label = shown.label;
             current.display_kind = shown.display_kind;
-            self.send_state_face(index);
+            let transition = before.and_then(|old| {
+                let icon_config = source
+                    .audio_icon
+                    .as_ref()
+                    .filter(|c| c.variant == "switch")?;
+                let crate::model::Step::AudioSwitch {
+                    first,
+                    second,
+                    input,
+                    ..
+                } = crate::audio::single_switch(&source.steps)?
+                else {
+                    return None;
+                };
+                let old_id = if *input { &old.input } else { &old.output };
+                let new_id = if *input {
+                    &self.audio.input
+                } else {
+                    &self.audio.output
+                };
+                if old_id.is_empty() || old_id == new_id {
+                    return None;
+                }
+                let from = crate::audio::endpoint_state(
+                    old,
+                    *input,
+                    first,
+                    second,
+                    &icon_config.first_type,
+                    &icon_config.second_type,
+                )?;
+                let to = crate::audio::endpoint_state(
+                    &self.audio,
+                    *input,
+                    first,
+                    second,
+                    &icon_config.first_type,
+                    &icon_config.second_type,
+                )?;
+                let root = crate::assets::animated::installed_root().ok()?;
+                let icon = if *input {
+                    "input-switch"
+                } else {
+                    "output-switch"
+                };
+                crate::assets::animated::audio_face(
+                    &root,
+                    icon,
+                    Some(from),
+                    to,
+                    self.preferences.reduce_motion,
+                )?
+                .1
+            });
+            if let Some(gif) =
+                transition.filter(|_| self.applied.d6_animations && !self.sleep.sleeping)
+            {
+                if let Some((mut key, rest)) = self.rendered_face(index) {
+                    key.image = gif.to_string_lossy().into_owned();
+                    let _ = self.key_anim.send(crate::key_anim::Request {
+                        id: self.face_id(index),
+                        key,
+                        size: self.applied.image_size,
+                        value: 0.0,
+                        reduce_motion: false,
+                        effect: Some((crate::key_anim::Effect::AudioGif, rest)),
+                        fade_from: None,
+                    });
+                    continue;
+                }
+            }
+            if source
+                .audio_icon
+                .as_ref()
+                .is_some_and(|icon| icon.variant == "switch")
+            {
+                if let Some((_, rest)) = self.rendered_face(index) {
+                    let _ = self.device.send(Command::KeyImage(index, rest));
+                }
+            } else {
+                self.send_state_face(index);
+            }
         }
     }
     fn face_id(&self, index: usize) -> String {
@@ -2142,9 +2223,9 @@ impl App {
                         || self.audio.input != snapshot.input
                         || self.audio.confirmed != snapshot.confirmed
                         || self.audio.devices != snapshot.devices;
-                    self.audio = snapshot;
+                    let previous = std::mem::replace(&mut self.audio, snapshot);
                     if changed {
-                        self.refresh_audio_faces();
+                        self.refresh_audio_faces(Some(&previous));
                     }
                 }
                 Event::Automatic(trigger, at) => {
@@ -2349,7 +2430,7 @@ impl App {
                         }
                         // An audio notification may have arrived while an apply was
                         // pending. Correct its face after the HID generation completes.
-                        self.refresh_audio_faces();
+                        self.refresh_audio_faces(None);
                         // A full HID apply overwrites every runtime face; replay even when
                         // there was no pending UI edit (USB reconnect / wake / profile refresh).
                         for index in 0..self.device_keys() {
@@ -4927,6 +5008,24 @@ impl App {
                                 let mut state=None;
                                 changed |= icon_ui::audio_options(ui,&mut key.steps[0],&self.audio,&mut state,&dialog_tx,&(active,page_id.clone(),selected,vec![0]));
                                 if let Some(state)=state { pick_audio=Some((vec![0],state)); }
+                            }
+                            if let [Step::AudioSwitch { input, .. }] = key.steps.as_slice() {
+                                let input = *input;
+                                ui.collapsing(tr("Icône audio automatique"), |ui| {
+                                    let mut enabled = key.audio_icon.as_ref().is_some_and(|icon| icon.variant == "switch");
+                                    if theme::checkbox(ui, &mut enabled, tr("Activer l’icône audio automatique")).changed() {
+                                        key.audio_icon = enabled.then(|| crate::model::AudioIcon { variant: "switch".into(), ..Default::default() });
+                                        changed = true;
+                                    }
+                                    if let Some(icon) = &mut key.audio_icon {
+                                        let choices = if input { &["", "casque", "usb-studio"][..] } else { &["", "headphones", "speakers", "hdmi", "bluetooth", "soundbar"][..] };
+                                        for (n, kind) in [("first", &mut icon.first_type), ("second", &mut icon.second_type)] {
+                                            egui::ComboBox::from_id_salt(("audio_kind", n)).selected_text(if kind.is_empty() { tr("Détection automatique") } else { kind.as_str() }).show_ui(ui, |ui| {
+                                                for choice in choices { changed |= ui.selectable_value(kind, (*choice).to_owned(), if choice.is_empty() { tr("Détection automatique") } else { choice }).changed(); }
+                                            });
+                                        }
+                                    }
+                                });
                             }
                         ui.label(RichText::new(tr("Titre sur la touche")).small().color(p.muted));
                         changed|=ui.add(egui::TextEdit::singleline(&mut key.label).desired_width(200.0).hint_text(tr("Nom de la touche"))).changed();
