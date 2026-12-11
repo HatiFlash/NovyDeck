@@ -1583,11 +1583,16 @@ impl App {
                     step: 1,
                     ..
                 }] => crate::volume_hold::repeat_direction(action, true).map(|direction| {
-                    crate::volume_hold::start_app(
+                    crate::volume_hold::start_app_with_key(
                         target.clone(),
                         *include_children,
                         direction,
                         self.hold_events.clone(),
+                        Some(crate::engine::identity(
+                            &c.profiles[c.active].name,
+                            &c.page,
+                            index,
+                        )),
                     )
                 }),
                 [Step::DeviceVolume {
@@ -1598,11 +1603,16 @@ impl App {
                     step: 1,
                     ..
                 }] => crate::volume_hold::repeat_direction(action, true).map(|direction| {
-                    crate::volume_hold::start_device(
+                    crate::volume_hold::start_device_with_key(
                         device.clone(),
                         *input,
                         direction,
                         self.hold_events.clone(),
+                        Some(crate::engine::identity(
+                            &c.profiles[c.active].name,
+                            &c.page,
+                            index,
+                        )),
                     )
                 }),
                 _ => None,

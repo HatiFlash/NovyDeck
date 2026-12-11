@@ -195,6 +195,20 @@ pub fn start_device(
     direction: Direction,
     tx: Sender<Event>,
 ) -> std::io::Result<Active> {
+    start_device_with_key(device, input, direction, tx, None)
+}
+
+pub fn start_device_with_key(
+    device: String,
+    input: bool,
+    direction: Direction,
+    tx: Sender<Event>,
+    key: Option<String>,
+) -> std::io::Result<Active> {
+    let source = crate::key_anim::ValueSource::DeviceVolume {
+        device: device.clone(),
+        input,
+    };
     let state = Arc::new(AtomicU8::new(STATE_RUNNING));
     let flag = state.clone();
     let worker = thread::Builder::new()
@@ -205,7 +219,17 @@ pub fn start_device(
                 direction,
                 || crate::audio::capture_device(&device, input),
                 |selected, action| {
-                    crate::audio::device_volume(selected, input, action, 1, 0).map(|_| ())
+                    crate::audio::device_volume(selected, input, action, 1, 0)?;
+                    if let (Some(key), Some(level)) =
+                        (&key, crate::audio::read_level(selected, input))
+                    {
+                        let _ = tx.send(Event::ValueChanged {
+                            key: key.clone(),
+                            source: source.clone(),
+                            level: level * 100.0,
+                        });
+                    }
+                    Ok(())
                 },
             );
             if let Err(error) = result {
@@ -224,6 +248,20 @@ pub fn start_app(
     direction: Direction,
     tx: Sender<Event>,
 ) -> std::io::Result<Active> {
+    start_app_with_key(target, include_children, direction, tx, None)
+}
+
+pub fn start_app_with_key(
+    target: String,
+    include_children: bool,
+    direction: Direction,
+    tx: Sender<Event>,
+    key: Option<String>,
+) -> std::io::Result<Active> {
+    let source = crate::key_anim::ValueSource::AppVolume {
+        target: target.clone(),
+        include_children,
+    };
     let state = Arc::new(AtomicU8::new(STATE_RUNNING));
     let flag = state.clone();
     let worker = thread::Builder::new()
@@ -233,7 +271,18 @@ pub fn start_app(
                 &flag,
                 direction,
                 || crate::app_audio::capture(&target, include_children),
-                |selected, action| crate::app_audio::apply(selected, action, 1, 0).map(|_| ()),
+                |selected, action| {
+                    crate::app_audio::apply(selected, action, 1, 0)?;
+                    if let (Some(key), Some(level)) = (&key, crate::app_audio::read_level(selected))
+                    {
+                        let _ = tx.send(Event::ValueChanged {
+                            key: key.clone(),
+                            source: source.clone(),
+                            level: level * 100.0,
+                        });
+                    }
+                    Ok(())
+                },
             );
             if let Err(error) = result {
                 let _ = tx.send(Event::Log(format!("Volume applicatif : {error}")));
