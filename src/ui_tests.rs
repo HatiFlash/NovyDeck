@@ -5980,3 +5980,28 @@ fn real_disconnect_during_macro_still_cancels_it() {
         h.app.logs
     );
 }
+
+#[test]
+fn disconnect_button_cleanup_stops_macro_and_clears_held_state() {
+    let mut h = device_macro_harness();
+    h.app.events();
+    std::thread::sleep(Duration::from_millis(100));
+    h.app.physical_down.fill(true);
+    h.app.hardware_test = Some(crate::devices::test_assistant::Session::new(15, 5));
+    h.app.wanted = true;
+    // Même fonction que le bouton, puis l'événement matériel qui suit (was_connected = false).
+    h.app.cleanup_device_disconnect();
+    h.app
+        .hold_events
+        .send(Event::Device(false, "Déconnecté".into()))
+        .unwrap();
+    drain_macro(&mut h);
+    assert!(h.app.physical_down.iter().all(|d| !*d));
+    assert!(!h.app.hardware_test.as_ref().unwrap().active);
+    assert!(!h.app.gate.connected);
+    assert!(
+        h.app.logs.iter().any(|l| l.contains("Macro arrêtée")),
+        "{:?}",
+        h.app.logs
+    );
+}

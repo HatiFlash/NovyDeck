@@ -1506,6 +1506,22 @@ impl App {
             None => {}
         }
     }
+    /// Nettoyage unique de la transition connecté → déconnecté (événement matériel ou
+    /// clic « Déconnecter le périphérique »). Idempotent.
+    fn cleanup_device_disconnect(&mut self) {
+        self.close_folder_overlay();
+        if let Some(test) = &mut self.hardware_test {
+            test.active = false;
+            test.brightness = tr("ÉCHEC : périphérique déconnecté").into();
+        }
+        self.cancel_app_holds();
+        self.long_press.clear();
+        self.physical_down.fill(false);
+        self.folder_keys_down.fill(false);
+        self.plugin_presses.fill(None);
+        self.gate.disconnect();
+        self.engine.stop();
+    }
     fn pause_keys(&mut self) {
         self.close_folder_overlay();
         self.cancel_app_holds();
@@ -1879,18 +1895,7 @@ impl App {
                         // Nettoyage destructif + arrêt du moteur : seulement à la vraie
                         // transition connecté → déconnecté.
                         if was_connected {
-                            self.close_folder_overlay();
-                            if let Some(test) = &mut self.hardware_test {
-                                test.active = false;
-                                test.brightness = tr("ÉCHEC : périphérique déconnecté").into();
-                            }
-                            self.cancel_app_holds();
-                            self.long_press.clear();
-                            self.physical_down.fill(false);
-                            self.folder_keys_down.fill(false);
-                            self.plugin_presses.fill(None);
-                            self.gate.disconnect();
-                            self.engine.stop();
+                            self.cleanup_device_disconnect();
                         }
                     }
                 }
@@ -3128,8 +3133,7 @@ impl App {
                                 if self.wanted {
                                     self.wanted = false;
                                     let _ = self.device.send(Command::Disconnect);
-                                    self.gate.disconnect();
-                                    self.pause_keys();
+                                    self.cleanup_device_disconnect();
                                 } else {
                                     self.connect();
                                 }
@@ -3293,8 +3297,7 @@ impl App {
                                 if self.wanted {
                                     self.wanted = false;
                                     let _ = self.device.send(Command::Disconnect);
-                                    self.gate.disconnect();
-                                    self.pause_keys();
+                                    self.cleanup_device_disconnect();
                                 } else {
                                     self.connect();
                                 }
