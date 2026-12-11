@@ -1897,9 +1897,17 @@ impl App {
         if long {
             key.steps = std::mem::take(&mut key.long_steps);
         }
+        // Une bascule à branches vides ne lance aucun travail : l'arc ne doit pas
+        // repeindre sa nouvelle face même si le thread du moteur est encore actif.
+        let has_work = match key.steps.as_slice() {
+            [] => false,
+            [Step::Toggle { a, b }] if a.is_empty() && b.is_empty() => false,
+            _ => true,
+        };
         self.execute_key(key, false, false, &c);
         // run : arc discret tant que la macro tourne (apparaît après 300 ms, fin dans tick_phase1).
-        if self.engine.running.load(Ordering::SeqCst) && !self.run_keys.contains(&index) {
+        if has_work && self.engine.running.load(Ordering::SeqCst) && !self.run_keys.contains(&index)
+        {
             self.run_keys.push(index);
             self.send_ring_effect(index, crate::key_anim::Effect::Run, 0.0);
         }
