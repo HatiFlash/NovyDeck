@@ -312,11 +312,22 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                         }
                     } else if *effect == Effect::AudioGif {
                         if !request.reduce_motion {
-                            if let Ok(rendered) =
-                                crate::key_render::animated(&request.key, request.size, &font)
-                            {
-                                for frame in rendered {
-                                    frames.push_back((0.0, frame.jpeg));
+                            match crate::key_render::animated(&request.key, request.size, &font) {
+                                Ok(rendered) if !rendered.is_empty() => {
+                                    for frame in rendered {
+                                        frames.push_back((0.0, frame.jpeg));
+                                    }
+                                }
+                                Ok(_) => {
+                                    let _ = tx.send(crate::Event::Log(format!(
+                                        "Transition GIF sans images : {}",
+                                        request.key.image
+                                    )));
+                                }
+                                Err(error) => {
+                                    let _ = tx.send(crate::Event::Log(format!(
+                                        "Transition GIF illisible : {error}"
+                                    )));
                                 }
                             }
                         }
@@ -770,6 +781,78 @@ mod tests {
             .unwrap();
         assert!(rx
             .recv_timeout(std::time::Duration::from_millis(200))
+            .is_err());
+    }
+
+    #[test]
+    fn audio_gif_plays_once_then_rest_even_when_source_loops() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let gif = root.join("res/animated-icons/audio/master-speaker-ring/mute.gif");
+        let font = crate::key_render::font().unwrap();
+        let key = crate::model::Key {
+            image: gif.to_string_lossy().into_owned(),
+            ..Default::default()
+        };
+        let count = crate::key_render::animated(&key, 85, &font).unwrap().len();
+        assert!(count > 1);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let input = spawn(tx);
+        let rest = vec![1, 2, 3];
+        input
+            .send(Request {
+                id: "gif".into(),
+                key,
+                size: 85,
+                value: 0.0,
+                reduce_motion: false,
+                effect: Some((Effect::AudioGif, rest.clone())),
+                fade_from: None,
+            })
+            .unwrap();
+        let mut frames = Vec::new();
+        while frames.len() <= count {
+            if let crate::Event::AnimFrame { jpeg, .. } =
+                rx.recv_timeout(std::time::Duration::from_secs(3)).unwrap()
+            {
+                frames.push(jpeg);
+            }
+        }
+        assert_eq!(frames.len(), count + 1);
+        assert_eq!(frames.last(), Some(&rest));
+        assert!(rx
+            .recv_timeout(std::time::Duration::from_millis(250))
+            .is_err());
+    }
+
+    #[test]
+    fn unreadable_gif_logs_and_falls_back_to_rest() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let input = spawn(tx);
+        let key = crate::model::Key {
+            image: "missing-transition.gif".into(),
+            ..Default::default()
+        };
+        input
+            .send(Request {
+                id: "missing".into(),
+                key,
+                size: 85,
+                value: 0.0,
+                reduce_motion: false,
+                effect: Some((Effect::AudioGif, vec![1, 2, 3])),
+                fade_from: None,
+            })
+            .unwrap();
+        assert!(matches!(
+            rx.recv_timeout(std::time::Duration::from_secs(3)),
+            Ok(crate::Event::Log(message)) if message.contains("Transition GIF illisible")
+        ));
+        assert!(matches!(
+            rx.recv_timeout(std::time::Duration::from_secs(3)),
+            Ok(crate::Event::AnimFrame { jpeg, .. }) if jpeg == vec![1, 2, 3]
+        ));
+        assert!(rx
+            .recv_timeout(std::time::Duration::from_millis(250))
             .is_err());
     }
 
