@@ -163,6 +163,25 @@ pub fn device_volume(
         }
     }
 }
+/// Relecture immédiate du niveau réel (après l'action), sans poll audio périodique.
+pub fn read_level(device: &str, input: bool) -> Option<f32> {
+    let _com = Com::new().ok()?;
+    unsafe {
+        let e = enumerator().ok()?;
+        let flow = if input { eCapture } else { eRender };
+        let endpoint = if device == "default" {
+            e.GetDefaultAudioEndpoint(flow, eConsole).ok()?
+        } else {
+            let active = e.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE).ok()?;
+            (0..active.GetCount().ok()?)
+                .filter_map(|i| active.Item(i).ok())
+                .find(|candidate| id(candidate).ok().as_deref() == Some(device))?
+        };
+        let volume: windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume =
+            endpoint.Activate(CLSCTX_ALL, None).ok()?;
+        volume.GetMasterVolumeLevelScalar().ok()
+    }
+}
 /// IPolicyConfig's stable Windows desktop ABI (not part of the public SDK).
 /// Failures are surfaced to the user; no registry or elevated fallback is used.
 pub fn set_default(target: &str, input: bool) -> Result<()> {
