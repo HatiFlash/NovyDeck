@@ -153,14 +153,39 @@ pub fn set_plugin_settings(path: &Path, plugin: &str, settings: &serde_json::Val
     write_json_atomic(path, &all)
 }
 
+/// Écriture disque unique : un seul `save_inner` à la fois, et par chemin la dernière génération
+/// écrite. Une écriture plus ancienne (ticket < dernier ticket écrit) qui arrive après une plus
+/// récente est abandonnée : elle ne peut pas écraser la dernière version.
+static DISK: std::sync::Mutex<Option<std::collections::HashMap<PathBuf, u64>>> =
+    std::sync::Mutex::new(None);
+static TICKET: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// Génération à prendre au moment de copier la config (avant d'écrire hors verrou applicatif).
+pub fn next_ticket() -> u64 {
+    TICKET.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Écrit `c` (copie prise au `ticket`) de façon sérialisée. `Ok(())` aussi si une génération plus
+/// récente est déjà sur disque (écriture périmée ignorée).
+pub fn save_ticketed(path: &Path, c: &Config, ticket: u64, rotate: bool) -> Result<()> {
+    let mut guard = DISK.lock().unwrap_or_else(|e| e.into_inner());
+    let map = guard.get_or_insert_with(Default::default);
+    if map.get(path).is_some_and(|last| *last > ticket) {
+        return Ok(());
+    }
+    save_inner(path, c, rotate)?;
+    map.insert(path.to_path_buf(), ticket);
+    Ok(())
+}
+
 pub fn save(path: &Path, c: &Config) -> Result<()> {
-    save_inner(path, c, true)
+    save_ticketed(path, c, next_ticket(), true)
 }
 
 /// F-01 : sauvegarde regroupée des réglages de plugin. Même écriture atomique et même copie `.bak`,
 /// mais sans copie horodatée dans `backups/` (une par rafale serait de toute façon du bruit).
 pub fn save_light(path: &Path, c: &Config) -> Result<()> {
-    save_inner(path, c, false)
+    save_ticketed(path, c, next_ticket(), false)
 }
 
 fn save_inner(path: &Path, c: &Config, rotate: bool) -> Result<()> {
@@ -194,6 +219,34 @@ fn save_inner(path: &Path, c: &Config, rotate: bool) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stale_ticket_never_overwrites_a_newer_generation_and_concurrent_saves_stay_valid() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        let mut v1 = Config::default();
+        v1.keys_mut()[6].label = "v1".into();
+        let mut v2 = v1.clone();
+        v2.keys_mut()[6].label = "v2".into();
+        let (t1, t2) = (next_ticket(), next_ticket());
+        save_ticketed(&path, &v2, t2, true).unwrap();
+        save_ticketed(&path, &v1, t1, true).unwrap(); // périmée : ignorée
+        assert_eq!(load_one(&path).unwrap().keys()[6].label, "v2");
+        let handles: Vec<_> = (0..8)
+            .map(|i| {
+                let (path, mut c) = (path.clone(), v1.clone());
+                c.keys_mut()[6].label = format!("g{i}");
+                let t = next_ticket();
+                std::thread::spawn(move || save_ticketed(&path, &c, t, i % 2 == 0).unwrap())
+            })
+            .collect();
+        for h in handles {
+            h.join().unwrap();
+        }
+        let last = load_one(&path).unwrap();
+        assert_eq!(last.keys()[6].label, "g7");
+        assert!(load_one(&path.with_extension("json.bak")).is_ok());
+    }
 
     #[test]
     fn old_keys_keep_their_background_and_no_fill_preserves_the_saved_color() {
