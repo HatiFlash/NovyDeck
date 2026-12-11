@@ -408,6 +408,7 @@ pub struct App {
     key_previews: key_preview::Cache,
     key_anim: Sender<crate::key_anim::Request>,
     anim_levels: std::collections::HashMap<String, f32>,
+    volume_levels: HashMap<String, f32>,
     face_frames: std::cell::RefCell<HashMap<String, (Vec<u8>, Instant)>>,
     face_titles: std::cell::RefCell<HashMap<String, String>>,
     plugins: Option<crate::plugin_runtime::Manager>,
@@ -862,6 +863,7 @@ impl App {
             key_previews: key_preview::Cache::default(),
             key_anim,
             anim_levels: std::collections::HashMap::new(),
+            volume_levels: HashMap::new(),
             face_frames: std::cell::RefCell::new(HashMap::new()),
             face_titles: std::cell::RefCell::new(HashMap::new()),
             plugin_faces: HashMap::new(),
@@ -1103,11 +1105,35 @@ impl App {
     fn state_key(&self, index: usize, key: Key) -> Key {
         self.state_key_in(&self.config, index, key)
     }
+    fn volume_icon(key: &Key) -> Option<&str> {
+        let icon = key.audio_icon.as_ref()?.variant.as_str();
+        match key.steps.as_slice() {
+            [Step::AppVolume { .. }]
+                if matches!(
+                    icon,
+                    "app-generic-ring"
+                        | "app-generic-bar"
+                        | "app-browser-ring"
+                        | "app-game-ring"
+                        | "app-voice-ring"
+                        | "app-music-ring"
+                ) =>
+            {
+                Some(icon)
+            }
+            [Step::DeviceVolume { .. }]
+                if matches!(icon, "master-speaker-ring" | "master-speaker-bar") =>
+            {
+                Some(icon)
+            }
+            _ => None,
+        }
+    }
     fn state_key_in(&self, config: &Config, index: usize, key: Key) -> Key {
         if key.plugin_state.is_some() {
             return self.plugin_states.apply(config, index, &key);
         }
-        match (
+        let mut key = match (
             key.state_display.clone(),
             self.state_values.get(index).copied().flatten(),
         ) {
@@ -1116,7 +1142,21 @@ impl App {
             }
             (Some(display), Some(active)) => display.apply(&key, active),
             _ => key,
+        };
+        if let Some(icon) = Self::volume_icon(&key) {
+            let id =
+                crate::engine::identity(&config.profiles[config.active].name, &config.page, index);
+            if let Some(level) = self.volume_levels.get(&id) {
+                if let Ok(root) = crate::assets::animated::installed_root() {
+                    if let Some((rest, _)) =
+                        crate::assets::animated::volume_face(&root, icon, None, *level, true)
+                    {
+                        key.image = rest.to_string_lossy().into_owned();
+                    }
+                }
+            }
         }
+        key
     }
     fn toggle_key_face(&mut self, index: usize) {
         if let Some(key) = self.applied.keys().get(index) {
@@ -1144,6 +1184,39 @@ impl App {
         }
     }
     fn refresh_audio_faces(&mut self, before: Option<&crate::audio::Snapshot>) {
+        // Refresh the resting volume faces after a full HID apply. The existing
+        // level readers supply the initial stop; mute is not inferred from zero.
+        if before.is_none()
+            && self.wanted
+            && self.gate.connected
+            && !self.gate.dirty
+            && self.pending.is_none()
+        {
+            for index in 0..self.device_keys().min(self.applied.keys().len()) {
+                let key = &self.applied.keys()[index];
+                if Self::volume_icon(key).is_none() {
+                    continue;
+                }
+                let level = match key.steps.as_slice() {
+                    [Step::DeviceVolume { input, device, .. }] => {
+                        crate::audio::read_level(device, *input)
+                    }
+                    [Step::AppVolume {
+                        target,
+                        include_children,
+                        ..
+                    }] => crate::app_audio::capture(target, *include_children)
+                        .ok()
+                        .and_then(|selected| crate::app_audio::read_level(&selected)),
+                    _ => None,
+                };
+                if let Some(level) = level {
+                    self.volume_levels
+                        .insert(self.face_id(index), level * 100.0);
+                    self.send_state_face(index);
+                }
+            }
+        }
         // Core Audio's default-endpoint notification is not a profile edit. A full
         // HID Update clears and repaints every key, briefly exposing plugin defaults.
         if !self.wanted || !self.gate.connected || self.gate.dirty || self.pending.is_some() {
@@ -1388,7 +1461,14 @@ impl App {
             return;
         }
         let identity = self.face_id(index);
-        if self.anim_levels.contains_key(&identity) {
+        if self
+            .applied
+            .keys()
+            .get(index)
+            .and_then(Self::volume_icon)
+            .is_some()
+            || self.anim_levels.contains_key(&identity)
+        {
             self.send_applied_face(index);
         } else {
             self.send_face_transition(index);
@@ -1418,7 +1498,7 @@ impl App {
                 &self.applied.page,
                 index,
             );
-            if face.is_none() {
+            if face.is_none() && Self::volume_icon(&key).is_none() {
                 if let Some(value) = self.anim_levels.get(&identity) {
                     if key.anim.as_ref().is_some_and(|anim| {
                         matches!(
@@ -2023,6 +2103,66 @@ impl App {
                         continue;
                     };
                     let image = self.applied.keys()[index].clone();
+                    if let Some(icon) = Self::volume_icon(&image) {
+                        let matching = match (image.steps.as_slice(), &source) {
+                            (
+                                [Step::DeviceVolume { input, device, .. }],
+                                crate::key_anim::ValueSource::DeviceVolume {
+                                    input: other_input,
+                                    device: other_device,
+                                },
+                            ) => input == other_input && device == other_device,
+                            (
+                                [Step::AppVolume {
+                                    target,
+                                    include_children,
+                                    ..
+                                }],
+                                crate::key_anim::ValueSource::AppVolume {
+                                    target: other_target,
+                                    include_children: other_children,
+                                },
+                            ) => target == other_target && include_children == other_children,
+                            _ => false,
+                        };
+                        if !matching {
+                            continue;
+                        }
+                        let previous = self.volume_levels.insert(key.clone(), level);
+                        let face =
+                            crate::assets::animated::installed_root()
+                                .ok()
+                                .and_then(|root| {
+                                    crate::assets::animated::volume_face(
+                                        &root,
+                                        icon,
+                                        previous,
+                                        level,
+                                        self.preferences.reduce_motion
+                                            || !self.applied.d6_animations,
+                                    )
+                                });
+                        if let Some((_, Some(gif))) = face {
+                            if !self.sleep.sleeping {
+                                if let Some((mut rendered, rest)) = self.rendered_face(index) {
+                                    rendered.image = gif.to_string_lossy().into_owned();
+                                    let _ = self.key_anim.send(crate::key_anim::Request {
+                                        id: key,
+                                        key: rendered,
+                                        size: self.applied.image_size,
+                                        value: 0.0,
+                                        reduce_motion: false,
+                                        effect: Some((crate::key_anim::Effect::AudioGif, rest)),
+                                        fade_from: None,
+                                    });
+                                    continue;
+                                }
+                            }
+                        }
+                        // This opt-in replaces the HID gauge: exactly one face per event.
+                        self.send_state_face(index);
+                        continue;
+                    }
                     let Some(anim) = &image.anim else { continue };
                     if anim.overlay.source != crate::key_anim::ValueSource::Auto
                         && anim.overlay.source != source
@@ -2083,7 +2223,16 @@ impl App {
                                 )
                             })
                     {
-                        self.send_state_face(index);
+                        // AudioGif already sends its final still frame. Do not send it twice.
+                        if self
+                            .applied
+                            .keys()
+                            .get(index)
+                            .and_then(Self::volume_icon)
+                            .is_none()
+                        {
+                            self.send_state_face(index);
+                        }
                     }
                 }
                 Event::PluginAutomationFinished {
@@ -5024,6 +5173,30 @@ impl App {
                                                 for choice in choices { changed |= ui.selectable_value(kind, (*choice).to_owned(), if choice.is_empty() { tr("Détection automatique") } else { choice }).changed(); }
                                             });
                                         }
+                                    }
+                                });
+                            }
+                            if let [Step::AppVolume { .. } | Step::DeviceVolume { .. }] = key.steps.as_slice() {
+                                let is_app = matches!(key.steps[0], Step::AppVolume { .. });
+                                let choices: &[&str] = if is_app {
+                                    &["app-generic-ring", "app-generic-bar", "app-browser-ring",
+                                        "app-game-ring", "app-voice-ring", "app-music-ring"]
+                                } else {
+                                    &["master-speaker-ring", "master-speaker-bar"]
+                                };
+                                ui.collapsing(tr("Icône audio automatique"), |ui| {
+                                    let mut enabled = key.audio_icon.as_ref().is_some_and(|icon| choices.contains(&icon.variant.as_str()));
+                                    if theme::checkbox(ui, &mut enabled, tr("Activer l’icône audio automatique")).changed() {
+                                        key.audio_icon = enabled.then(|| crate::model::AudioIcon { variant: choices[0].into(), ..Default::default() });
+                                        changed = true;
+                                    }
+                                    if let Some(icon) = &mut key.audio_icon {
+                                        egui::ComboBox::from_id_salt("audio_volume_variant")
+                                            .selected_text(&icon.variant).show_ui(ui, |ui| {
+                                                for choice in choices {
+                                                    changed |= ui.selectable_value(&mut icon.variant, (*choice).to_owned(), *choice).changed();
+                                                }
+                                            });
                                     }
                                 });
                             }
