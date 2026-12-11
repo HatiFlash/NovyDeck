@@ -100,10 +100,24 @@ impl Painter {
         let width = surface_state.width;
         let height = surface_state.height;
 
+        // NovyDeck : un mode non supporté par la surface ferait paniquer `configure`.
+        let supported = surface_state
+            .surface
+            .get_capabilities(&render_state.adapter)
+            .present_modes;
+        let (present_mode, fell_back) =
+            crate::effective_present_mode(config.present_mode, &supported);
+        if fell_back {
+            log::warn!(
+                "Mode de présentation {:?} non supporté par la surface (supportés : {supported:?}) : repli sur AutoVsync",
+                config.present_mode
+            );
+        }
+
         let mut surf_config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format: render_state.target_format,
-            present_mode: config.present_mode,
+            present_mode,
             alpha_mode: surface_state.alpha_mode,
             view_formats: vec![render_state.target_format],
             ..surface_state
