@@ -6226,16 +6226,19 @@ impl App {
                                 ui.end_row();
                             });
                             ui.horizontal(|ui| {
+                                ui.label(RichText::new(tr("Animations")).strong());
                                 if theme::checkbox(ui, &mut self.preferences.interface_animations, tr("Animations de l'interface")).changed() {
                                     self.save_preferences();
                                 }
                             });
-                            ui.label(tr("Animations"));
-                            if theme::checkbox(ui, &mut self.preferences.reduce_motion, tr("Réduire les animations"))
-                                .on_hover_text(tr("Affiche directement l'état final, sans images intermédiaires."))
-                                .changed() { self.save_preferences(); }
-                            if theme::checkbox(ui, &mut self.preferences.plugin_ok_animation, tr("Confirmation visuelle des plugins (signal OK)"))
-                                .changed() { self.save_preferences(); }
+                            ui.horizontal(|ui| {
+                                if theme::checkbox(ui, &mut self.preferences.reduce_motion, tr("Réduire les animations"))
+                                    .on_hover_text(tr("Affiche directement l'état final, sans images intermédiaires."))
+                                    .changed() { self.save_preferences(); }
+                                if theme::checkbox(ui, &mut self.preferences.plugin_ok_animation, tr("Signal OK"))
+                                    .on_hover_text(tr("Confirmation visuelle des plugins (signal OK)"))
+                                    .changed() { self.save_preferences(); }
+                            });
                             if theme_changed {
                                 theme::set_theme(&self.preferences.scheme, &self.preferences.accent);
                                 theme::apply(ctx, self.preferences.dark);
