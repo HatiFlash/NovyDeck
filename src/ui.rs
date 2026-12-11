@@ -2084,7 +2084,7 @@ impl App {
             };
             match event {
                 Event::ValueChanged { key, source, level } => {
-                    if !self.applied.d6_animations || self.pending.is_some() || self.gate.dirty {
+                    if self.pending.is_some() || self.gate.dirty {
                         continue;
                     }
                     let Some(index) =
@@ -2161,6 +2161,9 @@ impl App {
                         }
                         // This opt-in replaces the HID gauge: exactly one face per event.
                         self.send_state_face(index);
+                        continue;
+                    }
+                    if !self.applied.d6_animations {
                         continue;
                     }
                     let Some(anim) = &image.anim else { continue };
