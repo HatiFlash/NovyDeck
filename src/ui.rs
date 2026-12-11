@@ -6293,7 +6293,17 @@ impl App {
         about::hardware_report_window(ctx, self);
     }
     fn frame(&mut self, ctx: &egui::Context) {
-        let history_before = self.config.clone();
+        // Clone coûteux : seulement si une entrée utilisateur ou un dialogue peut modifier la config.
+        let history_before = history_may_change(
+            ctx.input(|i| {
+                !i.events.is_empty()
+                    || i.pointer.any_down()
+                    || i.pointer.any_released()
+                    || !i.raw.dropped_files.is_empty()
+            }),
+            self.dialog_pending,
+        )
+        .then(|| self.config.clone());
         self.replaying = false;
         self.dialog_results();
         self.management_poll(ctx);
@@ -6501,7 +6511,9 @@ impl App {
             }
         }
         self.key_previews.end_frame(ctx);
-        self.record_history(history_before, ctx);
+        if let Some(before) = history_before {
+            self.record_history(before, ctx);
+        }
         self.autosave_if_due();
     }
     fn diagnostic_sample(&mut self, ctx: &egui::Context, start: Instant) {
@@ -7667,6 +7679,18 @@ fn app_did_receive_settings_contract() {
     assert_eq!(get["payload"]["resources"], json!({}));
     assert_eq!(get["payload"]["coordinates"], json!({"column":2,"row":1}));
     assert_eq!(get["__pi"], "inspector");
+}
+/// L'historique d'annulation ne peut changer que sur une frame avec entrée utilisateur
+/// (clavier, souris, dépôt de fichier) ou pendant qu'un dialogue natif peut rendre son résultat.
+fn history_may_change(has_input: bool, dialog_pending: bool) -> bool {
+    has_input || dialog_pending
+}
+#[cfg(test)]
+#[test]
+fn history_snapshot_is_skipped_only_on_idle_frames() {
+    assert!(!history_may_change(false, false));
+    assert!(history_may_change(true, false));
+    assert!(history_may_change(false, true));
 }
 fn clear_background(dark: bool) -> [f32; 4] {
     let c = if dark { [24, 26, 31] } else { [237, 240, 245] };
