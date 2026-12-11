@@ -1998,6 +1998,60 @@ fn background_tick_processes_physical_events_and_saves_without_drawing_a_frame()
 }
 
 #[test]
+fn split_autosave_writes_outside_the_lock_and_reapplies_the_result() {
+    let mut h = Harness::new();
+    h.app.config.keys_mut()[6].label = "Hors verrou".into();
+    h.app.edited();
+    h.app.last_edit = Instant::now() - Duration::from_secs(2);
+    let (path, snapshot, stamp) = h.app.autosave_prepare().expect("autosave due");
+    assert!(
+        h.app.gate.dirty,
+        "rien n'est marqué enregistré avant l'écriture"
+    );
+    let result = store::save(&path, &snapshot);
+    h.app.autosave_finish(stamp, &snapshot, result);
+    assert!(!h.app.gate.dirty);
+    assert_eq!(
+        store::load(&h.app.path).unwrap().keys()[6].label,
+        "Hors verrou"
+    );
+}
+
+#[test]
+fn split_autosave_keeps_dirty_when_edited_during_the_write_or_on_error() {
+    let mut h = Harness::new();
+    h.app.config.keys_mut()[6].label = "Version 1".into();
+    h.app.edited();
+    h.app.last_edit = Instant::now() - Duration::from_secs(2);
+    let (path, snapshot, stamp) = h.app.autosave_prepare().expect("autosave due");
+    let result = store::save(&path, &snapshot);
+    h.app.config.keys_mut()[6].label = "Version 2".into();
+    h.app.edited();
+    h.app.autosave_finish(stamp, &snapshot, result);
+    assert!(
+        h.app.gate.dirty,
+        "l'édition pendant l'écriture n'est pas perdue"
+    );
+    h.app.last_edit = Instant::now() - Duration::from_secs(2);
+    h.app.autosave_if_due();
+    assert!(!h.app.gate.dirty);
+    assert_eq!(
+        store::load(&h.app.path).unwrap().keys()[6].label,
+        "Version 2"
+    );
+    h.app.config.keys_mut()[6].label = "Version 3".into();
+    h.app.edited();
+    h.app.last_edit = Instant::now() - Duration::from_secs(2);
+    let (_, snapshot, stamp) = h.app.autosave_prepare().expect("autosave due");
+    h.app
+        .autosave_finish(stamp, &snapshot, Err(anyhow::anyhow!("disque plein")));
+    assert!(
+        h.app.gate.dirty,
+        "une erreur d'écriture laisse l'état modifié"
+    );
+}
+
+#[test]
 fn workshop_chat_opens_previews_inserts_and_undoes_without_running() {
     let size = vec2(1366.0, 768.0);
     let mut h = Harness::new();

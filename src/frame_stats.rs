@@ -61,7 +61,9 @@ impl Window {
     }
     /// `steps` : (nom, durée ms) des sous-étapes d'un tick ; `hold_ms` : durée totale sous verrou.
     pub fn tick(&mut self, hold_ms: f32, steps: &[(&'static str, f32)]) {
-        push(&mut self.holds, hold_ms);
+        if hold_ms > 0.0 {
+            push(&mut self.holds, hold_ms);
+        }
         for (name, ms) in steps {
             let slot = self.steps.entry(name).or_insert(0.0);
             if *ms > *slot {
