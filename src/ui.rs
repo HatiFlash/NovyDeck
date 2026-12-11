@@ -1184,39 +1184,6 @@ impl App {
         }
     }
     fn refresh_audio_faces(&mut self, before: Option<&crate::audio::Snapshot>) {
-        // Refresh the resting volume faces after a full HID apply. The existing
-        // level readers supply the initial stop; mute is not inferred from zero.
-        if before.is_none()
-            && self.wanted
-            && self.gate.connected
-            && !self.gate.dirty
-            && self.pending.is_none()
-        {
-            for index in 0..self.device_keys().min(self.applied.keys().len()) {
-                let key = &self.applied.keys()[index];
-                if Self::volume_icon(key).is_none() {
-                    continue;
-                }
-                let level = match key.steps.as_slice() {
-                    [Step::DeviceVolume { input, device, .. }] => {
-                        crate::audio::read_state(device, *input)
-                    }
-                    [Step::AppVolume {
-                        target,
-                        include_children,
-                        ..
-                    }] => crate::app_audio::capture(target, *include_children)
-                        .ok()
-                        .and_then(|selected| crate::app_audio::read_state(&selected)),
-                    _ => None,
-                };
-                if let Some(level) = level {
-                    self.volume_levels
-                        .insert(self.face_id(index), (level.0 * 100.0, level.1));
-                    self.send_state_face(index);
-                }
-            }
-        }
         // Core Audio's default-endpoint notification is not a profile edit. A full
         // HID Update clears and repaints every key, briefly exposing plugin defaults.
         if !self.wanted || !self.gate.connected || self.gate.dirty || self.pending.is_some() {
@@ -2083,6 +2050,28 @@ impl App {
                 break;
             };
             match event {
+                Event::InitialVolume {
+                    revision,
+                    key,
+                    level,
+                    muted,
+                } => {
+                    if !self.wanted
+                        || !self.gate.connected
+                        || !self.gate.is_applied_revision(revision)
+                        || self.pending.is_some()
+                    {
+                        continue;
+                    }
+                    if let Some(index) = (0..self.device_keys().min(self.applied.keys().len()))
+                        .find(|&index| self.face_id(index) == key)
+                    {
+                        if Self::volume_icon(&self.applied.keys()[index]).is_some() {
+                            self.volume_levels.insert(key, (level, muted));
+                            self.send_applied_face(index);
+                        }
+                    }
+                }
                 Event::ValueChanged {
                     key,
                     source,
@@ -2589,6 +2578,50 @@ impl App {
                         // An audio notification may have arrived while an apply was
                         // pending. Correct its face after the HID generation completes.
                         self.refresh_audio_faces(None);
+                        // Core Audio and process snapshots belong on an MTA worker, never
+                        // on the STA UI thread. Discard replies from superseded applies.
+                        let keys: Vec<_> = (0..self.device_keys().min(self.applied.keys().len()))
+                            .filter_map(|index| {
+                                let key = &self.applied.keys()[index];
+                                Self::volume_icon(key)
+                                    .map(|_| (self.face_id(index), key.steps.clone()))
+                            })
+                            .collect();
+                        if !keys.is_empty() {
+                            let events = self.hold_events.clone();
+                            std::thread::spawn(move || {
+                                for (key, steps) in keys {
+                                    let state = match steps.as_slice() {
+                                        [Step::DeviceVolume { input, device, .. }] => {
+                                            crate::audio::read_state(device, *input)
+                                        }
+                                        [Step::AppVolume {
+                                            target,
+                                            include_children,
+                                            ..
+                                        }] => crate::app_audio::capture(target, *include_children)
+                                            .ok()
+                                            .and_then(|selected| {
+                                                crate::app_audio::read_state(&selected)
+                                            }),
+                                        _ => None,
+                                    };
+                                    if let Some((level, muted)) = state {
+                                        if events
+                                            .send(Event::InitialVolume {
+                                                revision,
+                                                key,
+                                                level: level * 100.0,
+                                                muted,
+                                            })
+                                            .is_err()
+                                        {
+                                            break;
+                                        }
+                                    }
+                                }
+                            });
+                        }
                         // A full HID apply overwrites every runtime face; replay even when
                         // there was no pending UI edit (USB reconnect / wake / profile refresh).
                         for index in 0..self.device_keys() {
