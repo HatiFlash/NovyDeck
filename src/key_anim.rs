@@ -1,6 +1,81 @@
 //! Modèle et calcul pur des transitions de jauge (aucun accès UI ou HID).
 use serde::{Deserialize, Serialize};
 
+pub struct Request {
+    pub id: String,
+    pub key: crate::model::Key,
+    pub size: u32,
+    pub value: f32,
+}
+
+/// Rendu hors UI et HID ; le canal sera cadencé dans l'étape suivante.
+pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Sender<Request> {
+    let (input, rx) = std::sync::mpsc::channel::<Request>();
+    std::thread::Builder::new()
+        .name("key-anim".into())
+        .spawn(move || {
+            let Ok(font) = crate::key_render::font() else {
+                return;
+            };
+            let mut rests = std::collections::HashMap::<String, std::time::Instant>::new();
+            loop {
+                let now = std::time::Instant::now();
+                let expired: Vec<_> = rests
+                    .iter()
+                    .filter(|(_, due)| **due <= now)
+                    .map(|(id, _)| id.clone())
+                    .collect();
+                for id in expired {
+                    rests.remove(&id);
+                    if tx.send(crate::Event::AnimRest(id)).is_err() {
+                        return;
+                    }
+                }
+                let next = rests.values().min().copied();
+                let request = match next {
+                    Some(due) => {
+                        rx.recv_timeout(due.saturating_duration_since(std::time::Instant::now()))
+                    }
+                    None => rx
+                        .recv()
+                        .map_err(|_| std::sync::mpsc::RecvTimeoutError::Disconnected),
+                };
+                let request = match request {
+                    Ok(request) => request,
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
+                };
+                let hold = request
+                    .key
+                    .anim
+                    .as_ref()
+                    .map_or(700, |anim| anim.overlay.hold_ms);
+                rests.insert(
+                    request.id.clone(),
+                    std::time::Instant::now() + std::time::Duration::from_millis(u64::from(hold)),
+                );
+                if let Ok(jpeg) = crate::key_render::jpeg_with_overlay(
+                    &request.key,
+                    request.size,
+                    &font,
+                    request.value,
+                ) {
+                    if tx
+                        .send(crate::Event::AnimFrame {
+                            key: request.id,
+                            jpeg,
+                        })
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
+            }
+        })
+        .expect("thread key-anim");
+    input
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct KeyAnim {

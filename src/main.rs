@@ -85,6 +85,16 @@ pub enum Event {
     Log(String),
     Notification(String, String),
     Audio(audio::Snapshot),
+    ValueChanged {
+        key: String,
+        source: key_anim::ValueSource,
+        level: f32,
+    },
+    AnimFrame {
+        key: String,
+        jpeg: Vec<u8>,
+    },
+    AnimRest(String),
     Block(Vec<usize>),
     WorkshopStep {
         path: Vec<usize>,
