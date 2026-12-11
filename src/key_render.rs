@@ -260,6 +260,42 @@ pub fn transition_frame(
     Ok(bytes)
 }
 
+/// Anneau fin (arc accent sur piste) dessiné sur la face de repos ; angles en degrés, sens horaire.
+pub fn ring_frame(rest: &[u8], start: f32, sweep: f32, alpha: f32, track: f32) -> Result<Vec<u8>> {
+    if alpha <= 0.0 {
+        return Ok(rest.to_vec());
+    }
+    let mut image = image::load_from_memory(rest)?.to_rgb8();
+    let (width, height) = image.dimensions();
+    let ring_radius = width.min(height) as f32 / 2.0 - 4.0;
+    for (x, y, pixel) in image.enumerate_pixels_mut() {
+        let dx = x as f32 + 0.5 - width as f32 / 2.0;
+        let dy = y as f32 + 0.5 - height as f32 / 2.0;
+        let radius = (dx * dx + dy * dy).sqrt();
+        let coverage = (2.5 - (radius - ring_radius).abs()).clamp(0.0, 1.0);
+        if coverage <= 0.0 {
+            continue;
+        }
+        let angle = (dy.atan2(dx).to_degrees() - start).rem_euclid(360.0);
+        let (color, strength) = if angle <= sweep {
+            ([47.0, 123.0, 255.0], coverage * alpha)
+        } else {
+            ([58.0, 62.0, 70.0], coverage * track * alpha)
+        };
+        for (channel, target) in pixel.0.iter_mut().zip(color) {
+            *channel = (*channel as f32 * (1.0 - strength) + target * strength).round() as u8;
+        }
+    }
+    let mut bytes = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 88).encode(
+        &image,
+        width,
+        height,
+        image::ExtendedColorType::Rgb8,
+    )?;
+    Ok(bytes)
+}
+
 pub fn jpeg(k: &crate::model::Key, size: u32, font: &FontArc) -> Result<Vec<u8>> {
     jpeg_with_options(k, size, font, None, None)
 }

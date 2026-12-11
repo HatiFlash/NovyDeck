@@ -2404,6 +2404,12 @@ impl App {
                             let has_long = !self.applied.keys()[index].long_steps.is_empty();
                             if self.long_press.press(index, at, has_long) {
                                 self.execute_physical(index, false);
+                            } else if has_long {
+                                self.send_ring_effect(
+                                    index,
+                                    crate::key_anim::Effect::LongPress,
+                                    self.applied.long_press_ms as f32,
+                                );
                             }
                         }
                     }
@@ -2442,6 +2448,13 @@ impl App {
                                     plugins.key(index, false);
                                 }
                             }
+                        }
+                        if !self.applied.keys()[index].long_steps.is_empty() {
+                            self.send_ring_effect(
+                                index,
+                                crate::key_anim::Effect::LongPressEnd,
+                                1.0,
+                            );
                         }
                         if let Some(long) =
                             self.long_press
@@ -7216,6 +7229,33 @@ impl App {
         if self.plugin_face(index).is_some() && plugin_effect_enabled(&self.preferences, effect) {
             self.send_key_effect(index, effect);
         }
+    }
+    /// Anneaux longpress-armed / run : mêmes garde-fous que les autres effets de touche.
+    fn send_ring_effect(&self, index: usize, effect: crate::key_anim::Effect, value: f32) {
+        if self.folder_overlay.is_some()
+            || !self.wanted
+            || !self.gate.connected
+            || self.gate.dirty
+            || self.pending.is_some()
+            || self.sleep.sleeping
+            || !self.applied.d6_animations
+            || index >= self.device_keys()
+            || index >= self.applied.keys().len()
+        {
+            return;
+        }
+        let Some((key, rest)) = self.rendered_face(index) else {
+            return;
+        };
+        let _ = self.key_anim.send(crate::key_anim::Request {
+            id: self.face_id(index),
+            key,
+            size: self.applied.image_size,
+            value,
+            reduce_motion: self.preferences.reduce_motion,
+            effect: Some((effect, rest)),
+            fade_from: None,
+        });
     }
     fn send_key_effect(&self, index: usize, effect: crate::key_anim::Effect) {
         if self.folder_overlay.is_some()
