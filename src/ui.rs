@@ -325,6 +325,7 @@ pub struct App {
     capturing: bool,
     last_key: Option<(usize, Instant)>,
     key_previews: key_preview::Cache,
+    key_anim: Sender<crate::key_anim::Request>,
     plugins: Option<crate::plugin_runtime::Manager>,
     block_inspector: Option<plugin_blocks::BlockInspector>,
     block_inspector_nonce: u64,
@@ -673,6 +674,7 @@ impl App {
             crate::state_display::spawn(tx.clone())
         };
         let hold_events = tx.clone();
+        let key_anim = crate::key_anim::spawn(tx.clone());
         let engine = Engine::new(tx);
         let mut gate = InputGate::default();
         let ui_test = isolated || std::env::args().any(|a| a == "--ui-test");
@@ -771,6 +773,7 @@ impl App {
             capturing: false,
             last_key: None,
             key_previews: key_preview::Cache::default(),
+            key_anim,
             plugin_faces: HashMap::new(),
             plugin_states: Default::default(),
             plugin_state_triggers: Default::default(),
@@ -1639,6 +1642,80 @@ impl App {
                 break;
             };
             match event {
+                Event::ValueChanged { key, source, level } => {
+                    if !self.applied.d6_animations || self.pending.is_some() || self.gate.dirty {
+                        continue;
+                    }
+                    let Some(index) =
+                        self.applied
+                            .keys()
+                            .iter()
+                            .enumerate()
+                            .position(|(index, _)| {
+                                key == crate::engine::identity(
+                                    &self.applied.profiles[self.applied.active].name,
+                                    &self.applied.page,
+                                    index,
+                                )
+                            })
+                    else {
+                        continue;
+                    };
+                    let image = self.applied.keys()[index].clone();
+                    let Some(anim) = &image.anim else { continue };
+                    if anim.overlay.source != crate::key_anim::ValueSource::Auto
+                        && anim.overlay.source != source
+                    {
+                        continue;
+                    }
+                    if let Some(value) = anim.normalize(level) {
+                        let _ = self.key_anim.send(crate::key_anim::Request {
+                            id: key,
+                            key: image,
+                            size: self.applied.image_size,
+                            value,
+                        });
+                    }
+                }
+                Event::AnimFrame { key, jpeg } => {
+                    if self.pending.is_some() || self.gate.dirty || !self.applied.d6_animations {
+                        continue;
+                    }
+                    if let Some(index) =
+                        self.applied
+                            .keys()
+                            .iter()
+                            .enumerate()
+                            .position(|(index, _)| {
+                                key == crate::engine::identity(
+                                    &self.applied.profiles[self.applied.active].name,
+                                    &self.applied.page,
+                                    index,
+                                )
+                            })
+                    {
+                        if self.wanted && self.gate.connected && !self.sleep.sleeping {
+                            let _ = self.device.send(Command::KeyImage(index, jpeg));
+                        }
+                    }
+                }
+                Event::AnimRest(key) => {
+                    if let Some(index) =
+                        self.applied
+                            .keys()
+                            .iter()
+                            .enumerate()
+                            .position(|(index, _)| {
+                                key == crate::engine::identity(
+                                    &self.applied.profiles[self.applied.active].name,
+                                    &self.applied.page,
+                                    index,
+                                )
+                            })
+                    {
+                        self.send_state_face(index);
+                    }
+                }
                 Event::PluginAutomationFinished {
                     profile,
                     page,
