@@ -7545,7 +7545,7 @@ impl App {
                     || face.flash.is_some()
                 {
                     face.version = face.version.wrapping_add(1);
-                    if let Some(v) = visible {
+                    if let Some(ref v) = visible {
                         self.send_plugin_face(v.index);
                     }
                 }
