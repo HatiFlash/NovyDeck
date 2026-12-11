@@ -5982,6 +5982,44 @@ fn real_disconnect_during_macro_still_cancels_it() {
 }
 
 #[test]
+fn real_device_model_rearms_virtual_announcement_on_failed_first_apply() {
+    let mut h = Harness::new();
+    h.app.gate.connected = false;
+    h.app.virtual_announced = true;
+    h.app
+        .hold_events
+        .send(Event::DeviceModel {
+            name: "Deck".into(),
+            keys: 15,
+            rows: 3,
+            cols: 5,
+            experimental: false,
+        })
+        .unwrap();
+    h.app.events();
+    assert!(h.app.device_model.is_some());
+    assert!(!h.app.virtual_announced);
+    // Premier apply échoué : jamais connecté, mais le périphérique virtuel est ré-annoncé.
+    h.app
+        .hold_events
+        .send(Event::Device(false, "En attente · x".into()))
+        .unwrap();
+    h.app.events();
+    assert!(h.app.device_model.is_none());
+    assert!(h.app.virtual_announced);
+    // « En attente » répétés : pas de nouvelle annonce (un modèle posé n'est pas effacé).
+    h.app.device_model = DeviceGrid::new("Deck".into(), 15, 3, 5, false);
+    for _ in 0..3 {
+        h.app
+            .hold_events
+            .send(Event::Device(false, "En attente · x".into()))
+            .unwrap();
+        h.app.events();
+    }
+    assert!(h.app.device_model.is_some());
+}
+
+#[test]
 fn disconnect_button_cleanup_stops_macro_and_clears_held_state() {
     let mut h = device_macro_harness();
     h.app.events();
