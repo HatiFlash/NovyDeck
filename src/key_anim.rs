@@ -169,7 +169,10 @@ fn ring_plan(
             }
         }
     }
-    frames.push_back((0.0, rest.to_vec()));
+    // `run` reste affiché jusqu'à RunEnd (ou au plafond) : pas de retour au repos ici.
+    if effect != Effect::Run {
+        frames.push_back((0.0, rest.to_vec()));
+    }
     RingPlan::Frames {
         frames,
         interval,
@@ -964,5 +967,97 @@ mod tests {
                 .unwrap();
             assert_eq!(drain(&rx, 400), vec![rest.clone()], "{effect:?}");
         }
+    }
+
+    fn ring_request(id: &str, effect: Effect, value: f32, reduce: bool, rest: &[u8]) -> Request {
+        Request {
+            id: id.into(),
+            key: crate::model::Key::default(),
+            size: 85,
+            value,
+            reduce_motion: reduce,
+            effect: Some((effect, rest.to_vec())),
+            fade_from: None,
+        }
+    }
+
+    #[test]
+    fn run_arc_is_bounded_and_ends_on_rest() {
+        let (_, rest) = two_faces();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let input = spawn(tx);
+        input
+            .send(ring_request("run", Effect::Run, 0.0, false, &rest))
+            .unwrap();
+        // Rien avant 300 ms (macro courte : pas de scintillement).
+        assert!(rx
+            .recv_timeout(std::time::Duration::from_millis(200))
+            .is_err());
+        let first = rx.recv_timeout(std::time::Duration::from_secs(1)).unwrap();
+        assert!(matches!(first, crate::Event::AnimFrame { jpeg, .. } if jpeg != rest));
+        input
+            .send(ring_request("run", Effect::RunEnd, 0.0, false, &rest))
+            .unwrap();
+        let frames = drain(&rx, 600);
+        assert!(frames.len() > 1 && frames.len() <= 40);
+        assert_eq!(frames.last(), Some(&rest));
+        // Fin avant l'apparition de l'arc : aucun envoi.
+        input
+            .send(ring_request("short", Effect::Run, 0.0, false, &rest))
+            .unwrap();
+        input
+            .send(ring_request("short", Effect::RunEnd, 0.0, false, &rest))
+            .unwrap();
+        assert!(drain(&rx, 500).is_empty());
+    }
+
+    #[test]
+    fn longpress_ring_fills_then_cancels_on_rest() {
+        let (_, rest) = two_faces();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let input = spawn(tx);
+        input
+            .send(ring_request("lp", Effect::LongPress, 500.0, false, &rest))
+            .unwrap();
+        for _ in 0..2 {
+            rx.recv_timeout(std::time::Duration::from_secs(2)).unwrap();
+        }
+        input
+            .send(ring_request("lp", Effect::LongPressEnd, 1.0, false, &rest))
+            .unwrap();
+        let frames = drain(&rx, 600);
+        assert!(frames.len() > 1);
+        assert_eq!(frames.last(), Some(&rest));
+        // Relâché avant le premier palier : rien n'a été affiché, rien n'est envoyé.
+        input
+            .send(ring_request("tap", Effect::LongPress, 500.0, false, &rest))
+            .unwrap();
+        input
+            .send(ring_request("tap", Effect::LongPressEnd, 1.0, false, &rest))
+            .unwrap();
+        assert!(drain(&rx, 500).is_empty());
+    }
+
+    #[test]
+    fn reduced_run_and_longpress_use_fixed_steps_then_rest() {
+        let (_, rest) = two_faces();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let input = spawn(tx);
+        input
+            .send(ring_request("r", Effect::Run, 0.0, true, &rest))
+            .unwrap();
+        let frames = drain(&rx, 800);
+        assert_eq!(frames.len(), 1);
+        assert_ne!(frames[0], rest);
+        input
+            .send(ring_request("r", Effect::RunEnd, 0.0, true, &rest))
+            .unwrap();
+        assert_eq!(drain(&rx, 400), vec![rest.clone()]);
+        input
+            .send(ring_request("l", Effect::LongPress, 400.0, true, &rest))
+            .unwrap();
+        let frames = drain(&rx, 600);
+        assert_eq!(frames.len(), 5);
+        assert_eq!(frames.last(), Some(&rest));
     }
 }
