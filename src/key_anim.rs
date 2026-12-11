@@ -381,4 +381,47 @@ mod tests {
         assert_eq!(frames.last().copied(), Some(0.0));
         assert!(transition.flush(300, &anim).is_none());
     }
+
+    #[test]
+    fn final_frame_is_persistent_rest_and_idle_emits_nothing() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let input = spawn(tx);
+        assert!(rx
+            .recv_timeout(std::time::Duration::from_millis(150))
+            .is_err());
+        let key = crate::model::Key {
+            anim: Some(KeyAnim::default()),
+            ..crate::model::Key::default()
+        };
+        let expected =
+            crate::key_render::jpeg_gauge(&key, 85, &crate::key_render::font().unwrap(), 0.6, 0.0)
+                .unwrap();
+        input
+            .send(Request {
+                id: "test".into(),
+                key,
+                size: 85,
+                value: 0.6,
+            })
+            .unwrap();
+        let mut last = None;
+        let mut count = 0;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(6);
+        while count < 18 && std::time::Instant::now() < deadline {
+            match rx.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())) {
+                Ok(crate::Event::AnimFrame { jpeg, .. }) => {
+                    last = Some(jpeg);
+                    count += 1;
+                }
+                Ok(other) => panic!("événement inattendu: {other:?}"),
+                Err(error) => panic!("animation incomplète ({count} images): {error}"),
+            }
+        }
+        assert_eq!(count, 18);
+        assert_eq!(last.unwrap(), expected);
+        assert!(rx
+            .recv_timeout(std::time::Duration::from_millis(200))
+            .is_err());
+        drop(input);
+    }
 }
