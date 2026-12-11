@@ -768,7 +768,7 @@ pub enum PluginStateTarget {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct AudioIcon {
-    /// Only `switch` opts an AudioSwitch key into automatic artwork.
+    /// `switch` for endpoint selection, or a catalog volume icon ID for volume keys.
     pub variant: String,
     /// Optional per-endpoint override for a two-device switch.
     pub first_type: String,
@@ -788,6 +788,10 @@ mod audio_icon_compat_tests {
         old.as_object_mut().unwrap().remove("audio_icon");
         let key: Key = serde_json::from_value(old).unwrap();
         assert!(key.audio_icon.is_none());
+        let with_volume = serde_json::json!({"variant": "app-music-ring"});
+        let option: AudioIcon = serde_json::from_value(with_volume).unwrap();
+        assert_eq!(option.variant, "app-music-ring");
+        assert!(option.first_type.is_empty() && option.second_type.is_empty());
     }
 }
 
