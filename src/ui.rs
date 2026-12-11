@@ -326,6 +326,7 @@ pub struct App {
     last_key: Option<(usize, Instant)>,
     key_previews: key_preview::Cache,
     key_anim: Sender<crate::key_anim::Request>,
+    anim_levels: std::collections::HashMap<String, f32>,
     plugins: Option<crate::plugin_runtime::Manager>,
     block_inspector: Option<plugin_blocks::BlockInspector>,
     block_inspector_nonce: u64,
@@ -774,6 +775,7 @@ impl App {
             last_key: None,
             key_previews: key_preview::Cache::default(),
             key_anim,
+            anim_levels: std::collections::HashMap::new(),
             plugin_faces: HashMap::new(),
             plugin_states: Default::default(),
             plugin_state_triggers: Default::default(),
@@ -1104,6 +1106,32 @@ impl App {
             key
         };
         if let Ok(font) = crate::key_render::font() {
+            let identity = crate::engine::identity(
+                &self.applied.profiles[self.applied.active].name,
+                &self.applied.page,
+                index,
+            );
+            if face.is_none() {
+                if let Some(value) = self.anim_levels.get(&identity) {
+                    if key.anim.as_ref().is_some_and(|anim| {
+                        matches!(
+                            anim.overlay.style,
+                            crate::key_anim::GaugeStyle::Ring | crate::key_anim::GaugeStyle::Arc
+                        )
+                    }) {
+                        if let Ok(jpeg) = crate::key_render::jpeg_gauge(
+                            &key,
+                            self.applied.image_size,
+                            &font,
+                            *value,
+                            0.0,
+                        ) {
+                            let _ = self.device.send(Command::KeyImage(index, jpeg));
+                            return;
+                        }
+                    }
+                }
+            }
             if let Ok(jpeg) = crate::key_render::for_plugin(
                 &key,
                 self.applied.image_size,
@@ -1679,6 +1707,7 @@ impl App {
                         continue;
                     }
                     if let Some(value) = anim.normalize(level) {
+                        self.anim_levels.insert(key.clone(), value);
                         let _ = self.key_anim.send(crate::key_anim::Request {
                             id: key,
                             key: image,

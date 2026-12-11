@@ -141,7 +141,31 @@ pub fn jpeg_with_overlay(
         .as_ref()
         .ok_or_else(|| anyhow::anyhow!("Animation absente"))?
         .overlay;
-    jpeg_with_overlay_frame(k, size, font, None, None, Some((overlay, value)))
+    jpeg_with_overlay_frame(k, size, font, None, None, Some((overlay, value, 1.0)))
+}
+
+/// Rendu cadencé de la jauge ; p=0 produit exactement l'image de repos persistante.
+pub fn jpeg_gauge(
+    k: &crate::model::Key,
+    size: u32,
+    font: &FontArc,
+    value: f32,
+    p: f32,
+) -> Result<Vec<u8>> {
+    let overlay = &k
+        .anim
+        .as_ref()
+        .ok_or_else(|| anyhow::anyhow!("Animation absente"))?
+        .overlay;
+    let mut rendered = k.clone();
+    if matches!(
+        overlay.style,
+        crate::key_anim::GaugeStyle::Ring | crate::key_anim::GaugeStyle::Arc
+    ) && p > 0.0
+    {
+        rendered.icon_scale = (k.icon_scale as f32 * (1.0 - 0.4 * p.clamp(0.0, 1.0))).round() as u8;
+    }
+    jpeg_with_overlay_frame(&rendered, size, font, None, None, Some((overlay, value, p)))
 }
 
 fn jpeg_with_overlay_frame(
@@ -150,7 +174,7 @@ fn jpeg_with_overlay_frame(
     font: &FontArc,
     frame: Option<&image::DynamicImage>,
     flash: Option<bool>,
-    overlay: Option<(&crate::key_anim::ValueOverlay, f32)>,
+    overlay: Option<(&crate::key_anim::ValueOverlay, f32, f32)>,
 ) -> Result<Vec<u8>> {
     anyhow::ensure!((32..=512).contains(&size), "Taille LCD invalide");
     let background = if k.background { k.color } else { [0, 0, 0] };
@@ -343,8 +367,44 @@ fn jpeg_with_overlay_frame(
             x += scaled.h_advance(id);
         }
     }
-    if let Some((settings, value)) = overlay {
-        draw_overlay(&mut image, settings, value);
+    if let Some((settings, value, progress)) = overlay {
+        draw_overlay_progress(&mut image, settings, value, progress);
+        if matches!(
+            settings.style,
+            crate::key_anim::GaugeStyle::Ring | crate::key_anim::GaugeStyle::Arc
+        ) && progress > 0.0
+        {
+            let text = format!("{}", (value.clamp(0.0, 1.0) * 100.0).round() as u8);
+            let scaled = font.as_scaled(PxScale::from(size as f32 * 0.153));
+            let width: f32 = text
+                .chars()
+                .map(|ch| scaled.h_advance(scaled.glyph_id(ch)))
+                .sum();
+            let mut cursor = (size as f32 - width) / 2.0;
+            for ch in text.chars() {
+                let id = scaled.glyph_id(ch);
+                let glyph = id.with_scale_and_position(
+                    scaled.scale(),
+                    ab_glyph::point(cursor, size as f32 * 0.65 + scaled.ascent() / 2.0),
+                );
+                if let Some(outline) = font.outline_glyph(glyph) {
+                    let bounds = outline.px_bounds();
+                    outline.draw(|gx, gy, coverage| {
+                        let x = bounds.min.x as i32 + gx as i32;
+                        let y = bounds.min.y as i32 + gy as i32;
+                        if x >= 0 && y >= 0 && x < size as i32 && y < size as i32 {
+                            let pixel = image.get_pixel_mut(x as u32, y as u32);
+                            for channel in &mut pixel.0 {
+                                *channel = (*channel as f32 * (1.0 - coverage * progress)
+                                    + 255.0 * coverage * progress)
+                                    as u8;
+                            }
+                        }
+                    });
+                }
+                cursor += scaled.h_advance(id);
+            }
+        }
     }
     if let Some(ok) = flash {
         let center = size as i32 / 2;
@@ -397,6 +457,57 @@ fn jpeg_with_overlay_frame(
 
 /// Dessin pixel par pixel à la taille native ; pas d'allocations par pixel.
 pub fn draw_overlay(img: &mut RgbImage, overlay: &crate::key_anim::ValueOverlay, value: f32) {
+    draw_overlay_progress(img, overlay, value, 1.0);
+}
+
+fn draw_overlay_progress(
+    img: &mut RgbImage,
+    overlay: &crate::key_anim::ValueOverlay,
+    value: f32,
+    p: f32,
+) {
+    if matches!(
+        overlay.style,
+        crate::key_anim::GaugeStyle::Ring | crate::key_anim::GaugeStyle::Arc
+    ) {
+        if !value.is_finite() {
+            return;
+        }
+        let s = img.width().min(img.height()) as f32;
+        let p = p.clamp(0.0, 1.0);
+        let center = s * 0.5;
+        let radius = s * (0.5 - 0.06) - s * (0.047 + 0.023 * p) / 2.0;
+        let thickness = s * (0.047 + 0.023 * p);
+        let rest: [f32; 3] = [29.0, 76.0, 158.0];
+        let accent: [f32; 3] = [47.0, 123.0, 255.0];
+        let track_rest: [f32; 3] = [34.0, 37.0, 43.0];
+        let track_active: [f32; 3] = [58.0, 62.0, 70.0];
+        for (x, y, pixel) in img.enumerate_pixels_mut() {
+            let dx = x as f32 + 0.5 - center;
+            let dy = y as f32 + 0.5 - center;
+            let distance = (dx * dx + dy * dy).sqrt();
+            if (distance - radius).abs() > thickness / 2.0 {
+                continue;
+            }
+            let angle = (dy.atan2(dx).to_degrees() - 135.0).rem_euclid(360.0);
+            if angle > 270.0 {
+                continue;
+            }
+            let filled = value.clamp(0.0, 1.0) > 0.004 && angle / 270.0 <= value.clamp(0.0, 1.0);
+            let color = if filled {
+                std::array::from_fn(|i| (rest[i] + (accent[i] - rest[i]) * p).round() as u8)
+            } else {
+                std::array::from_fn(|i| {
+                    (track_rest[i] + (track_active[i] - track_rest[i]) * p).round() as u8
+                })
+            };
+            *pixel = Rgb(color);
+        }
+        return;
+    }
+    if p <= 0.0 {
+        return;
+    }
     if !value.is_finite() {
         return;
     }

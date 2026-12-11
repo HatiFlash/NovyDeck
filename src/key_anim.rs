@@ -8,7 +8,19 @@ pub struct Request {
     pub value: f32,
 }
 
-/// Rendu hors UI et HID ; le canal sera cadencé dans l'étape suivante.
+/// Intervalle minimal par touche, y compris pendant une reprise de maintien.
+pub const FRAME_INTERVAL: std::time::Duration = std::time::Duration::from_millis(67);
+
+struct Active {
+    request: Request,
+    displayed: f32,
+    frames: std::collections::VecDeque<(f32, Vec<u8>)>,
+    due: std::time::Instant,
+    hold_until: std::time::Instant,
+    last_sent: Option<std::time::Instant>,
+}
+
+/// Une animation par touche ; les JPEG sont calculés hors UI, livrés au plus à 15 images/s.
 pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Sender<Request> {
     let (input, rx) = std::sync::mpsc::channel::<Request>();
     std::thread::Builder::new()
@@ -17,22 +29,43 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
             let Ok(font) = crate::key_render::font() else {
                 return;
             };
-            let mut rests = std::collections::HashMap::<String, std::time::Instant>::new();
+            let mut active = std::collections::HashMap::<String, Active>::new();
             loop {
                 let now = std::time::Instant::now();
-                let expired: Vec<_> = rests
+                let ready: Vec<_> = active
                     .iter()
-                    .filter(|(_, due)| **due <= now)
+                    .filter(|(_, state)| state.due <= now)
                     .map(|(id, _)| id.clone())
                     .collect();
-                for id in expired {
-                    rests.remove(&id);
-                    if tx.send(crate::Event::AnimRest(id)).is_err() {
-                        return;
+                for id in ready {
+                    let Some(state) = active.get_mut(&id) else {
+                        continue;
+                    };
+                    if let Some((value, jpeg)) = state.frames.pop_front() {
+                        state.displayed = value;
+                        state.last_sent = Some(now);
+                        state.due = if state.frames.len() == 6 {
+                            (now + std::time::Duration::from_millis(u64::from(
+                                state
+                                    .request
+                                    .key
+                                    .anim
+                                    .as_ref()
+                                    .map_or(700, |anim| anim.overlay.hold_ms),
+                            )))
+                            .max(state.hold_until)
+                        } else {
+                            now + FRAME_INTERVAL
+                        };
+                        if tx.send(crate::Event::AnimFrame { key: id, jpeg }).is_err() {
+                            return;
+                        }
+                    } else {
+                        active.remove(&id);
                     }
                 }
-                let next = rests.values().min().copied();
-                let request = match next {
+                let next = active.values().map(|state| state.due).min();
+                let received = match next {
                     Some(due) => {
                         rx.recv_timeout(due.saturating_duration_since(std::time::Instant::now()))
                     }
@@ -40,35 +73,73 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                         .recv()
                         .map_err(|_| std::sync::mpsc::RecvTimeoutError::Disconnected),
                 };
-                let request = match request {
+                let request = match received {
                     Ok(request) => request,
                     Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
                     Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
                 };
-                let hold = request
-                    .key
-                    .anim
-                    .as_ref()
-                    .map_or(700, |anim| anim.overlay.hold_ms);
-                rests.insert(
-                    request.id.clone(),
-                    std::time::Instant::now() + std::time::Duration::from_millis(u64::from(hold)),
-                );
-                if let Ok(jpeg) = crate::key_render::jpeg_with_overlay(
-                    &request.key,
-                    request.size,
-                    &font,
-                    request.value,
-                ) {
-                    if tx
-                        .send(crate::Event::AnimFrame {
-                            key: request.id,
-                            jpeg,
-                        })
-                        .is_err()
-                    {
-                        return;
+                let Some(anim) = request.key.anim.as_ref() else {
+                    continue;
+                };
+                let now = std::time::Instant::now();
+                let previous = active.get(&request.id);
+                let start = previous.map_or(request.value, |state| state.displayed);
+                let due = previous
+                    .and_then(|state| state.last_sent)
+                    .map_or(now, |last| (last + FRAME_INTERVAL).max(now));
+                let hold_until =
+                    now + std::time::Duration::from_millis(u64::from(anim.overlay.hold_ms));
+                if previous
+                    .is_some_and(|state| (state.request.value - request.value).abs() <= 0.005)
+                {
+                    if let Some(state) = active.get_mut(&request.id) {
+                        state.hold_until = hold_until;
                     }
+                    continue;
+                }
+                let mut frames = std::collections::VecDeque::new();
+                let render =
+                    |v, p| crate::key_render::jpeg_gauge(&request.key, request.size, &font, v, p);
+                if previous.is_none() {
+                    if let Ok(jpeg) = render(start, 0.0) {
+                        frames.push_back((start, jpeg));
+                    }
+                }
+                // Entrée, valeur coalescée, maintien et six images de sortie.
+                let steps = if previous.is_some() { 2 } else { 3 };
+                for i in 1..=steps {
+                    let p = Easing::EaseOut.sample(i as f32 / steps as f32);
+                    let v = start + (request.value - start) * p;
+                    if let Ok(jpeg) = render(v, p) {
+                        frames.push_back((v, jpeg));
+                    }
+                }
+                for i in 1..=8 {
+                    let v =
+                        start + (request.value - start) * Easing::EaseInOut.sample(i as f32 / 8.0);
+                    if let Ok(jpeg) = render(v, 1.0) {
+                        frames.push_back((v, jpeg));
+                    }
+                }
+                for i in 1..=6 {
+                    let p = 1.0 - Easing::EaseInOut.sample(i as f32 / 6.0);
+                    if let Ok(jpeg) = render(request.value, p) {
+                        frames.push_back((request.value, jpeg));
+                    }
+                }
+                let previous_sent = previous.and_then(|state| state.last_sent);
+                if !frames.is_empty() {
+                    active.insert(
+                        request.id.clone(),
+                        Active {
+                            request,
+                            displayed: start,
+                            frames,
+                            due,
+                            hold_until,
+                            last_sent: previous_sent,
+                        },
+                    );
                 }
             }
         })
@@ -108,15 +179,21 @@ impl Easing {
         match self {
             Self::Linear => t,
             Self::EaseOut => 1.0 - (1.0 - t).powi(3),
-            Self::EaseInOut => t * t * (3.0 - 2.0 * t),
+            Self::EaseInOut => {
+                if t < 0.5 {
+                    4.0 * t.powi(3)
+                } else {
+                    1.0 - (-2.0 * t + 2.0).powi(3) / 2.0
+                }
+            }
         }
     }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GaugeStyle {
-    #[default]
     Bar,
+    #[default]
     Ring,
     Arc,
 }
