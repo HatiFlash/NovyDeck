@@ -765,6 +765,32 @@ pub enum PluginStateTarget {
     Block { path: Vec<usize> },
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AudioIcon {
+    /// Only `switch` opts an AudioSwitch key into automatic artwork.
+    pub variant: String,
+    /// Optional per-endpoint override for a two-device switch.
+    pub first_type: String,
+    pub second_type: String,
+}
+
+#[cfg(test)]
+mod audio_icon_compat_tests {
+    use super::*;
+
+    #[test]
+    fn legacy_key_without_audio_icon_stays_opted_out() {
+        let old = serde_json::to_value(Key::default()).unwrap();
+        let key: Key = serde_json::from_value(old).unwrap();
+        assert!(key.audio_icon.is_none());
+        let mut old = serde_json::to_value(Key::default()).unwrap();
+        old.as_object_mut().unwrap().remove("audio_icon");
+        let key: Key = serde_json::from_value(old).unwrap();
+        assert!(key.audio_icon.is_none());
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Key {
     pub label: String,
@@ -801,6 +827,9 @@ pub struct Key {
     pub plugin_state: Option<PluginStateTarget>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anim: Option<crate::key_anim::KeyAnim>,
+    /// Automatic audio icon, opt-in and independent of existing key images.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_icon: Option<AudioIcon>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub long_steps: Vec<Step>,
     #[serde(skip)]
@@ -838,6 +867,7 @@ impl Default for Key {
             state_display: None,
             plugin_state: None,
             anim: None,
+            audio_icon: None,
             long_steps: vec![],
             display_kind: None,
             runtime_badge: None,
@@ -994,6 +1024,7 @@ impl Key {
             state_display,
             plugin_state,
             anim,
+            audio_icon,
             long_steps,
             display_kind: _,
             runtime_badge: _,
@@ -1018,6 +1049,7 @@ impl Key {
             state_display: o_state_display,
             plugin_state: o_plugin_state,
             anim: o_anim,
+            audio_icon: o_audio_icon,
             long_steps: o_long_steps,
             display_kind: _,
             runtime_badge: _,
@@ -1041,6 +1073,7 @@ impl Key {
             && state_display == o_state_display
             && plugin_state == o_plugin_state
             && anim == o_anim
+            && audio_icon == o_audio_icon
             && long_steps == o_long_steps
     }
 }
