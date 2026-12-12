@@ -1251,6 +1251,101 @@ impl App {
         }
         key
     }
+    /// Anticiper la première image sans attendre la capture audio ni le sondage.
+    /// Une cible partagée donne exactement la même valeur aux deux touches liées.
+    fn anticipate_step_face(&mut self, index: usize) {
+        let Some(key) = self.applied.keys().get(index) else {
+            return;
+        };
+        let (source, up, amount) = match key.steps.as_slice() {
+            [Step::DeviceVolume {
+                input,
+                device,
+                action,
+                step,
+                ..
+            }] if matches!(action.as_str(), "up" | "down") => (
+                crate::key_anim::ValueSource::DeviceVolume {
+                    input: *input,
+                    device: device.clone(),
+                },
+                action == "up",
+                *step as f32,
+            ),
+            [Step::AppVolume {
+                target,
+                include_children,
+                action,
+                step,
+                ..
+            }] if matches!(action.as_str(), "up" | "down") => (
+                crate::key_anim::ValueSource::AppVolume {
+                    target: target.clone(),
+                    include_children: *include_children,
+                },
+                action == "up",
+                *step as f32,
+            ),
+            _ => return,
+        };
+        let up = active_switch_direction(key).unwrap_or(up);
+        let sign = if up { 1.0 } else { -1.0 };
+        let peers: Vec<_> = (0..self.device_keys().min(self.applied.keys().len()))
+            .filter(
+                |&i| match (self.applied.keys()[i].steps.as_slice(), &source) {
+                    (
+                        [Step::DeviceVolume { input, device, .. }],
+                        crate::key_anim::ValueSource::DeviceVolume {
+                            input: a,
+                            device: b,
+                        },
+                    ) => input == a && device == b,
+                    (
+                        [Step::AppVolume {
+                            target,
+                            include_children,
+                            ..
+                        }],
+                        crate::key_anim::ValueSource::AppVolume {
+                            target: a,
+                            include_children: b,
+                        },
+                    ) => target == a && include_children == b,
+                    _ => false,
+                },
+            )
+            .collect();
+        let base = self
+            .volume_levels
+            .get(&self.face_id(index))
+            .map_or(50.0, |v| v.0);
+        let level = (base + sign * amount).clamp(0.0, 100.0);
+        for peer in peers {
+            let id = self.face_id(peer);
+            let muted = self.volume_levels.get(&id).and_then(|v| v.1);
+            self.volume_levels.insert(id.clone(), (level, muted));
+            if Self::volume_icon(&self.applied.keys()[peer]).is_some() {
+                self.send_state_face(peer);
+            } else if let Some((rendered, _)) = self.rendered_face(peer) {
+                if let Some(value) = rendered
+                    .anim
+                    .as_ref()
+                    .and_then(|anim| anim.normalize(level))
+                {
+                    self.anim_levels.insert(id.clone(), value);
+                    let _ = self.key_anim.send(crate::key_anim::Request {
+                        id,
+                        key: rendered,
+                        size: self.applied.image_size,
+                        value,
+                        reduce_motion: self.preferences.reduce_motion,
+                        effect: None,
+                        fade_from: None,
+                    });
+                }
+            }
+        }
+    }
     fn toggle_key_face(&mut self, index: usize) {
         if let Some(key) = self.applied.keys().get(index) {
             if key.plugin_state.is_some() {
@@ -2356,6 +2451,7 @@ impl App {
                 self.toggle_key_face(index);
                 match held {
                     Ok(hold) => {
+                        self.anticipate_step_face(index);
                         self.app_holds.insert(index, hold);
                     }
                     Err(error) => self.fail(format!("Volume progressif : {error}")),
@@ -2381,6 +2477,9 @@ impl App {
         }
         // Le statut d'exécution reste visible dans l'UI PC ; ne jamais superposer
         // l'arc `Run` aux animations de la face physique du deck.
+        if !long && self.applied.d6_animations {
+            self.anticipate_step_face(index);
+        }
         self.execute_key(key, false, false, &c);
     }
     fn events(&mut self) {
