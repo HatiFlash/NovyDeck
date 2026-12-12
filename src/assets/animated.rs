@@ -423,6 +423,43 @@ mod audio_switch_tests {
     }
 }
 
+// Windows reparse tags: mount point (junction) and symbolic link. Cloud/WOF tags
+// are not links and must remain usable in portable installations.
+fn is_link_tag(tag: u32) -> bool {
+    matches!(tag, 0xA000_0003 | 0xA000_000C)
+}
+
+#[cfg(windows)]
+fn windows_link(path: &Path) -> Result<bool> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FileAttributeTagInfo, GetFileInformationByHandleEx, FILE_ATTRIBUTE_TAG_INFO,
+        FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+    };
+
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
+        .open(path)?;
+    let mut info = FILE_ATTRIBUTE_TAG_INFO {
+        FileAttributes: 0,
+        ReparseTag: 0,
+    };
+    let ok = unsafe {
+        GetFileInformationByHandleEx(
+            file.as_raw_handle(),
+            FileAttributeTagInfo,
+            (&mut info as *mut FILE_ATTRIBUTE_TAG_INFO).cast(),
+            std::mem::size_of::<FILE_ATTRIBUTE_TAG_INFO>() as u32,
+        )
+    };
+    if ok == 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    Ok(is_link_tag(info.ReparseTag))
+}
+
 fn checked_path(root: &Path, relative: &str, extension: &str) -> Result<PathBuf> {
     let p = Path::new(relative);
     if !p.components().all(|c| matches!(c, Component::Normal(_)))
@@ -443,8 +480,8 @@ fn checked_path(root: &Path, relative: &str, extension: &str) -> Result<PathBuf>
         #[cfg(windows)]
         {
             use std::os::windows::fs::MetadataExt;
-            if metadata.file_attributes() & 0x400 != 0 {
-                bail!("point de réanalyse interdit : {relative}");
+            if metadata.file_attributes() & 0x400 != 0 && windows_link(&path)? {
+                bail!("lien de réanalyse interdit : {relative}");
             }
         }
     }
@@ -457,6 +494,15 @@ fn checked_path(root: &Path, relative: &str, extension: &str) -> Result<PathBuf>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reparse_decision_rejects_only_links() {
+        assert!(is_link_tag(0xA000_0003)); // junction
+        assert!(is_link_tag(0xA000_000C)); // symlink
+        assert!(!is_link_tag(0x9000_001A)); // cloud placeholder
+        assert!(!is_link_tag(0x8000_0017)); // WOF
+        assert!(!is_link_tag(0));
+    }
 
     #[test]
     fn checked_path_rejects_symlink_components() {
