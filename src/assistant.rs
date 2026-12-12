@@ -191,6 +191,7 @@ impl Proposals {
                     long_steps: a.long_steps.unwrap_or_else(|| old.long_steps.clone()),
                     display_kind: None,
                     runtime_badge: None,
+                    runtime_app_icon: None,
                     runtime_id: None,
                     runtime_auto: None,
                     runtime_run: 0,
