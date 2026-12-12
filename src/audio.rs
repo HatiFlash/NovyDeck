@@ -246,6 +246,10 @@ mod switch2_tests {
         assert_eq!(switch2_state(&b, "a", "b", &config), Some("speakers"));
         assert_eq!(switch2_state(&c, "a", "b", &config), None);
         let mut key = crate::audio::tests::key();
+        if let crate::model::Step::AudioSwitch { first, second, .. } = &mut key.steps[0] {
+            *first = "a".into();
+            *second = "b".into();
+        }
         key.audio_icon = Some(config.clone());
         assert!(present_key(&key, &a).image.ends_with("rest-casque.png"));
         assert!(present_key(&key, &b).image.ends_with("rest-enceintes.png"));
@@ -294,6 +298,10 @@ mod switch2_tests {
             None
         );
         let mut key = key;
+        if let crate::model::Step::AudioSwitch { first, second, .. } = &mut key.steps[0] {
+            *first = "a".into();
+            *second = "b".into();
+        }
         key.audio_icon = Some(off);
         let shown = present_key(&key, &snapshot("a"));
         assert!(shown.image.ends_with("rest-headphones.png"));
