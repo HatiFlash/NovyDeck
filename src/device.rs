@@ -96,6 +96,29 @@ fn physical_input_wakes_the_ui_without_waiting_for_a_background_tick() {
         "l'appui HID doit réveiller la fenêtre"
     );
 }
+fn take_pop_initialization(initialize_for_pop: &mut bool) -> bool {
+    std::mem::take(initialize_for_pop)
+}
+
+#[cfg(test)]
+#[test]
+fn pop_is_consumed_before_internal_reconnect_and_test_stop() {
+    let face = vec![1, 2, 3];
+    for recovery in ["reconnect", "test stop"] {
+        let mut initialize_for_pop = true; // UpdatePop
+        assert!(take_pop_initialization(&mut initialize_for_pop));
+        // Both recovery paths must apply normally, preserving the final face.
+        assert!(
+            !take_pop_initialization(&mut initialize_for_pop),
+            "{recovery}"
+        );
+        assert_eq!(
+            initialization_images(vec![face.clone()], false).unwrap(),
+            vec![face.clone()]
+        );
+    }
+}
+
 fn initialization_images(images: Vec<Vec<u8>>, pop: bool) -> Result<Vec<Vec<u8>>> {
     if !pop {
         return Ok(images);
@@ -189,6 +212,7 @@ fn worker(
                 Ok(Command::TestStart) => {
                     if let Some(d) = &deck {
                         test_running = true;
+                        initialize_for_pop = false;
                         test_brightness_at = None;
                         let result = (|| -> Result<()> {
                             let font = crate::key_render::font()?;
@@ -252,6 +276,7 @@ fn worker(
                         test_running = false;
                         test_brightness_at = None;
                         update = true;
+                        initialize_for_pop = false;
                         let _ = tx.send(Event::HardwareTestStatus(
                             "Test arrêté ; affichage normal restauré".into(),
                         ));
@@ -277,7 +302,7 @@ fn worker(
                     update = !test_running;
                 }
                 Ok(Command::UpdatePop(c, r)) => {
-                    initialize_for_pop = true;
+                    initialize_for_pop = !test_running;
                     config = c;
                     revision = r;
                     update = !test_running;
@@ -401,6 +426,8 @@ fn worker(
                     });
                     deck = Some(d);
                     attempts = 0;
+                    // A fresh HID connection always renders the configured final faces.
+                    initialize_for_pop = false;
                     update = true;
                     beat = Instant::now();
                 }
@@ -424,7 +451,8 @@ fn worker(
         }
         if let Some(d) = &deck {
             if update && !test_running {
-                match d.apply_with_pop(&config, initialize_for_pop && deck.is_some()) {
+                let pop = take_pop_initialization(&mut initialize_for_pop);
+                match d.apply_with_pop(&config, pop) {
                     Ok((warnings, first_delay)) => {
                         pop_init_at = first_delay.map(|_| Instant::now());
                         first_pop_delay =
