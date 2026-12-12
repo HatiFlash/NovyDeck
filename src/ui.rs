@@ -457,6 +457,7 @@ pub struct App {
     key_anim: Sender<crate::key_anim::Request>,
     anim_levels: std::collections::HashMap<String, f32>,
     volume_levels: HashMap<String, (f32, Option<bool>)>,
+    volume_changed_since_apply: HashSet<String>,
     face_frames: std::cell::RefCell<HashMap<String, (Vec<u8>, Instant)>>,
     face_titles: std::cell::RefCell<HashMap<String, String>>,
     plugins: Option<crate::plugin_runtime::Manager>,
@@ -912,6 +913,7 @@ impl App {
             key_anim,
             anim_levels: std::collections::HashMap::new(),
             volume_levels: HashMap::new(),
+            volume_changed_since_apply: HashSet::new(),
             face_frames: std::cell::RefCell::new(HashMap::new()),
             face_titles: std::cell::RefCell::new(HashMap::new()),
             plugin_faces: HashMap::new(),
@@ -2147,6 +2149,7 @@ impl App {
                 } => {
                     if !self.wanted
                         || !self.gate.connected
+                        || self.gate.dirty
                         || !self.gate.is_applied_revision(revision)
                         || self.pending.is_some()
                     {
@@ -2155,7 +2158,9 @@ impl App {
                     if let Some(index) = (0..self.device_keys().min(self.applied.keys().len()))
                         .find(|&index| self.face_id(index) == key)
                     {
-                        if Self::volume_icon(&self.applied.keys()[index]).is_some() {
+                        if Self::volume_icon(&self.applied.keys()[index]).is_some()
+                            && !self.volume_changed_since_apply.contains(&key)
+                        {
                             self.volume_levels.insert(key, (level, muted));
                             self.send_applied_face(index);
                         }
@@ -2211,6 +2216,7 @@ impl App {
                         if !matching {
                             continue;
                         }
+                        self.volume_changed_since_apply.insert(key.clone());
                         let previous = self.volume_levels.insert(key.clone(), (level, muted));
                         let face =
                             crate::assets::animated::installed_root()
@@ -2639,6 +2645,7 @@ impl App {
                 }
                 Event::Applied(revision) => {
                     if self.gate.applied(revision) {
+                        self.volume_changed_since_apply.clear();
                         self.plugin_generation = self.plugin_generation.wrapping_add(1);
                         self.cancel_app_holds();
                         self.long_press.clear();
