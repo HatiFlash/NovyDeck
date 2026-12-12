@@ -228,9 +228,10 @@ fn worker(
                     }
                 }
                 Ok(Command::BootBatch(generation, frame, images)) => {
-                    if deck.as_ref().is_some_and(|d| {
-                        valid_boot_batch(&images, d.driver.model().keys as usize)
-                    }) {
+                    if deck
+                        .as_ref()
+                        .is_some_and(|d| valid_boot_batch(&images, d.driver.model().keys as usize))
+                    {
                         boot_batch = Some((generation, frame, images));
                     } else {
                         boot_batch = None;
@@ -596,7 +597,10 @@ fn valid_boot_batch(images: &[(usize, Vec<u8>)], keys: usize) -> bool {
         && keys <= 32
         && images.len() == keys
         && valid_page_batch(images)
-        && images.iter().enumerate().all(|(index, (key, _))| *key == index)
+        && images
+            .iter()
+            .enumerate()
+            .all(|(index, (key, _))| *key == index)
 }
 
 #[cfg(test)]
