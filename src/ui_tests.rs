@@ -612,6 +612,39 @@ fn grids_render_without_overflow_or_touching_hardware() {
     }
 }
 #[test]
+fn boot_frames_cannot_overwrite_open_folder_overlay() {
+    use serde_json::json;
+    let mut h = Harness::new();
+    let folder = crate::plugin_runtime::Folder::parse(
+        "plugin",
+        "action",
+        "ctx",
+        1,
+        &json!({"event": "novydeckOpenFolder", "context": "ctx", "payload": {
+            "folderId": "folder:1", "title": "Folder", "items": []
+        }}),
+    )
+    .unwrap();
+    h.app.folder_overlay = Some((folder, 0));
+    h.app.boot_active = true;
+    h.app.gate.connected = true;
+    let (dev_tx, dev_rx) = mpsc::channel();
+    h.app.device = dev_tx;
+    let (tx, rx) = mpsc::channel();
+    h.app.events = rx;
+    tx.send(Event::AnimFrame {
+        key: h.app.face_id(0),
+        jpeg: vec![1],
+        effect: Some(crate::key_anim::Effect::Boot),
+    })
+    .unwrap();
+    h.app.events();
+    assert!(dev_rx.try_recv().is_err());
+    h.app.cancel_boot();
+    assert!(!h.app.boot_active);
+}
+
+#[test]
 fn folder_overlay_consumes_hid_navigation_without_running_profile_or_holds() {
     use crate::plugin_runtime::{Folder, FolderSlot};
     use serde_json::json;
