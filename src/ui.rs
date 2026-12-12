@@ -377,7 +377,7 @@ pub struct App {
     export_without_secrets: bool,
     config: Config,
     applied: Config,
-    pending: Option<(u64, Config)>,
+    pending: Option<(u64, Config, bool)>, // revision, deployed config, pop requested
     path: PathBuf,
     selected: usize,
     engine: Engine,
@@ -2030,7 +2030,6 @@ impl App {
                 }
             }
         }
-        self.pending = Some((revision, deployed.clone()));
         self.sync_state_display();
         let command = if connect {
             Command::Connect(deployed.clone(), revision)
@@ -2047,10 +2046,15 @@ impl App {
                     != deployed.profiles[deployed.active].name)
             && self.grid().cols > 0
         {
-            Command::UpdatePop(deployed, revision)
+            Command::UpdatePop(deployed.clone(), revision)
         } else {
-            Command::Update(deployed, revision)
+            Command::Update(deployed.clone(), revision)
         };
+        self.pending = Some((
+            revision,
+            deployed,
+            matches!(command, Command::UpdatePop(_, _)),
+        ));
         if self.device.send(command).is_err() {
             self.fail(tr("Le service USB s’est arrêté. Relance NovyDeck.").into());
             self.gate.disconnect();
@@ -3311,8 +3315,10 @@ impl App {
                         self.cancel_app_holds();
                         self.long_press.clear();
                         let mut nav_slide = None;
-                        if let Some((r, c)) = self.pending.take() {
+                        let mut pop_requested = false;
+                        if let Some((r, c, requested)) = self.pending.take() {
                             if r == revision {
+                                pop_requested = requested;
                                 if self.applied.active != c.active
                                     || self.applied.page != c.page
                                     || self.applied.profiles[self.applied.active].name
@@ -3345,6 +3351,15 @@ impl App {
                         }
                         if let Some((from, forward)) = nav_slide {
                             self.send_nav_slide(from, forward);
+                        } else if pop_requested {
+                            use std::sync::atomic::Ordering;
+                            let generation = self
+                                .page_generation
+                                .fetch_add(1, Ordering::AcqRel)
+                                .wrapping_add(1);
+                            let _ = self.device.send(Command::PageCancel(generation));
+                            let _ = self.device.send(Command::PageAbort(generation));
+                            self.repaint_visible_faces();
                         }
                         // An audio notification may have arrived while an apply was
                         // pending. Correct its face after the HID generation completes.

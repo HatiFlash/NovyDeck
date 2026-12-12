@@ -119,6 +119,33 @@ fn pop_is_consumed_before_internal_reconnect_and_test_stop() {
     }
 }
 
+fn pop_timed_out(now: Instant, started: Option<Instant>, received_batch: bool) -> bool {
+    !received_batch
+        && started.is_some_and(|at| now.saturating_duration_since(at) >= Duration::from_millis(500))
+}
+
+#[cfg(test)]
+#[test]
+fn orphaned_pop_releases_final_faces_after_500ms_without_batch() {
+    let at = Instant::now();
+    assert!(!pop_timed_out(
+        at + Duration::from_millis(499),
+        Some(at),
+        false
+    ));
+    assert!(pop_timed_out(
+        at + Duration::from_millis(500),
+        Some(at),
+        false
+    ));
+    assert!(!pop_timed_out(
+        at + Duration::from_millis(501),
+        Some(at),
+        true
+    ));
+    assert!(!pop_timed_out(at + Duration::from_millis(501), None, false));
+}
+
 fn initialization_images(images: Vec<Vec<u8>>, pop: bool) -> Result<Vec<Vec<u8>>> {
     if !pop {
         return Ok(images);
@@ -186,6 +213,8 @@ fn worker(
     let mut revision = 0;
     let mut initialize_for_pop = false;
     let mut pop_init_at: Option<Instant> = None;
+    let mut pop_final_faces: Option<Vec<(usize, Vec<u8>)>> = None;
+    let mut page_batch_seen = false;
     let mut first_pop_delay: Option<(u64, u128)> = None;
     let mut deck: Option<Deck> = None;
     let mut retry = Instant::now();
@@ -334,11 +363,14 @@ fn worker(
                 Ok(Command::PageAbort(generation)) => {
                     if generation == page_generation {
                         pop_init_at = None;
+                        pop_final_faces = None;
                         first_pop_delay = None;
                     }
                 }
                 Ok(Command::PageBatch(generation, frame, images)) => {
                     if page_batch_matches(page_generation, generation, &images) {
+                        page_batch_seen = true;
+                        pop_final_faces = None;
                         page_generation = generation;
                         page_batch = Some((generation, frame, images));
                     }
@@ -453,8 +485,10 @@ fn worker(
             if update && !test_running {
                 let pop = take_pop_initialization(&mut initialize_for_pop);
                 match d.apply_with_pop(&config, pop) {
-                    Ok((warnings, first_delay)) => {
+                    Ok((warnings, first_delay, final_faces)) => {
                         pop_init_at = first_delay.map(|_| Instant::now());
+                        pop_final_faces = final_faces;
+                        page_batch_seen = false;
                         first_pop_delay =
                             first_delay.map(|delay| (page_generation.wrapping_add(1), delay));
                         // Old incremental frames belong to the previous HID image generation.
@@ -627,6 +661,17 @@ fn worker(
                     }
                     Err(e) => failed = Some(e.to_string()),
                     _ => {}
+                }
+            }
+            // An orphaned pop must not block incremental faces forever. Restore the
+            // exact final faces prepared by this apply if no page batch arrived.
+            if failed.is_none() && pop_timed_out(Instant::now(), pop_init_at, page_batch_seen) {
+                pop_init_at = None;
+                first_pop_delay = None;
+                if let Some(faces) = pop_final_faces.take() {
+                    if let Err(e) = upload_batch(d, faces) {
+                        failed = Some(e.to_string());
+                    }
                 }
             }
             // Pending runtime faces are replayed after a complete apply, never interleaved.
@@ -1367,9 +1412,14 @@ impl Deck {
         self.report(&data)
     }
     fn apply(&self, c: &Config) -> Result<Vec<String>> {
-        self.apply_with_pop(c, false).map(|(warnings, _)| warnings)
+        self.apply_with_pop(c, false)
+            .map(|(warnings, _, _)| warnings)
     }
-    fn apply_with_pop(&self, c: &Config, pop: bool) -> Result<(Vec<String>, Option<u128>)> {
+    fn apply_with_pop(
+        &self,
+        c: &Config,
+        pop: bool,
+    ) -> Result<(Vec<String>, Option<u128>, Option<Vec<(usize, Vec<u8>)>>)> {
         c.validate()?;
         // Prepare all images first; one broken file falls back to its built-in icon.
         let font = crate::key_render::font()?;
@@ -1385,9 +1435,10 @@ impl Deck {
             for (idx, jpeg) in images.iter().enumerate() {
                 self.send_frame(idx, jpeg, FrameEnd::Stp)?;
             }
-            return Ok((warnings.into_iter().flatten().collect(), None));
+            return Ok((warnings.into_iter().flatten().collect(), None, None));
         }
         let pop = pop && self.driver.model().id == "fifine_d6";
+        let final_faces = pop.then(|| images.iter().cloned().enumerate().collect());
         let images = initialization_images(images, pop)?;
         self.wake()?;
         self.set_brightness(c.brightness)?;
@@ -1419,6 +1470,7 @@ impl Deck {
         Ok((
             warnings.into_iter().flatten().collect(),
             pop.then(|| initialized.elapsed().as_millis()),
+            final_faces,
         ))
     }
 }
