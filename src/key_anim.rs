@@ -194,8 +194,41 @@ fn boot_next_index(remaining: usize, thin: bool) -> usize {
     index
 }
 
-/// Une animation par touche ; les JPEG sont calculés hors UI, livrés au plus à 15 images/s.
+fn boot_frame_policy(
+    previous: Option<usize>,
+    acknowledged: usize,
+    already_thin: bool,
+) -> (bool, bool) {
+    let pending = previous.is_some_and(|frame| acknowledged != frame + 1);
+    (already_thin || pending, !pending)
+}
+
+#[cfg(test)]
+mod boot_ack_tests {
+    use super::boot_frame_policy;
+
+    #[test]
+    fn device_ack_controls_thinning_and_never_resumes_full_rate() {
+        assert_eq!(boot_frame_policy(None, 0, false), (false, true));
+        assert_eq!(boot_frame_policy(Some(0), 1, false), (false, true));
+        assert_eq!(boot_frame_policy(Some(0), 0, false), (true, false));
+        assert_eq!(boot_frame_policy(Some(0), 1, true), (true, true));
+        assert_eq!(boot_frame_policy(Some(1), 1, true), (true, false));
+    }
+}
+
+/// Une animation par touche; les JPEG sont calculés hors UI.
 pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Sender<Request> {
+    spawn_with_ack(
+        tx,
+        std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+    )
+}
+
+pub fn spawn_with_ack(
+    tx: std::sync::mpsc::Sender<crate::Event>,
+    boot_ack: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+) -> std::sync::mpsc::Sender<Request> {
     let (input, rx) = std::sync::mpsc::channel::<Request>();
     std::thread::Builder::new()
         .name("key-anim".into())
@@ -207,6 +240,7 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
             // All intro keys share one frame clock and one thinning decision.
             let mut boot_thin = false;
             let mut boot_started = false;
+            let mut last_boot_frame = None;
             loop {
                 // Process pending replacements before any frame due from an older transition.
                 let queued = rx.try_recv().ok();
@@ -239,33 +273,46 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                         .map(|(id, _)| id.clone())
                         .collect()
                 };
-                let boot_due = ready
-                    .iter()
-                    .filter_map(|id| {
-                        let state = active.get(id)?;
-                        (state.request.effect.as_ref().map(|(effect, _)| *effect)
-                            == Some(Effect::Boot))
-                        .then_some(state.due)
+                let boot_ready = ready.iter().any(|id| {
+                    active.get(id).is_some_and(|state| {
+                        state.request.effect.as_ref().map(|(effect, _)| *effect)
+                            == Some(Effect::Boot)
                     })
-                    .min();
-                let boot_late_ms =
-                    boot_due.map(|due| now.saturating_duration_since(due).as_millis() as u64);
-                let boot_index = ready
-                    .iter()
-                    .filter_map(|id| {
-                        let state = active.get(id)?;
-                        (state.request.effect.as_ref().map(|(effect, _)| *effect)
-                            == Some(Effect::Boot))
-                        .then_some(crate::boot_anim::FRAMES - state.frames.len())
-                    })
-                    .min();
-                if let (Some(index), Some(late)) = (boot_index, boot_late_ms) {
-                    boot_thin = crate::boot_anim::thin_frame(index, late, boot_thin).0;
+                });
+                let (allow_boot, _) = if boot_ready {
+                    let (thin, allow) = boot_frame_policy(
+                        last_boot_frame,
+                        boot_ack.load(std::sync::atomic::Ordering::Acquire),
+                        boot_thin,
+                    );
+                    boot_thin = thin;
+                    (allow, thin)
+                } else {
+                    (true, boot_thin)
+                };
+                if boot_ready && allow_boot {
+                    let index = active
+                        .values()
+                        .filter(|state| {
+                            state.request.effect.as_ref().map(|(effect, _)| *effect)
+                                == Some(Effect::Boot)
+                        })
+                        .map(|state| crate::boot_anim::FRAMES - state.frames.len())
+                        .min();
+                    last_boot_frame =
+                        index.map(|i| boot_next_index(crate::boot_anim::FRAMES - i, boot_thin));
                 }
                 for id in ready {
                     let Some(state) = active.get_mut(&id) else {
                         continue;
                     };
+                    if !allow_boot
+                        && state.request.effect.as_ref().map(|(effect, _)| *effect)
+                            == Some(Effect::Boot)
+                    {
+                        state.due = now + std::time::Duration::from_millis(10);
+                        continue;
+                    }
                     if state.frames.is_empty() && state.cycle_left > 0 && !state.cycle.is_empty() {
                         state.cycle_left -= 1;
                         let jpeg = state.cycle[state.cycle_pos % state.cycle.len()].clone();
@@ -312,21 +359,23 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                         } else {
                             now + state.interval
                         };
-                        if tx
-                            .send(crate::Event::AnimFrame {
+                        let is_boot = state.request.effect.as_ref().map(|(effect, _)| *effect)
+                            == Some(Effect::Boot);
+                        let event = if is_boot {
+                            crate::Event::BootFrame {
+                                index: state.request.value as usize,
+                                frame: last_boot_frame.unwrap_or(0),
+                                jpeg,
+                                final_frame: state.frames.is_empty(),
+                            }
+                        } else {
+                            crate::Event::AnimFrame {
                                 key: id,
                                 jpeg,
-                                effect: if state.request.effect.as_ref().map(|(effect, _)| *effect)
-                                    == Some(Effect::Boot)
-                                    && state.frames.is_empty()
-                                {
-                                    Some(Effect::BootEnd)
-                                } else {
-                                    state.request.effect.as_ref().map(|(effect, _)| *effect)
-                                },
-                            })
-                            .is_err()
-                        {
+                                effect: state.request.effect.as_ref().map(|(effect, _)| *effect),
+                            }
+                        };
+                        if tx.send(event).is_err() {
                             return;
                         }
                     } else if state.request.effect.as_ref().map(|(effect, _)| *effect)
@@ -365,6 +414,7 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                 {
                     boot_started = false;
                     boot_thin = false;
+                    last_boot_frame = None;
                 }
                 if request.effect.as_ref().map(|(effect, _)| *effect) == Some(Effect::BootCancel) {
                     if active.get(&request.id).is_some_and(|state| {
