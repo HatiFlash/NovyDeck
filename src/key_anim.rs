@@ -215,8 +215,34 @@ fn boot_ack_expired(
         && sent_at.is_some_and(|sent| now.saturating_duration_since(sent) >= BOOT_ACK_TIMEOUT)
 }
 
+/// Boot requests carry grid dimensions alongside the key index in the exact
+/// integer range of f32 (at most 32 keys). Other effects keep their normal value.
+pub fn boot_value(index: usize, cols: usize, rows: usize, count: usize) -> f32 {
+    (index + cols * 32 + rows * 1024 + count * 32768) as f32
+}
+
+fn boot_coordinates(value: f32) -> (usize, usize, usize, usize) {
+    let encoded = value as usize;
+    (
+        encoded % 32,
+        (encoded / 32) % 32,
+        (encoded / 1024) % 32,
+        encoded / 32768,
+    )
+}
+
+#[cfg(test)]
 fn boot_intro_frames(rest: &[u8], index: usize) -> anyhow::Result<Vec<Vec<u8>>> {
-    let rendered = crate::boot_anim::frames(rest, index)?;
+    boot_intro_frames_for_grid(rest, index, 5, 3)
+}
+
+fn boot_intro_frames_for_grid(
+    rest: &[u8],
+    index: usize,
+    cols: usize,
+    rows: usize,
+) -> anyhow::Result<Vec<Vec<u8>>> {
+    let rendered = crate::boot_anim::frames_for_grid(rest, index, cols, rows)?;
     anyhow::ensure!(
         rendered.len() == crate::boot_anim::FRAMES,
         "Intro incomplète"
@@ -333,7 +359,14 @@ pub fn spawn_with_ack(
                                 == Some(Effect::Boot)
                         })
                         .count();
-                    if boot_count == 15 {
+                    let expected = active
+                        .values()
+                        .find(|state| {
+                            state.request.effect.as_ref().map(|(effect, _)| *effect)
+                                == Some(Effect::Boot)
+                        })
+                        .map_or(0, |state| boot_coordinates(state.request.value).3);
+                    if boot_count > 0 && boot_count == expected {
                         for state in active.values_mut() {
                             if state.request.effect.as_ref().map(|(effect, _)| *effect)
                                 == Some(Effect::Boot)
@@ -444,7 +477,7 @@ pub fn spawn_with_ack(
                             == Some(Effect::Boot);
                         let event = if is_boot {
                             crate::Event::BootFrame {
-                                index: state.request.value as usize,
+                                index: boot_coordinates(state.request.value).0,
                                 frame: last_boot_frame.unwrap_or(0),
                                 jpeg,
                                 final_frame: state.frames.is_empty(),
@@ -544,7 +577,8 @@ pub fn spawn_with_ack(
                     let mut cycle = Vec::new();
                     if *effect == Effect::Boot {
                         if !request.reduce_motion {
-                            match boot_intro_frames(rest, request.value as usize) {
+                            let (index, cols, rows, _) = boot_coordinates(request.value);
+                            match boot_intro_frames_for_grid(rest, index, cols, rows) {
                                 Ok(rendered) => {
                                     interval = std::time::Duration::from_millis(
                                         crate::boot_anim::INTERVAL_MS,
