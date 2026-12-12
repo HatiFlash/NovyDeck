@@ -2477,6 +2477,12 @@ impl App {
                         {
                             continue;
                         }
+                        // Legacy per-key BootEnd events can arrive without a boot batch.
+                        // A started intro has explicit grid indices; otherwise use the
+                        // existing completion slots instead of an empty index list.
+                        if self.boot_indices.is_empty() {
+                            self.boot_indices = (0..self.boot_finished.len()).collect();
+                        }
                         if let Some(index) = self
                             .boot_indices
                             .iter()
