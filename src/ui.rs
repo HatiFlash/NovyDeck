@@ -394,6 +394,7 @@ pub struct App {
     /// Physical edges survive a page apply; a release must not trigger the new page.
     physical_down: [bool; 32],
     app_holds: HashMap<usize, crate::volume_hold::Active>,
+    brightness_holds: HashMap<usize, (crate::volume_hold::VolumeHold, Instant)>,
     switch_presses: HashMap<usize, Instant>,
     hold_events: Sender<Event>,
     had_focus: bool,
@@ -871,6 +872,7 @@ impl App {
             run_keys: Vec::new(),
             physical_down: [false; 32],
             app_holds: HashMap::new(),
+            brightness_holds: HashMap::new(),
             switch_presses: HashMap::new(),
             hold_events,
             had_focus: false,
@@ -2114,6 +2116,7 @@ impl App {
     }
     fn cancel_app_holds(&mut self) {
         self.switch_presses.clear();
+        self.brightness_holds.clear();
         for (_, hold) in self.app_holds.drain() {
             hold.cancel();
         }
@@ -2277,6 +2280,28 @@ impl App {
             return;
         }
         let c = self.applied.clone();
+        if !long && c.keys()[index].switch_direction_up.is_some() {
+            if let [Step::D6Brightness { value, .. }] = c.keys()[index].steps.as_slice() {
+                if let Some(up) = crate::model::single_key_direction(&c.keys()[index]) {
+                    let up = c.keys()[index].switch_direction_up.unwrap_or(up);
+                    let direction = if up {
+                        crate::volume_hold::Direction::Up
+                    } else {
+                        crate::volume_hold::Direction::Down
+                    };
+                    let now = Instant::now();
+                    let mut hold = crate::volume_hold::VolumeHold::default();
+                    hold.down(now, direction);
+                    self.brightness_holds.insert(index, (hold, now));
+                    self.toggle_key_face(index);
+                    let _ = self.hold_events.send(Event::D6Brightness(
+                        if up { "up" } else { "down" }.into(),
+                        *value,
+                    ));
+                    return;
+                }
+            }
+        }
         if !long && c.keys()[index].plugin.is_none() && validate_key(&c.keys()[index], &c).is_ok() {
             let held = match c.keys()[index].steps.as_slice() {
                 [Step::AppVolume {
@@ -3284,13 +3309,23 @@ impl App {
                                 }
                             }
                             if self.applied.keys()[index].switch_direction_up.is_some()
-                                && self.applied.keys()[index].plugin.is_none()
-                                && self.applied.keys()[index].long_steps.is_empty()
-                                && self.applied.keys()[index].repeat == 1
-                                && matches!(self.applied.keys()[index].steps.as_slice(),
-                                    [Step::AppVolume { action, hold_accelerate: true, step: 1, .. }
-                                    | Step::DeviceVolume { action, hold_accelerate: true, step: 1, .. }]
-                                    if action == "up" || action == "down")
+                                && crate::model::single_key_direction(&self.applied.keys()[index])
+                                    .is_some()
+                                && (matches!(
+                                    self.applied.keys()[index].steps.as_slice(),
+                                    [Step::D6Brightness { .. }]
+                                ) || matches!(
+                                    self.applied.keys()[index].steps.as_slice(),
+                                    [Step::AppVolume {
+                                        hold_accelerate: true,
+                                        step: 1,
+                                        ..
+                                    } | Step::DeviceVolume {
+                                        hold_accelerate: true,
+                                        step: 1,
+                                        ..
+                                    }]
+                                ))
                             {
                                 self.switch_presses.insert(index, at);
                                 continue;
@@ -3346,6 +3381,7 @@ impl App {
                                     if let Some(hold) = self.app_holds.remove(&index) {
                                         hold.release();
                                     }
+                                    self.brightness_holds.remove(&index);
                                 }
                             }
                         }
@@ -3354,6 +3390,7 @@ impl App {
                     if let Some(hold) = self.app_holds.remove(&index) {
                         hold.release();
                     }
+                    self.brightness_holds.remove(&index);
                     let plugin_press = self.plugin_presses[index].take();
                     if self.hardware_test.as_ref().is_some_and(|t| t.active) {
                         continue;
@@ -6069,17 +6106,10 @@ impl App {
                         }
                     }
                     if !long_editor {
-                        let relative_audio = matches!(key.steps.as_slice(),
-                            [Step::AppVolume { action, .. } | Step::DeviceVolume { action, .. }]
-                            if action == "up" || action == "down");
-                        if relative_audio && key.plugin.is_none() && key.long_steps.is_empty() && key.repeat == 1 {
+                        if let Some(initial_up) = crate::model::single_key_direction(key) {
                             let mut enabled = key.switch_direction_up.is_some();
                             if theme::checkbox(ui, &mut enabled, tr("Touche unique : appui court inverse le sens, maintien ajuste")) .changed() {
-                                key.switch_direction_up = if enabled {
-                                    let up = matches!(key.steps.first(),
-                                        Some(Step::AppVolume { action, .. } | Step::DeviceVolume { action, .. }) if action == "up");
-                                    Some(up)
-                                } else { None };
+                                key.switch_direction_up = enabled.then_some(initial_up);
                                 if enabled {
                                     match &mut key.steps[0] {
                                         Step::AppVolume { hold_accelerate, step, .. }
@@ -9185,6 +9215,28 @@ impl App {
         for index in ready {
             self.switch_presses.remove(&index);
             self.execute_physical(index, false);
+        }
+        let now = Instant::now();
+        for (&index, (hold, started)) in &mut self.brightness_holds {
+            if let Some(direction) = hold.tick(now) {
+                if let Some(Step::D6Brightness { value, .. }) = self
+                    .applied
+                    .keys()
+                    .get(index)
+                    .and_then(|key| key.steps.first())
+                {
+                    let elapsed = now.saturating_duration_since(*started);
+                    let amount = value.saturating_mul(crate::volume_hold::repeat_count(elapsed));
+                    let mode = if direction == crate::volume_hold::Direction::Up {
+                        "up"
+                    } else {
+                        "down"
+                    };
+                    let _ = self
+                        .hold_events
+                        .send(Event::D6Brightness(mode.into(), amount));
+                }
+            }
         }
         self.plugin_events();
         self.plugin_automation_tick();
