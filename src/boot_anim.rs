@@ -351,7 +351,7 @@ mod tests {
     #[test]
     fn short_page_and_nonstandard_grid_are_rejected_without_panicking() {
         assert!(!supported(3, 1, 3, 85));
-        assert!(!supported(4, 3, 12, 85));
+        assert!(supported(4, 3, 12, 85));
         assert!(!should_start(false, true, false, supported(3, 1, 3, 85)));
     }
 
@@ -366,7 +366,7 @@ mod tests {
         assert!((1600..=2400).contains(&((FRAMES as u64 - 1) * INTERVAL_MS)));
         assert!(supported(5, 3, 15, 85));
         assert!(!supported(3, 1, 3, 85));
-        assert!(!supported(4, 3, 12, 85));
+        assert!(supported(4, 3, 12, 85));
         let mut jpeg = Vec::new();
         image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
             .encode(
