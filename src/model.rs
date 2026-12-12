@@ -834,6 +834,9 @@ pub struct Key {
     pub plugin_state: Option<PluginStateTarget>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anim: Option<crate::key_anim::KeyAnim>,
+    /// Active direction for the opt-in single-key relative adjustment. None preserves legacy behavior.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub switch_direction_up: Option<bool>,
     /// Automatic audio icon, opt-in and independent of existing key images.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_icon: Option<AudioIcon>,
@@ -874,6 +877,7 @@ impl Default for Key {
             state_display: None,
             plugin_state: None,
             anim: None,
+            switch_direction_up: None,
             audio_icon: None,
             long_steps: vec![],
             display_kind: None,
@@ -1031,6 +1035,7 @@ impl Key {
             state_display,
             plugin_state,
             anim,
+            switch_direction_up,
             audio_icon,
             long_steps,
             display_kind: _,
@@ -1056,6 +1061,7 @@ impl Key {
             state_display: o_state_display,
             plugin_state: o_plugin_state,
             anim: o_anim,
+            switch_direction_up: o_switch_direction_up,
             audio_icon: o_audio_icon,
             long_steps: o_long_steps,
             display_kind: _,
@@ -1080,10 +1086,35 @@ impl Key {
             && state_display == o_state_display
             && plugin_state == o_plugin_state
             && anim == o_anim
+            && switch_direction_up == o_switch_direction_up
             && audio_icon == o_audio_icon
             && long_steps == o_long_steps
     }
 }
+
+#[cfg(test)]
+mod single_key_direction_persistence_tests {
+    use super::*;
+
+    #[test]
+    fn legacy_key_omits_direction_and_roundtrips_unchanged() {
+        let old = serde_json::to_value(Key::default()).unwrap();
+        assert!(old.get("switch_direction_up").is_none());
+        let parsed: Key = serde_json::from_value(old.clone()).unwrap();
+        assert_eq!(parsed.switch_direction_up, None);
+        assert_eq!(serde_json::to_value(&parsed).unwrap(), old);
+        assert!(parsed.same_persisted(&Key::default()));
+
+        let mut opted = parsed;
+        opted.switch_direction_up = Some(false);
+        assert!(!opted.same_persisted(&Key::default()));
+        let saved = serde_json::to_value(&opted).unwrap();
+        assert_eq!(saved["switch_direction_up"], false);
+        let reloaded: Key = serde_json::from_value(saved).unwrap();
+        assert!(opted.same_persisted(&reloaded));
+    }
+}
+
 impl Page {
     /// Égalité des champs persistés (destructuration exhaustive, voir `Key::same_persisted`).
     pub fn same_as(&self, o: &Page) -> bool {
@@ -2263,6 +2294,65 @@ pub fn validate_key(key: &Key, config: &Config) -> Result<()> {
     }
     Ok(())
 }
+/// Relative direction shared by the single-key editor and physical key handling.
+pub fn single_key_direction(key: &Key) -> Option<bool> {
+    if key.plugin.is_some() || !key.long_steps.is_empty() || key.repeat != 1 {
+        return None;
+    }
+    let direction = relative_step_direction(key.steps.as_slice().first()?)?;
+    (key.steps.len() == 1).then_some(direction)
+}
+
+pub fn relative_step_direction(step: &Step) -> Option<bool> {
+    let action = match step {
+        Step::AppVolume { action, .. } | Step::DeviceVolume { action, .. } => action.as_str(),
+        Step::D6Brightness { mode, .. } => mode.as_str(),
+        _ => return None,
+    };
+    match action {
+        "up" => Some(true),
+        "down" => Some(false),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod relative_single_key_tests {
+    use super::*;
+
+    #[test]
+    fn relative_brightness_opt_in_and_legacy_serialization() {
+        let step: Step =
+            serde_json::from_str(r#"{"type":"d6_brightness","mode":"up","value":10}"#).unwrap();
+        let mut key = Key {
+            steps: vec![step],
+            ..Default::default()
+        };
+        assert_eq!(single_key_direction(&key), Some(true));
+        assert_eq!(key.switch_direction_up, None);
+        assert!(serde_json::to_value(&key)
+            .unwrap()
+            .get("switch_direction_up")
+            .is_none());
+        key.switch_direction_up = Some(false);
+        assert_eq!(single_key_direction(&key), Some(true));
+        assert_eq!(
+            serde_json::to_value(&key).unwrap()["switch_direction_up"],
+            false
+        );
+        assert_eq!(d6_brightness(50, "down", 10), 40);
+        key.long_steps = key.steps.clone();
+        assert_eq!(single_key_direction(&key), None);
+    }
+
+    #[test]
+    fn set_is_not_relative() {
+        let step: Step =
+            serde_json::from_str(r#"{"type":"d6_brightness","mode":"set","value":10}"#).unwrap();
+        assert_eq!(relative_step_direction(&step), None);
+    }
+}
+
 pub fn d6_brightness(current: u8, mode: &str, value: u8) -> u8 {
     match mode {
         "set" => value,

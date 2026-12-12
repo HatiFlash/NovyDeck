@@ -176,6 +176,7 @@ impl Proposals {
                     label_overlay: old.label_overlay,
                     image: old.image.clone(),
                     anim: old.anim.clone(),
+                    switch_direction_up: old.switch_direction_up,
                     audio_icon: old.audio_icon.clone(),
                     repeat: a.repeat.unwrap_or(1),
                     run_mode: a.run_mode.or(old.run_mode),

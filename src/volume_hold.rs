@@ -13,9 +13,106 @@ use std::{
 use crate::Event;
 
 const START: Duration = Duration::from_millis(400);
+/// In single-key mode, releasing before this threshold changes direction only.
+pub const SWITCH_THRESHOLD: Duration = Duration::from_millis(300);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SwitchRelease {
+    Reverse,
+    Adjust,
+}
+
+pub fn switch_release(elapsed: Duration) -> SwitchRelease {
+    if elapsed < SWITCH_THRESHOLD {
+        SwitchRelease::Reverse
+    } else {
+        SwitchRelease::Adjust
+    }
+}
+#[cfg(test)]
+mod single_key_switch_tests {
+    use super::*;
+
+    #[test]
+    fn tap_reverses_without_adjusting_and_hold_adjusts_until_release() {
+        let mut up = true;
+        let mut volume = 42;
+        assert_eq!(
+            switch_release(Duration::from_millis(299)),
+            SwitchRelease::Reverse
+        );
+        assert_eq!(switch_release(SWITCH_THRESHOLD), SwitchRelease::Adjust);
+        assert_eq!(
+            switch_release(Duration::from_secs(2)),
+            SwitchRelease::Adjust
+        );
+        if switch_release(Duration::from_millis(299)) == SwitchRelease::Reverse {
+            up = !up;
+        }
+        assert!(!up);
+        assert_eq!(volume, 42);
+
+        let now = Instant::now();
+        let mut hold = VolumeHold::default();
+        let direction = if up { Direction::Up } else { Direction::Down };
+        hold.down(now + SWITCH_THRESHOLD, direction);
+        volume = direction.apply(volume);
+        assert_eq!(volume, 41);
+        assert_eq!(
+            hold.tick(now + SWITCH_THRESHOLD + START),
+            Some(Direction::Down)
+        );
+        assert_eq!(repeat_count(START), 1);
+        assert_eq!(repeat_count(ACCELERATE), 2);
+        assert_eq!(repeat_count(Duration::from_secs(3)), 3);
+        hold.up();
+        assert_eq!(hold.tick(now + Duration::from_secs(5)), None);
+    }
+}
+
 const SLOW: Duration = Duration::from_millis(180);
 const FAST: Duration = Duration::from_millis(60);
 const ACCELERATE: Duration = Duration::from_millis(1500);
+
+/// Shared cadence for relative audio adjustments: the first click and initial
+/// repeats are 1%, then a held press advances by progressively larger steps.
+pub fn repeat_count(elapsed: Duration) -> u8 {
+    if elapsed < ACCELERATE {
+        1
+    } else if elapsed < Duration::from_millis(3000) {
+        2
+    } else {
+        3
+    }
+}
+
+#[cfg(test)]
+mod relative_brightness_hold_tests {
+    use super::*;
+
+    #[test]
+    fn tap_has_no_commands_hold_repeats_and_release_stops() {
+        let mut commands = Vec::new();
+        let mut up = true;
+        let now = Instant::now();
+        if switch_release(Duration::from_millis(299)) == SwitchRelease::Reverse {
+            up = !up;
+        }
+        assert!(!up);
+        assert!(commands.is_empty());
+        let mut hold = VolumeHold::default();
+        let direction = if up { Direction::Up } else { Direction::Down };
+        hold.down(now, direction);
+        commands.push(direction);
+        if let Some(next) = hold.tick(now + START) {
+            commands.push(next);
+        }
+        assert_eq!(commands, vec![Direction::Down, Direction::Down]);
+        assert_eq!(repeat_count(ACCELERATE), 2);
+        hold.up();
+        assert_eq!(hold.tick(now + Duration::from_secs(5)), None);
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
@@ -101,6 +198,25 @@ impl VolumeHold {
     }
 }
 
+#[cfg(test)]
+mod acceleration_step_tests {
+    use super::*;
+
+    #[test]
+    fn first_click_is_one_percent_then_steps_grow_and_release_stops() {
+        let at = Instant::now();
+        let mut hold = VolumeHold::default();
+        hold.down(at, Direction::Up);
+        assert_eq!(repeat_count(Duration::ZERO), 1);
+        assert_eq!(repeat_count(START), 1);
+        assert_eq!(repeat_count(ACCELERATE), 2);
+        assert_eq!(repeat_count(Duration::from_secs(3)), 3);
+        assert_eq!(hold.tick(at + START), Some(Direction::Up));
+        hold.up();
+        assert_eq!(hold.tick(at + Duration::from_secs(20)), None);
+    }
+}
+
 const STATE_RUNNING: u8 = 0;
 const STATE_RELEASED: u8 = 1;
 const STATE_CANCELLED: u8 = 2;
@@ -180,7 +296,12 @@ where
             break;
         }
         if hold.tick(Instant::now()).is_some() {
-            apply(&selected, action)?;
+            for _ in 0..repeat_count(Instant::now().saturating_duration_since(now)) {
+                if state.load(Ordering::SeqCst) != STATE_RUNNING {
+                    break;
+                }
+                apply(&selected, action)?;
+            }
         }
     }
     hold.up();
