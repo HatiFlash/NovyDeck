@@ -585,6 +585,32 @@ fn short_page_renders_empty_grid_cells_without_changing_config() {
 }
 
 #[test]
+fn short_page_on_d6_grid_skips_missing_boot_faces() {
+    let mut h = Harness::new();
+    let mut page = crate::model::Page::new("short-boot".into(), "Short Boot".into(), false);
+    page.keys.truncate(3);
+    h.app.applied.profiles[h.app.applied.active]
+        .pages
+        .push(page);
+    h.app.applied.page = "short-boot".into();
+    h.app.applied.d6_animations = true;
+    h.app.device_model = DeviceGrid::new("D6".into(), 15, 3, 5, false);
+    h.app.gate.connected = true;
+    h.app.preferences.boot_animation = true;
+    h.app.preferences.reduce_motion = false;
+    h.app.start_boot();
+    assert_eq!(h.app.applied.keys().len(), 3);
+    assert!(
+        !h.app.boot_active,
+        "missing cells must prevent a partial intro"
+    );
+    assert!(h.app.boot_used);
+    for index in 3..15 {
+        assert!(h.app.rendered_face(index).is_none());
+    }
+}
+
+#[test]
 fn grids_render_without_overflow_or_touching_hardware() {
     for (name, cols, rows, keys) in [("Mini", 3, 2, 6), ("D6", 5, 3, 15), ("XL", 8, 4, 32)] {
         let mut h = Harness::new();
