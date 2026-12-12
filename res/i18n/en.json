@@ -1081,6 +1081,7 @@
     "Étendre": "Expand",
     "Animations de l'interface": "Interface animations",
     "Animations": "Animations",
+    "Animation de démarrage": "Startup animation",
     "Affiche directement l'état final, sans images intermédiaires.": "Shows the final state immediately, without intermediate frames.",
     "Confirmation visuelle des plugins (signal OK)": "Visual confirmation for plugins (OK signal)",
     "Réduire les animations": "Reduce animations",

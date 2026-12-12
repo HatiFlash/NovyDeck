@@ -6,6 +6,7 @@ mod assets;
 mod assistant;
 mod audio;
 mod automation;
+mod boot_anim;
 mod catalog;
 mod community_plugins;
 mod conditions;

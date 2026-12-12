@@ -906,6 +906,9 @@ pub struct Preferences {
     /// Coupe l'intro et les fondus (l'indicateur de chargement reste).
     #[serde(default)]
     pub reduce_motion: bool,
+    /// Animation de convergence lors de la première connexion du deck.
+    #[serde(default = "default_true")]
+    pub boot_animation: bool,
     /// Affiche le signal visuel de confirmation envoyé par les plugins.
     #[serde(default = "default_true")]
     pub plugin_ok_animation: bool,
@@ -976,6 +979,7 @@ impl Default for Preferences {
             activity_collapsed: false,
             local_ai: LocalAi::default(),
             reduce_motion: false,
+            boot_animation: true,
             plugin_ok_animation: true,
             interface_animations: true,
             language: String::new(),
