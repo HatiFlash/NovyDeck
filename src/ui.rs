@@ -1271,6 +1271,18 @@ impl App {
                 key.runtime_app_icon = crate::app_icon::get(target, *include_children);
             }
         }
+        if key
+            .state_display
+            .as_ref()
+            .is_some_and(|display| display.toggle)
+        {
+            key.runtime_animated_on = self
+                .state_values
+                .get(index)
+                .copied()
+                .flatten()
+                .unwrap_or(false);
+        }
         key
     }
     fn toggle_key_face(&mut self, index: usize) {
@@ -2391,6 +2403,7 @@ impl App {
             self.plugin_state_triggers
                 .manual_press(&c.profiles[c.active].name, &c.page, index);
             self.toggle_key_face(index);
+            self.send_default_icon_press(index);
         }
         let mut key = c.keys()[index].clone();
         key.runtime_id = Some(crate::engine::identity(
@@ -8368,6 +8381,50 @@ impl App {
             value,
             reduce_motion: self.preferences.reduce_motion,
             effect: Some((effect, rest)),
+            fade_from: None,
+        });
+    }
+    fn send_default_icon_press(&self, index: usize) {
+        if !self.applied.d6_animations
+            || self.preferences.reduce_motion
+            || !self.wanted
+            || !self.gate.connected
+            || self.gate.dirty
+            || self.pending.is_some()
+            || self.sleep.sleeping
+            || self.folder_overlay.is_some()
+        {
+            return;
+        }
+        let Some((mut key, rest)) = self.rendered_face(index) else {
+            return;
+        };
+        let Some(icon) = crate::key_icons::animated_default(&key) else {
+            return;
+        };
+        // A state toggle was applied before this call: the GIF starts at the old face.
+        let was_on = key
+            .state_display
+            .as_ref()
+            .is_some_and(|display| display.toggle)
+            && !key.runtime_animated_on;
+        let Some(gif) = icon
+            .transition(
+                was_on,
+                self.applied.d6_animations && !self.preferences.reduce_motion,
+            )
+            .and_then(|file| icon.path(file))
+        else {
+            return;
+        };
+        key.image = gif.to_string_lossy().into_owned();
+        let _ = self.key_anim.send(crate::key_anim::Request {
+            id: self.face_id(index),
+            key,
+            size: self.applied.image_size,
+            value: 0.0,
+            reduce_motion: false,
+            effect: Some((crate::key_anim::Effect::AudioGif, rest)),
             fade_from: None,
         });
     }
