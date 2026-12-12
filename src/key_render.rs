@@ -392,6 +392,47 @@ mod single_key_badge_tests {
     }
 }
 
+/// Compose a decoded executable icon beneath the existing direction badge.
+/// The same pixels are used by both LCD sizes; resizing always starts from the original icon.
+fn draw_app_icon(image: &mut RgbImage, icon: &image::RgbaImage) {
+    let size = image.width();
+    let side = size * 2 / 3;
+    let scaled = image::imageops::resize(icon, side, side, image::imageops::FilterType::Lanczos3);
+    let offset = (size - side) / 2;
+    for (x, y, source) in scaled.enumerate_pixels() {
+        let target = image.get_pixel_mut(x + offset, y + offset);
+        let alpha = source[3] as u32;
+        for channel in 0..3 {
+            target[channel] =
+                ((source[channel] as u32 * alpha + target[channel] as u32 * (255 - alpha) + 127)
+                    / 255) as u8;
+        }
+    }
+}
+
+#[cfg(test)]
+mod app_icon_composition_tests {
+    use super::*;
+
+    #[test]
+    fn executable_artwork_composes_alpha_at_both_device_sizes() {
+        for size in [85, 126] {
+            let mut face = RgbImage::from_pixel(size, size, Rgb([10, 20, 30]));
+            let icon = image::RgbaImage::from_pixel(256, 256, image::Rgba([250, 80, 40, 255]));
+            draw_app_icon(&mut face, &icon);
+            assert_eq!(face.get_pixel(size / 2, size / 2).0, [250, 80, 40]);
+            assert_eq!(face.get_pixel(0, 0).0, [10, 20, 30]);
+            let mut badge = face.clone();
+            draw_step_badge(&mut badge, '+');
+            assert_ne!(badge, face);
+            assert_eq!(
+                badge.get_pixel(size / 2, size / 2),
+                face.get_pixel(size / 2, size / 2)
+            );
+        }
+    }
+}
+
 fn draw_step_badge(image: &mut RgbImage, sign: char) {
     let size = image.width();
     let side = (size / 5).max(15);
@@ -509,11 +550,18 @@ fn jpeg_with_overlay_frame(
     anyhow::ensure!((32..=512).contains(&size), "Taille LCD invalide");
     let background = if k.background { k.color } else { [0, 0, 0] };
     let mut image = RgbImage::from_pixel(size, size, Rgb(background));
-    if !k.image.is_empty() {
+    // The catalog is only an automatic default, never a persisted user image.
+    let default_image = crate::key_icons::animated_default(k)
+        .and_then(|icon| icon.path(icon.rest(k.runtime_animated_on)));
+    let source_path = default_image
+        .as_ref()
+        .and_then(|path| path.to_str())
+        .unwrap_or(&k.image);
+    if !source_path.is_empty() {
         if frame.is_none() {
             anyhow::ensure!(
-                std::fs::metadata(&k.image)?.len()
-                    <= if k.image.to_ascii_lowercase().ends_with(".gif") {
+                std::fs::metadata(source_path)?.len()
+                    <= if source_path.to_ascii_lowercase().ends_with(".gif") {
                         20_000_000
                     } else {
                         8_000_000
@@ -523,7 +571,7 @@ fn jpeg_with_overlay_frame(
         }
         let source = match frame {
             Some(frame) => frame.clone(),
-            None => crate::assets::decode_image(&std::fs::read(&k.image)?, 512)
+            None => crate::assets::decode_image(&std::fs::read(source_path)?, 512)
                 .with_context(|| format!("Image invalide pour {}", k.label))?,
         };
         let icon = fill_square(&source, size).into_rgba8();
@@ -553,7 +601,7 @@ fn jpeg_with_overlay_frame(
             }
         }
     }
-    let has_icon = k.image.is_empty() && !k.steps.is_empty();
+    let has_icon = source_path.is_empty() && !k.steps.is_empty();
     if has_icon {
         if let Some(ico) = crate::key_icons::for_key(k) {
             // Icône par défaut IconPark (aucun visuel choisi) ; pastille seulement sur fond noir.
@@ -582,6 +630,11 @@ fn jpeg_with_overlay_frame(
             }
         }
     }
+    // A generated volume face keeps its ring/bar and direction badge; the process artwork
+    // replaces only its central generic application pictogram.
+    if let Some(icon) = &k.runtime_app_icon {
+        draw_app_icon(&mut image, icon);
+    }
     // Audio gauge faces are generated from the built-in catalog; unlike user images,
     // they may also carry a direction badge after their current frame is drawn.
     let generated_audio = k.audio_icon.is_some()
@@ -603,12 +656,12 @@ fn jpeg_with_overlay_frame(
         let height = scaled.height();
         let y0 = if has_icon {
             size as f32 * 0.59
-        } else if k.image.is_empty() {
+        } else if source_path.is_empty() {
             (size as f32 - height * lines.len() as f32) / 2.0
         } else {
             size as f32 - height * lines.len() as f32 - 4.0
         };
-        if !k.image.is_empty() && k.label_overlay {
+        if !source_path.is_empty() && k.label_overlay {
             // Dégradé sous le titre, si demandé.
             let ramp = (height * 0.8).max(4.0);
             let start = (y0 - ramp).max(0.0);
@@ -623,7 +676,7 @@ fn jpeg_with_overlay_frame(
                 }
             }
         }
-        let shadow = !k.image.is_empty() && k.label_overlay;
+        let shadow = !source_path.is_empty() && k.label_overlay;
         for (line_idx, line) in lines.iter().enumerate() {
             let width: f32 = line
                 .chars()

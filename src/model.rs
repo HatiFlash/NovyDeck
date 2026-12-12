@@ -844,8 +844,14 @@ pub struct Key {
     pub long_steps: Vec<Step>,
     #[serde(skip)]
     pub display_kind: Option<usize>,
+    /// Effective state of the existing toggle display; never saved in the profile.
+    #[serde(skip)]
+    pub runtime_animated_on: bool,
     #[serde(skip)]
     pub runtime_badge: Option<String>,
+    /// Decoded executable artwork, resolved off the UI thread; never persisted.
+    #[serde(skip)]
+    pub runtime_app_icon: Option<std::sync::Arc<image::RgbaImage>>,
     #[serde(skip)]
     pub runtime_id: Option<String>,
     /// Ephemeral completion correlation for a plugin-state automatic action.
@@ -881,7 +887,9 @@ impl Default for Key {
             audio_icon: None,
             long_steps: vec![],
             display_kind: None,
+            runtime_animated_on: false,
             runtime_badge: None,
+            runtime_app_icon: None,
             runtime_id: None,
             runtime_auto: None,
             runtime_run: 0,
@@ -1041,7 +1049,9 @@ impl Key {
             audio_icon,
             long_steps,
             display_kind: _,
+            runtime_animated_on: _,
             runtime_badge: _,
+            runtime_app_icon: _,
             runtime_id: _,
             runtime_auto: _,
             runtime_run: _,
@@ -1067,7 +1077,9 @@ impl Key {
             audio_icon: o_audio_icon,
             long_steps: o_long_steps,
             display_kind: _,
+            runtime_animated_on: _,
             runtime_badge: _,
+            runtime_app_icon: _,
             runtime_id: _,
             runtime_auto: _,
             runtime_run: _,
