@@ -2617,6 +2617,45 @@
           ]
         },
         {
+          "id": "page-previous",
+          "label_fr": "Page précédente",
+          "label_en": "Previous page",
+          "states": [
+            {"id": "repos", "file": "system/page-previous/rest-repos.png", "fr": "repos", "en": "rest"}
+          ],
+          "animations": [
+            {"id": "navigate", "from": "repos", "to": "repos", "file": "system/page-previous/navigate.gif", "duration_ms": 680, "frames": 17}
+          ],
+          "keywords_fr": ["système", "page", "précédente", "navigation"],
+          "keywords_en": ["system", "page", "previous", "navigation"]
+        },
+        {
+          "id": "page-next",
+          "label_fr": "Page suivante",
+          "label_en": "Next page",
+          "states": [
+            {"id": "repos", "file": "system/page-next/rest-repos.png", "fr": "repos", "en": "rest"}
+          ],
+          "animations": [
+            {"id": "navigate", "from": "repos", "to": "repos", "file": "system/page-next/navigate.gif", "duration_ms": 680, "frames": 17}
+          ],
+          "keywords_fr": ["système", "page", "suivante", "navigation"],
+          "keywords_en": ["system", "page", "next", "navigation"]
+        },
+        {
+          "id": "folder-back",
+          "label_fr": "Retour dossier",
+          "label_en": "Back to folder",
+          "states": [
+            {"id": "repos", "file": "system/folder-back/rest-repos.png", "fr": "repos", "en": "rest"}
+          ],
+          "animations": [
+            {"id": "navigate", "from": "repos", "to": "repos", "file": "system/folder-back/navigate.gif", "duration_ms": 680, "frames": 17}
+          ],
+          "keywords_fr": ["système", "dossier", "retour", "navigation"],
+          "keywords_en": ["system", "folder", "back", "navigation"]
+        },
+        {
           "id": "folder",
           "label_fr": "Dossier",
           "label_en": "folder",
