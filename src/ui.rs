@@ -2857,10 +2857,13 @@ impl App {
                     {
                         continue;
                     }
-                    if self.physical_down[index] {
+                    let already_down = self.physical_down[index];
+                    if crate::boot_anim::should_cancel_on_press(self.boot_active, already_down) {
+                        self.cancel_boot();
+                    }
+                    if already_down {
                         continue;
                     }
-                    self.cancel_boot();
                     self.physical_down[index] = true;
                     self.plugin_presses[index] = None;
                     if self.folder_overlay.is_some() {

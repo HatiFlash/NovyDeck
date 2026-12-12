@@ -13,6 +13,10 @@ pub fn thin_frame(index: usize, late_ms: u64, already_thin: bool) -> (bool, bool
     (thin, send)
 }
 
+pub fn should_cancel_on_press(active: bool, already_down: bool) -> bool {
+    active && !already_down
+}
+
 pub fn should_start(used: bool, enabled: bool, reduced: bool, supported: bool) -> bool {
     !used && enabled && !reduced && supported
 }
@@ -101,6 +105,13 @@ mod tests {
         assert!(thin);
         assert_eq!(thin_frame(0, INTERVAL_MS - 1, false), (false, true));
         assert_eq!(thin_frame(FRAMES - 1, INTERVAL_MS, false), (true, true));
+    }
+
+    #[test]
+    fn key_press_interrupts_only_an_active_intro() {
+        assert!(should_cancel_on_press(true, false));
+        assert!(!should_cancel_on_press(false, false));
+        assert!(!should_cancel_on_press(true, true));
     }
 
     #[test]
