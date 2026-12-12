@@ -741,6 +741,49 @@ fn hide_two_state_artwork_title(shown: &mut crate::model::Key, two_state: Option
     }
 }
 
+/// Retain the last known custom face when Core Audio cannot identify either endpoint.
+pub fn present_key_retaining(
+    key: &crate::model::Key,
+    snapshot: &Snapshot,
+    previous: &crate::model::Key,
+) -> crate::model::Key {
+    let Some(crate::model::Step::AudioSwitch {
+        first,
+        second,
+        input,
+        first_icon,
+        second_icon,
+        ..
+    }) = single_switch(&key.steps)
+    else {
+        return present_key(key, snapshot);
+    };
+    let active = if *input {
+        &snapshot.input
+    } else {
+        &snapshot.output
+    };
+    if key
+        .audio_icon
+        .as_ref()
+        .is_some_and(|icon| icon.variant == "switch")
+        && (!first_icon.is_empty() || !second_icon.is_empty())
+        && active != first
+        && active != second
+        && previous.steps == key.steps
+        && previous.audio_icon == key.audio_icon
+        && ((!first_icon.is_empty() && previous.image == *first_icon)
+            || (!second_icon.is_empty() && previous.image == *second_icon))
+    {
+        let mut shown = key.clone();
+        shown.image = previous.image.clone();
+        shown.display_kind = previous.display_kind;
+        shown.label = previous.label.clone();
+        return shown;
+    }
+    present_key(key, snapshot)
+}
+
 pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model::Key {
     let mut shown = key.clone();
     if let Some(crate::model::Step::AudioSwitch {
@@ -760,6 +803,44 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
                 } else {
                     &snapshot.output
                 };
+                // A custom per-endpoint image takes precedence over catalog artwork.
+                // An unrelated/temporarily unknown default is not a third visual state.
+                if !first_icon.is_empty() || !second_icon.is_empty() {
+                    if (!first.is_empty() && active == first)
+                        || (!second.is_empty() && active == second)
+                    {
+                        let (label, image, kind) = if active == first {
+                            (first_label, first_icon, if *input { 28 } else { 26 })
+                        } else {
+                            (second_label, second_icon, if *input { 28 } else { 27 })
+                        };
+                        if !label.is_empty() {
+                            shown.label = label.clone();
+                        }
+                        shown.image = if image.is_empty() || builtin_kind(image).is_some() {
+                            String::new()
+                        } else {
+                            image.clone()
+                        };
+                        shown.display_kind = Some(builtin_kind(image).unwrap_or(kind));
+                    } else {
+                        // No previous runtime face on a fresh page/connect: start with
+                        // the configured first image rather than the generic catalog.
+                        let fallback = if first_icon.is_empty() {
+                            second_icon
+                        } else {
+                            first_icon
+                        };
+                        shown.image = if builtin_kind(fallback).is_some() {
+                            String::new()
+                        } else {
+                            fallback.clone()
+                        };
+                        shown.display_kind =
+                            Some(builtin_kind(fallback).unwrap_or(if *input { 28 } else { 26 }));
+                    }
+                    return shown;
+                }
                 if active.is_empty() && !snapshot.confirmed {
                     return shown;
                 }
@@ -995,6 +1076,39 @@ pub(crate) mod tests {
             .image,
             "custom-headphones.png"
         );
+    }
+    #[test]
+    fn custom_two_state_face_survives_poll_and_unknown_default() {
+        let mut key = key();
+        if let Step::AudioSwitch {
+            first_icon,
+            second_icon,
+            ..
+        } = &mut key.steps[0]
+        {
+            *first_icon = "custom-casque.png".into();
+            *second_icon = "custom-enceintes.png".into();
+        }
+        key.audio_icon = Some(crate::model::AudioIcon {
+            variant: "switch".into(),
+            two_state: true,
+            ..Default::default()
+        });
+        let poll = |output: &str| Snapshot {
+            output: output.into(),
+            confirmed: true,
+            ..Default::default()
+        };
+        let casque = present_key(&key, &poll("headset"));
+        let enceintes = present_key_retaining(&key, &poll("speakers"), &casque);
+        assert_eq!(casque.image, "custom-casque.png");
+        assert_eq!(enceintes.image, "custom-enceintes.png");
+        for unknown in ["hdmi", ""] {
+            let retained = present_key_retaining(&key, &poll(unknown), &enceintes);
+            assert_eq!(retained.image, enceintes.image);
+            assert_eq!(retained.display_kind, enceintes.display_kind);
+            assert_eq!(retained.label, enceintes.label);
+        }
     }
     #[test]
     fn nested_single_switch_has_feedback_but_multiple_switches_are_not_guessed() {
