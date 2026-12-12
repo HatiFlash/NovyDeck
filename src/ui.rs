@@ -1507,24 +1507,27 @@ impl App {
             || self.gate.dirty
             || self.pending.is_some()
             || self.sleep.sleeping
-            || !self.applied.d6_animations
-            || self.preferences.reduce_motion
         {
             return;
         }
-        let changes: Vec<crate::page_anim::Change> = from
+        let changes: Vec<crate::page_anim::Change> = targets
             .into_iter()
-            .zip(targets)
             .enumerate()
-            .filter_map(|(index, (old, target))| {
-                let (old, target) = (old?, target?);
-                (old != target).then_some((index, old, target))
+            .filter_map(|(index, target)| {
+                let target = target?;
+                let old = from
+                    .get(index)
+                    .and_then(|face| face.clone())
+                    .unwrap_or_else(|| target.clone());
+                Some((index, old, target))
             })
             .collect();
         if changes.is_empty() {
             return;
         }
-        let steps = if changes.len() > 6 {
+        let steps = if !self.applied.d6_animations || self.preferences.reduce_motion {
+            1
+        } else if changes.len() > 6 {
             crate::key_anim::NAV_LIGHT_FRAMES
         } else {
             crate::key_anim::NAV_FRAMES
@@ -1552,7 +1555,18 @@ impl App {
             self.send_deck_transition(from, Vec::new(), forward);
             return;
         }
-        let targets = self.nav_faces();
+        let targets = self
+            .nav_faces()
+            .into_iter()
+            .enumerate()
+            .map(|(index, face)| {
+                self.applied
+                    .keys()
+                    .get(index)
+                    .and_then(|key| key.anim.as_ref())
+                    .map_or(face.clone(), |_| None)
+            })
+            .collect();
         self.send_deck_transition(from, targets, forward);
     }
     fn send_face_transition(&self, index: usize) {
@@ -2016,12 +2030,12 @@ impl App {
             hold.cancel();
         }
     }
-    fn restore_folder_overlay_faces(&self) {
-        for index in 0..self.device_keys().min(self.applied.keys().len()) {
-            self.send_applied_face(index);
-        }
+    fn restore_folder_overlay_faces(&mut self, from: Vec<Option<Vec<u8>>>) {
+        let targets = self.nav_faces();
+        self.send_deck_transition(from, targets, false);
     }
     fn close_folder_overlay(&mut self) {
+        let from = self.folder_faces();
         if let Some((folder, _)) = self.folder_overlay.take() {
             if let Some(manager) = &self.plugins {
                 self.closing_folder = Some((folder.id.clone(), folder.generation));
@@ -2029,7 +2043,7 @@ impl App {
             } else {
                 self.closing_folder = None;
             }
-            self.restore_folder_overlay_faces();
+            self.restore_folder_overlay_faces(from);
         }
     }
     fn poll_folder_overlay(&mut self) {
@@ -2051,6 +2065,11 @@ impl App {
                 .as_ref()
                 .is_some_and(|(current, _)| current == &folder);
             if !same {
+                let from = if self.folder_overlay.is_some() {
+                    self.folder_faces()
+                } else {
+                    self.nav_faces()
+                };
                 self.cancel_boot();
                 self.cancel_audio_gifs();
                 self.cancel_app_holds();
@@ -2058,44 +2077,45 @@ impl App {
                 self.folder_keys_down = self.physical_down;
                 self.plugin_presses.fill(None);
                 self.folder_overlay = Some((folder, 0));
-                self.draw_folder_overlay();
+                self.draw_folder_overlay(from);
             }
-        } else if self.folder_overlay.take().is_some() {
-            self.restore_folder_overlay_faces();
+        } else if self.folder_overlay.is_some() {
+            let from = self.folder_faces();
+            self.folder_overlay = None;
+            self.restore_folder_overlay_faces(from);
         }
     }
-    fn draw_folder_overlay(&self) {
-        if !self.wanted || !self.gate.connected || self.sleep.sleeping {
-            return;
-        }
+    fn folder_faces(&self) -> Vec<Option<Vec<u8>>> {
         let Some((folder, page)) = &self.folder_overlay else {
-            return;
+            return Vec::new();
         };
         let mut view = crate::plugin_runtime::FolderPage::new(folder);
         view.set_page(*page);
         let Ok(font) = crate::key_render::font() else {
-            return;
+            return Vec::new();
         };
-        for index in 0..15.min(self.device_keys()) {
-            let label = match view.slot(index) {
-                Some(crate::plugin_runtime::FolderSlot::Back) => "← Retour".to_owned(),
-                Some(crate::plugin_runtime::FolderSlot::Previous) => "‹".to_owned(),
-                Some(crate::plugin_runtime::FolderSlot::Next) => "›".to_owned(),
-                Some(crate::plugin_runtime::FolderSlot::Item { index, .. }) => {
-                    folder.items[index].label.chars().take(24).collect()
-                }
-                None => String::new(),
-            };
-            let key = Key {
-                label,
-                ..Key::default()
-            };
-            if let Ok(jpeg) =
-                crate::key_render::for_plugin(&key, self.applied.image_size, &font, None, None)
-            {
-                let _ = self.device.send(Command::KeyImage(index, jpeg));
-            }
-        }
+        (0..15.min(self.device_keys()))
+            .map(|index| {
+                let label = match view.slot(index) {
+                    Some(crate::plugin_runtime::FolderSlot::Back) => "← Retour".to_owned(),
+                    Some(crate::plugin_runtime::FolderSlot::Previous) => "‹".to_owned(),
+                    Some(crate::plugin_runtime::FolderSlot::Next) => "›".to_owned(),
+                    Some(crate::plugin_runtime::FolderSlot::Item { index, .. }) => {
+                        folder.items[index].label.chars().take(24).collect()
+                    }
+                    None => String::new(),
+                };
+                let key = Key {
+                    label,
+                    ..Key::default()
+                };
+                crate::key_render::for_plugin(&key, self.applied.image_size, &font, None, None).ok()
+            })
+            .collect()
+    }
+    fn draw_folder_overlay(&mut self, from: Vec<Option<Vec<u8>>>) {
+        let targets = self.folder_faces();
+        self.send_deck_transition(from, targets, true);
     }
     fn press_folder_overlay(&mut self, index: usize) {
         let Some((folder, page)) = &self.folder_overlay else {
@@ -2108,16 +2128,18 @@ impl App {
         match slot {
             Some(crate::plugin_runtime::FolderSlot::Back) => self.close_folder_overlay(),
             Some(crate::plugin_runtime::FolderSlot::Previous) => {
+                let from = self.folder_faces();
                 if let Some((_, page)) = &mut self.folder_overlay {
                     *page = page.saturating_sub(1);
                 }
-                self.draw_folder_overlay();
+                self.draw_folder_overlay(from);
             }
             Some(crate::plugin_runtime::FolderSlot::Next) => {
+                let from = self.folder_faces();
                 if let Some((_, page)) = &mut self.folder_overlay {
                     *page = (*page + 1).min(page_count.saturating_sub(1));
                 }
-                self.draw_folder_overlay();
+                self.draw_folder_overlay(from);
             }
             Some(crate::plugin_runtime::FolderSlot::Item { index, item_id }) => {
                 if let Some(manager) = &self.plugins {
@@ -2884,11 +2906,11 @@ impl App {
                                 {
                                     self.cancel_audio_gifs();
                                 }
-                                if self.applied.profiles[self.applied.active].name
-                                    == c.profiles[c.active].name
-                                    && self.applied.page != c.page
-                                    && self.applied.d6_animations
-                                    && !self.preferences.reduce_motion
+                                if (self.applied.active != c.active
+                                    || self.applied.page != c.page
+                                    || self.applied.profiles[self.applied.active].name
+                                        != c.profiles[c.active].name)
+                                    && self.folder_overlay.is_none()
                                 {
                                     nav_slide =
                                         Some((self.nav_faces(), nav_forward(&self.applied, &c)));
@@ -2969,7 +2991,7 @@ impl App {
                             }
                         }
                         if self.folder_overlay.is_some() {
-                            self.draw_folder_overlay();
+                            self.draw_folder_overlay(self.nav_faces());
                         }
                         self.start_boot();
                         self.log(trf(
