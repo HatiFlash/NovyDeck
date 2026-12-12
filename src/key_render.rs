@@ -506,7 +506,12 @@ fn jpeg_with_overlay_frame(
             }
         }
     }
-    if k.image.is_empty() && k.display_kind.is_none() {
+    // Audio gauge faces are generated from the built-in catalog; unlike user images,
+    // they may also carry a direction badge after their current frame is drawn.
+    let generated_audio = k.audio_icon.is_some()
+        && crate::assets::animated::installed_root()
+            .is_ok_and(|root| std::path::Path::new(&k.image).starts_with(root));
+    if k.display_kind.is_none() && (k.image.is_empty() || generated_audio) {
         if let Some(sign) = step_badge(&k.steps) {
             draw_step_badge(&mut image, sign);
         }
