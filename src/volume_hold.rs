@@ -17,6 +17,18 @@ const SLOW: Duration = Duration::from_millis(180);
 const FAST: Duration = Duration::from_millis(60);
 const ACCELERATE: Duration = Duration::from_millis(1500);
 
+/// Shared cadence for relative audio adjustments: the first click and initial
+/// repeats are 1%, then a held press advances by progressively larger steps.
+fn repeat_count(elapsed: Duration) -> u8 {
+    if elapsed < ACCELERATE {
+        1
+    } else if elapsed < Duration::from_millis(3000) {
+        2
+    } else {
+        3
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
     Up,
@@ -101,6 +113,25 @@ impl VolumeHold {
     }
 }
 
+#[cfg(test)]
+mod acceleration_step_tests {
+    use super::*;
+
+    #[test]
+    fn first_click_is_one_percent_then_steps_grow_and_release_stops() {
+        let at = Instant::now();
+        let mut hold = VolumeHold::default();
+        hold.down(at, Direction::Up);
+        assert_eq!(repeat_count(Duration::ZERO), 1);
+        assert_eq!(repeat_count(START), 1);
+        assert_eq!(repeat_count(ACCELERATE), 2);
+        assert_eq!(repeat_count(Duration::from_secs(3)), 3);
+        assert_eq!(hold.tick(at + START), Some(Direction::Up));
+        hold.up();
+        assert_eq!(hold.tick(at + Duration::from_secs(20)), None);
+    }
+}
+
 const STATE_RUNNING: u8 = 0;
 const STATE_RELEASED: u8 = 1;
 const STATE_CANCELLED: u8 = 2;
@@ -180,7 +211,12 @@ where
             break;
         }
         if hold.tick(Instant::now()).is_some() {
-            apply(&selected, action)?;
+            for _ in 0..repeat_count(Instant::now().saturating_duration_since(now)) {
+                if state.load(Ordering::SeqCst) != STATE_RUNNING {
+                    break;
+                }
+                apply(&selected, action)?;
+            }
         }
     }
     hold.up();
