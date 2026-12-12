@@ -27,11 +27,14 @@ fn next_animation_frame(
     last_global: Instant,
     cursor: usize,
 ) -> Option<usize> {
-    if applying
-        || !enabled
-        || now.saturating_duration_since(last_global)
-            < Duration::from_micros(1_000_000 / fps.max(1) as u64)
-    {
+    // Preserve the legacy 34 ms global HID barrier for saved preferences up to 15 fps.
+    // Higher preferences opt into the shorter inter-key spacing needed for fast animation.
+    let global_interval = if fps <= 15 {
+        Duration::from_millis(34)
+    } else {
+        Duration::from_micros(1_000_000 / fps as u64)
+    };
+    if applying || !enabled || now.saturating_duration_since(last_global) < global_interval {
         return None;
     }
     let interval = Duration::from_millis(1000 / fps.max(1) as u64);
