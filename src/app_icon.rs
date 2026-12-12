@@ -151,6 +151,7 @@ fn extract(path: &std::path::Path) -> Option<RgbaImage> {
             for pixel in rgba.chunks_exact_mut(4) {
                 pixel.swap(0, 2);
             }
+            normalize_draw_icon_pixels(&mut rgba);
             SelectObject(dc, old);
             DeleteObject(bitmap);
             DeleteDC(dc);
@@ -161,6 +162,49 @@ fn extract(path: &std::path::Path) -> Option<RgbaImage> {
         }
     }
     None
+}
+
+/// DrawIconEx writes premultiplied BGRA into the DIB; the renderer expects straight RGBA.
+fn normalize_draw_icon_pixels(rgba: &mut [u8]) {
+    let no_alpha = rgba.chunks_exact(4).all(|pixel| pixel[3] == 0);
+    if no_alpha
+        && rgba
+            .chunks_exact(4)
+            .any(|pixel| pixel[..3].iter().any(|&v| v != 0))
+    {
+        // Legacy icons have no alpha channel; keep their painted pixels visible.
+        for pixel in rgba.chunks_exact_mut(4) {
+            pixel[3] = 255;
+        }
+        return;
+    }
+    for pixel in rgba.chunks_exact_mut(4) {
+        let alpha = u32::from(pixel[3]);
+        if alpha > 0 && alpha < 255 {
+            for channel in &mut pixel[..3] {
+                *channel = ((u32::from(*channel) * 255 + alpha / 2) / alpha).min(255) as u8;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod icon_pixel_conversion_tests {
+    use super::normalize_draw_icon_pixels;
+
+    #[test]
+    fn premultiplied_edge_becomes_straight_alpha() {
+        let mut pixels = [100, 25, 0, 128, 40, 50, 60, 255, 0, 0, 0, 0];
+        normalize_draw_icon_pixels(&mut pixels);
+        assert_eq!(pixels, [199, 50, 0, 128, 40, 50, 60, 255, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn legacy_icon_without_alpha_is_visible() {
+        let mut pixels = [90, 45, 10, 0, 0, 0, 0, 0];
+        normalize_draw_icon_pixels(&mut pixels);
+        assert_eq!(pixels, [90, 45, 10, 255, 0, 0, 0, 255]);
+    }
 }
 
 fn load_or_extract(path: &std::path::Path) -> Option<Icon> {
