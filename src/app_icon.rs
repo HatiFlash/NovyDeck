@@ -21,11 +21,36 @@ fn cache() -> &'static Arc<Mutex<Cache>> {
     CACHE.get_or_init(|| Arc::new(Mutex::new(Cache::default())))
 }
 
+// A panicking worker must not leave the target permanently marked as in flight.
+struct PendingLookup {
+    shared: Arc<Mutex<Cache>>,
+    id: String,
+}
+impl Drop for PendingLookup {
+    fn drop(&mut self) {
+        let mut state = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+        state.pending.remove(&self.id);
+    }
+}
+
+fn path_identity(path: &std::path::Path) -> String {
+    let mut id = path.to_string_lossy().to_lowercase();
+    if let Ok(metadata) = path.metadata() {
+        use std::time::UNIX_EPOCH;
+        let stamp = metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok());
+        id.push_str(&format!("\0{}\0{stamp:?}", metadata.len()));
+    }
+    id
+}
+
 /// Returns only completed, memory-cached artwork. Misses schedule one background lookup.
 pub fn get(target: &str, include_children: bool) -> Option<Icon> {
     let id = format!("{target}\0{include_children}");
     let shared = cache().clone();
-    let mut state = shared.lock().ok()?;
+    let mut state = shared.lock().unwrap_or_else(|e| e.into_inner());
     let fresh = state
         .targets
         .get(&id)
@@ -35,8 +60,12 @@ pub fn get(target: &str, include_children: bool) -> Option<Icon> {
         let lookup = id.clone();
         let target = target.to_owned();
         std::thread::spawn(move || {
+            let _pending = PendingLookup {
+                shared: shared.clone(),
+                id: lookup.clone(),
+            };
             let path = resolve(&target, include_children);
-            let path_key = path.as_ref().map(|p| p.to_string_lossy().to_lowercase());
+            let path_key = path.as_ref().map(|p| path_identity(p));
             // Avoid holding the lock during shell access, disk IO or image decoding.
             let already = path_key
                 .as_ref()
@@ -54,6 +83,11 @@ pub fn get(target: &str, include_children: bool) -> Option<Icon> {
                 if let Some(key) = &path_key {
                     let first_load = !state.paths.contains_key(key);
                     state.paths.insert(key.clone(), icon);
+                    if state.paths.len() > 64 {
+                        if let Some(old) = state.paths.keys().find(|old| *old != key).cloned() {
+                            state.paths.remove(&old);
+                        }
+                    }
                     if changed || first_load {
                         state.generation = state.generation.wrapping_add(1);
                     }
@@ -63,6 +97,11 @@ pub fn get(target: &str, include_children: bool) -> Option<Icon> {
                 state
                     .targets
                     .insert(lookup.clone(), (Instant::now(), path_key));
+                if state.targets.len() > 64 {
+                    if let Some(old) = state.targets.keys().find(|old| *old != &lookup).cloned() {
+                        state.targets.remove(&old);
+                    }
+                }
                 state.pending.remove(&lookup);
             }
         });
@@ -72,7 +111,7 @@ pub fn get(target: &str, include_children: bool) -> Option<Icon> {
 }
 
 pub fn generation() -> u64 {
-    cache().lock().map(|c| c.generation).unwrap_or(0)
+    cache().lock().unwrap_or_else(|e| e.into_inner()).generation
 }
 
 #[cfg(windows)]
@@ -210,24 +249,28 @@ mod icon_pixel_conversion_tests {
 fn load_or_extract(path: &std::path::Path) -> Option<Icon> {
     use sha2::{Digest, Sha256};
     let cache_dir = std::env::var_os("LOCALAPPDATA")
-        .map(std::path::PathBuf::from)?
-        .join("NovyDeck/app-icons");
+        .map(std::path::PathBuf::from)
+        .map(|dir| dir.join("NovyDeck/app-icons"));
     let mut hasher = Sha256::new();
-    hasher.update(path.to_string_lossy().to_lowercase().as_bytes());
-    let file = cache_dir.join(format!("{:x}.png", hasher.finalize()));
-    if let Ok(image) = image::open(&file) {
+    hasher.update(path_identity(path).as_bytes());
+    let file = cache_dir
+        .as_ref()
+        .map(|dir| dir.join(format!("{:x}.png", hasher.finalize())));
+    if let Some(image) = file.as_ref().and_then(|file| image::open(file).ok()) {
         return Some(Arc::new(image.into_rgba8()));
     }
     #[cfg(windows)]
     {
         let image = extract(path)?;
-        if std::fs::create_dir_all(&cache_dir).is_ok() {
-            let temp = file.with_extension("part");
-            if image
-                .save_with_format(&temp, image::ImageFormat::Png)
-                .is_ok()
-            {
-                let _ = std::fs::rename(&temp, &file);
+        if let (Some(cache_dir), Some(file)) = (&cache_dir, &file) {
+            if std::fs::create_dir_all(cache_dir).is_ok() {
+                let temp = file.with_extension("part");
+                if image
+                    .save_with_format(&temp, image::ImageFormat::Png)
+                    .is_ok()
+                {
+                    let _ = std::fs::rename(&temp, file);
+                }
             }
         }
         Some(Arc::new(image))
