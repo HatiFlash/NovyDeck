@@ -158,4 +158,76 @@ mod tests {
         current.store(2, Ordering::Release);
         assert!(commands.recv_timeout(Duration::from_millis(650)).is_err());
     }
+
+    #[test]
+    fn folder_open_and_close_are_complete_batches() {
+        let current = Arc::new(AtomicU64::new(1));
+        let (device, commands) = std::sync::mpsc::channel();
+        let base = vec![vec![1], vec![2], vec![3]];
+        let folder = vec![vec![4], vec![5], vec![6]];
+        for (generation, from, to) in [(1, &base, &folder), (2, &folder, &base)] {
+            current.store(generation, Ordering::Release);
+            let changes = from
+                .iter()
+                .zip(to.iter())
+                .enumerate()
+                .map(|(index, (a, b))| (index, a.clone(), b.clone()))
+                .collect();
+            let (_ack_tx, ack) = std::sync::mpsc::channel();
+            spawn(
+                generation,
+                current.clone(),
+                changes,
+                Effect::NavNext,
+                1,
+                12,
+                device.clone(),
+                ack,
+            );
+            match commands.recv_timeout(Duration::from_secs(2)).unwrap() {
+                Command::PageBatch(id, 1, images) => {
+                    assert_eq!(id, generation);
+                    assert_eq!(images, to.iter().cloned().enumerate().collect::<Vec<_>>());
+                }
+                _ => panic!("folder faces must be delivered in one final batch"),
+            }
+        }
+    }
+
+    #[test]
+    fn folder_open_during_page_transition_cancels_old_frames() {
+        let current = Arc::new(AtomicU64::new(1));
+        let (device, commands) = std::sync::mpsc::channel();
+        let (_page_ack, page_rx) = std::sync::mpsc::channel();
+        spawn(
+            1,
+            current.clone(),
+            vec![(0, vec![1], vec![2])],
+            Effect::NavNext,
+            8,
+            12,
+            device.clone(),
+            page_rx,
+        );
+        assert!(matches!(
+            commands.recv_timeout(Duration::from_secs(2)),
+            Ok(Command::PageBatch(1, 1, _))
+        ));
+        current.store(2, Ordering::Release);
+        let (_folder_ack, folder_rx) = std::sync::mpsc::channel();
+        spawn(
+            2,
+            current,
+            vec![(0, vec![2], vec![3]), (1, vec![4], vec![5])],
+            Effect::NavNext,
+            1,
+            12,
+            device,
+            folder_rx,
+        );
+        assert!(
+            matches!(commands.recv_timeout(Duration::from_secs(2)), Ok(Command::PageBatch(2, 1, images)) if images == vec![(0, vec![3]), (1, vec![5])])
+        );
+        assert!(commands.recv_timeout(Duration::from_millis(650)).is_err());
+    }
 }
