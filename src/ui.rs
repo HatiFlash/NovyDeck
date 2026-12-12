@@ -2878,7 +2878,11 @@ impl App {
                             .device
                             .send(Command::Brightness(self.config.brightness));
                     }
+                    // D6 updates mark the configuration dirty; keep this active hold
+                    // across edited(), which cancels holds for actual UI edits.
+                    let brightness_holds = std::mem::take(&mut self.brightness_holds);
                     self.edited();
+                    self.brightness_holds = brightness_holds;
                 }
                 Event::StateDisplay(generation, index, active) => {
                     if generation == self.state_generation && index < 15 {
