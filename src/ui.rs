@@ -1719,6 +1719,7 @@ impl App {
             || !self.applied.d6_animations
             || self.preferences.reduce_motion
         {
+            let _ = self.device.send(Command::PageAbort(generation));
             self.repaint_visible_faces();
             return;
         }
@@ -1735,12 +1736,12 @@ impl App {
             })
             .collect();
         if changes.is_empty() {
+            let _ = self.device.send(Command::PageAbort(generation));
             self.repaint_visible_faces();
             return;
         }
-        // A 480 ms transition sends up to 29 batches at 60 fps; an older saved
-        // 12 fps preference still produces six batches without being overwritten.
-        let steps = crate::page_anim::page_steps(self.applied.animation_fps);
+        // Keep the first frame at zero even with a legacy 12 fps preference.
+        let steps = crate::page_anim::pop_steps(self.applied.animation_fps);
         let effect = if forward {
             crate::key_anim::Effect::NavNext
         } else {
@@ -2016,6 +2017,20 @@ impl App {
         self.sync_state_display();
         let command = if connect {
             Command::Connect(deployed.clone(), revision)
+        } else if self.gate.connected
+            && self.is_d6()
+            && !self.sleep.sleeping
+            && self.folder_overlay.is_none()
+            && self.applied.d6_animations
+            && deployed.d6_animations
+            && !self.preferences.reduce_motion
+            && (self.applied.active != deployed.active
+                || self.applied.page != deployed.page
+                || self.applied.profiles[self.applied.active].name
+                    != deployed.profiles[deployed.active].name)
+            && self.grid().cols > 0
+        {
+            Command::UpdatePop(deployed, revision)
         } else {
             Command::Update(deployed, revision)
         };
