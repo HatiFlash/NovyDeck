@@ -46,6 +46,7 @@ pub enum Command {
     Update(Config, u64),
     Brightness(u8),
     KeyImage(usize, Vec<u8>),
+    BootBatch(u64, usize, Vec<(usize, Vec<u8>)>),
     Disconnect,
     TestStart,
     TestStop,
@@ -126,6 +127,7 @@ fn worker(
     let mut last_per_key = [Instant::now() - Duration::from_secs(1); 15];
     let mut cursor = 0usize;
     let mut key_images: [Option<Vec<u8>>; 32] = std::array::from_fn(|_| None);
+    let mut boot_batch: Option<(u64, usize, Vec<(usize, Vec<u8>)>)> = None;
     loop {
         let mut update = false;
         let mut brightness = None;
@@ -221,11 +223,21 @@ fn worker(
                         key_images[index] = Some(jpeg);
                     }
                 }
+                Ok(Command::BootBatch(generation, frame, images)) => {
+                    if images.len() == 15
+                        && images
+                            .iter()
+                            .all(|(index, jpeg)| *index < 15 && jpeg.len() <= 100_000)
+                    {
+                        boot_batch = Some((generation, frame, images));
+                    }
+                }
                 Ok(Command::Disconnect) => {
                     wanted = false;
                     test_running = false;
                     deck = None;
                     key_images.fill(None);
+                    boot_batch = None;
                     let _ = tx.send(Event::Device(
                         false,
                         "Périphérique déconnecté de NovyDeck".into(),
@@ -291,6 +303,7 @@ fn worker(
         }
         let mut failed = None;
         if update || deck.is_none() {
+            boot_batch = None;
             animations.clear();
             animation_generation = animation_generation.wrapping_add(1);
         }
@@ -471,6 +484,17 @@ fn worker(
             }
             // Pending runtime faces are replayed after a complete apply, never interleaved.
             if failed.is_none() && !update && !test_running {
+                if let Some((generation, frame, images)) = boot_batch.take() {
+                    for (index, jpeg) in images {
+                        if let Err(e) = d.set_key_image(index, &jpeg, frame_end()) {
+                            failed = Some(e.to_string());
+                            break;
+                        }
+                    }
+                    if failed.is_none() {
+                        send_input(&tx, &ctx, Event::BootBatchSent(generation, frame));
+                    }
+                }
                 if let Some(index) = key_images.iter().position(Option::is_some) {
                     if let Some(jpeg) = key_images[index].take() {
                         if let Err(e) = d.set_key_image(index, &jpeg, frame_end()) {

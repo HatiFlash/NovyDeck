@@ -104,6 +104,13 @@ pub enum Event {
         effect: Option<key_anim::Effect>,
     },
     AnimRest(String),
+    BootFrame {
+        index: usize,
+        frame: usize,
+        jpeg: Vec<u8>,
+        final_frame: bool,
+    },
+    BootBatchSent(u64, usize),
     Block(Vec<usize>),
     WorkshopStep {
         path: Vec<usize>,

@@ -455,6 +455,10 @@ pub struct App {
     last_key: Option<(usize, Instant)>,
     key_previews: key_preview::Cache,
     key_anim: Sender<crate::key_anim::Request>,
+    boot_ack: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    boot_generation: u64,
+    boot_batch_frame: Option<usize>,
+    boot_batch_images: [Option<Vec<u8>>; 15],
     boot_used: bool,
     boot_active: bool,
     boot_finished: [bool; 15],
@@ -813,7 +817,8 @@ impl App {
             crate::state_display::spawn(tx.clone())
         };
         let hold_events = tx.clone();
-        let key_anim = crate::key_anim::spawn(tx.clone());
+        let boot_ack = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let key_anim = crate::key_anim::spawn_with_ack(tx.clone(), boot_ack.clone());
         let engine = Engine::new(tx);
         let mut gate = InputGate::default();
         let ui_test = isolated || std::env::args().any(|a| a == "--ui-test");
@@ -914,6 +919,10 @@ impl App {
             last_key: None,
             key_previews: key_preview::Cache::default(),
             key_anim,
+            boot_ack,
+            boot_generation: 0,
+            boot_batch_frame: None,
+            boot_batch_images: std::array::from_fn(|_| None),
             boot_used: false,
             boot_active: false,
             boot_finished: [false; 15],
@@ -1396,6 +1405,10 @@ impl App {
         let Some(faces) = faces else {
             return;
         };
+        self.boot_generation = self.boot_generation.wrapping_add(1);
+        self.boot_ack.store(0, std::sync::atomic::Ordering::Release);
+        self.boot_batch_frame = None;
+        self.boot_batch_images.fill(None);
         self.boot_active = true;
         self.boot_finished = [false; 15];
         for (index, (key, jpeg)) in faces.into_iter().enumerate() {
@@ -1415,6 +1428,8 @@ impl App {
             return;
         }
         self.boot_active = false;
+        self.boot_batch_frame = None;
+        self.boot_batch_images.fill(None);
         for index in 0..15 {
             let _ = self.key_anim.send(crate::key_anim::Request {
                 id: self.face_id(index),
@@ -2343,6 +2358,56 @@ impl App {
                             effect: None,
                             fade_from: None,
                         });
+                    }
+                }
+                Event::BootBatchSent(generation, frame) => {
+                    if self.boot_active && generation == self.boot_generation {
+                        self.boot_ack
+                            .store(frame + 1, std::sync::atomic::Ordering::Release);
+                    }
+                }
+                Event::BootFrame {
+                    index,
+                    frame,
+                    jpeg,
+                    final_frame,
+                } => {
+                    if !self.boot_active
+                        || self.pending.is_some()
+                        || !self.gate.connected
+                        || self.folder_overlay.is_some()
+                        || self.sleep.sleeping
+                        || index >= 15
+                    {
+                        continue;
+                    }
+                    if self.boot_batch_frame != Some(frame) {
+                        self.boot_batch_frame = Some(frame);
+                        self.boot_batch_images.fill(None);
+                    }
+                    self.boot_batch_images[index] = Some(if final_frame {
+                        self.rendered_face(index)
+                            .map_or(jpeg.clone(), |(_, face)| face)
+                    } else {
+                        jpeg
+                    });
+                    if self.boot_batch_images.iter().all(Option::is_some) {
+                        let images = self
+                            .boot_batch_images
+                            .iter_mut()
+                            .enumerate()
+                            .map(|(index, image)| {
+                                (index, image.take().expect("complete boot batch"))
+                            })
+                            .collect();
+                        let _ = self.device.send(Command::BootBatch(
+                            self.boot_generation,
+                            frame,
+                            images,
+                        ));
+                        if final_frame {
+                            self.boot_active = false;
+                        }
                     }
                 }
                 Event::AnimFrame { key, jpeg, effect } => {
