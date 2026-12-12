@@ -190,6 +190,7 @@ impl Proposals {
                     state_display: a.state_display.or_else(|| old.state_display.clone()),
                     long_steps: a.long_steps.unwrap_or_else(|| old.long_steps.clone()),
                     display_kind: None,
+                    runtime_animated_on: false,
                     runtime_badge: None,
                     runtime_app_icon: None,
                     runtime_id: None,

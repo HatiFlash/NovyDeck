@@ -550,11 +550,18 @@ fn jpeg_with_overlay_frame(
     anyhow::ensure!((32..=512).contains(&size), "Taille LCD invalide");
     let background = if k.background { k.color } else { [0, 0, 0] };
     let mut image = RgbImage::from_pixel(size, size, Rgb(background));
-    if !k.image.is_empty() {
+    // The catalog is only an automatic default, never a persisted user image.
+    let default_image = crate::key_icons::animated_default(k)
+        .and_then(|icon| icon.path(icon.rest(k.runtime_animated_on)));
+    let source_path = default_image
+        .as_ref()
+        .and_then(|path| path.to_str())
+        .unwrap_or(&k.image);
+    if !source_path.is_empty() {
         if frame.is_none() {
             anyhow::ensure!(
-                std::fs::metadata(&k.image)?.len()
-                    <= if k.image.to_ascii_lowercase().ends_with(".gif") {
+                std::fs::metadata(source_path)?.len()
+                    <= if source_path.to_ascii_lowercase().ends_with(".gif") {
                         20_000_000
                     } else {
                         8_000_000
@@ -564,7 +571,7 @@ fn jpeg_with_overlay_frame(
         }
         let source = match frame {
             Some(frame) => frame.clone(),
-            None => crate::assets::decode_image(&std::fs::read(&k.image)?, 512)
+            None => crate::assets::decode_image(&std::fs::read(source_path)?, 512)
                 .with_context(|| format!("Image invalide pour {}", k.label))?,
         };
         let icon = fill_square(&source, size).into_rgba8();
@@ -594,7 +601,7 @@ fn jpeg_with_overlay_frame(
             }
         }
     }
-    let has_icon = k.image.is_empty() && !k.steps.is_empty();
+    let has_icon = source_path.is_empty() && !k.steps.is_empty();
     if has_icon {
         if let Some(ico) = crate::key_icons::for_key(k) {
             // Icône par défaut IconPark (aucun visuel choisi) ; pastille seulement sur fond noir.
@@ -649,12 +656,12 @@ fn jpeg_with_overlay_frame(
         let height = scaled.height();
         let y0 = if has_icon {
             size as f32 * 0.59
-        } else if k.image.is_empty() {
+        } else if source_path.is_empty() {
             (size as f32 - height * lines.len() as f32) / 2.0
         } else {
             size as f32 - height * lines.len() as f32 - 4.0
         };
-        if !k.image.is_empty() && k.label_overlay {
+        if !source_path.is_empty() && k.label_overlay {
             // Dégradé sous le titre, si demandé.
             let ramp = (height * 0.8).max(4.0);
             let start = (y0 - ramp).max(0.0);
@@ -669,7 +676,7 @@ fn jpeg_with_overlay_frame(
                 }
             }
         }
-        let shadow = !k.image.is_empty() && k.label_overlay;
+        let shadow = !source_path.is_empty() && k.label_overlay;
         for (line_idx, line) in lines.iter().enumerate() {
             let width: f32 = line
                 .chars()
