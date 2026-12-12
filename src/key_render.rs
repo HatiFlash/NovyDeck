@@ -848,6 +848,30 @@ pub fn animated(key: &crate::model::Key, size: u32, font: &FontArc) -> Result<Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pop_starts_small_overshoots_and_respects_both_image_sizes() {
+        assert!((pop_scale(0.0) - 0.4).abs() < 0.001);
+        assert!(pop_scale(0.5) > 1.1);
+        assert!((pop_scale(1.0) - 1.0).abs() < 0.001);
+        for size in [85, 126] {
+            let face = RgbImage::from_pixel(size, size, Rgb([220, 180, 90]));
+            let start = image::load_from_memory(&pop_frame(&face, 0.0).unwrap())
+                .unwrap()
+                .to_rgb8();
+            assert_eq!(start.dimensions(), (size, size));
+            assert!(start
+                .get_pixel(0, 0)
+                .0
+                .iter()
+                .all(|&component| component < 5));
+            assert!(start.get_pixel(size / 2, size / 2).0[0] > 170);
+            let end = image::load_from_memory(&pop_frame(&face, 1.0).unwrap())
+                .unwrap()
+                .to_rgb8();
+            assert!(end.get_pixel(0, 0).0[0] > 170);
+        }
+    }
     use crate::model::{Key, Step};
     #[test]
     fn overlay_headless_sizes_and_progress() {

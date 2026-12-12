@@ -899,6 +899,16 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
 pub(crate) mod tests {
     use super::*;
     use crate::model::{Key, Step};
+
+    #[test]
+    fn artwork_title_is_hidden_only_for_two_state_audio() {
+        let mut shown = Key::default();
+        shown.label = "Enceintes".into();
+        assert!(!hide_two_state_artwork_title(&mut shown, None));
+        assert_eq!(shown.label, "Enceintes");
+        assert!(hide_two_state_artwork_title(&mut shown, Some("speakers")));
+        assert!(shown.label.is_empty());
+    }
     pub(crate) fn key() -> Key {
         let mut k = crate::catalog::action(13, "Bureau");
         if let Step::AudioSwitch { first, second, .. } = &mut k.steps[0] {
