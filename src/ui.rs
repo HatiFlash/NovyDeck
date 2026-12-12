@@ -1609,13 +1609,9 @@ impl App {
             self.repaint_visible_faces();
             return;
         }
-        let steps = if !self.applied.d6_animations || self.preferences.reduce_motion {
-            1
-        } else if changes.len() > 6 {
-            crate::key_anim::NAV_LIGHT_FRAMES
-        } else {
-            crate::key_anim::NAV_FRAMES
-        };
+        // Seven batches over ~360 ms: the first face starts at 40%, the last
+        // batch contains the exact destination bytes (no recompression).
+        let steps = 7;
         let effect = if forward {
             crate::key_anim::Effect::NavNext
         } else {
@@ -1624,13 +1620,14 @@ impl App {
         let (ack, rx) = std::sync::mpsc::channel();
         self.page_ack = Some(ack);
         self.page_final_frame = Some(steps);
-        crate::page_anim::spawn(
+        crate::page_anim::spawn_grid(
             generation,
             self.page_generation.clone(),
             changes,
             effect,
             steps,
             self.applied.animation_fps,
+            self.grid().cols,
             self.device.clone(),
             rx,
         );
