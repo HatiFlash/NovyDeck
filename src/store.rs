@@ -17,6 +17,7 @@ fn load_one(path: &Path) -> Result<Config> {
     if c.schema == 1 {
         c.schema = 2;
     }
+    c.normalize_pages(15);
     Ok(c)
 }
 

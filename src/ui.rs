@@ -3185,6 +3185,7 @@ impl App {
             Some(Box::new(move |app| match loaded {
                 Ok(mut c) => {
                     let stripped = std::mem::take(&mut c.secrets_stripped);
+                    c.normalize_pages(app.device_model.as_ref().map_or(15, |grid| grid.keys));
                     app.config = c;
                     app.base_profile = app.config.active;
                     app.auto_active = false;
@@ -5807,13 +5808,14 @@ impl App {
                 p.muted,
             );
         }
-        if crate::model::validate_key_in_profile(
-            &self.config.keys()[i],
-            &self.config,
-            &self.config.profiles[self.config.active],
-        )
-        .is_err()
-        {
+        if self.config.keys().get(i).is_some_and(|key| {
+            crate::model::validate_key_in_profile(
+                key,
+                &self.config,
+                &self.config.profiles[self.config.active],
+            )
+            .is_err()
+        }) {
             ui.painter().circle_filled(
                 r.left_top() + Vec2::new(10.0, 10.0),
                 4.0,
