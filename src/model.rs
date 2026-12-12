@@ -773,6 +773,9 @@ pub struct AudioIcon {
     /// Optional per-endpoint override for a two-device switch.
     pub first_type: String,
     pub second_type: String,
+    /// Show the two-face headset/speakers artwork for an exact output pair.
+    #[serde(default)]
+    pub two_state: bool,
 }
 
 #[cfg(test)]
