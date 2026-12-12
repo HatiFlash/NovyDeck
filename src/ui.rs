@@ -1363,6 +1363,19 @@ impl App {
             index,
         )
     }
+    fn cancel_audio_gifs(&self) {
+        for index in 0..self.device_keys().min(self.applied.keys().len()) {
+            let _ = self.key_anim.send(crate::key_anim::Request {
+                id: self.face_id(index),
+                key: Key::default(),
+                size: self.applied.image_size,
+                value: 0.0,
+                reduce_motion: false,
+                effect: Some((crate::key_anim::Effect::AudioCancel, Vec::new())),
+                fade_from: None,
+            });
+        }
+    }
     fn rendered_face(&self, index: usize) -> Option<(Key, Vec<u8>)> {
         let key = self.state_key_in(
             &self.applied,
@@ -1928,6 +1941,7 @@ impl App {
                 .as_ref()
                 .is_some_and(|(current, _)| current == &folder);
             if !same {
+                self.cancel_audio_gifs();
                 self.cancel_app_holds();
                 self.long_press.clear();
                 self.folder_keys_down = self.physical_down;
@@ -2261,7 +2275,12 @@ impl App {
                     {
                         continue;
                     }
-                    if self.pending.is_some() || self.gate.dirty || !self.applied.d6_animations {
+                    if self.pending.is_some()
+                        || self.gate.dirty
+                        || !self.applied.d6_animations
+                        || (effect == Some(crate::key_anim::Effect::AudioGif)
+                            && self.folder_overlay.is_some())
+                    {
                         continue;
                     }
                     if let Some(index) =
@@ -2626,6 +2645,13 @@ impl App {
                         let mut nav_slide = None;
                         if let Some((r, c)) = self.pending.take() {
                             if r == revision {
+                                if self.applied.active != c.active
+                                    || self.applied.page != c.page
+                                    || self.applied.profiles[self.applied.active].name
+                                        != c.profiles[c.active].name
+                                {
+                                    self.cancel_audio_gifs();
+                                }
                                 if self.applied.profiles[self.applied.active].name
                                     == c.profiles[c.active].name
                                     && self.applied.page != c.page

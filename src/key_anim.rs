@@ -17,6 +17,7 @@ pub enum Effect {
     Error,
     StateFade,
     AudioGif,
+    AudioCancel,
     NavNext,
     NavBack,
     TitleRoll,
@@ -281,6 +282,15 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                     Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
                 };
                 let now = std::time::Instant::now();
+                if request.effect.as_ref().map(|(effect, _)| *effect) == Some(Effect::AudioCancel) {
+                    if active.get(&request.id).is_some_and(|state| {
+                        state.request.effect.as_ref().map(|(effect, _)| *effect)
+                            == Some(Effect::AudioGif)
+                    }) {
+                        active.remove(&request.id);
+                    }
+                    continue;
+                }
                 if let Some((effect, rest)) = &request.effect {
                     let mut frames = std::collections::VecDeque::new();
                     let mut interval = FRAME_INTERVAL;
@@ -900,6 +910,54 @@ mod tests {
                 effect: Some((Effect::AudioGif, vec![2])),
                 fade_from: None,
             })
+            .unwrap();
+        assert!(matches!(
+            rx.recv_timeout(std::time::Duration::from_secs(3)),
+            Ok(crate::Event::AnimFrame { jpeg, .. }) if jpeg == vec![2]
+        ));
+        assert!(rx
+            .recv_timeout(std::time::Duration::from_millis(250))
+            .is_err());
+    }
+
+    #[test]
+    fn cancel_audio_gif_drops_remaining_frames_and_allows_new_transition() {
+        let gif = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("res/animated-icons/audio/master-speaker-ring/mute.gif");
+        let key = crate::model::Key {
+            image: gif.to_string_lossy().into_owned(),
+            ..Default::default()
+        };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let input = spawn(tx);
+        let request = |key: crate::model::Key, effect, reduce_motion| Request {
+            id: "same-key".into(),
+            key,
+            size: 85,
+            value: 0.0,
+            reduce_motion,
+            effect: Some(effect),
+            fade_from: None,
+        };
+        input
+            .send(request(key.clone(), (Effect::AudioGif, vec![1]), false))
+            .unwrap();
+        assert!(matches!(
+            rx.recv_timeout(std::time::Duration::from_secs(3)),
+            Ok(crate::Event::AnimFrame { jpeg, .. }) if jpeg != vec![1]
+        ));
+        input
+            .send(request(
+                key.clone(),
+                (Effect::AudioCancel, Vec::new()),
+                false,
+            ))
+            .unwrap();
+        assert!(rx
+            .recv_timeout(std::time::Duration::from_millis(250))
+            .is_err());
+        input
+            .send(request(key, (Effect::AudioGif, vec![2]), true))
             .unwrap();
         assert!(matches!(
             rx.recv_timeout(std::time::Duration::from_secs(3)),
