@@ -203,6 +203,27 @@ fn boot_frame_policy(
     (already_thin || pending, !pending)
 }
 
+const BOOT_ACK_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(500);
+
+fn boot_ack_expired(
+    previous: Option<usize>,
+    acknowledged: usize,
+    sent_at: Option<std::time::Instant>,
+    now: std::time::Instant,
+) -> bool {
+    previous.is_some_and(|frame| acknowledged != frame + 1)
+        && sent_at.is_some_and(|sent| now.saturating_duration_since(sent) >= BOOT_ACK_TIMEOUT)
+}
+
+fn boot_intro_frames(rest: &[u8], index: usize) -> anyhow::Result<Vec<Vec<u8>>> {
+    let rendered = crate::boot_anim::frames(rest, index)?;
+    anyhow::ensure!(
+        rendered.len() == crate::boot_anim::FRAMES,
+        "Intro incomplète"
+    );
+    Ok(rendered)
+}
+
 #[cfg(test)]
 mod boot_ack_tests {
     use super::boot_frame_policy;
@@ -214,6 +235,45 @@ mod boot_ack_tests {
         assert_eq!(boot_frame_policy(Some(0), 0, false), (true, false));
         assert_eq!(boot_frame_policy(Some(0), 1, true), (true, true));
         assert_eq!(boot_frame_policy(Some(1), 1, true), (true, false));
+    }
+}
+
+#[cfg(test)]
+mod boot_safety_tests {
+    use super::{boot_ack_expired, boot_intro_frames, BOOT_ACK_TIMEOUT};
+
+    #[test]
+    fn lost_ack_expires_only_after_half_a_second() {
+        let sent = std::time::Instant::now();
+        assert!(!boot_ack_expired(
+            Some(0),
+            0,
+            Some(sent),
+            sent + BOOT_ACK_TIMEOUT - std::time::Duration::from_millis(1)
+        ));
+        assert!(boot_ack_expired(
+            Some(0),
+            0,
+            Some(sent),
+            sent + BOOT_ACK_TIMEOUT
+        ));
+        assert!(!boot_ack_expired(
+            Some(0),
+            1,
+            Some(sent),
+            sent + BOOT_ACK_TIMEOUT
+        ));
+        assert!(!boot_ack_expired(
+            None,
+            0,
+            Some(sent),
+            sent + BOOT_ACK_TIMEOUT
+        ));
+    }
+
+    #[test]
+    fn invalid_face_cannot_start_intro() {
+        assert!(boot_intro_frames(b"invalid jpeg", 0).is_err());
     }
 }
 
@@ -241,10 +301,30 @@ pub fn spawn_with_ack(
             let mut boot_thin = false;
             let mut boot_started = false;
             let mut last_boot_frame = None;
+            let mut last_boot_sent_at = None;
+            let mut boot_failed = false;
             loop {
                 // Process pending replacements before any frame due from an older transition.
                 let queued = rx.try_recv().ok();
                 let now = std::time::Instant::now();
+                if boot_ack_expired(
+                    last_boot_frame,
+                    boot_ack.load(std::sync::atomic::Ordering::Acquire),
+                    last_boot_sent_at,
+                    now,
+                ) {
+                    active.retain(|_, state| {
+                        state.request.effect.as_ref().map(|(effect, _)| *effect)
+                            != Some(Effect::Boot)
+                    });
+                    boot_started = false;
+                    boot_failed = true;
+                    last_boot_frame = None;
+                    last_boot_sent_at = None;
+                    if tx.send(crate::Event::BootIntroFailed).is_err() {
+                        return;
+                    }
+                }
                 if queued.is_none() && !boot_started {
                     let boot_count = active
                         .values()
@@ -301,6 +381,7 @@ pub fn spawn_with_ack(
                         .min();
                     last_boot_frame =
                         index.map(|i| boot_next_index(crate::boot_anim::FRAMES - i, boot_thin));
+                    last_boot_sent_at = Some(now);
                 }
                 for id in ready {
                     let Some(state) = active.get_mut(&id) else {
@@ -388,7 +469,21 @@ pub fn spawn_with_ack(
                         active.remove(&id);
                     }
                 }
-                let next = active.values().map(|state| state.due).min();
+                let next = active
+                    .values()
+                    .map(|state| state.due)
+                    .min()
+                    .into_iter()
+                    .chain(
+                        last_boot_sent_at
+                            .filter(|_| {
+                                last_boot_frame.is_some_and(|frame| {
+                                    boot_ack.load(std::sync::atomic::Ordering::Acquire) != frame + 1
+                                })
+                            })
+                            .map(|sent| sent + BOOT_ACK_TIMEOUT),
+                    )
+                    .min();
                 let received = if let Some(request) = queued {
                     Ok(request)
                 } else {
@@ -407,6 +502,11 @@ pub fn spawn_with_ack(
                 };
                 let now = std::time::Instant::now();
                 if request.effect.as_ref().map(|(effect, _)| *effect) == Some(Effect::Boot)
+                    && boot_failed
+                {
+                    continue;
+                }
+                if request.effect.as_ref().map(|(effect, _)| *effect) == Some(Effect::Boot)
                     && !active.values().any(|state| {
                         state.request.effect.as_ref().map(|(effect, _)| *effect)
                             == Some(Effect::Boot)
@@ -415,8 +515,11 @@ pub fn spawn_with_ack(
                     boot_started = false;
                     boot_thin = false;
                     last_boot_frame = None;
+                    last_boot_sent_at = None;
                 }
                 if request.effect.as_ref().map(|(effect, _)| *effect) == Some(Effect::BootCancel) {
+                    last_boot_frame = None;
+                    last_boot_sent_at = None;
                     if active.get(&request.id).is_some_and(|state| {
                         state.request.effect.as_ref().map(|(effect, _)| *effect)
                             == Some(Effect::Boot)
@@ -441,7 +544,7 @@ pub fn spawn_with_ack(
                     let mut cycle = Vec::new();
                     if *effect == Effect::Boot {
                         if !request.reduce_motion {
-                            match crate::boot_anim::frames(rest, request.value as usize) {
+                            match boot_intro_frames(rest, request.value as usize) {
                                 Ok(rendered) => {
                                     interval = std::time::Duration::from_millis(
                                         crate::boot_anim::INTERVAL_MS,
@@ -454,7 +557,16 @@ pub fn spawn_with_ack(
                                     let _ = tx.send(crate::Event::Log(format!(
                                         "Animation de démarrage : {error}"
                                     )));
-                                    frames.push_back((0.0, rest.clone()));
+                                    active.retain(|_, state| {
+                                        state.request.effect.as_ref().map(|(effect, _)| *effect)
+                                            != Some(Effect::Boot)
+                                    });
+                                    boot_failed = true;
+                                    boot_started = false;
+                                    last_boot_frame = None;
+                                    last_boot_sent_at = None;
+                                    let _ = tx.send(crate::Event::BootIntroFailed);
+                                    continue;
                                 }
                             }
                         } else {

@@ -111,6 +111,8 @@ pub enum Event {
         final_frame: bool,
     },
     BootBatchSent(u64, usize),
+    BootBatchFailed(u64),
+    BootIntroFailed,
     Block(Vec<usize>),
     WorkshopStep {
         path: Vec<usize>,
