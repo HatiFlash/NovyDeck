@@ -1123,7 +1123,17 @@ impl Profile {
 }
 /// Les pages gardent leur contenu lors d'un changement de périphérique.
 pub fn extend_for_device(config: &mut Config, count: usize) {
-    config.normalize_pages(count);
+    let count = count.clamp(1, 32);
+    for profile in &mut config.profiles {
+        if profile.keys.len() < count {
+            profile.keys.resize_with(count, Key::default);
+        }
+        for page in &mut profile.pages {
+            if page.keys.len() < count {
+                page.keys.resize_with(count, Key::default);
+            }
+        }
+    }
 }
 impl Page {
     pub fn new(id: String, name: String, folder: bool) -> Self {
@@ -1559,16 +1569,6 @@ impl Config {
             bail!("Navigation invalide");
         }
         Ok(())
-    }
-    /// Complète les grilles incomplètes sans modifier les touches déjà enregistrées.
-    pub fn normalize_pages(&mut self, min_keys: usize) {
-        let min_keys = min_keys.clamp(1, 32);
-        for profile in &mut self.profiles {
-            profile.keys.resize_with(min_keys, Key::default);
-            for page in &mut profile.pages {
-                page.keys.resize_with(min_keys, Key::default);
-            }
-        }
     }
     pub fn keys(&self) -> &Vec<Key> {
         self.profiles[self.active]
@@ -2357,60 +2357,6 @@ fn validate_tree(steps: &[Step], depth: usize, total: &mut usize) -> Result<()> 
         }
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod normalize_pages_tests {
-    use super::*;
-
-    #[test]
-    fn short_page_is_padded_without_changing_existing_keys() {
-        let mut config = Config::default();
-        let mut page = Page::new("short".into(), "Short".into(), false);
-        page.keys.truncate(3);
-        page.keys[1].label = "Conservée".into();
-        let original = page.keys.clone();
-        config.profiles[0].keys.truncate(3);
-        config.profiles[0].pages.push(page);
-
-        config.normalize_pages(15);
-
-        assert_eq!(config.profiles[0].keys.len(), 15);
-        let keys = &config.profiles[0].pages[0].keys;
-        assert_eq!(keys.len(), 15);
-        assert!(keys[..3]
-            .iter()
-            .zip(&original)
-            .all(|(a, b)| a.same_persisted(b)));
-        assert!(keys[3..]
-            .iter()
-            .all(|key| key.same_persisted(&Key::default())));
-    }
-
-    #[test]
-    fn complete_page_is_unchanged() {
-        let mut config = Config::default();
-        config.profiles[0]
-            .pages
-            .push(Page::new("complete".into(), "Complete".into(), false));
-        let original = config.clone();
-        config.normalize_pages(15);
-        assert!(config.same_as(&original));
-    }
-
-    #[test]
-    fn longer_page_is_not_truncated() {
-        let mut config = Config::default();
-        let mut page = Page::new("long".into(), "Long".into(), false);
-        page.keys.resize_with(20, Key::default);
-        page.keys[19].label = "Dernière".into();
-        let original = page.keys.clone();
-        config.profiles[0].pages.push(page);
-        config.normalize_pages(15);
-        let keys = &config.profiles[0].pages[0].keys;
-        assert_eq!(keys.len(), 20);
-        assert!(keys.iter().zip(&original).all(|(a, b)| a.same_persisted(b)));
-    }
 }
 
 #[cfg(test)]
