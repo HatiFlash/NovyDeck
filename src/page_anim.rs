@@ -87,38 +87,8 @@ pub fn spawn_grid(
         } else {
             Vec::new()
         };
-        // Pre-encode on the producer thread before starting the transition clock.
+        // Encode only the next batch needed: skipped frames cost no JPEG work.
         // The last batch carries the exact destination bytes, without recompression.
-        let cached: Vec<Vec<(usize, Vec<u8>)>> = if cols > 0 && steps > 1 {
-            (1..=steps)
-                .map(|frame| {
-                    changes
-                        .iter()
-                        .enumerate()
-                        .map(|(ordinal, (index, _, target))| {
-                            let jpeg = if frame == steps {
-                                target.clone()
-                            } else {
-                                decoded[ordinal]
-                                    .as_ref()
-                                    .ok()
-                                    .and_then(|face| {
-                                        crate::key_render::pop_frame(
-                                            face,
-                                            pop_progress(*index, cols, frame, steps),
-                                        )
-                                        .ok()
-                                    })
-                                    .unwrap_or_else(|| target.clone())
-                            };
-                            (*index, jpeg)
-                        })
-                        .collect()
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
         let started = Instant::now();
         let mut frame = 1;
         let mut sent = 0;
@@ -127,7 +97,29 @@ pub fn spawn_grid(
         let mut outcome = "fin_normale";
         while frame <= steps && current.load(Ordering::Acquire) == generation {
             let images = if cols > 0 && steps > 1 {
-                cached[frame - 1].clone()
+                let mut images = Vec::with_capacity(changes.len());
+                for (ordinal, (index, _, target)) in changes.iter().enumerate() {
+                    if current.load(Ordering::Acquire) != generation {
+                        return;
+                    }
+                    let jpeg = if frame == steps {
+                        target.clone()
+                    } else {
+                        decoded[ordinal]
+                            .as_ref()
+                            .ok()
+                            .and_then(|face| {
+                                crate::key_render::pop_frame(
+                                    face,
+                                    pop_progress(*index, cols, frame, steps),
+                                )
+                                .ok()
+                            })
+                            .unwrap_or_else(|| target.clone())
+                    };
+                    images.push((*index, jpeg));
+                }
+                images
             } else {
                 changes
                     .iter()
