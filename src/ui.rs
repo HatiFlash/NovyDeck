@@ -390,7 +390,6 @@ pub struct App {
     device_model: Option<DeviceGrid>,
     gate: InputGate,
     long_press: LongPress,
-    run_keys: Vec<usize>,
     /// Physical edges survive a page apply; a release must not trigger the new page.
     physical_down: [bool; 32],
     app_holds: HashMap<usize, crate::volume_hold::Active>,
@@ -869,7 +868,6 @@ impl App {
             device_model: None,
             gate,
             long_press: LongPress::default(),
-            run_keys: Vec::new(),
             physical_down: [false; 32],
             app_holds: HashMap::new(),
             brightness_holds: HashMap::new(),
@@ -1252,6 +1250,101 @@ impl App {
             }
         }
         key
+    }
+    /// Anticiper la première image sans attendre la capture audio ni le sondage.
+    /// Une cible partagée donne exactement la même valeur aux deux touches liées.
+    fn anticipate_step_face(&mut self, index: usize) {
+        let Some(key) = self.applied.keys().get(index) else {
+            return;
+        };
+        let (source, up, amount) = match key.steps.as_slice() {
+            [Step::DeviceVolume {
+                input,
+                device,
+                action,
+                step,
+                ..
+            }] if matches!(action.as_str(), "up" | "down") => (
+                crate::key_anim::ValueSource::DeviceVolume {
+                    input: *input,
+                    device: device.clone(),
+                },
+                action == "up",
+                *step as f32,
+            ),
+            [Step::AppVolume {
+                target,
+                include_children,
+                action,
+                step,
+                ..
+            }] if matches!(action.as_str(), "up" | "down") => (
+                crate::key_anim::ValueSource::AppVolume {
+                    target: target.clone(),
+                    include_children: *include_children,
+                },
+                action == "up",
+                *step as f32,
+            ),
+            _ => return,
+        };
+        let up = active_switch_direction(key).unwrap_or(up);
+        let sign = if up { 1.0 } else { -1.0 };
+        let peers: Vec<_> = (0..self.device_keys().min(self.applied.keys().len()))
+            .filter(
+                |&i| match (self.applied.keys()[i].steps.as_slice(), &source) {
+                    (
+                        [Step::DeviceVolume { input, device, .. }],
+                        crate::key_anim::ValueSource::DeviceVolume {
+                            input: a,
+                            device: b,
+                        },
+                    ) => input == a && device == b,
+                    (
+                        [Step::AppVolume {
+                            target,
+                            include_children,
+                            ..
+                        }],
+                        crate::key_anim::ValueSource::AppVolume {
+                            target: a,
+                            include_children: b,
+                        },
+                    ) => target == a && include_children == b,
+                    _ => false,
+                },
+            )
+            .collect();
+        let base = self
+            .volume_levels
+            .get(&self.face_id(index))
+            .map_or(50.0, |v| v.0);
+        let level = (base + sign * amount).clamp(0.0, 100.0);
+        for peer in peers {
+            let id = self.face_id(peer);
+            let muted = self.volume_levels.get(&id).and_then(|v| v.1);
+            self.volume_levels.insert(id.clone(), (level, muted));
+            if Self::volume_icon(&self.applied.keys()[peer]).is_some() {
+                self.send_state_face(peer);
+            } else if let Some((rendered, _)) = self.rendered_face(peer) {
+                if let Some(value) = rendered
+                    .anim
+                    .as_ref()
+                    .and_then(|anim| anim.normalize(level))
+                {
+                    self.anim_levels.insert(id.clone(), value);
+                    let _ = self.key_anim.send(crate::key_anim::Request {
+                        id,
+                        key: rendered,
+                        size: self.applied.image_size,
+                        value,
+                        reduce_motion: self.preferences.reduce_motion,
+                        effect: None,
+                        fade_from: None,
+                    });
+                }
+            }
+        }
     }
     fn toggle_key_face(&mut self, index: usize) {
         if let Some(key) = self.applied.keys().get(index) {
@@ -2358,6 +2451,7 @@ impl App {
                 self.toggle_key_face(index);
                 match held {
                     Ok(hold) => {
+                        self.anticipate_step_face(index);
                         self.app_holds.insert(index, hold);
                     }
                     Err(error) => self.fail(format!("Volume progressif : {error}")),
@@ -2381,20 +2475,12 @@ impl App {
         if long {
             key.steps = std::mem::take(&mut key.long_steps);
         }
-        // Une bascule à branches vides ne lance aucun travail : l'arc ne doit pas
-        // repeindre sa nouvelle face même si le thread du moteur est encore actif.
-        let has_work = match key.steps.as_slice() {
-            [] => false,
-            [Step::Toggle { a, b }] if a.is_empty() && b.is_empty() => false,
-            _ => true,
-        };
-        self.execute_key(key, false, false, &c);
-        // run : arc discret tant que la macro tourne (apparaît après 300 ms, fin dans tick_phase1).
-        if has_work && self.engine.running.load(Ordering::SeqCst) && !self.run_keys.contains(&index)
-        {
-            self.run_keys.push(index);
-            self.send_ring_effect(index, crate::key_anim::Effect::Run, 0.0);
+        // Le statut d'exécution reste visible dans l'UI PC ; ne jamais superposer
+        // l'arc `Run` aux animations de la face physique du deck.
+        if !long && self.applied.d6_animations {
+            self.anticipate_step_face(index);
         }
+        self.execute_key(key, false, false, &c);
     }
     fn events(&mut self) {
         for _ in 0..1000 {
@@ -8311,9 +8397,16 @@ impl App {
             self.send_key_effect(index, effect);
         }
     }
-    /// Anneaux longpress-armed / run : mêmes garde-fous que les autres effets de touche.
+    fn deck_ring_allowed(effect: crate::key_anim::Effect) -> bool {
+        matches!(
+            effect,
+            crate::key_anim::Effect::LongPress | crate::key_anim::Effect::LongPressEnd
+        )
+    }
+    /// Anneaux de maintien longpress ; aucun indicateur `Run` sur la face du deck.
     fn send_ring_effect(&self, index: usize, effect: crate::key_anim::Effect, value: f32) {
-        if self.folder_overlay.is_some()
+        if !Self::deck_ring_allowed(effect)
+            || self.folder_overlay.is_some()
             || !self.wanted
             || !self.gate.connected
             || self.gate.dirty
@@ -9150,11 +9243,6 @@ impl App {
     /// Phase 1 du tick : plugins (réglages, sauvegarde groupée), OBS (+ upload si changement),
     /// synchronisation des plugins/conditions et visages initiaux.
     fn tick_phase1(&mut self, timer: &mut crate::frame_stats::StepTimer) {
-        if !self.run_keys.is_empty() && !self.engine.running.load(Ordering::SeqCst) {
-            for index in std::mem::take(&mut self.run_keys) {
-                self.send_ring_effect(index, crate::key_anim::Effect::RunEnd, 0.0);
-            }
-        }
         self.replay_plugin_settings();
         self.flush_plugin_save(Instant::now(), false);
         timer.step("replay+flush");
@@ -11250,6 +11338,14 @@ mod automatic_profile_sleep_tests {
         app.foreground = Some("other.exe".into());
         app.update_auto_profile();
         assert_eq!(app.config.active, 0);
+    }
+    #[test]
+    fn deck_run_ring_is_disabled_but_long_press_remains() {
+        use crate::key_anim::Effect;
+        assert!(!App::deck_ring_allowed(Effect::Run));
+        assert!(!App::deck_ring_allowed(Effect::RunEnd));
+        assert!(App::deck_ring_allowed(Effect::LongPress));
+        assert!(App::deck_ring_allowed(Effect::LongPressEnd));
     }
     #[test]
     fn sleep_timer_and_first_press_is_swallowed() {
