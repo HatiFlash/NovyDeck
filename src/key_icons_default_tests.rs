@@ -100,6 +100,7 @@ fn action_mapping_and_catalog_assets_exist() {
             Step::Clipboard {
                 op: "copy".into(),
                 value: "x".into(),
+                name: String::new(),
             },
             "system/clipboard",
         ),
