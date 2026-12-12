@@ -2009,6 +2009,7 @@ impl App {
                 .as_ref()
                 .is_some_and(|(current, _)| current == &folder);
             if !same {
+                self.cancel_boot();
                 self.cancel_audio_gifs();
                 self.cancel_app_holds();
                 self.long_press.clear();
@@ -2352,6 +2353,7 @@ impl App {
                         if !self.boot_active
                             || self.pending.is_some()
                             || !self.gate.connected
+                            || self.folder_overlay.is_some()
                             || self.sleep.sleeping
                         {
                             continue;
