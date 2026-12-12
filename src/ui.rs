@@ -1700,13 +1700,24 @@ impl App {
         self.repaint_after_abort = true;
         self.retry_page_repaint();
     }
+    fn page_repaint_ready(
+        wanted: bool,
+        connected: bool,
+        dirty: bool,
+        pending: bool,
+        sleeping: bool,
+    ) -> bool {
+        wanted && connected && !dirty && !pending && !sleeping
+    }
     fn retry_page_repaint(&mut self) {
         if self.repaint_after_abort
-            && self.wanted
-            && self.gate.connected
-            && !self.gate.dirty
-            && self.pending.is_none()
-            && !self.sleep.sleeping
+            && Self::page_repaint_ready(
+                self.wanted,
+                self.gate.connected,
+                self.gate.dirty,
+                self.pending.is_some(),
+                self.sleep.sleeping,
+            )
         {
             self.repaint_after_abort = false;
             self.repaint_visible_faces();
@@ -1740,7 +1751,7 @@ impl App {
             || self.preferences.reduce_motion
         {
             let _ = self.device.send(Command::PageAbort(generation));
-            self.repaint_visible_faces();
+            self.repaint_after_page_abort();
             return;
         }
         let changes: Vec<crate::page_anim::Change> = targets
@@ -1757,7 +1768,7 @@ impl App {
             .collect();
         if changes.is_empty() {
             let _ = self.device.send(Command::PageAbort(generation));
-            self.repaint_visible_faces();
+            self.repaint_after_page_abort();
             return;
         }
         // Keep the first frame at zero even with a legacy 12 fps preference.
@@ -3376,7 +3387,7 @@ impl App {
                                 .wrapping_add(1);
                             let _ = self.device.send(Command::PageCancel(generation));
                             let _ = self.device.send(Command::PageAbort(generation));
-                            self.repaint_visible_faces();
+                            self.repaint_after_page_abort();
                         }
                         // An audio notification may have arrived while an apply was
                         // pending. Correct its face after the HID generation completes.
@@ -9378,6 +9389,7 @@ impl App {
         let mut timer = crate::frame_stats::StepTimer::new();
         self.tick_phase1(&mut timer);
         self.tick_phase2(&mut timer);
+        self.retry_page_repaint();
         if self.autosave_wanted() {
             self.autosave_if_due();
         }
@@ -11370,6 +11382,22 @@ mod transition_repaint_tests {
             hold_accelerate: false,
         }];
         assert!(App::needs_final_applied_face(&gauge, false));
+    }
+
+    #[test]
+    fn page_abort_repaint_waits_for_clean_applied_awake_device() {
+        assert!(App::page_repaint_ready(true, true, false, false, false));
+        for (wanted, connected, dirty, pending, sleeping) in [
+            (false, true, false, false, false),
+            (true, false, false, false, false),
+            (true, true, true, false, false),
+            (true, true, false, true, false),
+            (true, true, false, false, true),
+        ] {
+            assert!(!App::page_repaint_ready(
+                wanted, connected, dirty, pending, sleeping
+            ));
+        }
     }
 }
 
