@@ -1,6 +1,9 @@
 //! Convergence artwork from the approved mock-up; the last frame is always the live JPEG.
 use image::{imageops, RgbImage};
-use std::sync::OnceLock;
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, OnceLock},
+};
 
 pub const FRAMES: usize = 24;
 pub const INTERVAL_MS: u64 = 80;
@@ -23,7 +26,44 @@ pub fn should_start(used: bool, enabled: bool, reduced: bool, supported: bool) -
 
 /// The grid in the mock-up is 5×3; other grids fall back to the normal faces.
 pub fn supported(cols: usize, rows: usize, keys: usize, size: u32) -> bool {
-    cols == 5 && rows == 3 && keys == 15 && size == 85
+    cols == 5 && rows == 3 && keys == 15 && size > 0
+}
+
+/// Stable diagnostic reason, also used to decide whether to start the intro.
+pub fn skip_reason(
+    used: bool,
+    enabled: bool,
+    reduced: bool,
+    cols: usize,
+    rows: usize,
+    keys: usize,
+    size: u32,
+    d6_animations: bool,
+    connected: bool,
+    overlay: bool,
+    sleeping: bool,
+) -> Option<&'static str> {
+    if !connected {
+        Some("périphérique déconnecté")
+    } else if used {
+        Some("intro déjà utilisée")
+    } else if !enabled {
+        Some("préférence désactivée")
+    } else if reduced {
+        Some("mode réduit")
+    } else if !d6_animations {
+        Some("animations D6 désactivées")
+    } else if cols != 5 || rows != 3 || keys != 15 {
+        Some("grille non compatible")
+    } else if size == 0 {
+        Some("taille d'image invalide")
+    } else if overlay {
+        Some("dossier ouvert")
+    } else if sleeping {
+        Some("veille active")
+    } else {
+        None
+    }
 }
 
 /// Return intermediate JPEGs in transport orientation, followed by the unmodified live face.
@@ -43,9 +83,48 @@ pub fn frames(rest: &[u8], index: usize) -> anyhow::Result<Vec<Vec<u8>>> {
     );
     anyhow::ensure!(index < 15, "Index hors grille");
     let target = image::load_from_memory(rest)?.to_rgb8();
-    anyhow::ensure!(target.dimensions() == (85, 85), "Face de taille différente");
+    let (size, height) = target.dimensions();
+    anyhow::ensure!(size > 0 && size == height, "Face de taille différente");
     let col = index % 5;
     let row = index / 5;
+    // One quality resize per atlas slice and key size, reused across reconnects.
+    static TILES: OnceLock<Mutex<HashMap<(u32, usize), Arc<Vec<RgbImage>>>>> = OnceLock::new();
+    let cache = TILES.get_or_init(|| Mutex::new(HashMap::new()));
+    let tiles = {
+        let mut cache = cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        cache
+            .entry((size, index))
+            .or_insert_with(|| {
+                Arc::new(
+                    (0..FRAMES - 1)
+                        .map(|i| {
+                            let source = imageops::crop_imm(
+                                atlas,
+                                (col * 103) as u32,
+                                (i * 291 + row * 103) as u32,
+                                85,
+                                85,
+                            )
+                            .to_image();
+                            let scaled = if size == 85 {
+                                source
+                            } else {
+                                imageops::resize(
+                                    &source,
+                                    size,
+                                    size,
+                                    imageops::FilterType::Lanczos3,
+                                )
+                            };
+                            imageops::rotate180(&scaled)
+                        })
+                        .collect(),
+                )
+            })
+            .clone()
+    };
     let cx = 85.0_f32 * 0.5 + col as f32 * 103.0;
     let cy = 85.0_f32 * 0.5 + row as f32 * 103.0;
     let radius = ((cx - 248.5).powi(2) + (cy - 145.5).powi(2)).sqrt()
@@ -59,25 +138,17 @@ pub fn frames(rest: &[u8], index: usize) -> anyhow::Result<Vec<Vec<u8>>> {
         } else {
             1.0 - (-2.0 * u + 2.0).powi(3) / 2.0
         };
-        let tile = imageops::crop_imm(
-            atlas,
-            (col * 103) as u32,
-            (i * 291 + row * 103) as u32,
-            85,
-            85,
-        )
-        .to_image();
-        let mut tile = imageops::rotate180(&tile);
+        let mut tile = tiles[i].clone();
         for (pixel, dest) in tile.pixels_mut().zip(target.pixels()) {
             for (a, b) in pixel.0.iter_mut().zip(dest.0) {
                 *a = (*a as f32 * (1.0 - blend) + b as f32 * blend).round() as u8;
             }
         }
         let mut jpeg = Vec::new();
-        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 85).encode(
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 88).encode(
             &tile,
-            85,
-            85,
+            size,
+            size,
             image::ExtendedColorType::Rgb8,
         )?;
         result.push(jpeg);
@@ -89,6 +160,67 @@ pub fn frames(rest: &[u8], index: usize) -> anyhow::Result<Vec<Vec<u8>>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn boot_frames_match_live_face_at_supported_sizes() {
+        for size in [72, 85, 96, 112, 126] {
+            let mut face = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut face, 88)
+                .encode(
+                    &RgbImage::new(size, size),
+                    size,
+                    size,
+                    image::ExtendedColorType::Rgb8,
+                )
+                .unwrap();
+            for index in [0, 7, 14] {
+                let rendered = frames(&face, index).unwrap();
+                assert_eq!(rendered.len(), FRAMES);
+                assert_eq!(rendered.last(), Some(&face));
+                for jpeg in rendered {
+                    assert_eq!(
+                        image::load_from_memory(&jpeg)
+                            .unwrap()
+                            .to_rgb8()
+                            .dimensions(),
+                        (size, size),
+                        "size={size}, key={index}"
+                    );
+                }
+            }
+            assert!(supported(5, 3, 15, size));
+        }
+    }
+
+    #[test]
+    fn boot_skip_reasons_identify_preferences_motion_grid_and_size() {
+        let reason = |used, enabled, reduced, cols, rows, keys, size| {
+            skip_reason(
+                used, enabled, reduced, cols, rows, keys, size, true, true, false, false,
+            )
+        };
+        assert_eq!(reason(false, true, false, 5, 3, 15, 126), None);
+        assert_eq!(
+            reason(false, false, false, 5, 3, 15, 126),
+            Some("préférence désactivée")
+        );
+        assert_eq!(
+            reason(false, true, true, 5, 3, 15, 126),
+            Some("mode réduit")
+        );
+        assert_eq!(
+            reason(false, true, false, 3, 1, 3, 126),
+            Some("grille non compatible")
+        );
+        assert_eq!(
+            reason(false, true, false, 5, 3, 15, 0),
+            Some("taille d'image invalide")
+        );
+        assert_eq!(
+            reason(true, true, false, 5, 3, 15, 85),
+            Some("intro déjà utilisée")
+        );
+    }
 
     #[test]
     fn late_worker_thins_remaining_frames_but_preserves_final_face() {
