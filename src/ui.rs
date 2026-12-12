@@ -2354,7 +2354,8 @@ impl App {
                             || self.pending.is_some()
                             || !self.gate.connected
                             || self.folder_overlay.is_some()
-                            || self.sleep.sleeping
+                            || (self.sleep.sleeping
+                                && effect != Some(crate::key_anim::Effect::BootEnd))
                         {
                             continue;
                         }
@@ -2499,6 +2500,7 @@ impl App {
                 Event::ToggleVisual => {}
                 Event::D6Sleep => {
                     self.sleep.sleeping = true;
+                    self.cancel_boot();
                     if self.wanted && self.gate.connected {
                         let _ = self
                             .device
