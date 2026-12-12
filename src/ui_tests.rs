@@ -515,6 +515,29 @@ fn workshop_chat_texts_and_buttons_stay_inside_the_panel() {
 }
 
 #[test]
+fn short_page_renders_empty_grid_cells_without_changing_config() {
+    let mut h = Harness::new();
+    let mut page = crate::model::Page::new("short".into(), "Short".into(), false);
+    page.keys.truncate(3);
+    h.app.config.profiles[h.app.config.active].pages.push(page);
+    h.app.config.page = "short".into();
+    let before = h.app.config.clone();
+
+    let output = h.warm(vec2(1060.0, 720.0));
+    assert!(!output.shapes.is_empty());
+    assert_eq!(h.app.drop_targets.len(), 15);
+    assert_eq!(h.app.config.keys().len(), 3);
+    assert!(h.app.config.same_as(&before));
+
+    h.app.selected = 14;
+    h.warm(vec2(1060.0, 720.0));
+    assert_eq!(h.app.config.keys().len(), 3);
+    assert!(h.app.config.same_as(&before));
+    h.app.assign(DragItem::Bind(Key::default()), 14);
+    assert!(h.app.config.same_as(&before));
+}
+
+#[test]
 fn grids_render_without_overflow_or_touching_hardware() {
     for (name, cols, rows, keys) in [("Mini", 3, 2, 6), ("D6", 5, 3, 15), ("XL", 8, 4, 32)] {
         let mut h = Harness::new();

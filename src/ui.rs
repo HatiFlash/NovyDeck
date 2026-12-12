@@ -1894,7 +1894,9 @@ impl App {
         )
     }
     fn preview(&mut self, dry: bool) {
-        let mut key = self.config.keys()[self.selected].clone();
+        let Some(mut key) = self.config.keys().get(self.selected).cloned() else {
+            return;
+        };
         key.runtime_id = Some(crate::engine::identity(
             &self.config.profiles[self.config.active].name,
             &self.config.page,
@@ -2931,7 +2933,12 @@ impl App {
                     steps: vec![step],
                     ..Key::default()
                 };
-                if self.config.keys()[index].steps.is_empty() {
+                if self
+                    .config
+                    .keys()
+                    .get(index)
+                    .is_some_and(|key| key.steps.is_empty())
+                {
                     self.config.keys_mut()[index] = page.keys[index].clone();
                 }
             }
@@ -3185,7 +3192,6 @@ impl App {
             Some(Box::new(move |app| match loaded {
                 Ok(mut c) => {
                     let stripped = std::mem::take(&mut c.secrets_stripped);
-                    c.normalize_pages(app.device_model.as_ref().map_or(15, |grid| grid.keys));
                     app.config = c;
                     app.base_profile = app.config.active;
                     app.auto_active = false;
@@ -4230,6 +4236,9 @@ impl App {
         }
     }
     fn assign(&mut self, item: DragItem, target: usize) {
+        if self.config.keys().get(target).is_none() {
+            return;
+        }
         if matches!(item, DragItem::NewFolder) {
             self.selected = target;
             self.create_page(true);
@@ -4379,7 +4388,10 @@ impl App {
         }
     }
     fn copy_key(&mut self) {
-        self.clipboard = Some(self.config.keys()[self.selected].clone());
+        let Some(key) = self.config.keys().get(self.selected) else {
+            return;
+        };
+        self.clipboard = Some(key.clone());
         self.log(tr("Touche copiée.").into());
     }
     fn paste_key(&mut self, target: usize) {
@@ -4388,13 +4400,16 @@ impl App {
         }
     }
     fn duplicate_key(&mut self, from: usize) {
-        let Some(target) =
-            ((from + 1)..self.device_keys()).find(|&i| Self::empty_key(&self.config.keys()[i]))
+        let Some(key) = self.config.keys().get(from).cloned() else {
+            return;
+        };
+        let Some(target) = ((from + 1)..self.device_keys())
+            .find(|&i| self.config.keys().get(i).is_none_or(Self::empty_key))
         else {
             self.log(tr("Aucune touche vide après celle-ci sur cette page.").into());
             return;
         };
-        self.assign(DragItem::Bind(self.config.keys()[from].clone()), target);
+        self.assign(DragItem::Bind(key), target);
     }
     fn empty_key(key: &Key) -> bool {
         key.label.is_empty() && key.image.is_empty() && key.steps.is_empty()
@@ -4775,8 +4790,10 @@ impl App {
                     } else {
                         ui.horizontal(|ui| {
                             if ui.button(tr("Enregistrer la touche")).clicked() {
-                                self.bind_name = self.config.keys()[self.selected].label.clone();
-                                self.save_bind = true;
+                                if let Some(key) = self.config.keys().get(self.selected) {
+                                    self.bind_name = key.label.clone();
+                                    self.save_bind = true;
+                                }
                             }
                             ui.menu_button("•••", |ui| {
                                 if ui.add(iconset::button(ui.ctx(), Ico::Album, tr("Importer un pack…"))).clicked() {
@@ -5128,6 +5145,14 @@ impl App {
     }
     fn editor(&mut self, ctx: &egui::Context) {
         let p = theme::palette(ctx);
+        if self.config.keys().get(self.selected).is_none() {
+            egui::TopBottomPanel::bottom("key_inspector")
+                .frame(egui::Frame::new().fill(p.surface))
+                .show(ctx, |ui| {
+                    ui.label(tr("Touche vide"));
+                });
+            return;
+        }
         let running = self.engine.running.load(Ordering::SeqCst);
         egui::TopBottomPanel::bottom("key_inspector").default_height(if ctx.screen_rect().height()<700.0 {(ctx.screen_rect().height()*0.34).clamp(180.0,240.0)}else if ctx.screen_rect().height()<800.0 {(ctx.screen_rect().height()*0.40).clamp(200.0,300.0)}else if ctx.screen_rect().height()<=900.0 {320.0}else{300.0}).height_range(120.0..=(ctx.screen_rect().height()*if ctx.screen_rect().height()<600.0 {0.31} else {0.5}).max(140.0)).resizable(true).frame(egui::Frame::new().fill(p.surface).inner_margin(egui::Margin::symmetric(16, 12))).show(ctx,|ui| {
             let tab_id = egui::Id::new("inspector_tab");
@@ -6323,6 +6348,9 @@ impl App {
             } else if open {
                 self.crop_session = Some(session);
             }
+        }
+        if self.save_bind && self.config.keys().get(self.selected).is_none() {
+            self.save_bind = false;
         }
         if self.save_bind {
             let mut open = true;
