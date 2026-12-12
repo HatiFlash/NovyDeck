@@ -377,7 +377,9 @@ pub struct App {
     export_without_secrets: bool,
     config: Config,
     applied: Config,
-    pending: Option<(u64, Config, bool)>, // revision, deployed config, pop requested
+    pending: Option<(u64, Config)>, // revision, deployed config
+    pending_pop_generation: Option<u64>,
+    repaint_after_abort: bool,
     path: PathBuf,
     selected: usize,
     engine: Engine,
@@ -857,6 +859,8 @@ impl App {
             sleep: SleepState::new(Instant::now()),
             show_apps: false,
             pending: None,
+            pending_pop_generation: None,
+            repaint_after_abort: false,
             path: path.clone(),
             selected: 0,
             engine,
@@ -1692,6 +1696,22 @@ impl App {
             }
         }
     }
+    fn repaint_after_page_abort(&mut self) {
+        self.repaint_after_abort = true;
+        self.retry_page_repaint();
+    }
+    fn retry_page_repaint(&mut self) {
+        if self.repaint_after_abort
+            && self.wanted
+            && self.gate.connected
+            && !self.gate.dirty
+            && self.pending.is_none()
+            && !self.sleep.sleeping
+        {
+            self.repaint_after_abort = false;
+            self.repaint_visible_faces();
+        }
+    }
     /// A final static transition frame must not replace animated, gauge or volume faces.
     fn needs_final_applied_face(key: &Key, has_level: bool) -> bool {
         key.anim.is_some() || Self::volume_icon(key).is_some() || has_level
@@ -2050,11 +2070,9 @@ impl App {
         } else {
             Command::Update(deployed.clone(), revision)
         };
-        self.pending = Some((
-            revision,
-            deployed,
-            matches!(command, Command::UpdatePop(_, _)),
-        ));
+        self.pending_pop_generation =
+            matches!(command, Command::UpdatePop(_, _)).then_some(revision);
+        self.pending = Some((revision, deployed));
         if self.device.send(command).is_err() {
             self.fail(tr("Le service USB s’est arrêté. Relance NovyDeck.").into());
             self.gate.disconnect();
@@ -3315,10 +3333,9 @@ impl App {
                         self.cancel_app_holds();
                         self.long_press.clear();
                         let mut nav_slide = None;
-                        let mut pop_requested = false;
-                        if let Some((r, c, requested)) = self.pending.take() {
+                        let pop_requested = self.pending_pop_generation.take() == Some(revision);
+                        if let Some((r, c)) = self.pending.take() {
                             if r == revision {
-                                pop_requested = requested;
                                 if self.applied.active != c.active
                                     || self.applied.page != c.page
                                     || self.applied.profiles[self.applied.active].name
