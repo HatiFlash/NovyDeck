@@ -296,6 +296,79 @@ pub fn ring_frame(rest: &[u8], start: f32, sweep: f32, alpha: f32, track: f32) -
     Ok(bytes)
 }
 
+/// Only generated, single-action icons receive a direction badge.
+fn step_badge(steps: &[crate::model::Step]) -> Option<char> {
+    use crate::model::Step;
+    let action = match steps {
+        [Step::AppVolume { action, .. } | Step::DeviceVolume { action, .. }] => action.as_str(),
+        [Step::D6Brightness { mode, .. }] => mode.as_str(),
+        [Step::Media { command }] => match command.as_str() {
+            "volume_up" => "up",
+            "volume_down" => "down",
+            _ => return None,
+        },
+        _ => return None,
+    };
+    match action {
+        "up" => Some('+'),
+        "down" => Some('−'),
+        _ => None,
+    }
+}
+
+fn draw_step_badge(image: &mut RgbImage, sign: char) {
+    let size = image.width();
+    let side = (size / 5).max(15);
+    let left = size - side - (size / 18).max(2);
+    let top = (size / 18).max(2);
+    let center_x = left + side / 2;
+    let center_y = top + side / 2;
+    let stroke = (size / 48).max(2);
+    for y in top..top + side {
+        for x in left..left + side {
+            let dx = x as i32 - center_x as i32;
+            let dy = y as i32 - center_y as i32;
+            let radius = side as i32 / 2;
+            if dx * dx + dy * dy <= radius * radius {
+                let white = dy.abs() <= stroke as i32 / 2 && dx.abs() <= side as i32 / 3
+                    || sign == '+' && dx.abs() <= stroke as i32 / 2 && dy.abs() <= side as i32 / 3;
+                image.put_pixel(
+                    x,
+                    y,
+                    Rgb(if white { [255, 255, 255] } else { [20, 32, 54] }),
+                );
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod direction_badge_tests {
+    use super::*;
+
+    #[test]
+    fn badges_are_directional_and_readable_at_both_device_sizes() {
+        for (action, expected) in [("up", '+'), ("down", '−')] {
+            let step =
+                serde_json::from_value(serde_json::json!({"type":"app_volume", "action":action}))
+                    .unwrap();
+            assert_eq!(step_badge(&[step]), Some(expected));
+            for size in [85, 126] {
+                let mut image = RgbImage::new(size, size);
+                draw_step_badge(&mut image, expected);
+                let white = image
+                    .pixels()
+                    .filter(|pixel| pixel.0 == [255, 255, 255])
+                    .count();
+                assert!(white >= 10, "badge too small at {size}px");
+            }
+        }
+        let step = serde_json::from_value(serde_json::json!({"type":"app_volume", "action":"set"}))
+            .unwrap();
+        assert_eq!(step_badge(&[step]), None);
+    }
+}
+
 pub fn jpeg(k: &crate::model::Key, size: u32, font: &FontArc) -> Result<Vec<u8>> {
     jpeg_with_options(k, size, font, None, None)
 }
@@ -431,6 +504,11 @@ fn jpeg_with_overlay_frame(
                     }
                 }
             }
+        }
+    }
+    if k.image.is_empty() && k.display_kind.is_none() {
+        if let Some(sign) = step_badge(&k.steps) {
+            draw_step_badge(&mut image, sign);
         }
     }
     if !k.label.is_empty() {
