@@ -12,14 +12,15 @@ fn audio_catalog(root: &Path) -> Option<Arc<Catalog>> {
     if let Some(catalog) = cache.lock().ok()?.get(root).cloned() {
         return Some(catalog);
     }
-    let bytes = std::fs::read(root.join("catalog.json")).ok()?;
+    let bytes = std::fs::read(checked_path(root, "catalog.json", "json").ok()?).ok()?;
     if bytes.len() > 2_000_000 {
         return None;
     }
-    let catalog: Catalog = serde_json::from_slice(&bytes).ok()?;
+    let mut catalog: Catalog = serde_json::from_slice(&bytes).ok()?;
     if catalog.schema_version != 1 || catalog.lots.is_empty() {
         return None;
     }
+    catalog.validated_paths = validated_audio_paths(root, &catalog);
     let catalog = Arc::new(catalog);
     Some(
         cache
@@ -35,6 +36,40 @@ fn audio_catalog(root: &Path) -> Option<Arc<Catalog>> {
 struct Catalog {
     schema_version: u32,
     lots: Vec<Lot>,
+    #[serde(skip)]
+    validated_paths: std::collections::HashMap<String, PathBuf>,
+}
+
+fn validated_audio_paths(
+    root: &Path,
+    catalog: &Catalog,
+) -> std::collections::HashMap<String, PathBuf> {
+    let mut paths = std::collections::HashMap::new();
+    let mut seen = std::collections::HashSet::new();
+    for icon in catalog
+        .lots
+        .iter()
+        .filter(|lot| lot.id == "audio")
+        .flat_map(|lot| &lot.icons)
+    {
+        for (file, extension) in icon
+            .states
+            .iter()
+            .map(|state| (state.file.as_str(), "png"))
+            .chain(
+                icon.animations
+                    .iter()
+                    .map(|animation| (animation.file.as_str(), "gif")),
+            )
+        {
+            if seen.insert((file, extension)) {
+                if let Ok(path) = checked_path(root, file, extension) {
+                    paths.insert(file.to_owned(), path);
+                }
+            }
+        }
+    }
+    paths
 }
 #[derive(Deserialize)]
 struct Lot {
@@ -94,7 +129,8 @@ pub fn installed_root() -> Result<PathBuf> {
 }
 
 pub fn load(root: &Path, english: bool) -> Result<Vec<Entry>> {
-    let bytes = std::fs::read(root.join("catalog.json")).context("catalogue animé absent")?;
+    let bytes = std::fs::read(checked_path(root, "catalog.json", "json")?)
+        .context("catalogue animé absent")?;
     if bytes.len() > 2_000_000 {
         bail!("catalogue animé trop volumineux");
     }
@@ -192,12 +228,10 @@ pub fn audio_face(
         .icons
         .iter()
         .find(|icon| icon.id == icon_id)?;
-    let rest = checked_path(
-        root,
-        &icon.states.iter().find(|state| state.id == to)?.file,
-        "png",
-    )
-    .ok()?;
+    let rest = catalog
+        .validated_paths
+        .get(&icon.states.iter().find(|state| state.id == to)?.file)?
+        .clone();
     let transition = if reduced {
         None
     } else {
@@ -207,7 +241,7 @@ pub fn audio_face(
                     .iter()
                     .find(|animation| animation.from == from && animation.to == to)
             })
-            .and_then(|animation| checked_path(root, &animation.file, "gif").ok())
+            .and_then(|animation| catalog.validated_paths.get(&animation.file).cloned())
     };
     Some((rest, transition))
 }
@@ -550,6 +584,38 @@ mod tests {
         let first = audio_catalog(dir.path()).unwrap();
         std::fs::remove_file(path).unwrap();
         assert!(Arc::ptr_eq(&first, &audio_catalog(dir.path()).unwrap()));
+    }
+
+    #[test]
+    fn audio_paths_are_validated_once_per_root() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("rest.png"), b"png").unwrap();
+        std::fs::write(dir.path().join("change.gif"), b"gif").unwrap();
+        std::fs::write(
+            dir.path().join("catalog.json"),
+            r#"{"schema_version":1,"lots":[{"id":"audio","label_fr":"","label_en":"","icons":[{"id":"test","label_fr":"","label_en":"","states":[{"id":"rest","file":"rest.png","fr":"","en":""}],"animations":[{"id":"change","from":"other","to":"rest","file":"change.gif"}]}]}]}"#,
+        )
+        .unwrap();
+        let first = audio_face(dir.path(), "test", Some("other"), "rest", false).unwrap();
+        assert_eq!(first.0, dir.path().join("rest.png"));
+        assert_eq!(first.1, Some(dir.path().join("change.gif")));
+        std::fs::remove_file(first.0.clone()).unwrap();
+        std::fs::remove_file(first.1.clone().unwrap()).unwrap();
+        assert_eq!(
+            audio_face(dir.path(), "test", Some("other"), "rest", false),
+            Some(first)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn catalog_symlink_is_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let actual = dir.path().join("actual.json");
+        std::fs::write(&actual, b"{}").unwrap();
+        std::os::unix::fs::symlink(actual, dir.path().join("catalog.json")).unwrap();
+        assert!(audio_catalog(dir.path()).is_none());
+        assert!(load(dir.path(), false).is_err());
     }
 
     #[test]
