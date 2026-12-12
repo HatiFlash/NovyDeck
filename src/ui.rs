@@ -390,7 +390,6 @@ pub struct App {
     device_model: Option<DeviceGrid>,
     gate: InputGate,
     long_press: LongPress,
-    run_keys: Vec<usize>,
     /// Physical edges survive a page apply; a release must not trigger the new page.
     physical_down: [bool; 32],
     app_holds: HashMap<usize, crate::volume_hold::Active>,
@@ -869,7 +868,6 @@ impl App {
             device_model: None,
             gate,
             long_press: LongPress::default(),
-            run_keys: Vec::new(),
             physical_down: [false; 32],
             app_holds: HashMap::new(),
             brightness_holds: HashMap::new(),
@@ -2381,20 +2379,9 @@ impl App {
         if long {
             key.steps = std::mem::take(&mut key.long_steps);
         }
-        // Une bascule à branches vides ne lance aucun travail : l'arc ne doit pas
-        // repeindre sa nouvelle face même si le thread du moteur est encore actif.
-        let has_work = match key.steps.as_slice() {
-            [] => false,
-            [Step::Toggle { a, b }] if a.is_empty() && b.is_empty() => false,
-            _ => true,
-        };
+        // Le statut d'exécution reste visible dans l'UI PC ; ne jamais superposer
+        // l'arc `Run` aux animations de la face physique du deck.
         self.execute_key(key, false, false, &c);
-        // run : arc discret tant que la macro tourne (apparaît après 300 ms, fin dans tick_phase1).
-        if has_work && self.engine.running.load(Ordering::SeqCst) && !self.run_keys.contains(&index)
-        {
-            self.run_keys.push(index);
-            self.send_ring_effect(index, crate::key_anim::Effect::Run, 0.0);
-        }
     }
     fn events(&mut self) {
         for _ in 0..1000 {
@@ -8311,9 +8298,16 @@ impl App {
             self.send_key_effect(index, effect);
         }
     }
-    /// Anneaux longpress-armed / run : mêmes garde-fous que les autres effets de touche.
+    fn deck_ring_allowed(effect: crate::key_anim::Effect) -> bool {
+        matches!(
+            effect,
+            crate::key_anim::Effect::LongPress | crate::key_anim::Effect::LongPressEnd
+        )
+    }
+    /// Anneaux de maintien longpress ; aucun indicateur `Run` sur la face du deck.
     fn send_ring_effect(&self, index: usize, effect: crate::key_anim::Effect, value: f32) {
-        if self.folder_overlay.is_some()
+        if !Self::deck_ring_allowed(effect)
+            || self.folder_overlay.is_some()
             || !self.wanted
             || !self.gate.connected
             || self.gate.dirty
@@ -9150,11 +9144,6 @@ impl App {
     /// Phase 1 du tick : plugins (réglages, sauvegarde groupée), OBS (+ upload si changement),
     /// synchronisation des plugins/conditions et visages initiaux.
     fn tick_phase1(&mut self, timer: &mut crate::frame_stats::StepTimer) {
-        if !self.run_keys.is_empty() && !self.engine.running.load(Ordering::SeqCst) {
-            for index in std::mem::take(&mut self.run_keys) {
-                self.send_ring_effect(index, crate::key_anim::Effect::RunEnd, 0.0);
-            }
-        }
         self.replay_plugin_settings();
         self.flush_plugin_save(Instant::now(), false);
         timer.step("replay+flush");
@@ -11250,6 +11239,14 @@ mod automatic_profile_sleep_tests {
         app.foreground = Some("other.exe".into());
         app.update_auto_profile();
         assert_eq!(app.config.active, 0);
+    }
+    #[test]
+    fn deck_run_ring_is_disabled_but_long_press_remains() {
+        use crate::key_anim::Effect;
+        assert!(!App::deck_ring_allowed(Effect::Run));
+        assert!(!App::deck_ring_allowed(Effect::RunEnd));
+        assert!(App::deck_ring_allowed(Effect::LongPress));
+        assert!(App::deck_ring_allowed(Effect::LongPressEnd));
     }
     #[test]
     fn sleep_timer_and_first_press_is_swallowed() {
