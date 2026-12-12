@@ -834,6 +834,9 @@ pub struct Key {
     pub plugin_state: Option<PluginStateTarget>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub anim: Option<crate::key_anim::KeyAnim>,
+    /// Active direction for the opt-in single-key relative adjustment. None preserves legacy behavior.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub switch_direction_up: Option<bool>,
     /// Automatic audio icon, opt-in and independent of existing key images.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub audio_icon: Option<AudioIcon>,
@@ -874,6 +877,7 @@ impl Default for Key {
             state_display: None,
             plugin_state: None,
             anim: None,
+            switch_direction_up: None,
             audio_icon: None,
             long_steps: vec![],
             display_kind: None,
@@ -1031,6 +1035,7 @@ impl Key {
             state_display,
             plugin_state,
             anim,
+            switch_direction_up,
             audio_icon,
             long_steps,
             display_kind: _,
@@ -1056,6 +1061,7 @@ impl Key {
             state_display: o_state_display,
             plugin_state: o_plugin_state,
             anim: o_anim,
+            switch_direction_up: o_switch_direction_up,
             audio_icon: o_audio_icon,
             long_steps: o_long_steps,
             display_kind: _,
@@ -1080,6 +1086,7 @@ impl Key {
             && state_display == o_state_display
             && plugin_state == o_plugin_state
             && anim == o_anim
+            && switch_direction_up == o_switch_direction_up
             && audio_icon == o_audio_icon
             && long_steps == o_long_steps
     }

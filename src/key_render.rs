@@ -512,7 +512,11 @@ fn jpeg_with_overlay_frame(
         && crate::assets::animated::installed_root()
             .is_ok_and(|root| std::path::Path::new(&k.image).starts_with(root));
     if k.display_kind.is_none() && (k.image.is_empty() || generated_audio) {
-        if let Some(sign) = step_badge(&k.steps) {
+        let sign = k
+            .switch_direction_up
+            .map(|up| if up { '+' } else { '−' })
+            .or_else(|| step_badge(&k.steps));
+        if let Some(sign) = sign {
             draw_step_badge(&mut image, sign);
         }
     }

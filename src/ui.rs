@@ -394,6 +394,7 @@ pub struct App {
     /// Physical edges survive a page apply; a release must not trigger the new page.
     physical_down: [bool; 32],
     app_holds: HashMap<usize, crate::volume_hold::Active>,
+    switch_presses: HashMap<usize, Instant>,
     hold_events: Sender<Event>,
     had_focus: bool,
     /// Only release a plugin gesture to the same visible binding and applied generation.
@@ -870,6 +871,7 @@ impl App {
             run_keys: Vec::new(),
             physical_down: [false; 32],
             app_holds: HashMap::new(),
+            switch_presses: HashMap::new(),
             hold_events,
             had_focus: false,
             plugin_presses: std::array::from_fn(|_| None),
@@ -2111,6 +2113,7 @@ impl App {
         self.execute_key(key, dry, !dry, &c);
     }
     fn cancel_app_holds(&mut self) {
+        self.switch_presses.clear();
         for (_, hold) in self.app_holds.drain() {
             hold.cancel();
         }
@@ -2284,6 +2287,11 @@ impl App {
                     step: 1,
                     ..
                 }] => crate::volume_hold::repeat_direction(action, true).map(|direction| {
+                    let direction = match c.keys()[index].switch_direction_up {
+                        Some(true) => crate::volume_hold::Direction::Up,
+                        Some(false) => crate::volume_hold::Direction::Down,
+                        None => direction,
+                    };
                     crate::volume_hold::start_app_with_key(
                         target.clone(),
                         *include_children,
@@ -2304,6 +2312,11 @@ impl App {
                     step: 1,
                     ..
                 }] => crate::volume_hold::repeat_direction(action, true).map(|direction| {
+                    let direction = match c.keys()[index].switch_direction_up {
+                        Some(true) => crate::volume_hold::Direction::Up,
+                        Some(false) => crate::volume_hold::Direction::Down,
+                        None => direction,
+                    };
                     crate::volume_hold::start_device_with_key(
                         device.clone(),
                         *input,
@@ -3270,6 +3283,18 @@ impl App {
                                     }
                                 }
                             }
+                            if self.applied.keys()[index].switch_direction_up.is_some()
+                                && self.applied.keys()[index].plugin.is_none()
+                                && self.applied.keys()[index].long_steps.is_empty()
+                                && self.applied.keys()[index].repeat == 1
+                                && matches!(self.applied.keys()[index].steps.as_slice(),
+                                    [Step::AppVolume { action, hold_accelerate: true, step: 1, .. }
+                                    | Step::DeviceVolume { action, hold_accelerate: true, step: 1, .. }]
+                                    if action == "up" || action == "down")
+                            {
+                                self.switch_presses.insert(index, at);
+                                continue;
+                            }
                             let has_long = !self.applied.keys()[index].long_steps.is_empty();
                             if self.long_press.press(index, at, has_long) {
                                 self.execute_physical(index, false);
@@ -3293,6 +3318,37 @@ impl App {
                     {
                         self.plugin_presses[index] = None;
                         self.long_press.clear();
+                        continue;
+                    }
+                    if let Some(pressed) = self.switch_presses.remove(&index) {
+                        if self.gate.decision() == Decision::Execute
+                            && index < self.applied.keys().len()
+                        {
+                            match crate::volume_hold::switch_release(
+                                at.saturating_duration_since(pressed),
+                            ) {
+                                crate::volume_hold::SwitchRelease::Reverse => {
+                                    if let Some(up) = self
+                                        .config
+                                        .keys_mut()
+                                        .get_mut(index)
+                                        .and_then(|key| key.switch_direction_up.as_mut())
+                                    {
+                                        *up = !*up;
+                                        self.applied.keys_mut()[index].switch_direction_up =
+                                            Some(*up);
+                                        self.send_applied_face(index);
+                                        self.save();
+                                    }
+                                }
+                                crate::volume_hold::SwitchRelease::Adjust => {
+                                    self.execute_physical(index, false);
+                                    if let Some(hold) = self.app_holds.remove(&index) {
+                                        hold.release();
+                                    }
+                                }
+                            }
+                        }
                         continue;
                     }
                     if let Some(hold) = self.app_holds.remove(&index) {
@@ -6009,6 +6065,32 @@ impl App {
                                     };
                                     if clear { key.plugin_state = None; }
                                 }
+                            }
+                        }
+                    }
+                    if !long_editor {
+                        let relative_audio = matches!(key.steps.as_slice(),
+                            [Step::AppVolume { action, .. } | Step::DeviceVolume { action, .. }]
+                            if action == "up" || action == "down");
+                        if relative_audio && key.plugin.is_none() && key.long_steps.is_empty() && key.repeat == 1 {
+                            let mut enabled = key.switch_direction_up.is_some();
+                            if theme::checkbox(ui, &mut enabled, tr("Touche unique : appui court inverse le sens, maintien ajuste")) .changed() {
+                                key.switch_direction_up = if enabled {
+                                    let up = matches!(key.steps.first(),
+                                        Some(Step::AppVolume { action, .. } | Step::DeviceVolume { action, .. }) if action == "up");
+                                    Some(up)
+                                } else { None };
+                                if enabled {
+                                    match &mut key.steps[0] {
+                                        Step::AppVolume { hold_accelerate, step, .. }
+                                        | Step::DeviceVolume { hold_accelerate, step, .. } => {
+                                            *hold_accelerate = true;
+                                            *step = 1;
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                                changed = true;
                             }
                         }
                     }
@@ -9092,6 +9174,18 @@ impl App {
     fn tick_phase2(&mut self, timer: &mut crate::frame_stats::StepTimer) {
         self.poll_folder_overlay();
         self.events();
+        let ready: Vec<_> = self
+            .switch_presses
+            .iter()
+            .filter(|(index, at)| {
+                self.physical_down[**index] && at.elapsed() >= crate::volume_hold::SWITCH_THRESHOLD
+            })
+            .map(|(&index, _)| index)
+            .collect();
+        for index in ready {
+            self.switch_presses.remove(&index);
+            self.execute_physical(index, false);
+        }
         self.plugin_events();
         self.plugin_automation_tick();
         self.poll_folder_overlay();

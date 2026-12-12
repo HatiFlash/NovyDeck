@@ -13,6 +13,22 @@ use std::{
 use crate::Event;
 
 const START: Duration = Duration::from_millis(400);
+/// In single-key mode, releasing before this threshold changes direction only.
+pub const SWITCH_THRESHOLD: Duration = Duration::from_millis(300);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SwitchRelease {
+    Reverse,
+    Adjust,
+}
+
+pub fn switch_release(elapsed: Duration) -> SwitchRelease {
+    if elapsed < SWITCH_THRESHOLD {
+        SwitchRelease::Reverse
+    } else {
+        SwitchRelease::Adjust
+    }
+}
 const SLOW: Duration = Duration::from_millis(180);
 const FAST: Duration = Duration::from_millis(60);
 const ACCELERATE: Duration = Duration::from_millis(1500);
