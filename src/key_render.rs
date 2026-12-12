@@ -392,13 +392,24 @@ mod single_key_badge_tests {
     }
 }
 
+/// The full square (including opaque executable-icon backgrounds) must fit inside
+/// the gauge's inner radius, not merely inside its outer bounding square.
+fn app_icon_box(size: u32) -> (u32, u32) {
+    let s = size as f32;
+    let inner_radius = s * 0.32 - (s * 0.07).max(3.0) / 2.0;
+    let margin = (s * 0.04).max(3.0);
+    let side = ((inner_radius - margin) * std::f32::consts::SQRT_2)
+        .floor()
+        .max(1.0) as u32;
+    (side, (size - side) / 2)
+}
+
 /// Compose a decoded executable icon beneath the existing direction badge.
 /// The same pixels are used by both LCD sizes; resizing always starts from the original icon.
 fn draw_app_icon(image: &mut RgbImage, icon: &image::RgbaImage) {
     let size = image.width();
-    let side = size * 2 / 3;
+    let (side, offset) = app_icon_box(size);
     let scaled = image::imageops::resize(icon, side, side, image::imageops::FilterType::Lanczos3);
-    let offset = (size - side) / 2;
     for (x, y, source) in scaled.enumerate_pixels() {
         let target = image.get_pixel_mut(x + offset, y + offset);
         let alpha = source[3] as u32;
@@ -414,6 +425,29 @@ fn draw_app_icon(image: &mut RgbImage, icon: &image::RgbaImage) {
 mod app_icon_composition_tests {
     use super::*;
 
+    #[test]
+    fn opaque_executable_icon_box_cannot_reach_ring_at_either_lcd_size() {
+        for size in [85, 126] {
+            let (side, offset) = app_icon_box(size);
+            let inner = size as f32 * 0.32 - (size as f32 * 0.07).max(3.0) / 2.0;
+            let center = size as f32 / 2.0;
+            for x in offset..offset + side {
+                for y in offset..offset + side {
+                    let dx = x as f32 + 0.5 - center;
+                    let dy = y as f32 + 0.5 - center;
+                    assert!(
+                        (dx * dx + dy * dy).sqrt() < inner - 2.0,
+                        "icon overlaps the gauge at {size}px: ({x}, {y})"
+                    );
+                }
+            }
+            let mut face = RgbImage::from_pixel(size, size, Rgb([10, 20, 30]));
+            let icon = image::RgbaImage::from_pixel(256, 256, image::Rgba([250, 80, 40, 255]));
+            draw_app_icon(&mut face, &icon);
+            assert_eq!(face.get_pixel(size / 2, size / 2).0, [250, 80, 40]);
+            assert_eq!(face.get_pixel(offset - 1, offset - 1).0, [10, 20, 30]);
+        }
+    }
     #[test]
     fn executable_artwork_composes_alpha_at_both_device_sizes() {
         for size in [85, 126] {
