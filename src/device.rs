@@ -111,6 +111,27 @@ fn initialization_images(images: Vec<Vec<u8>>, pop: bool) -> Result<Vec<Vec<u8>>
         .collect()
 }
 
+#[cfg(test)]
+#[test]
+fn pop_initialization_never_uploads_final_faces_and_static_path_is_unchanged() {
+    let face = image::RgbImage::from_pixel(32, 32, image::Rgb([234, 123, 45]));
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+        .encode(face.as_raw(), 32, 32, image::ExtendedColorType::Rgb8)
+        .unwrap();
+    let originals = vec![jpeg.clone(), jpeg.clone()];
+    assert_eq!(
+        initialization_images(originals.clone(), false).unwrap(),
+        originals
+    );
+    let blank = crate::page_anim::initial_frame(32, 32).unwrap();
+    assert_ne!(blank, jpeg);
+    assert_eq!(
+        initialization_images(originals, true).unwrap(),
+        vec![blank; 2]
+    );
+}
+
 fn worker(
     rx: Receiver<Command>,
     tx: Sender<Event>,

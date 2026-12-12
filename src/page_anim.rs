@@ -14,7 +14,7 @@ pub type Change = (usize, Vec<u8>, Vec<u8>);
 const PAGE_DURATION: Duration = Duration::from_millis(480);
 
 /// Leave enough samples for a visible 0 -> overshoot -> 1 pop at legacy frame rates.
-/// The 12 fps preference takes about 670 ms rather than skipping the opening frames.
+/// The 12 fps preference takes about 583 ms rather than skipping the opening frames.
 pub fn pop_steps(fps: u8) -> usize {
     page_steps(fps).max(8)
 }
@@ -276,6 +276,56 @@ pub fn spawn_grid(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn navigation_pop_starts_at_zero_and_finishes_with_exact_bytes_at_all_frame_rates() {
+        let face = image::RgbImage::from_pixel(32, 32, image::Rgb([200, 80, 20]));
+        let mut final_jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut final_jpeg)
+            .encode(face.as_raw(), 32, 32, image::ExtendedColorType::Rgb8)
+            .unwrap();
+        assert!(first_pop_scale().abs() < 0.001);
+        assert!((page_scale(1.0) - 1.0).abs() < 0.001);
+        for fps in [12, 30, 60] {
+            let steps = pop_steps(fps);
+            assert!(steps >= 8);
+            assert!(pop_duration(steps, fps) >= PAGE_DURATION);
+            let (device, commands) = std::sync::mpsc::channel();
+            let (acks, rx) = std::sync::mpsc::channel();
+            spawn_grid(
+                7,
+                Arc::new(AtomicU64::new(7)),
+                vec![(0, final_jpeg.clone(), final_jpeg.clone())],
+                Effect::NavNext,
+                steps,
+                fps,
+                5,
+                device,
+                rx,
+            );
+            let blank = initial_frame(32, 32).unwrap();
+            let mut first = true;
+            loop {
+                match commands.recv_timeout(Duration::from_secs(3)).unwrap() {
+                    Command::PageBatch(7, frame, images) => {
+                        if first {
+                            assert_eq!(frame, 1);
+                            assert_eq!(images, vec![(0, blank.clone())]);
+                            assert_ne!(images[0].1, final_jpeg);
+                            first = false;
+                        }
+                        if frame == steps {
+                            assert_eq!(images, vec![(0, final_jpeg.clone())]);
+                            acks.send(frame).unwrap();
+                            break;
+                        }
+                        acks.send(frame).unwrap();
+                    }
+                    _ => panic!("unexpected command during navigation pop"),
+                }
+            }
+        }
+    }
 
     #[test]
     fn page_step_counts_for_480_ms() {
