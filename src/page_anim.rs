@@ -11,11 +11,18 @@ use crate::key_anim::Effect;
 
 pub type Change = (usize, Vec<u8>, Vec<u8>);
 
+const PAGE_DURATION: Duration = Duration::from_millis(480);
+
+/// One batch per scheduled frame; the final frame always contains the original JPEG bytes.
+pub fn page_steps(fps: u8) -> usize {
+    ((u64::from(fps.clamp(1, 60)) * PAGE_DURATION.as_millis() as u64 + 999) / 1000).max(2) as usize
+}
+
 /// Start in the top-left corner, 25 ms later per diagonal; finish together.
 fn pop_progress(index: usize, cols: usize, frame: usize, steps: usize) -> f32 {
     let delay = 25 * (index % cols + index / cols);
-    let total = 60 * steps.saturating_sub(1);
-    let elapsed = 60 * frame.saturating_sub(1);
+    let total = PAGE_DURATION.as_millis() as usize;
+    let elapsed = total * frame.saturating_sub(1) / steps.saturating_sub(1).max(1);
     (elapsed.saturating_sub(delay) as f32 / total.saturating_sub(delay).max(1) as f32)
         .clamp(0.0, 1.0)
 }
@@ -30,7 +37,7 @@ fn next_frame(
     if !ack {
         return steps; // Safety timeout: never leave a partial transition on the deck.
     }
-    let elapsed_frames = (elapsed.as_millis() / interval.as_millis().max(1)) as usize;
+    let elapsed_frames = (elapsed.as_nanos() / interval.as_nanos().max(1)) as usize;
     frame
         .saturating_add(1)
         .max(elapsed_frames.saturating_add(1))
@@ -66,11 +73,11 @@ pub fn spawn_grid(
     ack: Receiver<usize>,
 ) {
     std::thread::spawn(move || {
-        let started = Instant::now();
+        // Derive the frame to send from elapsed wall time (including rendering + HID ack).
         let interval = if cols > 0 && steps > 1 {
-            Duration::from_millis(60)
+            PAGE_DURATION / (steps - 1) as u32
         } else {
-            Duration::from_millis(1000 / u64::from(fps.max(1)))
+            Duration::from_micros(1_000_000 / u64::from(fps.max(1)))
         };
         let decoded: Vec<_> = if cols > 0 && steps > 1 {
             changes
@@ -80,33 +87,63 @@ pub fn spawn_grid(
         } else {
             Vec::new()
         };
+        // Pre-encode on the producer thread before starting the transition clock.
+        // The last batch carries the exact destination bytes, without recompression.
+        let cached: Vec<Vec<(usize, Vec<u8>)>> = if cols > 0 && steps > 1 {
+            (1..=steps)
+                .map(|frame| {
+                    changes
+                        .iter()
+                        .enumerate()
+                        .map(|(ordinal, (index, _, target))| {
+                            let jpeg = if frame == steps {
+                                target.clone()
+                            } else {
+                                decoded[ordinal]
+                                    .as_ref()
+                                    .ok()
+                                    .and_then(|face| {
+                                        crate::key_render::pop_frame(
+                                            face,
+                                            pop_progress(*index, cols, frame, steps),
+                                        )
+                                        .ok()
+                                    })
+                                    .unwrap_or_else(|| target.clone())
+                            };
+                            (*index, jpeg)
+                        })
+                        .collect()
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let started = Instant::now();
         let mut frame = 1;
         let mut sent = 0;
+        let mut batches = 0;
         let mut acks = 0;
         let mut outcome = "fin_normale";
         while frame <= steps && current.load(Ordering::Acquire) == generation {
-            let images = changes
-                .iter()
-                .enumerate()
-                .map(|(ordinal, (index, from, target))| {
-                    let jpeg = if frame == steps {
-                        target.clone()
-                    } else if cols > 0 {
-                        let progress = pop_progress(*index, cols, frame, steps);
-                        decoded[ordinal]
-                            .as_ref()
-                            .ok()
-                            .and_then(|face| crate::key_render::pop_frame(face, progress).ok())
-                            .unwrap_or_else(|| target.clone())
-                    } else {
-                        let p =
-                            crate::key_anim::Easing::EaseInOut.sample(frame as f32 / steps as f32);
-                        crate::key_render::transition_frame(from, target, effect, p)
-                            .unwrap_or_else(|_| target.clone())
-                    };
-                    (*index, jpeg)
-                })
-                .collect();
+            let images = if cols > 0 && steps > 1 {
+                cached[frame - 1].clone()
+            } else {
+                changes
+                    .iter()
+                    .map(|(index, from, target)| {
+                        let jpeg = if frame == steps {
+                            target.clone()
+                        } else {
+                            let p = crate::key_anim::Easing::EaseInOut
+                                .sample(frame as f32 / steps as f32);
+                            crate::key_render::transition_frame(from, target, effect, p)
+                                .unwrap_or_else(|_| target.clone())
+                        };
+                        (*index, jpeg)
+                    })
+                    .collect()
+            };
             if current.load(Ordering::Acquire) != generation
                 || device
                     .send(Command::PageBatch(generation, frame, images))
@@ -115,7 +152,15 @@ pub fn spawn_grid(
                 return;
             }
             sent += changes.len();
+            batches += 1;
             if frame == steps {
+                if cols > 0 {
+                    if ack.recv_timeout(Duration::from_millis(500)).ok() == Some(frame) {
+                        acks += 1;
+                    } else {
+                        outcome = "repli_500_ms";
+                    }
+                }
                 break;
             }
             let acknowledged = ack.recv_timeout(Duration::from_millis(500)).ok() == Some(frame);
@@ -137,7 +182,14 @@ pub fn spawn_grid(
         }
         if cols > 0 {
             let _ = device.send(Command::PageTransitionSummary(
-                generation, sent, acks, outcome,
+                generation,
+                sent,
+                acks,
+                outcome,
+                fps,
+                steps,
+                batches,
+                started.elapsed().as_millis(),
             ));
         }
     });
