@@ -469,6 +469,7 @@ pub struct App {
     boot_finished: Vec<bool>,
     anim_levels: std::collections::HashMap<String, f32>,
     volume_levels: HashMap<String, (f32, Option<bool>)>,
+    app_icon_generation: u64,
     volume_changed_since_apply: HashSet<String>,
     face_frames: std::cell::RefCell<HashMap<String, (Vec<u8>, Instant)>>,
     face_titles: std::cell::RefCell<HashMap<String, String>>,
@@ -938,6 +939,7 @@ impl App {
             boot_finished: vec![false; 15],
             anim_levels: std::collections::HashMap::new(),
             volume_levels: HashMap::new(),
+            app_icon_generation: 0,
             volume_changed_since_apply: HashSet::new(),
             face_frames: std::cell::RefCell::new(HashMap::new()),
             face_titles: std::cell::RefCell::new(HashMap::new()),
@@ -1248,6 +1250,36 @@ impl App {
                     }
                 }
             }
+        }
+        if let [Step::AppVolume {
+            target,
+            include_children,
+            ..
+        }] = key.steps.as_slice()
+        {
+            if key.audio_icon.as_ref().is_some_and(|icon| {
+                matches!(
+                    icon.variant.as_str(),
+                    "app-generic-ring" | "app-generic-bar"
+                )
+            }) && (key.image.is_empty()
+                || crate::assets::animated::installed_root()
+                    .is_ok_and(|root| std::path::Path::new(&key.image).starts_with(root)))
+            {
+                key.runtime_app_icon = crate::app_icon::get(target, *include_children);
+            }
+        }
+        if key
+            .state_display
+            .as_ref()
+            .is_some_and(|display| display.toggle)
+        {
+            key.runtime_animated_on = self
+                .state_values
+                .get(index)
+                .copied()
+                .flatten()
+                .unwrap_or(false);
         }
         key
     }
@@ -2465,6 +2497,7 @@ impl App {
             self.plugin_state_triggers
                 .manual_press(&c.profiles[c.active].name, &c.page, index);
             self.toggle_key_face(index);
+            self.send_default_icon_press(index);
         }
         let mut key = c.keys()[index].clone();
         key.runtime_id = Some(crate::engine::identity(
@@ -8217,6 +8250,19 @@ fn run_tick(state: &std::sync::Mutex<App>) {
     let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
     {
         let mut app = lock();
+        let generation = crate::app_icon::generation();
+        if app.app_icon_generation != generation {
+            app.app_icon_generation = generation;
+            for index in 0..app.device_keys().min(app.applied.keys().len()) {
+                if app.applied.keys()[index]
+                    .steps
+                    .iter()
+                    .any(|step| matches!(step, Step::AppVolume { .. }))
+                {
+                    app.send_state_face(index);
+                }
+            }
+        }
         let mut timer = crate::frame_stats::StepTimer::new();
         app.tick_phase1(&mut timer);
         timer.finish();
@@ -8428,6 +8474,50 @@ impl App {
             value,
             reduce_motion: self.preferences.reduce_motion,
             effect: Some((effect, rest)),
+            fade_from: None,
+        });
+    }
+    fn send_default_icon_press(&self, index: usize) {
+        if !self.applied.d6_animations
+            || self.preferences.reduce_motion
+            || !self.wanted
+            || !self.gate.connected
+            || self.gate.dirty
+            || self.pending.is_some()
+            || self.sleep.sleeping
+            || self.folder_overlay.is_some()
+        {
+            return;
+        }
+        let Some((mut key, rest)) = self.rendered_face(index) else {
+            return;
+        };
+        let Some(icon) = crate::key_icons::animated_default(&key) else {
+            return;
+        };
+        // A state toggle was applied before this call: the GIF starts at the old face.
+        let was_on = key
+            .state_display
+            .as_ref()
+            .is_some_and(|display| display.toggle)
+            && !key.runtime_animated_on;
+        let Some(gif) = icon
+            .transition(
+                was_on,
+                self.applied.d6_animations && !self.preferences.reduce_motion,
+            )
+            .and_then(|file| icon.path(file))
+        else {
+            return;
+        };
+        key.image = gif.to_string_lossy().into_owned();
+        let _ = self.key_anim.send(crate::key_anim::Request {
+            id: self.face_id(index),
+            key,
+            size: self.applied.image_size,
+            value: 0.0,
+            reduce_motion: false,
+            effect: Some((crate::key_anim::Effect::AudioGif, rest)),
             fade_from: None,
         });
     }

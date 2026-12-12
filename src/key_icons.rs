@@ -20,6 +20,157 @@ pub fn for_key(key: &Key) -> Option<Ico> {
     Some(crate::iconset::for_steps(&key.steps))
 }
 
+/// Catalog-relative assets for an automatic face. `on` is only used when the
+/// existing state display reports a real second state; other actions play a
+/// one-shot press transition and return to their initial resting frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AnimatedDefault {
+    pub icon: &'static str,
+    pub rest: &'static str,
+    pub press: &'static str,
+    pub on_rest: Option<&'static str>,
+    pub on_press: Option<&'static str>,
+}
+
+/// Explicit action → catalog mapping. No guessed state for external applications.
+pub fn animated_default(key: &Key) -> Option<AnimatedDefault> {
+    use crate::model::Step;
+    if for_key(key).is_none() || key.audio_icon.is_some() || key.plugin.is_some() {
+        return None;
+    }
+    let (icon, rest, press, on_rest, on_press) = match key.steps.as_slice() {
+        [Step::Media { command }] => match command.as_str() {
+            "play_pause" => (
+                "media/play-pause",
+                "rest-lecture.png",
+                "to-pause.gif",
+                Some("rest-pause.png"),
+                Some("to-play.gif"),
+            ),
+            "next" => ("media/next", "rest-actif.png", "skip.gif", None, None),
+            "previous" => ("media/previous", "rest-actif.png", "skip.gif", None, None),
+            "mute" => (
+                "media/mic",
+                "rest-actif.png",
+                "mute.gif",
+                Some("rest-muet.png"),
+                Some("unmute.gif"),
+            ),
+            _ => return None,
+        },
+        [Step::ObsRecord { .. }] => (
+            "media/obs-rec",
+            "rest-arret.png",
+            "start.gif",
+            Some("rest-enregistrement.png"),
+            Some("stop.gif"),
+        ),
+        [Step::ObsStream { .. }] => (
+            "media/obs-live",
+            "rest-hors-ligne.png",
+            "go-live.gif",
+            Some("rest-en-direct.png"),
+            Some("end-live.gif"),
+        ),
+        [Step::ObsVirtualCam { .. }] => (
+            "media/obs-vcam",
+            "rest-arretee.png",
+            "start.gif",
+            Some("rest-active.png"),
+            Some("stop.gif"),
+        ),
+        [Step::ObsReplay { .. }] => (
+            "media/obs-replay",
+            "rest-actif.png",
+            "saved.gif",
+            Some("rest-inactif.png"),
+            Some("enable.gif"),
+        ),
+        [Step::ObsMute { .. }] => (
+            "media/mic",
+            "rest-actif.png",
+            "mute.gif",
+            Some("rest-muet.png"),
+            Some("unmute.gif"),
+        ),
+        [Step::ObsSourceVisibility { .. }] => (
+            "media/obs-source",
+            "rest-visible.png",
+            "hide.gif",
+            Some("rest-masquee.png"),
+            Some("show.gif"),
+        ),
+        [Step::Notify { .. }] => ("comms/bell", "rest-repos.png", "sonner.gif", None, None),
+        [Step::Folder { .. }] => (
+            "system/folder",
+            "rest-ferme.png",
+            "open.gif",
+            Some("rest-ouvert.png"),
+            Some("close.gif"),
+        ),
+        [Step::Launch { .. }] => ("system/launch", "rest-repos.png", "launch.gif", None, None),
+        [Step::Url { .. }] => (
+            "system/browser",
+            "rest-repos.png",
+            "navigate.gif",
+            None,
+            None,
+        ),
+        [Step::Clipboard { .. }] => (
+            "system/clipboard",
+            "rest-repos.png",
+            "copied.gif",
+            None,
+            None,
+        ),
+        [Step::D6Sleep] => ("system/sleep", "rest-eveille.png", "sleep.gif", None, None),
+        [Step::D6Brightness { mode, .. }] if mode == "down" => (
+            "system/brightness",
+            "rest-haute.png",
+            "down.gif",
+            None,
+            None,
+        ),
+        [Step::D6Brightness { .. }] => {
+            ("system/brightness", "rest-basse.png", "up.gif", None, None)
+        }
+        _ => return None,
+    };
+    Some(AnimatedDefault {
+        icon,
+        rest,
+        press,
+        on_rest,
+        on_press,
+    })
+}
+
+impl AnimatedDefault {
+    pub fn rest(self, on: bool) -> &'static str {
+        if on {
+            self.on_rest.unwrap_or(self.rest)
+        } else {
+            self.rest
+        }
+    }
+    pub fn press(self, on: bool) -> &'static str {
+        if on {
+            self.on_press.unwrap_or(self.press)
+        } else {
+            self.press
+        }
+    }
+    /// A reduced-motion face always stays at its resting PNG.
+    pub fn transition(self, was_on: bool, animations_enabled: bool) -> Option<&'static str> {
+        animations_enabled.then(|| self.press(was_on))
+    }
+    pub fn path(self, file: &str) -> Option<std::path::PathBuf> {
+        let root = crate::assets::animated::installed_root().ok()?;
+        let path = root.join(self.icon).join(file);
+        path.is_file().then_some(path)
+    }
+}
+
 /// Couleur de catégorie (pastille) et couleurs IconPark adaptées à un petit écran sombre.
 pub fn palette(family: Family) -> ([u8; 3], [[u8; 3]; 4]) {
     let (fill, inner): ([u8; 3], [u8; 3]) = match family {
@@ -150,6 +301,10 @@ pub fn layout(size: u32, scale: u8, has_label: bool) -> ((f32, f32), u32) {
         ((s * 0.5, s * 0.5), (s * 0.48 * factor).round() as u32)
     }
 }
+
+#[cfg(test)]
+#[path = "key_icons_default_tests.rs"]
+mod animated_default_tests;
 
 #[cfg(test)]
 mod tests {
