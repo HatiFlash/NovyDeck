@@ -459,7 +459,8 @@ fn worker(
             }
             if failed.is_none() {
                 let mut data = [0u8; 2048];
-                match d.hid.read_timeout(&mut data, 2) {
+                let read_timeout_ms = if config.animation_fps > 15 { 2 } else { 30 };
+                match d.hid.read_timeout(&mut data, read_timeout_ms) {
                     Ok(n) if n > 0 => {
                         if let Some(r) = &d.report {
                             if d.inputs.get() < 20 {
