@@ -127,6 +127,23 @@ pub fn spawn(
     );
 }
 
+/// If rendering fails, send all destination faces in one acknowledged HID batch.
+fn send_final_on_error(
+    generation: u64,
+    current: &AtomicU64,
+    changes: &[Change],
+    steps: usize,
+    device: &Sender<Command>,
+) {
+    if current.load(Ordering::Acquire) == generation {
+        let images = changes
+            .iter()
+            .map(|(index, _, target)| (*index, target.clone()))
+            .collect();
+        let _ = device.send(Command::PageBatch(generation, steps, images));
+    }
+}
+
 /// A nonzero column count selects the deck-wide pop (all rendering stays off the UI thread).
 #[allow(clippy::too_many_arguments)]
 pub fn spawn_grid(
@@ -173,8 +190,8 @@ pub fn spawn_grid(
                             .and_then(|reader| reader.into_dimensions().ok())
                             .and_then(|(w, h)| initial_frame(w, h).ok())
                         else {
-                            let _ = device.send(Command::PageAbort(generation));
-                            return; // Never flash the destination before a failed opening frame.
+                            send_final_on_error(generation, &current, &changes, steps, &device);
+                            return; // A failed opening frame must still restore all faces.
                         };
                         jpeg
                     } else {
@@ -188,8 +205,8 @@ pub fn spawn_grid(
                                 page_pop_frame(face, pop_progress(*index, cols, frame, steps)).ok()
                             })
                         else {
-                            let _ = device.send(Command::PageAbort(generation));
-                            return; // Failed interpolation must not expose the final face early.
+                            send_final_on_error(generation, &current, &changes, steps, &device);
+                            return; // Failed interpolation must restore the exact destination.
                         };
                         jpeg
                     };
@@ -276,6 +293,36 @@ pub fn spawn_grid(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decode_failure_sends_all_exact_final_faces() {
+        let changes = vec![(0, vec![1], vec![3, 4]), (2, vec![2], vec![9, 8, 7])];
+        let (device, commands) = std::sync::mpsc::channel();
+        let (_acks, rx) = std::sync::mpsc::channel();
+        spawn_grid(
+            7,
+            Arc::new(AtomicU64::new(7)),
+            changes,
+            Effect::NavNext,
+            8,
+            12,
+            3,
+            device,
+            rx,
+        );
+        assert!(matches!(
+            commands.recv_timeout(Duration::from_secs(2)),
+            Ok(Command::PageBatch(7, 8, images))
+                if images == vec![(0, vec![3, 4]), (2, vec![9, 8, 7])]
+        ));
+    }
+
+    #[test]
+    fn failed_render_does_not_send_stale_final_batch() {
+        let (device, commands) = std::sync::mpsc::channel();
+        send_final_on_error(7, &AtomicU64::new(8), &[(0, vec![1], vec![2])], 8, &device);
+        assert!(commands.try_recv().is_err());
+    }
 
     #[test]
     fn navigation_pop_starts_at_zero_and_finishes_with_exact_bytes_at_all_frame_rates() {
