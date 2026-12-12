@@ -1382,29 +1382,47 @@ impl App {
     }
     fn start_boot(&mut self) {
         if !self.gate.connected {
+            self.journal.event(
+                0.0,
+                "DEBUG Intro Convergence sautée : périphérique déconnecté",
+            );
             return;
         }
         let grid = self.grid();
-        let supported =
-            crate::boot_anim::supported(grid.cols, grid.rows, grid.keys, self.applied.image_size)
-                && self.applied.d6_animations
-                && self.gate.connected
-                && self.folder_overlay.is_none()
-                && !self.sleep.sleeping;
-        let start = crate::boot_anim::should_start(
+        let reason = crate::boot_anim::skip_reason(
             self.boot_used,
             self.preferences.boot_animation,
             self.preferences.reduce_motion,
-            supported,
+            grid.cols,
+            grid.rows,
+            grid.keys,
+            self.applied.image_size,
+            self.applied.d6_animations,
+            self.gate.connected,
+            self.folder_overlay.is_some(),
+            self.sleep.sleeping,
         );
         self.boot_used = true;
-        if !start {
+        if let Some(reason) = reason {
+            self.journal
+                .event(0.0, &format!("DEBUG Intro Convergence sautée : {reason}"));
             return;
         }
         let faces: Option<Vec<_>> = (0..15).map(|index| self.rendered_face(index)).collect();
         let Some(faces) = faces else {
+            self.journal.event(
+                0.0,
+                "DEBUG Intro Convergence sautée : rendu des faces impossible",
+            );
             return;
         };
+        self.journal.event(
+            0.0,
+            &format!(
+                "INFO Intro Convergence démarrée : {} px",
+                self.applied.image_size
+            ),
+        );
         self.boot_generation = self.boot_generation.wrapping_add(1);
         self.boot_ack.store(0, std::sync::atomic::Ordering::Release);
         self.boot_batch_frame = None;
@@ -1415,7 +1433,7 @@ impl App {
             let _ = self.key_anim.send(crate::key_anim::Request {
                 id: self.face_id(index),
                 key,
-                size: 85,
+                size: self.applied.image_size,
                 value: index as f32,
                 reduce_motion: false,
                 effect: Some((crate::key_anim::Effect::Boot, jpeg)),
@@ -1434,7 +1452,7 @@ impl App {
             let _ = self.key_anim.send(crate::key_anim::Request {
                 id: self.face_id(index),
                 key: Key::default(),
-                size: 85,
+                size: self.applied.image_size,
                 value: 0.0,
                 reduce_motion: false,
                 effect: Some((crate::key_anim::Effect::BootCancel, Vec::new())),
