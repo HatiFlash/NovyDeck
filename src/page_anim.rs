@@ -140,7 +140,12 @@ fn send_final_on_error(
             .iter()
             .map(|(index, _, target)| (*index, target.clone()))
             .collect();
-        let _ = device.send(Command::PageBatch(generation, steps, images));
+        if device
+            .send(Command::PageBatch(generation, steps, images))
+            .is_ok()
+        {
+            let _ = device.send(Command::PageAbort(generation));
+        }
     }
 }
 
@@ -322,6 +327,18 @@ mod tests {
         let (device, commands) = std::sync::mpsc::channel();
         send_final_on_error(7, &AtomicU64::new(8), &[(0, vec![1], vec![2])], 8, &device);
         assert!(commands.try_recv().is_err());
+    }
+
+    #[test]
+    fn failed_render_sends_abort_after_exact_final_batch() {
+        let changes = vec![(0, vec![1], vec![3, 4])];
+        let (device, commands) = std::sync::mpsc::channel();
+        send_final_on_error(7, &AtomicU64::new(7), &changes, 8, &device);
+        assert!(matches!(
+            commands.recv_timeout(Duration::from_secs(1)),
+            Ok(Command::PageBatch(7, 8, images)) if images == vec![(0, vec![3, 4])]
+        ));
+        assert!(matches!(commands.try_recv(), Ok(Command::PageAbort(7))));
     }
 
     #[test]

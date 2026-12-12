@@ -124,6 +124,57 @@ fn pop_timed_out(now: Instant, started: Option<Instant>, received_batch: bool) -
         && started.is_some_and(|at| now.saturating_duration_since(at) >= Duration::from_millis(500))
 }
 
+// A rendering thread can disappear after any frame; receiving one batch is not completion.
+fn pop_stalled(now: Instant, started: Option<Instant>, last_batch: Option<Instant>) -> bool {
+    if let Some(last) = last_batch {
+        started.is_some() && now.saturating_duration_since(last) >= Duration::from_millis(500)
+    } else {
+        pop_timed_out(now, started, false)
+    }
+}
+
+fn final_pop_batch(frame: usize, fps: u8, pop_pending: bool) -> bool {
+    pop_pending && frame == crate::page_anim::pop_steps(fps)
+}
+
+fn note_pop_batch(
+    frame: usize,
+    fps: u8,
+    now: Instant,
+    pop_init_at: &mut Option<Instant>,
+    pop_final_faces: &mut Option<Vec<(usize, Vec<u8>)>>,
+    last_pop_batch_at: &mut Option<Instant>,
+) {
+    if pop_init_at.is_some() {
+        *last_pop_batch_at = Some(now);
+        if final_pop_batch(frame, fps, true) {
+            *pop_init_at = None;
+            *pop_final_faces = None;
+            *last_pop_batch_at = None;
+        }
+    }
+}
+
+fn pop_recovery_due(
+    now: Instant,
+    started: Option<Instant>,
+    last_batch: Option<Instant>,
+    test_running: bool,
+    update: bool,
+) -> bool {
+    !test_running && !update && pop_stalled(now, started, last_batch)
+}
+
+fn reset_pop(
+    pop_init_at: &mut Option<Instant>,
+    pop_final_faces: &mut Option<Vec<(usize, Vec<u8>)>>,
+    last_pop_batch_at: &mut Option<Instant>,
+) {
+    *pop_init_at = None;
+    *pop_final_faces = None;
+    *last_pop_batch_at = None;
+}
+
 #[cfg(test)]
 #[test]
 fn orphaned_pop_releases_final_faces_after_500ms_without_batch() {
@@ -144,6 +195,87 @@ fn orphaned_pop_releases_final_faces_after_500ms_without_batch() {
         true
     ));
     assert!(!pop_timed_out(at + Duration::from_millis(501), None, false));
+}
+
+#[cfg(test)]
+#[test]
+fn render_failure_final_batch_unblocks_incremental_faces() {
+    let at = Instant::now();
+    let mut pending = Some(at);
+    let mut final_faces = Some(vec![(0, vec![7, 8])]);
+    let mut last_batch = None;
+    let steps = crate::page_anim::pop_steps(12);
+    note_pop_batch(
+        steps,
+        12,
+        at + Duration::from_millis(20),
+        &mut pending,
+        &mut final_faces,
+        &mut last_batch,
+    );
+    assert!(pending.is_none(), "KeyImage must no longer be blocked");
+    assert!(
+        final_faces.is_none(),
+        "the final batch already owns the faces"
+    );
+    assert!(last_batch.is_none());
+}
+
+#[cfg(test)]
+#[test]
+fn dead_producer_after_first_frame_restores_faces_and_unblocks_key_images() {
+    let at = Instant::now();
+    let mut pending = Some(at);
+    let originals = vec![(0, vec![7, 8]), (1, vec![4, 5])];
+    let mut final_faces = Some(originals.clone());
+    let mut last_batch = None;
+    let first = at + Duration::from_millis(50);
+    note_pop_batch(
+        1,
+        12,
+        first,
+        &mut pending,
+        &mut final_faces,
+        &mut last_batch,
+    );
+    assert!(pending.is_some());
+    assert!(!pop_recovery_due(
+        first + Duration::from_millis(499),
+        pending,
+        last_batch,
+        false,
+        false
+    ));
+    assert!(pop_recovery_due(
+        first + Duration::from_millis(500),
+        pending,
+        last_batch,
+        false,
+        false
+    ));
+    let restored = final_faces.take().unwrap();
+    pending = None;
+    assert_eq!(restored, originals);
+    assert!(pending.is_none(), "queued KeyImage is now eligible");
+}
+
+#[cfg(test)]
+#[test]
+fn test_and_update_never_restore_pop_faces() {
+    let at = Instant::now();
+    let expired = at + Duration::from_millis(501);
+    assert!(!pop_recovery_due(expired, Some(at), None, true, false));
+    assert!(!pop_recovery_due(expired, Some(at), None, false, true));
+    assert!(pop_recovery_due(expired, Some(at), None, false, false));
+    // TestStart clears the same pending state before any test images are uploaded.
+    let mut pending = Some(at);
+    let mut faces = Some(vec![(0, vec![9])]);
+    let mut last_batch = None;
+    reset_pop(&mut pending, &mut faces, &mut last_batch);
+    assert!(!pop_recovery_due(
+        expired, pending, last_batch, false, false
+    ));
+    assert!(faces.is_none());
 }
 
 fn initialization_images(images: Vec<Vec<u8>>, pop: bool) -> Result<Vec<Vec<u8>>> {
@@ -214,7 +346,7 @@ fn worker(
     let mut initialize_for_pop = false;
     let mut pop_init_at: Option<Instant> = None;
     let mut pop_final_faces: Option<Vec<(usize, Vec<u8>)>> = None;
-    let mut page_batch_seen = false;
+    let mut last_pop_batch_at: Option<Instant> = None;
     let mut first_pop_delay: Option<(u64, u128)> = None;
     let mut deck: Option<Deck> = None;
     let mut retry = Instant::now();
@@ -242,6 +374,11 @@ fn worker(
                     if let Some(d) = &deck {
                         test_running = true;
                         initialize_for_pop = false;
+                        reset_pop(
+                            &mut pop_init_at,
+                            &mut pop_final_faces,
+                            &mut last_pop_batch_at,
+                        );
                         test_brightness_at = None;
                         let result = (|| -> Result<()> {
                             let font = crate::key_render::font()?;
@@ -314,6 +451,7 @@ fn worker(
                 Ok(Command::Connect(c, r)) => {
                     initialize_for_pop = false;
                     pop_init_at = None;
+                    last_pop_batch_at = None;
                     first_pop_delay = None;
                     test_running = false;
                     config = c;
@@ -325,6 +463,7 @@ fn worker(
                 Ok(Command::Update(c, r)) => {
                     initialize_for_pop = false;
                     pop_init_at = None;
+                    last_pop_batch_at = None;
                     first_pop_delay = None;
                     config = c;
                     revision = r;
@@ -364,13 +503,20 @@ fn worker(
                     if generation == page_generation {
                         pop_init_at = None;
                         pop_final_faces = None;
+                        last_pop_batch_at = None;
                         first_pop_delay = None;
                     }
                 }
                 Ok(Command::PageBatch(generation, frame, images)) => {
                     if page_batch_matches(page_generation, generation, &images) {
-                        page_batch_seen = true;
-                        pop_final_faces = None;
+                        note_pop_batch(
+                            frame,
+                            config.animation_fps,
+                            Instant::now(),
+                            &mut pop_init_at,
+                            &mut pop_final_faces,
+                            &mut last_pop_batch_at,
+                        );
                         page_generation = generation;
                         page_batch = Some((generation, frame, images));
                     }
@@ -399,8 +545,14 @@ fn worker(
                             crate::page_anim::first_pop_scale()
                         ));
                     }
-                    pop_init_at = None;
-                    first_pop_delay = None;
+                    if generation == page_generation {
+                        reset_pop(
+                            &mut pop_init_at,
+                            &mut pop_final_faces,
+                            &mut last_pop_batch_at,
+                        );
+                        first_pop_delay = None;
+                    }
                 }
                 Ok(Command::Disconnect) => {
                     page_batch = None;
@@ -488,7 +640,7 @@ fn worker(
                     Ok((warnings, first_delay, final_faces)) => {
                         pop_init_at = first_delay.map(|_| Instant::now());
                         pop_final_faces = final_faces;
-                        page_batch_seen = false;
+                        last_pop_batch_at = None;
                         first_pop_delay =
                             first_delay.map(|delay| (page_generation.wrapping_add(1), delay));
                         // Old incremental frames belong to the previous HID image generation.
@@ -664,10 +816,20 @@ fn worker(
                 }
             }
             // An orphaned pop must not block incremental faces forever. Restore the
-            // exact final faces prepared by this apply if no page batch arrived.
-            if failed.is_none() && pop_timed_out(Instant::now(), pop_init_at, page_batch_seen) {
+            // exact final faces prepared by this apply if the producer stops mid-transition.
+            if failed.is_none()
+                && pop_recovery_due(
+                    Instant::now(),
+                    pop_init_at,
+                    last_pop_batch_at,
+                    test_running,
+                    update,
+                )
+            {
                 pop_init_at = None;
+                last_pop_batch_at = None;
                 first_pop_delay = None;
+                page_batch = None;
                 if let Some(faces) = pop_final_faces.take() {
                     if let Err(e) = upload_batch(d, faces) {
                         failed = Some(e.to_string());

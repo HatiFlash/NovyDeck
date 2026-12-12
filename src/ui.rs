@@ -3344,7 +3344,10 @@ impl App {
                         self.cancel_app_holds();
                         self.long_press.clear();
                         let mut nav_slide = None;
-                        let pop_requested = self.pending_pop_generation.take() == Some(revision);
+                        let pop_requested = self.pending_pop_generation == Some(revision);
+                        if pop_requested {
+                            self.pending_pop_generation = None;
+                        }
                         if let Some((r, c)) = self.pending.take() {
                             if r == revision {
                                 if self.applied.active != c.active
