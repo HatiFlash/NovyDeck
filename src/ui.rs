@@ -1416,8 +1416,8 @@ impl App {
             if crate::audio::single_switch(&source.steps).is_none() {
                 continue;
             }
-            let shown = crate::audio::present_key(source, &self.audio);
             let previous = &self.applied.keys()[index];
+            let shown = crate::audio::present_key_retaining(source, &self.audio, previous);
             if previous.image == shown.image
                 && previous.label == shown.label
                 && previous.display_kind == shown.display_kind
@@ -1998,10 +1998,27 @@ impl App {
                     .map(|page| (page.id.as_str(), &mut page.keys)),
             ) {
                 for (index, key) in keys.iter_mut().enumerate() {
-                    *key = crate::obs_monitor::present_key(
-                        &crate::audio::present_key(key, &self.audio),
-                        &self.obs_state,
-                    );
+                    let previous = self
+                        .applied
+                        .profiles
+                        .iter()
+                        .find(|p| p.name == profile_name)
+                        .and_then(|p| {
+                            if page_id.is_empty() {
+                                p.keys.get(index)
+                            } else {
+                                p.pages
+                                    .iter()
+                                    .find(|page| page.id == page_id)
+                                    .and_then(|page| page.keys.get(index))
+                            }
+                        });
+                    let audio_key = if let Some(previous) = previous {
+                        crate::audio::present_key_retaining(key, &self.audio, previous)
+                    } else {
+                        crate::audio::present_key(key, &self.audio)
+                    };
+                    *key = crate::obs_monitor::present_key(&audio_key, &self.obs_state);
                     if let Some(root) = &animated_root {
                         let state = self
                             .volume_levels
