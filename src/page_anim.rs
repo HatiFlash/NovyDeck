@@ -195,6 +195,43 @@ mod tests {
     }
 
     #[test]
+    fn folder_frames_wait_for_ack_before_sending_final_faces() {
+        let current = Arc::new(AtomicU64::new(1));
+        let (device, commands) = std::sync::mpsc::channel();
+        for (generation, from, to) in [(1, vec![1, 2], vec![3, 4]), (2, vec![3, 4], vec![1, 2])] {
+            current.store(generation, Ordering::Release);
+            let (ack_tx, ack_rx) = std::sync::mpsc::channel();
+            let changes = from
+                .iter()
+                .zip(to.iter())
+                .enumerate()
+                .map(|(index, (a, b))| (index, vec![*a], vec![*b]))
+                .collect();
+            spawn(
+                generation,
+                current.clone(),
+                changes,
+                Effect::NavNext,
+                2,
+                12,
+                device.clone(),
+                ack_rx,
+            );
+            assert!(matches!(
+                commands.recv_timeout(Duration::from_secs(2)),
+                Ok(Command::PageBatch(id, 1, images)) if id == generation && images.len() == 2
+            ));
+            assert!(commands.recv_timeout(Duration::from_millis(100)).is_err());
+            ack_tx.send(1).unwrap();
+            assert!(matches!(
+                commands.recv_timeout(Duration::from_secs(2)),
+                Ok(Command::PageBatch(id, 2, images))
+                    if id == generation && images == to.into_iter().enumerate().map(|(i, b)| (i, vec![b])).collect::<Vec<_>>()
+            ));
+        }
+    }
+
+    #[test]
     fn folder_open_during_page_transition_cancels_old_frames() {
         let current = Arc::new(AtomicU64::new(1));
         let (device, commands) = std::sync::mpsc::channel();

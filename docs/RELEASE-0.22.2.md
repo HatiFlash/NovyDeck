@@ -2,7 +2,7 @@
 
 ## English
 
-- **Smooth page transitions**: animation frames are sent to the deck as complete batches of key images.
+- **Smooth deck-wide transitions (pages and folders)**: animation frames are sent to the deck as complete batches of key images.
 
 ## Français
 
