@@ -146,6 +146,51 @@ mod tests {
     use super::*;
 
     #[test]
+    fn diagonal_pop_delay_on_five_by_three_and_three_by_two() {
+        for (cols, rows) in [(5, 3), (3, 2)] {
+            let first = pop_progress(0, cols, 3, 7);
+            let diagonal = pop_progress(cols + 1, cols, 3, 7);
+            let last = pop_progress(cols * rows - 1, cols, 3, 7);
+            assert!(first > diagonal && diagonal > last);
+            assert_eq!(pop_progress(0, cols, 1, 7), 0.0);
+            assert_eq!(pop_progress(cols * rows - 1, cols, 7, 7), 1.0);
+        }
+    }
+
+    #[test]
+    fn pop_final_batch_preserves_actual_faces_without_recompression() {
+        for size in [85, 126] {
+            let face = image::RgbImage::from_pixel(size, size, image::Rgb([170, 90, 30]));
+            let mut jpeg = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+                .encode(face.as_raw(), size, size, image::ExtendedColorType::Rgb8)
+                .unwrap();
+            let (device, commands) = std::sync::mpsc::channel();
+            let (acks, rx) = std::sync::mpsc::channel();
+            spawn_grid(
+                1,
+                Arc::new(AtomicU64::new(1)),
+                vec![(0, jpeg.clone(), jpeg.clone())],
+                Effect::NavNext,
+                2,
+                12,
+                3,
+                device,
+                rx,
+            );
+            assert!(matches!(
+                commands.recv_timeout(Duration::from_secs(2)).unwrap(),
+                Command::PageBatch(1, 1, _)
+            ));
+            acks.send(1).unwrap();
+            match commands.recv_timeout(Duration::from_secs(2)).unwrap() {
+                Command::PageBatch(1, 2, images) => assert_eq!(images, vec![(0, jpeg)]),
+                _ => panic!("final batch must preserve original JPEG bytes"),
+            }
+        }
+    }
+
+    #[test]
     fn complete_batch_and_real_final_faces() {
         let current = Arc::new(AtomicU64::new(1));
         let (device, commands) = std::sync::mpsc::channel();
