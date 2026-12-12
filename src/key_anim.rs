@@ -18,6 +18,9 @@ pub enum Effect {
     StateFade,
     AudioGif,
     AudioCancel,
+    Boot,
+    BootEnd,
+    BootCancel,
     NavNext,
     NavBack,
     TitleRoll,
@@ -248,7 +251,14 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                             .send(crate::Event::AnimFrame {
                                 key: id,
                                 jpeg,
-                                effect: state.request.effect.as_ref().map(|(effect, _)| *effect),
+                                effect: if state.request.effect.as_ref().map(|(effect, _)| *effect)
+                                    == Some(Effect::Boot)
+                                    && state.frames.is_empty()
+                                {
+                                    Some(Effect::BootEnd)
+                                } else {
+                                    state.request.effect.as_ref().map(|(effect, _)| *effect)
+                                },
                             })
                             .is_err()
                         {
@@ -282,6 +292,15 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                     Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
                 };
                 let now = std::time::Instant::now();
+                if request.effect.as_ref().map(|(effect, _)| *effect) == Some(Effect::BootCancel) {
+                    if active.get(&request.id).is_some_and(|state| {
+                        state.request.effect.as_ref().map(|(effect, _)| *effect)
+                            == Some(Effect::Boot)
+                    }) {
+                        active.remove(&request.id);
+                    }
+                    continue;
+                }
                 if request.effect.as_ref().map(|(effect, _)| *effect) == Some(Effect::AudioCancel) {
                     if active.get(&request.id).is_some_and(|state| {
                         state.request.effect.as_ref().map(|(effect, _)| *effect)
@@ -296,7 +315,28 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                     let mut interval = FRAME_INTERVAL;
                     let mut delay = std::time::Duration::ZERO;
                     let mut cycle = Vec::new();
-                    if is_ring_effect(*effect) {
+                    if *effect == Effect::Boot {
+                        if !request.reduce_motion {
+                            match crate::boot_anim::frames(rest, request.value as usize) {
+                                Ok(rendered) => {
+                                    interval = std::time::Duration::from_millis(
+                                        crate::boot_anim::INTERVAL_MS,
+                                    );
+                                    for frame in rendered {
+                                        frames.push_back((0.0, frame));
+                                    }
+                                }
+                                Err(error) => {
+                                    let _ = tx.send(crate::Event::Log(format!(
+                                        "Animation de démarrage : {error}"
+                                    )));
+                                    frames.push_back((0.0, rest.clone()));
+                                }
+                            }
+                        } else {
+                            frames.push_back((0.0, rest.clone()));
+                        }
+                    } else if is_ring_effect(*effect) {
                         let previous = active.get(&request.id).map(|state| {
                             (
                                 state.request.effect.as_ref().map(|(effect, _)| *effect),

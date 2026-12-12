@@ -455,6 +455,9 @@ pub struct App {
     last_key: Option<(usize, Instant)>,
     key_previews: key_preview::Cache,
     key_anim: Sender<crate::key_anim::Request>,
+    boot_used: bool,
+    boot_active: bool,
+    boot_finished: [bool; 15],
     anim_levels: std::collections::HashMap<String, f32>,
     volume_levels: HashMap<String, (f32, Option<bool>)>,
     volume_changed_since_apply: HashSet<String>,
@@ -911,6 +914,9 @@ impl App {
             last_key: None,
             key_previews: key_preview::Cache::default(),
             key_anim,
+            boot_used: false,
+            boot_active: false,
+            boot_finished: [false; 15],
             anim_levels: std::collections::HashMap::new(),
             volume_levels: HashMap::new(),
             volume_changed_since_apply: HashSet::new(),
@@ -1365,6 +1371,63 @@ impl App {
             index,
         )
     }
+    fn start_boot(&mut self) {
+        if !self.gate.connected {
+            return;
+        }
+        let grid = self.grid();
+        let supported =
+            crate::boot_anim::supported(grid.cols, grid.rows, grid.keys, self.applied.image_size)
+                && self.applied.d6_animations
+                && self.gate.connected
+                && self.folder_overlay.is_none()
+                && !self.sleep.sleeping;
+        let start = crate::boot_anim::should_start(
+            self.boot_used,
+            self.preferences.boot_animation,
+            self.preferences.reduce_motion,
+            supported,
+        );
+        self.boot_used = true;
+        if !start {
+            return;
+        }
+        let faces: Option<Vec<_>> = (0..15).map(|index| self.rendered_face(index)).collect();
+        let Some(faces) = faces else {
+            return;
+        };
+        self.boot_active = true;
+        self.boot_finished = [false; 15];
+        for (index, (key, jpeg)) in faces.into_iter().enumerate() {
+            let _ = self.key_anim.send(crate::key_anim::Request {
+                id: self.face_id(index),
+                key,
+                size: 85,
+                value: index as f32,
+                reduce_motion: false,
+                effect: Some((crate::key_anim::Effect::Boot, jpeg)),
+                fade_from: None,
+            });
+        }
+    }
+    fn cancel_boot(&mut self) {
+        if !self.boot_active {
+            return;
+        }
+        self.boot_active = false;
+        for index in 0..15 {
+            let _ = self.key_anim.send(crate::key_anim::Request {
+                id: self.face_id(index),
+                key: Key::default(),
+                size: 85,
+                value: 0.0,
+                reduce_motion: false,
+                effect: Some((crate::key_anim::Effect::BootCancel, Vec::new())),
+                fade_from: None,
+            });
+            self.send_applied_face(index);
+        }
+    }
     fn cancel_audio_gifs(&self) {
         for index in 0..self.device_keys().min(self.applied.keys().len()) {
             let _ = self.key_anim.send(crate::key_anim::Request {
@@ -1648,6 +1711,7 @@ impl App {
         }
     }
     fn upload(&mut self, connect: bool) {
+        self.cancel_boot();
         self.cancel_app_holds();
         self.long_press.clear();
         let revision = self.gate.request_apply();
@@ -2035,6 +2099,7 @@ impl App {
         self.folder_keys_down.fill(false);
         self.plugin_presses.fill(None);
         self.gate.disconnect();
+        self.cancel_boot();
         self.engine.stop();
     }
     fn pause_keys(&mut self) {
@@ -2149,6 +2214,9 @@ impl App {
                     level,
                     muted,
                 } => {
+                    if self.boot_active {
+                        self.cancel_boot();
+                    }
                     if !self.wanted
                         || !self.gate.connected
                         || self.gate.dirty
@@ -2278,6 +2346,33 @@ impl App {
                     }
                 }
                 Event::AnimFrame { key, jpeg, effect } => {
+                    if matches!(
+                        effect,
+                        Some(crate::key_anim::Effect::Boot | crate::key_anim::Effect::BootEnd)
+                    ) {
+                        if !self.boot_active
+                            || self.pending.is_some()
+                            || !self.gate.connected
+                            || self.sleep.sleeping
+                        {
+                            continue;
+                        }
+                        if let Some(index) = (0..15).find(|&index| self.face_id(index) == key) {
+                            if effect == Some(crate::key_anim::Effect::BootEnd) {
+                                self.boot_finished[index] = true;
+                                self.send_applied_face(index);
+                                if self.boot_finished.iter().all(|done| *done) {
+                                    self.boot_active = false;
+                                }
+                            } else if !self.boot_finished[index] {
+                                let _ = self.device.send(Command::KeyImage(index, jpeg));
+                            }
+                        }
+                        continue;
+                    }
+                    if self.boot_active {
+                        self.cancel_boot();
+                    }
                     if effect == Some(crate::key_anim::Effect::Confirm)
                         && self.preferences.reduce_motion
                     {
@@ -2748,6 +2843,7 @@ impl App {
                         if self.folder_overlay.is_some() {
                             self.draw_folder_overlay();
                         }
+                        self.start_boot();
                         self.log(trf(
                             "{device} synchronisé. Les touches suivent le mode affiché en haut.",
                             &[("device", &self.device_name())],
@@ -2764,6 +2860,7 @@ impl App {
                     if self.physical_down[index] {
                         continue;
                     }
+                    self.cancel_boot();
                     self.physical_down[index] = true;
                     self.plugin_presses[index] = None;
                     if self.folder_overlay.is_some() {
@@ -6963,6 +7060,8 @@ impl App {
                                     .changed() { self.save_preferences(); }
                                 if theme::checkbox(ui, &mut self.preferences.plugin_ok_animation, tr("Signal OK"))
                                     .on_hover_text(tr("Confirmation visuelle des plugins (signal OK)"))
+                                    .changed() { self.save_preferences(); }
+                                if theme::checkbox(ui, &mut self.preferences.boot_animation, tr("Animation de démarrage"))
                                     .changed() { self.save_preferences(); }
                             });
                             if theme_changed {
