@@ -1347,11 +1347,11 @@ impl App {
                 },
             )
             .collect();
-        let base = self
-            .volume_levels
-            .get(&self.face_id(index))
-            .map_or(50.0, |v| v.0);
-        let level = (base + sign * amount).clamp(0.0, 100.0);
+        let Some((base, _)) = self.volume_levels.get(&self.face_id(index)) else {
+            // Wait for the first volume reading instead of guessing a 50% baseline.
+            return;
+        };
+        let level = (*base + sign * amount).clamp(0.0, 100.0);
         for peer in peers {
             let id = self.face_id(peer);
             let muted = self.volume_levels.get(&id).and_then(|v| v.1);
@@ -2483,7 +2483,11 @@ impl App {
                 self.toggle_key_face(index);
                 match held {
                     Ok(hold) => {
-                        self.anticipate_step_face(index);
+                        // A hold can still fail after starting: wait for the volume probe
+                        // instead of storing an unconfirmed level.
+                        if self.applied.d6_animations {
+                            self.send_state_face(index);
+                        }
                         self.app_holds.insert(index, hold);
                     }
                     Err(error) => self.fail(format!("Volume progressif : {error}")),
