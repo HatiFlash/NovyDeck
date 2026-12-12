@@ -763,6 +763,14 @@ pub fn present_key_retaining(
     } else {
         &snapshot.output
     };
+    let previous_matches = |icon: &str| {
+        !icon.is_empty()
+            && if let Some(kind) = builtin_kind(icon) {
+                previous.image.is_empty() && previous.display_kind == Some(kind)
+            } else {
+                previous.image == icon
+            }
+    };
     if key
         .audio_icon
         .as_ref()
@@ -772,8 +780,7 @@ pub fn present_key_retaining(
         && active != second
         && previous.steps == key.steps
         && previous.audio_icon == key.audio_icon
-        && ((!first_icon.is_empty() && previous.image == *first_icon)
-            || (!second_icon.is_empty() && previous.image == *second_icon))
+        && (previous_matches(first_icon) || previous_matches(second_icon))
     {
         let mut shown = key.clone();
         shown.image = previous.image.clone();
@@ -1110,6 +1117,39 @@ pub(crate) mod tests {
             assert_eq!(retained.label, enceintes.label);
         }
     }
+    #[test]
+    fn builtin_switch_face_survives_unknown_default() {
+        let mut key = key();
+        if let Step::AudioSwitch {
+            first_icon,
+            second_icon,
+            ..
+        } = &mut key.steps[0]
+        {
+            *first_icon = "builtin:speakers".into();
+            *second_icon = "builtin:headphones".into();
+        }
+        key.audio_icon = Some(crate::model::AudioIcon {
+            variant: "switch".into(),
+            two_state: true,
+            ..Default::default()
+        });
+        let poll = |output: &str| Snapshot {
+            output: output.into(),
+            confirmed: true,
+            ..Default::default()
+        };
+        let first = present_key(&key, &poll("headset"));
+        let second = present_key(&key, &poll("speakers"));
+        assert_ne!(first.display_kind, second.display_kind);
+        for previous in [&first, &second] {
+            let retained = present_key_retaining(&key, &poll("hdmi"), previous);
+            assert_eq!(retained.image, previous.image);
+            assert_eq!(retained.display_kind, previous.display_kind);
+            assert_eq!(retained.label, previous.label);
+        }
+    }
+
     #[test]
     fn nested_single_switch_has_feedback_but_multiple_switches_are_not_guessed() {
         let mut k = key();
