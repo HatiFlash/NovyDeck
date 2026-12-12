@@ -135,9 +135,11 @@ pub fn spawn_grid(
         if current.load(Ordering::Acquire) != generation {
             return; // A newer transition owns the deck; never enqueue stale commands.
         }
-        let _ = device.send(Command::PageTransitionSummary(
-            generation, sent, acks, outcome,
-        ));
+        if cols > 0 {
+            let _ = device.send(Command::PageTransitionSummary(
+                generation, sent, acks, outcome,
+            ));
+        }
     });
 }
 
