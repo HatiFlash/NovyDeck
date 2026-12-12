@@ -230,6 +230,9 @@ fn worker(
                             .all(|(index, jpeg)| *index < 15 && jpeg.len() <= 100_000)
                     {
                         boot_batch = Some((generation, frame, images));
+                    } else {
+                        boot_batch = None;
+                        send_input(&tx, &ctx, Event::BootBatchFailed(generation));
                     }
                 }
                 Ok(Command::Disconnect) => {

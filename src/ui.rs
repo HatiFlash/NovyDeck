@@ -2366,6 +2366,28 @@ impl App {
                             .store(frame + 1, std::sync::atomic::Ordering::Release);
                     }
                 }
+                Event::BootBatchFailed(generation) if generation == self.boot_generation => {
+                    if self.boot_active {
+                        self.cancel_boot();
+                    } else {
+                        for index in 0..15 {
+                            self.send_applied_face(index);
+                        }
+                    }
+                }
+                Event::BootIntroFailed => {
+                    if self.boot_active {
+                        self.cancel_boot();
+                    } else if self.gate.connected
+                        && !self.sleep.sleeping
+                        && !self.hardware_test.as_ref().is_some_and(|test| test.active)
+                    {
+                        for index in 0..15 {
+                            self.send_applied_face(index);
+                        }
+                    }
+                }
+                Event::BootBatchFailed(_) => {}
                 Event::BootFrame {
                     index,
                     frame,
@@ -6939,6 +6961,7 @@ impl App {
                     self.long_press.clear();
                     let grid=self.grid();
                     self.hardware_test=Some(crate::devices::test_assistant::Session::new(grid.keys,grid.cols));
+                    self.cancel_boot();
                     if self.device.send(Command::TestStart).is_err() { self.fail(tr("Service HID arrêté").into()); if let Some(t)=&mut self.hardware_test { t.active=false; } }
                 }
                 if active && ui.add(theme::danger_button(tr("Arrêter le test"))).clicked() {
