@@ -316,6 +316,34 @@ fn step_badge(steps: &[crate::model::Step]) -> Option<char> {
     }
 }
 
+fn key_step_badge(key: &crate::model::Key) -> Option<char> {
+    key.switch_direction_up
+        .map(|up| if up { '+' } else { '−' })
+        .or_else(|| step_badge(&key.steps))
+}
+
+#[cfg(test)]
+mod single_key_badge_tests {
+    use super::*;
+
+    #[test]
+    fn badge_tracks_persisted_direction_instead_of_original_action() {
+        let step =
+            serde_json::from_value(serde_json::json!({"type":"device_volume", "action":"up"}))
+                .unwrap();
+        let mut key = crate::model::Key {
+            steps: vec![step],
+            switch_direction_up: Some(false),
+            ..Default::default()
+        };
+        assert_eq!(key_step_badge(&key), Some('−'));
+        key.switch_direction_up = Some(true);
+        assert_eq!(key_step_badge(&key), Some('+'));
+        key.switch_direction_up = None;
+        assert_eq!(key_step_badge(&key), Some('+'));
+    }
+}
+
 fn draw_step_badge(image: &mut RgbImage, sign: char) {
     let size = image.width();
     let side = (size / 5).max(15);
@@ -512,11 +540,7 @@ fn jpeg_with_overlay_frame(
         && crate::assets::animated::installed_root()
             .is_ok_and(|root| std::path::Path::new(&k.image).starts_with(root));
     if k.display_kind.is_none() && (k.image.is_empty() || generated_audio) {
-        let sign = k
-            .switch_direction_up
-            .map(|up| if up { '+' } else { '−' })
-            .or_else(|| step_badge(&k.steps));
-        if let Some(sign) = sign {
+        if let Some(sign) = key_step_badge(k) {
             draw_step_badge(&mut image, sign);
         }
     }

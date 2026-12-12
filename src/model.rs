@@ -1091,6 +1091,30 @@ impl Key {
             && long_steps == o_long_steps
     }
 }
+
+#[cfg(test)]
+mod single_key_direction_persistence_tests {
+    use super::*;
+
+    #[test]
+    fn legacy_key_omits_direction_and_roundtrips_unchanged() {
+        let old = serde_json::to_value(Key::default()).unwrap();
+        assert!(old.get("switch_direction_up").is_none());
+        let parsed: Key = serde_json::from_value(old.clone()).unwrap();
+        assert_eq!(parsed.switch_direction_up, None);
+        assert_eq!(serde_json::to_value(&parsed).unwrap(), old);
+        assert!(parsed.same_persisted(&Key::default()));
+
+        let mut opted = parsed;
+        opted.switch_direction_up = Some(false);
+        assert!(!opted.same_persisted(&Key::default()));
+        let saved = serde_json::to_value(&opted).unwrap();
+        assert_eq!(saved["switch_direction_up"], false);
+        let reloaded: Key = serde_json::from_value(saved).unwrap();
+        assert!(opted.same_persisted(&reloaded));
+    }
+}
+
 impl Page {
     /// Égalité des champs persistés (destructuration exhaustive, voir `Key::same_persisted`).
     pub fn same_as(&self, o: &Page) -> bool {

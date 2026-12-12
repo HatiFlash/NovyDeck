@@ -29,6 +29,47 @@ pub fn switch_release(elapsed: Duration) -> SwitchRelease {
         SwitchRelease::Adjust
     }
 }
+#[cfg(test)]
+mod single_key_switch_tests {
+    use super::*;
+
+    #[test]
+    fn tap_reverses_without_adjusting_and_hold_adjusts_until_release() {
+        let mut up = true;
+        let mut volume = 42;
+        assert_eq!(
+            switch_release(Duration::from_millis(299)),
+            SwitchRelease::Reverse
+        );
+        assert_eq!(switch_release(SWITCH_THRESHOLD), SwitchRelease::Adjust);
+        assert_eq!(
+            switch_release(Duration::from_secs(2)),
+            SwitchRelease::Adjust
+        );
+        if switch_release(Duration::from_millis(299)) == SwitchRelease::Reverse {
+            up = !up;
+        }
+        assert!(!up);
+        assert_eq!(volume, 42);
+
+        let now = Instant::now();
+        let mut hold = VolumeHold::default();
+        let direction = if up { Direction::Up } else { Direction::Down };
+        hold.down(now + SWITCH_THRESHOLD, direction);
+        volume = direction.apply(volume);
+        assert_eq!(volume, 41);
+        assert_eq!(
+            hold.tick(now + SWITCH_THRESHOLD + START),
+            Some(Direction::Down)
+        );
+        assert_eq!(repeat_count(START), 1);
+        assert_eq!(repeat_count(ACCELERATE), 2);
+        assert_eq!(repeat_count(Duration::from_secs(3)), 3);
+        hold.up();
+        assert_eq!(hold.tick(now + Duration::from_secs(5)), None);
+    }
+}
+
 const SLOW: Duration = Duration::from_millis(180);
 const FAST: Duration = Duration::from_millis(60);
 const ACCELERATE: Duration = Duration::from_millis(1500);
