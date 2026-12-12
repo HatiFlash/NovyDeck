@@ -260,6 +260,39 @@ pub fn transition_frame(
     Ok(bytes)
 }
 
+/// Zoom de navigation sur fond noir ; la face est décodée une seule fois par transition.
+pub(crate) fn pop_scale(progress: f32) -> f32 {
+    let p = progress.clamp(0.0, 1.0);
+    let q = p - 1.0;
+    let back = 1.0 + 2.70158 * q.powi(3) + 1.70158 * q.powi(2);
+    0.4 + 0.6 * back + 0.07 * (std::f32::consts::PI * p).sin()
+}
+
+pub(crate) fn pop_frame(face: &RgbImage, progress: f32) -> Result<Vec<u8>> {
+    let (width, height) = face.dimensions();
+    let scale = pop_scale(progress);
+    let w = (width as f32 * scale).round().max(1.0) as u32;
+    let h = (height as f32 * scale).round().max(1.0) as u32;
+    let resized = image::imageops::resize(face, w, h, image::imageops::FilterType::Triangle);
+    let mut out = RgbImage::new(width, height);
+    let left = (width as i32 - w as i32) / 2;
+    let top = (height as i32 - h as i32) / 2;
+    for (x, y, pixel) in resized.enumerate_pixels() {
+        let (dx, dy) = (left + x as i32, top + y as i32);
+        if dx >= 0 && dy >= 0 && dx < width as i32 && dy < height as i32 {
+            out.put_pixel(dx as u32, dy as u32, *pixel);
+        }
+    }
+    let mut bytes = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 88).encode(
+        &out,
+        width,
+        height,
+        image::ExtendedColorType::Rgb8,
+    )?;
+    Ok(bytes)
+}
+
 /// Anneau fin (arc accent sur piste) dessiné sur la face de repos ; angles en degrés, sens horaire.
 pub fn ring_frame(rest: &[u8], start: f32, sweep: f32, alpha: f32, track: f32) -> Result<Vec<u8>> {
     if alpha <= 0.0 {
@@ -815,6 +848,30 @@ pub fn animated(key: &crate::model::Key, size: u32, font: &FontArc) -> Result<Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pop_starts_small_overshoots_and_respects_both_image_sizes() {
+        assert!((pop_scale(0.0) - 0.4).abs() < 0.001);
+        assert!(pop_scale(0.5) > 1.1);
+        assert!((pop_scale(1.0) - 1.0).abs() < 0.001);
+        for size in [85, 126] {
+            let face = RgbImage::from_pixel(size, size, Rgb([220, 180, 90]));
+            let start = image::load_from_memory(&pop_frame(&face, 0.0).unwrap())
+                .unwrap()
+                .to_rgb8();
+            assert_eq!(start.dimensions(), (size, size));
+            assert!(start
+                .get_pixel(0, 0)
+                .0
+                .iter()
+                .all(|&component| component < 5));
+            assert!(start.get_pixel(size / 2, size / 2).0[0] > 170);
+            let end = image::load_from_memory(&pop_frame(&face, 1.0).unwrap())
+                .unwrap()
+                .to_rgb8();
+            assert!(end.get_pixel(0, 0).0[0] > 170);
+        }
+    }
     use crate::model::{Key, Step};
     #[test]
     fn overlay_headless_sizes_and_progress() {

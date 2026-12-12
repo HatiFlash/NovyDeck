@@ -11,6 +11,15 @@ use crate::key_anim::Effect;
 
 pub type Change = (usize, Vec<u8>, Vec<u8>);
 
+/// Start in the top-left corner, 25 ms later per diagonal; finish together.
+fn pop_progress(index: usize, cols: usize, frame: usize, steps: usize) -> f32 {
+    let delay = 25 * (index % cols + index / cols);
+    let total = 60 * steps.saturating_sub(1);
+    let elapsed = 60 * frame.saturating_sub(1);
+    (elapsed.saturating_sub(delay) as f32 / total.saturating_sub(delay).max(1) as f32)
+        .clamp(0.0, 1.0)
+}
+
 fn next_frame(
     frame: usize,
     steps: usize,
@@ -38,16 +47,57 @@ pub fn spawn(
     device: Sender<Command>,
     ack: Receiver<usize>,
 ) {
+    spawn_grid(
+        generation, current, changes, effect, steps, fps, 0, device, ack,
+    );
+}
+
+/// A nonzero column count selects the deck-wide pop (all rendering stays off the UI thread).
+#[allow(clippy::too_many_arguments)]
+pub fn spawn_grid(
+    generation: u64,
+    current: Arc<AtomicU64>,
+    changes: Vec<Change>,
+    effect: Effect,
+    steps: usize,
+    fps: u8,
+    cols: usize,
+    device: Sender<Command>,
+    ack: Receiver<usize>,
+) {
     std::thread::spawn(move || {
         let started = Instant::now();
-        let interval = Duration::from_millis(1000 / u64::from(fps.max(1)));
+        let interval = if cols > 0 && steps > 1 {
+            Duration::from_millis(60)
+        } else {
+            Duration::from_millis(1000 / u64::from(fps.max(1)))
+        };
+        let decoded: Vec<_> = if cols > 0 && steps > 1 {
+            changes
+                .iter()
+                .map(|(_, _, target)| image::load_from_memory(target).map(|img| img.to_rgb8()))
+                .collect()
+        } else {
+            Vec::new()
+        };
         let mut frame = 1;
+        let mut sent = 0;
+        let mut acks = 0;
+        let mut outcome = "fin_normale";
         while frame <= steps && current.load(Ordering::Acquire) == generation {
             let images = changes
                 .iter()
-                .map(|(index, from, target)| {
+                .enumerate()
+                .map(|(ordinal, (index, from, target))| {
                     let jpeg = if frame == steps {
                         target.clone()
+                    } else if cols > 0 {
+                        let progress = pop_progress(*index, cols, frame, steps);
+                        decoded[ordinal]
+                            .as_ref()
+                            .ok()
+                            .and_then(|face| crate::key_render::pop_frame(face, progress).ok())
+                            .unwrap_or_else(|| target.clone())
                     } else {
                         let p =
                             crate::key_anim::Easing::EaseInOut.sample(frame as f32 / steps as f32);
@@ -64,10 +114,16 @@ pub fn spawn(
             {
                 return;
             }
+            sent += changes.len();
             if frame == steps {
-                return;
+                break;
             }
             let acknowledged = ack.recv_timeout(Duration::from_millis(500)).ok() == Some(frame);
+            if acknowledged {
+                acks += 1;
+            } else {
+                outcome = "repli_500_ms";
+            }
             let next = next_frame(frame, steps, started.elapsed(), interval, acknowledged);
             if acknowledged && next == frame + 1 {
                 std::thread::sleep(
@@ -76,12 +132,65 @@ pub fn spawn(
             }
             frame = next;
         }
+        if current.load(Ordering::Acquire) != generation {
+            return; // A newer transition owns the deck; never enqueue stale commands.
+        }
+        if cols > 0 {
+            let _ = device.send(Command::PageTransitionSummary(
+                generation, sent, acks, outcome,
+            ));
+        }
     });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diagonal_pop_delay_on_five_by_three_and_three_by_two() {
+        for (cols, rows) in [(5, 3), (3, 2)] {
+            let first = pop_progress(0, cols, 3, 7);
+            let diagonal = pop_progress(cols + 1, cols, 3, 7);
+            let last = pop_progress(cols * rows - 1, cols, 3, 7);
+            assert!(first > diagonal && diagonal > last);
+            assert_eq!(pop_progress(0, cols, 1, 7), 0.0);
+            assert_eq!(pop_progress(cols * rows - 1, cols, 7, 7), 1.0);
+        }
+    }
+
+    #[test]
+    fn pop_final_batch_preserves_actual_faces_without_recompression() {
+        for size in [85, 126] {
+            let face = image::RgbImage::from_pixel(size, size, image::Rgb([170, 90, 30]));
+            let mut jpeg = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+                .encode(face.as_raw(), size, size, image::ExtendedColorType::Rgb8)
+                .unwrap();
+            let (device, commands) = std::sync::mpsc::channel();
+            let (acks, rx) = std::sync::mpsc::channel();
+            spawn_grid(
+                1,
+                Arc::new(AtomicU64::new(1)),
+                vec![(0, jpeg.clone(), jpeg.clone())],
+                Effect::NavNext,
+                2,
+                12,
+                3,
+                device,
+                rx,
+            );
+            assert!(matches!(
+                commands.recv_timeout(Duration::from_secs(2)).unwrap(),
+                Command::PageBatch(1, 1, _)
+            ));
+            acks.send(1).unwrap();
+            match commands.recv_timeout(Duration::from_secs(2)).unwrap() {
+                Command::PageBatch(1, 2, images) => assert_eq!(images, vec![(0, jpeg)]),
+                _ => panic!("final batch must preserve original JPEG bytes"),
+            }
+        }
+    }
 
     #[test]
     fn complete_batch_and_real_final_faces() {

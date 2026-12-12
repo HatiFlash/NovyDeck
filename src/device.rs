@@ -49,6 +49,8 @@ pub enum Command {
     BootBatch(u64, usize, Vec<(usize, Vec<u8>)>),
     PageCancel(u64),
     PageBatch(u64, usize, Vec<(usize, Vec<u8>)>),
+    /// Producer-side summary: batches submitted, acknowledgements received, outcome.
+    PageTransitionSummary(u64, usize, usize, &'static str),
     Disconnect,
     TestStart,
     TestStop,
@@ -249,6 +251,13 @@ fn worker(
                     if page_batch_matches(page_generation, generation, &images) {
                         page_generation = generation;
                         page_batch = Some((generation, frame, images));
+                    }
+                }
+                Ok(Command::PageTransitionSummary(generation, sent, acks, outcome)) => {
+                    if let Some(report) = &session_report {
+                        report.log(&format!(
+                            "Transition page génération={generation} images_envoyées={sent} acks_reçus={acks} issue={outcome}"
+                        ));
                     }
                 }
                 Ok(Command::Disconnect) => {

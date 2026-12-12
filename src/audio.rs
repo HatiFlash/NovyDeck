@@ -732,6 +732,15 @@ pub fn single_switch(steps: &[crate::model::Step]) -> Option<&crate::model::Step
         None
     }
 }
+fn hide_two_state_artwork_title(shown: &mut crate::model::Key, two_state: Option<&str>) -> bool {
+    if two_state.is_some() {
+        shown.label.clear();
+        true
+    } else {
+        false
+    }
+}
+
 pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model::Key {
     let mut shown = key.clone();
     if let Some(crate::model::Step::AudioSwitch {
@@ -814,6 +823,10 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
                 if let Some((rest, _)) = resolved {
                     shown.image = rest.to_string_lossy().into_owned();
                     shown.display_kind = None;
+                    // The two-state artwork already contains its state name.
+                    if hide_two_state_artwork_title(&mut shown, two_state.as_deref()) {
+                        return shown;
+                    }
                     if state.is_none() {
                         shown.label = "Audio indisponible".into();
                     } else {
@@ -886,6 +899,16 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
 pub(crate) mod tests {
     use super::*;
     use crate::model::{Key, Step};
+
+    #[test]
+    fn artwork_title_is_hidden_only_for_two_state_audio() {
+        let mut shown = Key::default();
+        shown.label = "Enceintes".into();
+        assert!(!hide_two_state_artwork_title(&mut shown, None));
+        assert_eq!(shown.label, "Enceintes");
+        assert!(hide_two_state_artwork_title(&mut shown, Some("speakers")));
+        assert!(shown.label.is_empty());
+    }
     pub(crate) fn key() -> Key {
         let mut k = crate::catalog::action(13, "Bureau");
         if let Step::AudioSwitch { first, second, .. } = &mut k.steps[0] {
