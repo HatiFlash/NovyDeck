@@ -790,11 +790,27 @@ pub fn spawn_with_ack(
                         frames.push_back((request.value, jpeg));
                     }
                 } else {
-                    // Première image utile immédiatement, sans image de repos envoyée
-                    // au préalable (qui retardait la réaction de 67 ms).
-                    // Une seule interpolation : repartir à zéro après avoir atteint la cible
-                    // faisait reculer la jauge et produisait un clignotement à chaque appui.
-                    let steps = if previous.is_some() { 2 } else { 3 };
+                    // Seules les touches de volume sautent la face de repos initiale :
+                    // les autres jauges gardent leurs 18 images historiques (repos,
+                    // onze images de progression, six images de sortie).
+                    let volume_step = matches!(
+                        request.key.steps.as_slice(),
+                        [crate::model::Step::DeviceVolume { .. }
+                            | crate::model::Step::AppVolume { .. }]
+                    );
+                    if previous.is_none() && !volume_step {
+                        if let Ok(jpeg) = render(start, 0.0) {
+                            frames.push_back((start, jpeg));
+                        }
+                    }
+                    // Une seule interpolation monotone, sans recul à chaque appui.
+                    let steps = if previous.is_some() {
+                        2
+                    } else if volume_step {
+                        3
+                    } else {
+                        11
+                    };
                     for i in 1..=steps {
                         let t = i as f32 / steps as f32;
                         let v = gauge_value(start, request.value, i, steps);
