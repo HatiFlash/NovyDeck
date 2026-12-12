@@ -2386,9 +2386,48 @@ impl App {
                         if Self::volume_icon(&self.applied.keys()[index]).is_some()
                             && !self.volume_changed_since_apply.contains(&key)
                         {
-                            self.volume_levels.insert(key, (level, muted));
-                            if !self.boot_active {
-                                self.send_applied_face(index);
+                            let source_step = self.applied.keys()[index].steps[0].clone();
+                            for peer in 0..self.device_keys().min(self.applied.keys().len()) {
+                                if Self::volume_icon(&self.applied.keys()[peer]).is_none() {
+                                    continue;
+                                }
+                                let same_target = match (
+                                    &source_step,
+                                    self.applied.keys()[peer].steps.as_slice(),
+                                ) {
+                                    (
+                                        Step::DeviceVolume {
+                                            input: a,
+                                            device: b,
+                                            ..
+                                        },
+                                        [Step::DeviceVolume {
+                                            input: c,
+                                            device: d,
+                                            ..
+                                        }],
+                                    ) => a == c && b == d,
+                                    (
+                                        Step::AppVolume {
+                                            target: a,
+                                            include_children: b,
+                                            ..
+                                        },
+                                        [Step::AppVolume {
+                                            target: c,
+                                            include_children: d,
+                                            ..
+                                        }],
+                                    ) => a == c && b == d,
+                                    _ => false,
+                                };
+                                let id = self.face_id(peer);
+                                if same_target && !self.volume_changed_since_apply.contains(&id) {
+                                    self.volume_levels.insert(id, (level, muted));
+                                    if !self.boot_active {
+                                        self.send_applied_face(peer);
+                                    }
+                                }
                             }
                         }
                     }
@@ -2444,6 +2483,42 @@ impl App {
                             continue;
                         }
                         self.volume_changed_since_apply.insert(key.clone());
+                        // A level belongs to the audio endpoint, not to the physical key.
+                        // Update all visible faces bound to this source before rendering.
+                        let peers: Vec<_> = (0..self.device_keys().min(self.applied.keys().len()))
+                            .filter(|&peer| peer != index)
+                            .filter(|&peer| {
+                                match (self.applied.keys()[peer].steps.as_slice(), &source) {
+                                    (
+                                        [Step::DeviceVolume { input, device, .. }],
+                                        crate::key_anim::ValueSource::DeviceVolume {
+                                            input: other_input,
+                                            device: other_device,
+                                        },
+                                    ) => input == other_input && device == other_device,
+                                    (
+                                        [Step::AppVolume {
+                                            target,
+                                            include_children,
+                                            ..
+                                        }],
+                                        crate::key_anim::ValueSource::AppVolume {
+                                            target: other_target,
+                                            include_children: other_children,
+                                        },
+                                    ) => {
+                                        target == other_target && include_children == other_children
+                                    }
+                                    _ => false,
+                                }
+                            })
+                            .collect();
+                        for peer in peers {
+                            let id = self.face_id(peer);
+                            self.volume_changed_since_apply.insert(id.clone());
+                            self.volume_levels.insert(id, (level, muted));
+                            self.send_state_face(peer);
+                        }
                         let previous = self.volume_levels.insert(key.clone(), (level, muted));
                         let face =
                             crate::assets::animated::installed_root()
