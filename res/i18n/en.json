@@ -1,6 +1,7 @@
 {
   "language": "English",
   "strings": {
+    "Touche unique : appui court inverse le sens, maintien ajuste": "Single key: tap reverses direction, hold adjusts",
     "Packs locaux": "Local packs",
     "Icônes animées": "Animated icons",
     "Icône audio automatique": "Automatic audio icon",

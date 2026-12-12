@@ -394,6 +394,8 @@ pub struct App {
     /// Physical edges survive a page apply; a release must not trigger the new page.
     physical_down: [bool; 32],
     app_holds: HashMap<usize, crate::volume_hold::Active>,
+    brightness_holds: HashMap<usize, (crate::volume_hold::VolumeHold, Instant)>,
+    switch_presses: HashMap<usize, Instant>,
     hold_events: Sender<Event>,
     had_focus: bool,
     /// Only release a plugin gesture to the same visible binding and applied generation.
@@ -870,6 +872,8 @@ impl App {
             run_keys: Vec::new(),
             physical_down: [false; 32],
             app_holds: HashMap::new(),
+            brightness_holds: HashMap::new(),
+            switch_presses: HashMap::new(),
             hold_events,
             had_focus: false,
             plugin_presses: std::array::from_fn(|_| None),
@@ -2108,6 +2112,8 @@ impl App {
         self.execute_key(key, dry, !dry, &c);
     }
     fn cancel_app_holds(&mut self) {
+        self.switch_presses.clear();
+        self.brightness_holds.clear();
         for (_, hold) in self.app_holds.drain() {
             hold.cancel();
         }
@@ -2271,6 +2277,28 @@ impl App {
             return;
         }
         let c = self.applied.clone();
+        if !long && c.keys()[index].switch_direction_up.is_some() {
+            if let [Step::D6Brightness { value, .. }] = c.keys()[index].steps.as_slice() {
+                if let Some(up) = crate::model::single_key_direction(&c.keys()[index]) {
+                    let up = c.keys()[index].switch_direction_up.unwrap_or(up);
+                    let direction = if up {
+                        crate::volume_hold::Direction::Up
+                    } else {
+                        crate::volume_hold::Direction::Down
+                    };
+                    let now = Instant::now();
+                    let mut hold = crate::volume_hold::VolumeHold::default();
+                    hold.down(now, direction);
+                    self.brightness_holds.insert(index, (hold, now));
+                    self.toggle_key_face(index);
+                    let _ = self.hold_events.send(Event::D6Brightness(
+                        if up { "up" } else { "down" }.into(),
+                        *value,
+                    ));
+                    return;
+                }
+            }
+        }
         if !long && c.keys()[index].plugin.is_none() && validate_key(&c.keys()[index], &c).is_ok() {
             let held = match c.keys()[index].steps.as_slice() {
                 [Step::AppVolume {
@@ -2281,6 +2309,11 @@ impl App {
                     step: 1,
                     ..
                 }] => crate::volume_hold::repeat_direction(action, true).map(|direction| {
+                    let direction = match c.keys()[index].switch_direction_up {
+                        Some(true) => crate::volume_hold::Direction::Up,
+                        Some(false) => crate::volume_hold::Direction::Down,
+                        None => direction,
+                    };
                     crate::volume_hold::start_app_with_key(
                         target.clone(),
                         *include_children,
@@ -2301,6 +2334,11 @@ impl App {
                     step: 1,
                     ..
                 }] => crate::volume_hold::repeat_direction(action, true).map(|direction| {
+                    let direction = match c.keys()[index].switch_direction_up {
+                        Some(true) => crate::volume_hold::Direction::Up,
+                        Some(false) => crate::volume_hold::Direction::Down,
+                        None => direction,
+                    };
                     crate::volume_hold::start_device_with_key(
                         device.clone(),
                         *input,
@@ -2383,9 +2421,48 @@ impl App {
                         if Self::volume_icon(&self.applied.keys()[index]).is_some()
                             && !self.volume_changed_since_apply.contains(&key)
                         {
-                            self.volume_levels.insert(key, (level, muted));
-                            if !self.boot_active {
-                                self.send_applied_face(index);
+                            let source_step = self.applied.keys()[index].steps[0].clone();
+                            for peer in 0..self.device_keys().min(self.applied.keys().len()) {
+                                if Self::volume_icon(&self.applied.keys()[peer]).is_none() {
+                                    continue;
+                                }
+                                let same_target = match (
+                                    &source_step,
+                                    self.applied.keys()[peer].steps.as_slice(),
+                                ) {
+                                    (
+                                        Step::DeviceVolume {
+                                            input: a,
+                                            device: b,
+                                            ..
+                                        },
+                                        [Step::DeviceVolume {
+                                            input: c,
+                                            device: d,
+                                            ..
+                                        }],
+                                    ) => a == c && b == d,
+                                    (
+                                        Step::AppVolume {
+                                            target: a,
+                                            include_children: b,
+                                            ..
+                                        },
+                                        [Step::AppVolume {
+                                            target: c,
+                                            include_children: d,
+                                            ..
+                                        }],
+                                    ) => a == c && b == d,
+                                    _ => false,
+                                };
+                                let id = self.face_id(peer);
+                                if same_target && !self.volume_changed_since_apply.contains(&id) {
+                                    self.volume_levels.insert(id, (level, muted));
+                                    if !self.boot_active {
+                                        self.send_applied_face(peer);
+                                    }
+                                }
                             }
                         }
                     }
@@ -2441,6 +2518,42 @@ impl App {
                             continue;
                         }
                         self.volume_changed_since_apply.insert(key.clone());
+                        // A level belongs to the audio endpoint, not to the physical key.
+                        // Update all visible faces bound to this source before rendering.
+                        let peers: Vec<_> = (0..self.device_keys().min(self.applied.keys().len()))
+                            .filter(|&peer| peer != index)
+                            .filter(|&peer| {
+                                match (self.applied.keys()[peer].steps.as_slice(), &source) {
+                                    (
+                                        [Step::DeviceVolume { input, device, .. }],
+                                        crate::key_anim::ValueSource::DeviceVolume {
+                                            input: other_input,
+                                            device: other_device,
+                                        },
+                                    ) => input == other_input && device == other_device,
+                                    (
+                                        [Step::AppVolume {
+                                            target,
+                                            include_children,
+                                            ..
+                                        }],
+                                        crate::key_anim::ValueSource::AppVolume {
+                                            target: other_target,
+                                            include_children: other_children,
+                                        },
+                                    ) => {
+                                        target == other_target && include_children == other_children
+                                    }
+                                    _ => false,
+                                }
+                            })
+                            .collect();
+                        for peer in peers {
+                            let id = self.face_id(peer);
+                            self.volume_changed_since_apply.insert(id.clone());
+                            self.volume_levels.insert(id, (level, muted));
+                            self.send_state_face(peer);
+                        }
                         let previous = self.volume_levels.insert(key.clone(), (level, muted));
                         let face =
                             crate::assets::animated::installed_root()
@@ -2762,7 +2875,11 @@ impl App {
                             .device
                             .send(Command::Brightness(self.config.brightness));
                     }
+                    // D6 updates mark the configuration dirty; keep this active hold
+                    // across edited(), which cancels holds for actual UI edits.
+                    let brightness_holds = std::mem::take(&mut self.brightness_holds);
                     self.edited();
+                    self.brightness_holds = brightness_holds;
                 }
                 Event::StateDisplay(generation, index, active) => {
                     if generation == self.state_generation && index < 15 {
@@ -3192,6 +3309,28 @@ impl App {
                                     }
                                 }
                             }
+                            if self.applied.keys()[index].switch_direction_up.is_some()
+                                && crate::model::single_key_direction(&self.applied.keys()[index])
+                                    .is_some()
+                                && (matches!(
+                                    self.applied.keys()[index].steps.as_slice(),
+                                    [Step::D6Brightness { .. }]
+                                ) || matches!(
+                                    self.applied.keys()[index].steps.as_slice(),
+                                    [Step::AppVolume {
+                                        hold_accelerate: true,
+                                        step: 1,
+                                        ..
+                                    } | Step::DeviceVolume {
+                                        hold_accelerate: true,
+                                        step: 1,
+                                        ..
+                                    }]
+                                ))
+                            {
+                                self.switch_presses.insert(index, at);
+                                continue;
+                            }
                             let has_long = !self.applied.keys()[index].long_steps.is_empty();
                             if self.long_press.press(index, at, has_long) {
                                 self.execute_physical(index, false);
@@ -3217,9 +3356,42 @@ impl App {
                         self.long_press.clear();
                         continue;
                     }
+                    if let Some(pressed) = self.switch_presses.remove(&index) {
+                        if self.gate.decision() == Decision::Execute
+                            && index < self.applied.keys().len()
+                        {
+                            match crate::volume_hold::switch_release(
+                                at.saturating_duration_since(pressed),
+                            ) {
+                                crate::volume_hold::SwitchRelease::Reverse => {
+                                    if let Some(up) = self
+                                        .config
+                                        .keys_mut()
+                                        .get_mut(index)
+                                        .and_then(|key| key.switch_direction_up.as_mut())
+                                    {
+                                        *up = !*up;
+                                        self.applied.keys_mut()[index].switch_direction_up =
+                                            Some(*up);
+                                        self.send_applied_face(index);
+                                        self.save();
+                                    }
+                                }
+                                crate::volume_hold::SwitchRelease::Adjust => {
+                                    self.execute_physical(index, false);
+                                    if let Some(hold) = self.app_holds.remove(&index) {
+                                        hold.release();
+                                    }
+                                    self.brightness_holds.remove(&index);
+                                }
+                            }
+                        }
+                        continue;
+                    }
                     if let Some(hold) = self.app_holds.remove(&index) {
                         hold.release();
                     }
+                    self.brightness_holds.remove(&index);
                     let plugin_press = self.plugin_presses[index].take();
                     if self.hardware_test.as_ref().is_some_and(|t| t.active) {
                         continue;
@@ -5931,6 +6103,25 @@ impl App {
                                     };
                                     if clear { key.plugin_state = None; }
                                 }
+                            }
+                        }
+                    }
+                    if !long_editor {
+                        if let Some(initial_up) = crate::model::single_key_direction(key) {
+                            let mut enabled = key.switch_direction_up.is_some();
+                            if theme::checkbox(ui, &mut enabled, tr("Touche unique : appui court inverse le sens, maintien ajuste")) .changed() {
+                                key.switch_direction_up = enabled.then_some(initial_up);
+                                if enabled {
+                                    match &mut key.steps[0] {
+                                        Step::AppVolume { hold_accelerate, step, .. }
+                                        | Step::DeviceVolume { hold_accelerate, step, .. } => {
+                                            *hold_accelerate = true;
+                                            *step = 1;
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                                changed = true;
                             }
                         }
                     }
@@ -9014,6 +9205,40 @@ impl App {
     fn tick_phase2(&mut self, timer: &mut crate::frame_stats::StepTimer) {
         self.poll_folder_overlay();
         self.events();
+        let ready: Vec<_> = self
+            .switch_presses
+            .iter()
+            .filter(|(index, at)| {
+                self.physical_down[**index] && at.elapsed() >= crate::volume_hold::SWITCH_THRESHOLD
+            })
+            .map(|(&index, _)| index)
+            .collect();
+        for index in ready {
+            self.switch_presses.remove(&index);
+            self.execute_physical(index, false);
+        }
+        let now = Instant::now();
+        for (&index, (hold, started)) in &mut self.brightness_holds {
+            if let Some(direction) = hold.tick(now) {
+                if let Some(Step::D6Brightness { value, .. }) = self
+                    .applied
+                    .keys()
+                    .get(index)
+                    .and_then(|key| key.steps.first())
+                {
+                    let elapsed = now.saturating_duration_since(*started);
+                    let amount = value.saturating_mul(crate::volume_hold::repeat_count(elapsed));
+                    let mode = if direction == crate::volume_hold::Direction::Up {
+                        "up"
+                    } else {
+                        "down"
+                    };
+                    let _ = self
+                        .hold_events
+                        .send(Event::D6Brightness(mode.into(), amount));
+                }
+            }
+        }
         self.plugin_events();
         self.plugin_automation_tick();
         self.poll_folder_overlay();
