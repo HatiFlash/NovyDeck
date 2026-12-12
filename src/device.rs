@@ -48,10 +48,14 @@ fn next_animation_frame(
 pub enum Command {
     Connect(Config, u64),
     Update(Config, u64),
+    /// A page navigation will immediately replace the initialized faces with a pop.
+    UpdatePop(Config, u64),
     Brightness(u8),
     KeyImage(usize, Vec<u8>),
     BootBatch(u64, usize, Vec<(usize, Vec<u8>)>),
     PageCancel(u64),
+    /// A planned pop was abandoned; allow queued static faces to repaint.
+    PageAbort(u64),
     PageBatch(u64, usize, Vec<(usize, Vec<u8>)>),
     /// Producer-side summary after the final acknowledged HID batch.
     PageTransitionSummary(u64, usize, usize, &'static str, u8, usize, usize, u128),
@@ -92,6 +96,21 @@ fn physical_input_wakes_the_ui_without_waiting_for_a_background_tick() {
         "l'appui HID doit réveiller la fenêtre"
     );
 }
+fn initialization_images(images: Vec<Vec<u8>>, pop: bool) -> Result<Vec<Vec<u8>>> {
+    if !pop {
+        return Ok(images);
+    }
+    images
+        .iter()
+        .map(|jpeg| {
+            let (width, height) = image::ImageReader::new(std::io::Cursor::new(jpeg))
+                .with_guessed_format()?
+                .into_dimensions()?;
+            Ok(crate::page_anim::initial_frame(width, height)?)
+        })
+        .collect()
+}
+
 fn worker(
     rx: Receiver<Command>,
     tx: Sender<Event>,
@@ -121,6 +140,9 @@ fn worker(
     let mut wanted = false;
     let mut config = Config::default();
     let mut revision = 0;
+    let mut initialize_for_pop = false;
+    let mut pop_init_at: Option<Instant> = None;
+    let mut first_pop_delay: Option<(u64, u128)> = None;
     let mut deck: Option<Deck> = None;
     let mut retry = Instant::now();
     let mut beat = Instant::now();
@@ -215,6 +237,9 @@ fn worker(
                     }
                 }
                 Ok(Command::Connect(c, r)) => {
+                    initialize_for_pop = false;
+                    pop_init_at = None;
+                    first_pop_delay = None;
                     test_running = false;
                     config = c;
                     revision = r;
@@ -223,6 +248,15 @@ fn worker(
                     retry = Instant::now();
                 }
                 Ok(Command::Update(c, r)) => {
+                    initialize_for_pop = false;
+                    pop_init_at = None;
+                    first_pop_delay = None;
+                    config = c;
+                    revision = r;
+                    update = !test_running;
+                }
+                Ok(Command::UpdatePop(c, r)) => {
+                    initialize_for_pop = true;
                     config = c;
                     revision = r;
                     update = !test_running;
@@ -251,6 +285,12 @@ fn worker(
                         key_images.fill(None);
                     }
                 }
+                Ok(Command::PageAbort(generation)) => {
+                    if generation == page_generation {
+                        pop_init_at = None;
+                        first_pop_delay = None;
+                    }
+                }
                 Ok(Command::PageBatch(generation, frame, images)) => {
                     if page_batch_matches(page_generation, generation, &images) {
                         page_generation = generation;
@@ -273,10 +313,16 @@ fn worker(
                         } else {
                             batches as f64 * 1000.0 / duration_ms as f64
                         };
+                        let init_to_first_ms = first_pop_delay
+                            .filter(|(id, _)| *id == generation)
+                            .map_or(0, |(_, delay)| delay);
                         report.log(&format!(
-                            "Transition page génération={generation} images_envoyées={sent} acks_reçus={acks} issue={outcome} fps_cible={fps} étapes_prévues={steps} étapes_envoyées={batches} durée_ms={duration_ms} fps_effective={effective:.1}"
+                            "Transition page génération={generation} images_envoyées={sent} acks_reçus={acks} issue={outcome} fps_cible={fps} étapes_prévues={steps} étapes_envoyées={batches} durée_ms={duration_ms} fps_effective={effective:.1} init_vers_première_ms={init_to_first_ms} première_échelle={:.3}",
+                            crate::page_anim::first_pop_scale()
                         ));
                     }
+                    pop_init_at = None;
+                    first_pop_delay = None;
                 }
                 Ok(Command::Disconnect) => {
                     page_batch = None;
@@ -357,8 +403,11 @@ fn worker(
         }
         if let Some(d) = &deck {
             if update && !test_running {
-                match d.apply(&config) {
-                    Ok(warnings) => {
+                match d.apply_with_pop(&config, initialize_for_pop && deck.is_some()) {
+                    Ok((warnings, first_delay)) => {
+                        pop_init_at = first_delay.map(|_| Instant::now());
+                        first_pop_delay =
+                            first_delay.map(|delay| (page_generation.wrapping_add(1), delay));
                         // Old incremental frames belong to the previous HID image generation.
                         // The UI replays current faces on Event::Applied.
                         key_images.fill(None);
@@ -542,17 +591,25 @@ fn worker(
                 }
                 if failed.is_none() {
                     if let Some((generation, frame, images)) = page_batch.take() {
-                        if let Err(e) = upload_batch(d, images) {
+                        let already_initialized =
+                            frame == 1 && first_pop_delay.is_some_and(|(id, _)| id == generation);
+                        if let Err(e) = if already_initialized {
+                            Ok(())
+                        } else {
+                            upload_batch(d, images)
+                        } {
                             failed = Some(e.to_string());
                         } else {
                             send_input(&tx, &ctx, Event::PageBatchSent(generation, frame));
                         }
                     }
                 }
-                if let Some(index) = key_images.iter().position(Option::is_some) {
-                    if let Some(jpeg) = key_images[index].take() {
-                        if let Err(e) = d.set_key_image(index, &jpeg, frame_end()) {
-                            failed = Some(e.to_string());
+                if failed.is_none() && pop_init_at.is_none() {
+                    if let Some(index) = key_images.iter().position(Option::is_some) {
+                        if let Some(jpeg) = key_images[index].take() {
+                            if let Err(e) = d.set_key_image(index, &jpeg, frame_end()) {
+                                failed = Some(e.to_string());
+                            }
                         }
                     }
                 }
@@ -1261,6 +1318,9 @@ impl Deck {
         self.report(&data)
     }
     fn apply(&self, c: &Config) -> Result<Vec<String>> {
+        self.apply_with_pop(c, false).map(|(warnings, _)| warnings)
+    }
+    fn apply_with_pop(&self, c: &Config, pop: bool) -> Result<(Vec<String>, Option<u128>)> {
         c.validate()?;
         // Prepare all images first; one broken file falls back to its built-in icon.
         let font = crate::key_render::font()?;
@@ -1276,8 +1336,10 @@ impl Deck {
             for (idx, jpeg) in images.iter().enumerate() {
                 self.send_frame(idx, jpeg, FrameEnd::Stp)?;
             }
-            return Ok(warnings.into_iter().flatten().collect());
+            return Ok((warnings.into_iter().flatten().collect(), None));
         }
+        let pop = pop && self.driver.model().id == "fifine_d6";
+        let images = initialization_images(images, pop)?;
         self.wake()?;
         self.set_brightness(c.brightness)?;
         self.note("Commande HAN : 48 41 4E");
@@ -1300,7 +1362,15 @@ impl Deck {
         }
         self.command(b"ULEND")?;
         self.command(b"STP")?;
-        Ok(warnings.into_iter().flatten().collect())
+        let initialized = Instant::now();
+        if pop {
+            // Dispatch the zero-scale batch before waiting for UI's Applied event.
+            upload_batch(self, images.into_iter().enumerate().collect())?;
+        }
+        Ok((
+            warnings.into_iter().flatten().collect(),
+            pop.then(|| initialized.elapsed().as_millis()),
+        ))
     }
 }
 pub fn diagnostic() {
