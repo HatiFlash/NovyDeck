@@ -6,7 +6,7 @@ English · [Français](README.fr.md)
   <p>Open-source Windows software for stream decks: keys, macros, media and plugins, without the official software. Tested on the FIFINE AmpliGame D6 and the Elgato Stream Deck.</p>
   <p><a href="https://hatiflash.github.io/NovyDeck/">Explore the NovyDeck website</a></p>
   <p>
-    <img src="https://img.shields.io/badge/Release-v0.22.0-3478F6.svg" alt="Release v0.22.0">
+    <img src="https://img.shields.io/badge/Release-v0.22.1-3478F6.svg" alt="Release v0.22.1">
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-22C58B.svg" alt="MIT license"></a>
     <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-555.svg" alt="Windows 10/11">
   </p>
@@ -30,6 +30,10 @@ Short captures of the v0.19.5 interface (French UI; click any preview to open th
 |---|---|---|
 | [![Block workshop demo clip (French UI)](docs/media/clips/v0195-workshop-fr.gif)](docs/media/clips/v0195-workshop-fr.mp4) | [![ON/OFF key demo clip (French UI)](docs/media/clips/v0195-onoff-fr.gif)](docs/media/clips/v0195-onoff-fr.mp4) | [![Profiles and pages demo clip (French UI)](docs/media/clips/v0195-profiles-fr.gif)](docs/media/clips/v0195-profiles-fr.mp4) |
 | Adding actions and disabling a block. | Toggling state and icon. | Switching pages and profiles (demo profiles). |
+
+## What's new in 0.22.1
+
+The new “Convergence” startup animation spans all 15 keys and settles into the actual key faces in about 1.8 seconds. It runs once per application launch, can be disabled under Preferences > Animations, and is skipped when “Reduce animations” is enabled. A key press interrupts it; if the animation worker falls behind, it switches to every other frame. See the [0.22.1 release notes](docs/RELEASE-0.22.1.md).
 
 ## What's new in 0.22.0
 
