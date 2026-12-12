@@ -13,6 +13,18 @@ pub type Change = (usize, Vec<u8>, Vec<u8>);
 
 const PAGE_DURATION: Duration = Duration::from_millis(480);
 
+/// Leave enough samples for a visible 0 -> overshoot -> 1 pop at legacy frame rates.
+/// The 12 fps preference takes about 583 ms rather than skipping the opening frames.
+pub fn pop_steps(fps: u8) -> usize {
+    page_steps(fps).max(8)
+}
+
+fn pop_duration(steps: usize, fps: u8) -> Duration {
+    PAGE_DURATION.max(Duration::from_micros(
+        1_000_000 / u64::from(fps.max(1)) * steps.saturating_sub(1) as u64,
+    ))
+}
+
 /// One batch per scheduled frame; the final frame always contains the original JPEG bytes.
 pub fn page_steps(fps: u8) -> usize {
     ((u64::from(fps.clamp(1, 60)) * PAGE_DURATION.as_millis() as u64 + 999) / 1000).max(2) as usize
@@ -25,6 +37,62 @@ fn pop_progress(index: usize, cols: usize, frame: usize, steps: usize) -> f32 {
     let elapsed = total * frame.saturating_sub(1) / steps.saturating_sub(1).max(1);
     (elapsed.saturating_sub(delay) as f32 / total.saturating_sub(delay).max(1) as f32)
         .clamp(0.0, 1.0)
+}
+
+/// The legacy key-level pop starts at 40%; page navigation needs a true zero.
+fn page_scale(progress: f32) -> f32 {
+    let p = progress.clamp(0.0, 1.0);
+    let q = p - 1.0;
+    1.0 + 2.70158 * q.powi(3) + 1.70158 * q.powi(2) + 0.07 * (std::f32::consts::PI * p).sin()
+}
+
+pub fn first_pop_scale() -> f32 {
+    page_scale(0.0)
+}
+
+fn blank_frame(width: u32, height: u32) -> image::ImageResult<Vec<u8>> {
+    let face = image::RgbImage::new(width, height);
+    let mut bytes = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 88).encode(
+        face.as_raw(),
+        width,
+        height,
+        image::ExtendedColorType::Rgb8,
+    )?;
+    Ok(bytes)
+}
+
+/// Identical blank pixels for initialization and the first acknowledged HID batch.
+pub fn initial_frame(width: u32, height: u32) -> image::ImageResult<Vec<u8>> {
+    blank_frame(width, height)
+}
+
+fn page_pop_frame(face: &image::RgbImage, progress: f32) -> image::ImageResult<Vec<u8>> {
+    let (width, height) = face.dimensions();
+    if progress <= 0.0 {
+        return blank_frame(width, height);
+    }
+    let scale = page_scale(progress);
+    let w = (width as f32 * scale).round().max(1.0) as u32;
+    let h = (height as f32 * scale).round().max(1.0) as u32;
+    let resized = image::imageops::resize(face, w, h, image::imageops::FilterType::Triangle);
+    let mut out = image::RgbImage::new(width, height);
+    let left = (width as i32 - w as i32) / 2;
+    let top = (height as i32 - h as i32) / 2;
+    for (x, y, pixel) in resized.enumerate_pixels() {
+        let (dx, dy) = (left + x as i32, top + y as i32);
+        if dx >= 0 && dy >= 0 && dx < width as i32 && dy < height as i32 {
+            out.put_pixel(dx as u32, dy as u32, *pixel);
+        }
+    }
+    let mut bytes = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 88).encode(
+        out.as_raw(),
+        width,
+        height,
+        image::ExtendedColorType::Rgb8,
+    )?;
+    Ok(bytes)
 }
 
 fn next_frame(
@@ -75,18 +143,12 @@ pub fn spawn_grid(
     std::thread::spawn(move || {
         // Derive the frame to send from elapsed wall time (including rendering + HID ack).
         let interval = if cols > 0 && steps > 1 {
-            PAGE_DURATION / (steps - 1) as u32
+            pop_duration(steps, fps) / (steps - 1) as u32
         } else {
             Duration::from_micros(1_000_000 / u64::from(fps.max(1)))
         };
-        let decoded: Vec<_> = if cols > 0 && steps > 1 {
-            changes
-                .iter()
-                .map(|(_, _, target)| image::load_from_memory(target).map(|img| img.to_rgb8()))
-                .collect()
-        } else {
-            Vec::new()
-        };
+        // Never decode all destination faces before dispatching the opening blank batch.
+        let mut decoded: Option<Vec<image::ImageResult<image::RgbImage>>> = None;
         // Encode only the next batch needed: skipped frames cost no JPEG work.
         // The last batch carries the exact destination bytes, without recompression.
         let started = Instant::now();
@@ -104,18 +166,32 @@ pub fn spawn_grid(
                     }
                     let jpeg = if frame == steps {
                         target.clone()
-                    } else {
-                        decoded[ordinal]
-                            .as_ref()
+                    } else if frame == 1 {
+                        let Some(jpeg) = image::ImageReader::new(std::io::Cursor::new(target))
+                            .with_guessed_format()
                             .ok()
-                            .and_then(|face| {
-                                crate::key_render::pop_frame(
-                                    face,
-                                    pop_progress(*index, cols, frame, steps),
-                                )
-                                .ok()
+                            .and_then(|reader| reader.into_dimensions().ok())
+                            .and_then(|(w, h)| initial_frame(w, h).ok())
+                        else {
+                            let _ = device.send(Command::PageAbort(generation));
+                            return; // Never flash the destination before a failed opening frame.
+                        };
+                        jpeg
+                    } else {
+                        let Some(jpeg) = decoded
+                            .as_ref()
+                            .and_then(|faces: &Vec<_>| faces.get(ordinal))
+                            .and_then(|face: &image::ImageResult<image::RgbImage>| {
+                                face.as_ref().ok()
                             })
-                            .unwrap_or_else(|| target.clone())
+                            .and_then(|face| {
+                                page_pop_frame(face, pop_progress(*index, cols, frame, steps)).ok()
+                            })
+                        else {
+                            let _ = device.send(Command::PageAbort(generation));
+                            return; // Failed interpolation must not expose the final face early.
+                        };
+                        jpeg
                     };
                     images.push((*index, jpeg));
                 }
@@ -161,6 +237,16 @@ pub fn spawn_grid(
             } else {
                 outcome = "repli_500_ms";
             }
+            if cols > 0 && frame == 1 && acknowledged {
+                decoded = Some(
+                    changes
+                        .iter()
+                        .map(|(_, _, target)| {
+                            image::load_from_memory(target).map(|img| img.to_rgb8())
+                        })
+                        .collect::<Vec<_>>(),
+                );
+            }
             let next = next_frame(frame, steps, started.elapsed(), interval, acknowledged);
             if acknowledged && next == frame + 1 {
                 std::thread::sleep(
@@ -190,6 +276,56 @@ pub fn spawn_grid(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn navigation_pop_starts_at_zero_and_finishes_with_exact_bytes_at_all_frame_rates() {
+        let face = image::RgbImage::from_pixel(32, 32, image::Rgb([200, 80, 20]));
+        let mut final_jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut final_jpeg)
+            .encode(face.as_raw(), 32, 32, image::ExtendedColorType::Rgb8)
+            .unwrap();
+        assert!(first_pop_scale().abs() < 0.001);
+        assert!((page_scale(1.0) - 1.0).abs() < 0.001);
+        for fps in [12, 30, 60] {
+            let steps = pop_steps(fps);
+            assert!(steps >= 8);
+            assert!(pop_duration(steps, fps) >= PAGE_DURATION);
+            let (device, commands) = std::sync::mpsc::channel();
+            let (acks, rx) = std::sync::mpsc::channel();
+            spawn_grid(
+                7,
+                Arc::new(AtomicU64::new(7)),
+                vec![(0, final_jpeg.clone(), final_jpeg.clone())],
+                Effect::NavNext,
+                steps,
+                fps,
+                5,
+                device,
+                rx,
+            );
+            let blank = initial_frame(32, 32).unwrap();
+            let mut first = true;
+            loop {
+                match commands.recv_timeout(Duration::from_secs(3)).unwrap() {
+                    Command::PageBatch(7, frame, images) => {
+                        if first {
+                            assert_eq!(frame, 1);
+                            assert_eq!(images, vec![(0, blank.clone())]);
+                            assert_ne!(images[0].1, final_jpeg);
+                            first = false;
+                        }
+                        if frame == steps {
+                            assert_eq!(images, vec![(0, final_jpeg.clone())]);
+                            acks.send(frame).unwrap();
+                            break;
+                        }
+                        acks.send(frame).unwrap();
+                    }
+                    _ => panic!("unexpected command during navigation pop"),
+                }
+            }
+        }
+    }
 
     #[test]
     fn page_step_counts_for_480_ms() {
