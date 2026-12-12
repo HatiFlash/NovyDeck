@@ -239,11 +239,15 @@ fn worker(
                     }
                 }
                 Ok(Command::PageCancel(generation)) => {
-                    page_generation = generation;
-                    page_batch = None;
+                    if generation > page_generation {
+                        page_generation = generation;
+                        page_batch = None;
+                        key_images.fill(None);
+                    }
                 }
                 Ok(Command::PageBatch(generation, frame, images)) => {
                     if page_batch_matches(page_generation, generation, &images) {
+                        page_generation = generation;
                         page_batch = Some((generation, frame, images));
                     }
                 }
@@ -579,7 +583,7 @@ fn worker(
     }
 }
 fn page_batch_matches(current: u64, generation: u64, images: &[(usize, Vec<u8>)]) -> bool {
-    current == generation && valid_page_batch(images)
+    generation >= current && valid_page_batch(images)
 }
 
 #[cfg(test)]
@@ -590,6 +594,50 @@ fn page_batch_rejects_stale_ids_and_incomplete_or_duplicate_keys() {
     assert!(!page_batch_matches(6, 5, &complete));
     assert!(!page_batch_matches(5, 5, &[]));
     assert!(!page_batch_matches(5, 5, &[(0, vec![1]), (0, vec![2])]));
+}
+
+#[cfg(test)]
+#[test]
+fn page_batch_from_ui_accepts_first_early_exit_and_animated_folder() {
+    use std::sync::{atomic::AtomicU64, mpsc, Arc};
+
+    let current = Arc::new(AtomicU64::new(1));
+    let (device, commands) = mpsc::channel();
+    let mut worker_generation = 0;
+    for (generation, from, final_face) in [
+        (1, 10, 20), // First transition, with no preceding PageCancel.
+        (2, 20, 30), // Previous UI producer exited early and dropped its ack.
+        (3, 30, 40), // Opening the animated folder must upload its actual face.
+    ] {
+        current.store(generation, std::sync::atomic::Ordering::Release);
+        let (_ack_tx, ack_rx) = mpsc::channel();
+        crate::page_anim::spawn(
+            generation,
+            current.clone(),
+            vec![(0, vec![from], vec![final_face])],
+            crate::key_anim::Effect::NavNext,
+            1,
+            12,
+            device.clone(),
+            ack_rx,
+        );
+        let Command::PageBatch(id, 1, images) = commands
+            .recv_timeout(Duration::from_secs(2))
+            .expect("UI must produce its final batch")
+        else {
+            panic!("expected a final page batch");
+        };
+        assert!(page_batch_matches(worker_generation, id, &images));
+        worker_generation = id;
+        assert_eq!(images, vec![(0, vec![final_face])]);
+        if generation > 1 {
+            assert!(!page_batch_matches(
+                worker_generation,
+                generation - 1,
+                &images
+            ));
+        }
+    }
 }
 
 fn valid_boot_batch(images: &[(usize, Vec<u8>)], keys: usize) -> bool {
