@@ -460,10 +460,11 @@ pub struct App {
     boot_ack: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     boot_generation: u64,
     boot_batch_frame: Option<usize>,
-    boot_batch_images: [Option<Vec<u8>>; 15],
+    boot_batch_images: Vec<Option<Vec<u8>>>,
+    boot_indices: Vec<usize>,
     boot_used: bool,
     boot_active: bool,
-    boot_finished: [bool; 15],
+    boot_finished: Vec<bool>,
     anim_levels: std::collections::HashMap<String, f32>,
     volume_levels: HashMap<String, (f32, Option<bool>)>,
     volume_changed_since_apply: HashSet<String>,
@@ -926,10 +927,11 @@ impl App {
             boot_ack,
             boot_generation: 0,
             boot_batch_frame: None,
-            boot_batch_images: std::array::from_fn(|_| None),
+            boot_batch_images: vec![None; 15],
+            boot_indices: Vec::new(),
             boot_used: false,
             boot_active: false,
-            boot_finished: [false; 15],
+            boot_finished: vec![false; 15],
             anim_levels: std::collections::HashMap::new(),
             volume_levels: HashMap::new(),
             volume_changed_since_apply: HashSet::new(),
@@ -1413,41 +1415,62 @@ impl App {
     }
     fn start_boot(&mut self) {
         if !self.gate.connected {
+            self.journal.event(
+                0.0,
+                "DEBUG Intro Convergence sautée : périphérique déconnecté",
+            );
             return;
         }
         let grid = self.grid();
-        let supported =
-            crate::boot_anim::supported(grid.cols, grid.rows, grid.keys, self.applied.image_size)
-                && self.applied.d6_animations
-                && self.gate.connected
-                && self.folder_overlay.is_none()
-                && !self.sleep.sleeping;
-        let start = crate::boot_anim::should_start(
+        let reason = crate::boot_anim::skip_reason(
             self.boot_used,
             self.preferences.boot_animation,
             self.preferences.reduce_motion,
-            supported,
+            grid.cols,
+            grid.rows,
+            grid.keys,
+            self.applied.image_size,
+            self.applied.d6_animations,
+            self.gate.connected,
+            self.folder_overlay.is_some(),
+            self.sleep.sleeping,
         );
         self.boot_used = true;
-        if !start {
+        if let Some(reason) = reason {
+            self.journal
+                .event(0.0, &format!("DEBUG Intro Convergence sautée : {reason}"));
             return;
         }
-        let faces: Option<Vec<_>> = (0..15).map(|index| self.rendered_face(index)).collect();
-        let Some(faces) = faces else {
+        let faces =
+            crate::boot_anim::available_faces(grid.keys, self.applied.keys().len(), |index| {
+                self.rendered_face(index)
+            });
+        if faces.len() != grid.keys {
+            self.journal
+                .event(0.0, "DEBUG Intro Convergence sautée : page incomplète");
             return;
-        };
+        }
+        self.journal.event(
+            0.0,
+            &format!(
+                "INFO Intro Convergence démarrée : {} px",
+                self.applied.image_size
+            ),
+        );
         self.boot_generation = self.boot_generation.wrapping_add(1);
         self.boot_ack.store(0, std::sync::atomic::Ordering::Release);
         self.boot_batch_frame = None;
-        self.boot_batch_images.fill(None);
+        let count = faces.len();
+        self.boot_batch_images = vec![None; grid.keys];
+        self.boot_indices = faces.iter().map(|(index, _)| *index).collect();
         self.boot_active = true;
-        self.boot_finished = [false; 15];
-        for (index, (key, jpeg)) in faces.into_iter().enumerate() {
+        self.boot_finished = vec![false; grid.keys];
+        for (index, (key, jpeg)) in faces {
             let _ = self.key_anim.send(crate::key_anim::Request {
                 id: self.face_id(index),
                 key,
-                size: 85,
-                value: index as f32,
+                size: self.applied.image_size,
+                value: crate::key_anim::boot_value(index, grid.cols, grid.rows, count),
                 reduce_motion: false,
                 effect: Some((crate::key_anim::Effect::Boot, jpeg)),
                 fade_from: None,
@@ -1461,11 +1484,11 @@ impl App {
         self.boot_active = false;
         self.boot_batch_frame = None;
         self.boot_batch_images.fill(None);
-        for index in 0..15 {
+        for index in self.boot_indices.clone() {
             let _ = self.key_anim.send(crate::key_anim::Request {
                 id: self.face_id(index),
                 key: Key::default(),
-                size: 85,
+                size: self.applied.image_size,
                 value: 0.0,
                 reduce_motion: false,
                 effect: Some((crate::key_anim::Effect::BootCancel, Vec::new())),
@@ -2479,7 +2502,7 @@ impl App {
                     if self.boot_active {
                         self.cancel_boot();
                     } else {
-                        for index in 0..15 {
+                        for index in 0..self.grid().keys {
                             self.send_applied_face(index);
                         }
                     }
@@ -2491,7 +2514,7 @@ impl App {
                         && !self.sleep.sleeping
                         && !self.hardware_test.as_ref().is_some_and(|test| test.active)
                     {
-                        for index in 0..15 {
+                        for index in 0..self.grid().keys {
                             self.send_applied_face(index);
                         }
                     }
@@ -2508,7 +2531,7 @@ impl App {
                         || !self.gate.connected
                         || self.folder_overlay.is_some()
                         || self.sleep.sleeping
-                        || index >= 15
+                        || !self.boot_indices.contains(&index)
                     {
                         continue;
                     }
@@ -2522,13 +2545,21 @@ impl App {
                     } else {
                         jpeg
                     });
-                    if self.boot_batch_images.iter().all(Option::is_some) {
+                    if self
+                        .boot_indices
+                        .iter()
+                        .all(|&index| self.boot_batch_images[index].is_some())
+                    {
                         let images = self
-                            .boot_batch_images
-                            .iter_mut()
-                            .enumerate()
-                            .map(|(index, image)| {
-                                (index, image.take().expect("complete boot batch"))
+                            .boot_indices
+                            .iter()
+                            .map(|&index| {
+                                (
+                                    index,
+                                    self.boot_batch_images[index]
+                                        .take()
+                                        .expect("complete boot batch"),
+                                )
                             })
                             .collect();
                         let _ = self.device.send(Command::BootBatch(
@@ -2555,11 +2586,26 @@ impl App {
                         {
                             continue;
                         }
-                        if let Some(index) = (0..15).find(|&index| self.face_id(index) == key) {
+                        // Legacy per-key BootEnd events can arrive without a boot batch.
+                        // A started intro has explicit grid indices; otherwise use the
+                        // existing completion slots instead of an empty index list.
+                        if self.boot_indices.is_empty() {
+                            self.boot_indices = (0..self.boot_finished.len()).collect();
+                        }
+                        if let Some(index) = self
+                            .boot_indices
+                            .iter()
+                            .copied()
+                            .find(|&index| self.face_id(index) == key)
+                        {
                             if effect == Some(crate::key_anim::Effect::BootEnd) {
                                 self.boot_finished[index] = true;
                                 self.send_applied_face(index);
-                                if self.boot_finished.iter().all(|done| *done) {
+                                if self
+                                    .boot_indices
+                                    .iter()
+                                    .all(|&index| self.boot_finished[index])
+                                {
                                     self.boot_active = false;
                                 }
                             } else if !self.boot_finished[index] {

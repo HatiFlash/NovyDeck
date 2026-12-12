@@ -228,11 +228,9 @@ fn worker(
                     }
                 }
                 Ok(Command::BootBatch(generation, frame, images)) => {
-                    if images.len() == 15
-                        && images
-                            .iter()
-                            .all(|(index, jpeg)| *index < 15 && jpeg.len() <= 100_000)
-                    {
+                    if deck.as_ref().is_some_and(|d| {
+                        valid_boot_batch(&images, d.driver.model().keys as usize)
+                    }) {
                         boot_batch = Some((generation, frame, images));
                     } else {
                         boot_batch = None;
@@ -593,8 +591,26 @@ fn page_batch_rejects_stale_ids_and_incomplete_or_duplicate_keys() {
     assert!(!page_batch_matches(5, 5, &[(0, vec![1]), (0, vec![2])]));
 }
 
+fn valid_boot_batch(images: &[(usize, Vec<u8>)], keys: usize) -> bool {
+    keys > 0
+        && keys <= 32
+        && images.len() == keys
+        && valid_page_batch(images)
+        && images.iter().enumerate().all(|(index, (key, _))| *key == index)
+}
+
+#[cfg(test)]
+#[test]
+fn boot_batch_accepts_other_grids_but_not_partial_or_invalid_batches() {
+    assert!(valid_boot_batch(&[(0, vec![1]), (1, vec![2])], 2));
+    assert!(!valid_boot_batch(&[(0, vec![1])], 2));
+    assert!(!valid_boot_batch(&[(1, vec![1]), (0, vec![2])], 2));
+    assert!(!valid_boot_batch(&[(0, vec![1]), (0, vec![2])], 2));
+    assert!(!valid_boot_batch(&[(0, vec![1])], 33));
+}
+
 fn valid_page_batch(images: &[(usize, Vec<u8>)]) -> bool {
-    let mut seen = [false; 15];
+    let mut seen = [false; 32];
     !images.is_empty()
         && images.iter().all(|(index, jpeg)| {
             if *index >= seen.len() || jpeg.len() > 100_000 || seen[*index] {
