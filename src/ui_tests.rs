@@ -612,6 +612,25 @@ fn grids_render_without_overflow_or_touching_hardware() {
     }
 }
 #[test]
+fn sleep_cancels_boot_without_sending_faces() {
+    let mut h = Harness::new();
+    h.app.boot_active = true;
+    h.app.gate.connected = true;
+    let (dev_tx, dev_rx) = mpsc::channel();
+    h.app.device = dev_tx;
+    let (tx, rx) = mpsc::channel();
+    h.app.events = rx;
+    tx.send(Event::D6Sleep).unwrap();
+    h.app.events();
+    assert!(h.app.sleep.sleeping);
+    assert!(!h.app.boot_active);
+    assert!(!h.app.boot_finished.iter().any(|done| *done));
+    assert!(!dev_rx
+        .try_iter()
+        .any(|cmd| matches!(cmd, Command::KeyImage(..))));
+}
+
+#[test]
 fn boot_frames_cannot_overwrite_open_folder_overlay() {
     use serde_json::json;
     let mut h = Harness::new();
