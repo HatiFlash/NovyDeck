@@ -200,6 +200,42 @@ mod tests {
     use super::*;
 
     #[test]
+    fn page_step_counts_for_480_ms() {
+        assert_eq!(page_steps(12), 6);
+        assert_eq!(page_steps(30), 15);
+        assert_eq!(page_steps(60), 29);
+    }
+
+    #[test]
+    fn slow_ack_skips_intermediate_frames_but_sends_exact_final_bytes() {
+        let steps = page_steps(60);
+        let interval = PAGE_DURATION / (steps - 1) as u32;
+        let final_jpeg = vec![255, 216, 11, 42, 255, 217];
+        let encoded: Vec<_> = (1..=steps)
+            .map(|step| {
+                if step == steps {
+                    final_jpeg.clone()
+                } else {
+                    vec![step as u8]
+                }
+            })
+            .collect();
+        // A fake clock: each acknowledged HID upload takes 110 ms.
+        let mut elapsed = Duration::ZERO;
+        let mut frame = 1;
+        let mut sent = vec![frame];
+        while frame < steps {
+            elapsed += Duration::from_millis(110);
+            frame = next_frame(frame, steps, elapsed, interval, true);
+            sent.push(frame);
+        }
+        assert!(sent.len() < steps, "a slow deck must skip frames: {sent:?}");
+        assert_eq!(sent.last().copied(), Some(steps));
+        assert_eq!(encoded[frame - 1], final_jpeg);
+        assert!(elapsed <= PAGE_DURATION + Duration::from_millis(110));
+    }
+
+    #[test]
     fn diagonal_pop_delay_on_five_by_three_and_three_by_two() {
         for (cols, rows) in [(5, 3), (3, 2)] {
             let first = pop_progress(0, cols, 3, 7);

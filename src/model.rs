@@ -1490,6 +1490,25 @@ impl Config {
         config
     }
 }
+#[cfg(test)]
+mod animation_fps_preference_tests {
+    use super::Config;
+
+    #[test]
+    fn new_install_starts_at_60_while_saved_12_is_preserved() {
+        let fresh = Config::fresh();
+        assert_eq!(fresh.animation_fps, 60);
+        assert!(fresh.validate().is_ok());
+
+        let mut saved = serde_json::to_value(&fresh).unwrap();
+        saved["animation_fps"] = serde_json::json!(12);
+        let loaded: Config = serde_json::from_value(saved.clone()).unwrap();
+        assert_eq!(loaded.animation_fps, 12);
+        saved.as_object_mut().unwrap().remove("animation_fps");
+        let legacy: Config = serde_json::from_value(saved).unwrap();
+        assert_eq!(legacy.animation_fps, 12);
+    }
+}
 impl Config {
     /// Drafts retain incomplete bindings; only a sanitized snapshot reaches USB.
     pub fn validate_structure(&self) -> Result<()> {
