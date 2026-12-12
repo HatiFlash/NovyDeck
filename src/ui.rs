@@ -455,6 +455,8 @@ pub struct App {
     last_key: Option<(usize, Instant)>,
     key_previews: key_preview::Cache,
     key_anim: Sender<crate::key_anim::Request>,
+    page_generation: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    page_ack: Option<Sender<usize>>,
     boot_ack: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     boot_generation: u64,
     boot_batch_frame: Option<usize>,
@@ -919,6 +921,8 @@ impl App {
             last_key: None,
             key_previews: key_preview::Cache::default(),
             key_anim,
+            page_generation: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            page_ack: None,
             boot_ack,
             boot_generation: 0,
             boot_batch_frame: None,
@@ -1484,10 +1488,21 @@ impl App {
             .map(|index| self.rendered_face(index).map(|(_, jpeg)| jpeg))
             .collect()
     }
-    /// nav-slide : glissement des faces modifiées ; budget HID 8 images/touche, 4 si > 6 touches changent.
-    fn send_nav_slide(&self, from: Vec<Option<Vec<u8>>>, forward: bool) {
-        if self.folder_overlay.is_some()
-            || !self.wanted
+    /// Every deck-wide transition uses one acknowledged batch per frame.
+    fn send_deck_transition(
+        &mut self,
+        from: Vec<Option<Vec<u8>>>,
+        targets: Vec<Option<Vec<u8>>>,
+        forward: bool,
+    ) {
+        use std::sync::atomic::Ordering;
+        let generation = self
+            .page_generation
+            .fetch_add(1, Ordering::AcqRel)
+            .wrapping_add(1);
+        self.page_ack = None;
+        let _ = self.device.send(Command::PageCancel(generation));
+        if !self.wanted
             || !self.gate.connected
             || self.gate.dirty
             || self.pending.is_some()
@@ -1497,15 +1512,18 @@ impl App {
         {
             return;
         }
-        let changes: Vec<_> = from
+        let changes: Vec<crate::page_anim::Change> = from
             .into_iter()
+            .zip(targets)
             .enumerate()
-            .filter_map(|(index, old)| {
-                let old = old?;
-                let (key, target) = self.rendered_face(index)?;
-                (old != target && key.anim.is_none()).then_some((index, key, old, target))
+            .filter_map(|(index, (old, target))| {
+                let (old, target) = (old?, target?);
+                (old != target).then_some((index, old, target))
             })
             .collect();
+        if changes.is_empty() {
+            return;
+        }
         let steps = if changes.len() > 6 {
             crate::key_anim::NAV_LIGHT_FRAMES
         } else {
@@ -1516,17 +1534,26 @@ impl App {
         } else {
             crate::key_anim::Effect::NavBack
         };
-        for (index, key, old, target) in changes {
-            let _ = self.key_anim.send(crate::key_anim::Request {
-                id: self.face_id(index),
-                key,
-                size: self.applied.image_size,
-                value: steps as f32,
-                reduce_motion: false,
-                effect: Some((effect, target)),
-                fade_from: Some(old),
-            });
+        let (ack, rx) = std::sync::mpsc::channel();
+        self.page_ack = Some(ack);
+        crate::page_anim::spawn(
+            generation,
+            self.page_generation.clone(),
+            changes,
+            effect,
+            steps,
+            self.applied.animation_fps,
+            self.device.clone(),
+            rx,
+        );
+    }
+    fn send_nav_slide(&mut self, from: Vec<Option<Vec<u8>>>, forward: bool) {
+        if self.folder_overlay.is_some() {
+            self.send_deck_transition(from, Vec::new(), forward);
+            return;
         }
+        let targets = self.nav_faces();
+        self.send_deck_transition(from, targets, forward);
     }
     fn send_face_transition(&self, index: usize) {
         if self.folder_overlay.is_some()
@@ -2358,6 +2385,17 @@ impl App {
                             effect: None,
                             fade_from: None,
                         });
+                    }
+                }
+                Event::PageBatchSent(generation, frame) => {
+                    if generation
+                        == self
+                            .page_generation
+                            .load(std::sync::atomic::Ordering::Acquire)
+                    {
+                        if let Some(ack) = &self.page_ack {
+                            let _ = ack.send(frame);
+                        }
                     }
                 }
                 Event::BootBatchSent(generation, frame) => {
