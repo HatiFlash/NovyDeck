@@ -772,7 +772,7 @@ impl App {
                 Config::default()
             })
         } else {
-            Config::default()
+            Config::fresh()
         };
         if !configure_variables {
         } else if let Err(e) =
@@ -1706,9 +1706,9 @@ impl App {
             self.repaint_visible_faces();
             return;
         }
-        // Seven batches over ~360 ms: the first face starts at 40%, the last
-        // batch contains the exact destination bytes (no recompression).
-        let steps = 7;
+        // A 480 ms transition sends up to 29 batches at 60 fps; an older saved
+        // 12 fps preference still produces six batches without being overwritten.
+        let steps = crate::page_anim::page_steps(self.applied.animation_fps);
         let effect = if forward {
             crate::key_anim::Effect::NavNext
         } else {
@@ -7740,7 +7740,7 @@ impl App {
                                 edited |= ui.add(egui::Slider::new(&mut self.config.long_press_ms, 250..=2000).suffix(" ms")).changed();
                                 ui.end_row();
                                 ui.label(tr("Images/s max"));
-                                edited |= ui.add(egui::Slider::new(&mut self.config.animation_fps, 1..=15)).changed();
+                                edited |= ui.add(egui::Slider::new(&mut self.config.animation_fps, 1..=60)).changed();
                                 ui.end_row();
                             });
                             ui.label(help(tr("Veille : 0 = jamais. Une touche avec appui long attend ce délai ; sans relâchement détecté, elle lance l’action longue.")));

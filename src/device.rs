@@ -27,10 +27,14 @@ fn next_animation_frame(
     last_global: Instant,
     cursor: usize,
 ) -> Option<usize> {
-    if applying
-        || !enabled
-        || now.saturating_duration_since(last_global) < Duration::from_millis(34)
-    {
+    // Preserve the legacy 34 ms global HID barrier for saved preferences up to 15 fps.
+    // Higher preferences opt into the shorter inter-key spacing needed for fast animation.
+    let global_interval = if fps <= 15 {
+        Duration::from_millis(34)
+    } else {
+        Duration::from_micros(1_000_000 / fps as u64)
+    };
+    if applying || !enabled || now.saturating_duration_since(last_global) < global_interval {
         return None;
     }
     let interval = Duration::from_millis(1000 / fps.max(1) as u64);
@@ -49,8 +53,8 @@ pub enum Command {
     BootBatch(u64, usize, Vec<(usize, Vec<u8>)>),
     PageCancel(u64),
     PageBatch(u64, usize, Vec<(usize, Vec<u8>)>),
-    /// Producer-side summary: batches submitted, acknowledgements received, outcome.
-    PageTransitionSummary(u64, usize, usize, &'static str),
+    /// Producer-side summary after the final acknowledged HID batch.
+    PageTransitionSummary(u64, usize, usize, &'static str, u8, usize, usize, u128),
     Disconnect,
     TestStart,
     TestStop,
@@ -253,10 +257,24 @@ fn worker(
                         page_batch = Some((generation, frame, images));
                     }
                 }
-                Ok(Command::PageTransitionSummary(generation, sent, acks, outcome)) => {
+                Ok(Command::PageTransitionSummary(
+                    generation,
+                    sent,
+                    acks,
+                    outcome,
+                    fps,
+                    steps,
+                    batches,
+                    duration_ms,
+                )) => {
                     if let Some(report) = &session_report {
+                        let effective = if duration_ms == 0 {
+                            0.0
+                        } else {
+                            batches as f64 * 1000.0 / duration_ms as f64
+                        };
                         report.log(&format!(
-                            "Transition page génération={generation} images_envoyées={sent} acks_reçus={acks} issue={outcome}"
+                            "Transition page génération={generation} images_envoyées={sent} acks_reçus={acks} issue={outcome} fps_cible={fps} étapes_prévues={steps} étapes_envoyées={batches} durée_ms={duration_ms} fps_effective={effective:.1}"
                         ));
                     }
                 }
@@ -441,7 +459,7 @@ fn worker(
             }
             if failed.is_none() {
                 let mut data = [0u8; 2048];
-                match d.hid.read_timeout(&mut data, 30) {
+                match d.hid.read_timeout(&mut data, 2) {
                     Ok(n) if n > 0 => {
                         if let Some(r) = &d.report {
                             if d.inputs.get() < 20 {
