@@ -5491,6 +5491,21 @@
       "label_en": "Audio",
       "icons": [
         {
+          "id": "switch-audio",
+          "label_fr": "Bascule audio : casque et enceintes",
+          "label_en": "Audio switch: headphones and speakers",
+          "states": [
+            {"id": "casque", "file": "audio/switch-audio/rest-casque.png", "fr": "Casque", "en": "Headphones"},
+            {"id": "enceintes", "file": "audio/switch-audio/rest-enceintes.png", "fr": "Enceintes", "en": "Speakers"}
+          ],
+          "animations": [
+            {"id": "casque-vers-enceintes", "from": "casque", "to": "enceintes", "file": "audio/switch-audio/casque-vers-enceintes.gif", "duration_ms": 700, "frames": 14},
+            {"id": "enceintes-vers-casque", "from": "enceintes", "to": "casque", "file": "audio/switch-audio/enceintes-vers-casque.gif", "duration_ms": 700, "frames": 14}
+          ],
+          "keywords_fr": ["audio", "casque", "enceintes", "bascule"],
+          "keywords_en": ["audio", "headphones", "speakers", "switch"]
+        },
+        {
           "id": "output-switch",
           "label_fr": "Bascule sortie audio : cinq périphériques",
           "label_en": "output switch",
