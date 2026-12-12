@@ -457,6 +457,7 @@ pub struct App {
     key_anim: Sender<crate::key_anim::Request>,
     page_generation: std::sync::Arc<std::sync::atomic::AtomicU64>,
     page_ack: Option<Sender<usize>>,
+    page_final_frame: Option<usize>,
     boot_ack: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     boot_generation: u64,
     boot_batch_frame: Option<usize>,
@@ -924,6 +925,7 @@ impl App {
             key_anim,
             page_generation: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
             page_ack: None,
+            page_final_frame: None,
             boot_ack,
             boot_generation: 0,
             boot_batch_frame: None,
@@ -1538,6 +1540,33 @@ impl App {
             .map(|index| self.rendered_face(index).map(|(_, jpeg)| jpeg))
             .collect()
     }
+    /// Repaint the visible destination if a superseding transition cannot start.
+    fn repaint_visible_faces(&self) {
+        if !self.wanted
+            || !self.gate.connected
+            || self.gate.dirty
+            || self.pending.is_some()
+            || self.sleep.sleeping
+        {
+            // Event::Applied will repaint after an update/reconnect.
+            return;
+        }
+        if self.folder_overlay.is_some() {
+            for (index, jpeg) in self.folder_faces().into_iter().enumerate() {
+                if let Some(jpeg) = jpeg {
+                    let _ = self.device.send(Command::KeyImage(index, jpeg));
+                }
+            }
+        } else {
+            for index in 0..self.device_keys().min(self.applied.keys().len()) {
+                self.send_applied_face(index);
+            }
+        }
+    }
+    /// A final static transition frame must not replace animated, gauge or volume faces.
+    fn needs_final_applied_face(key: &Key, has_level: bool) -> bool {
+        key.anim.is_some() || Self::volume_icon(key).is_some() || has_level
+    }
     /// Every deck-wide transition uses one acknowledged batch per frame.
     fn send_deck_transition(
         &mut self,
@@ -1550,10 +1579,9 @@ impl App {
             .page_generation
             .fetch_add(1, Ordering::AcqRel)
             .wrapping_add(1);
-        let had_transition = self.page_ack.take().is_some();
-        if had_transition {
-            let _ = self.device.send(Command::PageCancel(generation));
-        }
+        self.page_ack.take();
+        self.page_final_frame = None;
+        let _ = self.device.send(Command::PageCancel(generation));
         if !self.wanted
             || !self.gate.connected
             || self.gate.dirty
@@ -1562,6 +1590,7 @@ impl App {
             || !self.applied.d6_animations
             || self.preferences.reduce_motion
         {
+            self.repaint_visible_faces();
             return;
         }
         let changes: Vec<crate::page_anim::Change> = targets
@@ -1577,6 +1606,7 @@ impl App {
             })
             .collect();
         if changes.is_empty() {
+            self.repaint_visible_faces();
             return;
         }
         let steps = if !self.applied.d6_animations || self.preferences.reduce_motion {
@@ -1593,6 +1623,7 @@ impl App {
         };
         let (ack, rx) = std::sync::mpsc::channel();
         self.page_ack = Some(ack);
+        self.page_final_frame = Some(steps);
         crate::page_anim::spawn(
             generation,
             self.page_generation.clone(),
@@ -2087,9 +2118,6 @@ impl App {
     fn restore_folder_overlay_faces(&mut self, from: Vec<Option<Vec<u8>>>) {
         if !self.applied.d6_animations || self.preferences.reduce_motion {
             self.send_deck_transition(from, Vec::new(), false);
-            for index in 0..self.device_keys().min(self.applied.keys().len()) {
-                self.send_applied_face(index);
-            }
         } else {
             let targets = self.nav_faces();
             self.send_deck_transition(from, targets, false);
@@ -2177,13 +2205,6 @@ impl App {
     fn draw_folder_overlay(&mut self, from: Vec<Option<Vec<u8>>>) {
         if !self.applied.d6_animations || self.preferences.reduce_motion {
             self.send_deck_transition(from, Vec::new(), true);
-            if self.wanted && self.gate.connected && !self.sleep.sleeping {
-                for (index, jpeg) in self.folder_faces().into_iter().enumerate() {
-                    if let Some(jpeg) = jpeg {
-                        let _ = self.device.send(Command::KeyImage(index, jpeg));
-                    }
-                }
-            }
         } else {
             let targets = self.folder_faces();
             self.send_deck_transition(from, targets, true);
@@ -2489,6 +2510,20 @@ impl App {
                     {
                         if let Some(ack) = &self.page_ack {
                             let _ = ack.send(frame);
+                        }
+                        if self.page_final_frame == Some(frame) {
+                            self.page_final_frame = None;
+                            self.page_ack = None;
+                            if self.folder_overlay.is_none() {
+                                for index in 0..self.device_keys().min(self.applied.keys().len()) {
+                                    let key = &self.applied.keys()[index];
+                                    let has_level =
+                                        self.anim_levels.contains_key(&self.face_id(index));
+                                    if Self::needs_final_applied_face(key, has_level) {
+                                        self.send_applied_face(index);
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -10697,6 +10732,38 @@ fn step_summary(step: &Step) -> String {
         Step::PageNext => tr("Page suivante").into(),
         Step::PagePrevious => tr("Page précédente").into(),
         _ => step.name().into(),
+    }
+}
+
+#[cfg(test)]
+mod transition_repaint_tests {
+    use super::*;
+
+    #[test]
+    fn final_overlay_exit_repaints_volume_and_animated_gauge_not_plain_keys() {
+        let plain = Key::default();
+        assert!(!App::needs_final_applied_face(&plain, false));
+        assert!(App::needs_final_applied_face(&plain, true));
+
+        let mut gauge = Key {
+            anim: Some(crate::key_anim::KeyAnim::default()),
+            ..Key::default()
+        };
+        assert!(App::needs_final_applied_face(&gauge, false));
+        gauge.anim = None;
+        gauge.audio_icon = Some(crate::model::AudioIcon {
+            variant: "master-speaker-ring".into(),
+            ..Default::default()
+        });
+        gauge.steps = vec![Step::DeviceVolume {
+            input: false,
+            device: String::new(),
+            action: "up".into(),
+            step: 10,
+            level: 50,
+            hold_accelerate: false,
+        }];
+        assert!(App::needs_final_applied_face(&gauge, false));
     }
 }
 
