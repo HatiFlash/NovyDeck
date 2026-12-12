@@ -973,9 +973,11 @@ impl StateDisplay {
 fn default_long_press_ms() -> u64 {
     500
 }
+// Legacy fallback: omitted fields in older saved configurations retain their 12 fps cadence.
 fn default_animation_fps() -> u8 {
     12
 }
+const NEW_ANIMATION_FPS: u8 = 60;
 fn default_icon_scale() -> u8 {
     100
 }
@@ -1481,6 +1483,14 @@ impl Default for Config {
     }
 }
 impl Config {
+    /// A brand-new installation opts into the faster cadence; serialized legacy settings do not.
+    pub fn fresh() -> Self {
+        let mut config = Self::default();
+        config.animation_fps = NEW_ANIMATION_FPS;
+        config
+    }
+}
+impl Config {
     /// Drafts retain incomplete bindings; only a sanitized snapshot reaches USB.
     pub fn validate_structure(&self) -> Result<()> {
         let mut shape = self.clone();
@@ -1562,7 +1572,7 @@ impl Config {
         if self.sleep_after_min > 240 || self.sleep_brightness > 100 {
             bail!("Réglages de veille invalides");
         }
-        if !(1..=15).contains(&self.animation_fps)
+        if !(1..=60).contains(&self.animation_fps)
             || self.brightness > 100
             || ![112, 126].contains(&self.image_size)
         {
