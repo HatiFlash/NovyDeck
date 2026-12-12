@@ -186,6 +186,14 @@ fn ring_plan(
     }
 }
 
+fn boot_next_index(remaining: usize, thin: bool) -> usize {
+    let mut index = crate::boot_anim::FRAMES - remaining;
+    while index < crate::boot_anim::FRAMES && !crate::boot_anim::thin_frame(index, 0, thin).1 {
+        index += 1;
+    }
+    index
+}
+
 /// Une animation par touche ; les JPEG sont calculés hors UI, livrés au plus à 15 images/s.
 pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Sender<Request> {
     let (input, rx) = std::sync::mpsc::channel::<Request>();
@@ -196,12 +204,32 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                 return;
             };
             let mut active = std::collections::HashMap::<String, Active>::new();
-            // Shared by all 15 keys: one late worker deadline thins the whole intro.
+            // All intro keys share one frame clock and one thinning decision.
             let mut boot_thin = false;
+            let mut boot_started = false;
             loop {
                 // Process pending replacements before any frame due from an older transition.
                 let queued = rx.try_recv().ok();
                 let now = std::time::Instant::now();
+                if queued.is_none() && !boot_started {
+                    let boot_count = active
+                        .values()
+                        .filter(|state| {
+                            state.request.effect.as_ref().map(|(effect, _)| *effect)
+                                == Some(Effect::Boot)
+                        })
+                        .count();
+                    if boot_count == 15 {
+                        for state in active.values_mut() {
+                            if state.request.effect.as_ref().map(|(effect, _)| *effect)
+                                == Some(Effect::Boot)
+                            {
+                                state.due = now;
+                            }
+                        }
+                        boot_started = true;
+                    }
+                }
                 let ready: Vec<_> = if queued.is_some() {
                     Vec::new()
                 } else {
@@ -211,6 +239,29 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                         .map(|(id, _)| id.clone())
                         .collect()
                 };
+                let boot_due = ready
+                    .iter()
+                    .filter_map(|id| {
+                        let state = active.get(id)?;
+                        (state.request.effect.as_ref().map(|(effect, _)| *effect)
+                            == Some(Effect::Boot))
+                        .then_some(state.due)
+                    })
+                    .min();
+                let boot_late_ms =
+                    boot_due.map(|due| now.saturating_duration_since(due).as_millis() as u64);
+                let boot_index = ready
+                    .iter()
+                    .filter_map(|id| {
+                        let state = active.get(id)?;
+                        (state.request.effect.as_ref().map(|(effect, _)| *effect)
+                            == Some(Effect::Boot))
+                        .then_some(crate::boot_anim::FRAMES - state.frames.len())
+                    })
+                    .min();
+                if let (Some(index), Some(late)) = (boot_index, boot_late_ms) {
+                    boot_thin = crate::boot_anim::thin_frame(index, late, boot_thin).0;
+                }
                 for id in ready {
                     let Some(state) = active.get_mut(&id) else {
                         continue;
@@ -224,15 +275,8 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                     if state.request.effect.as_ref().map(|(effect, _)| *effect)
                         == Some(Effect::Boot)
                     {
-                        let late_ms = now.saturating_duration_since(state.due).as_millis() as u64;
-                        while !state.frames.is_empty() {
-                            let index = crate::boot_anim::FRAMES - state.frames.len();
-                            let (thin, send) =
-                                crate::boot_anim::thin_frame(index, late_ms, boot_thin);
-                            boot_thin = thin;
-                            if send {
-                                break;
-                            }
+                        let next = boot_next_index(state.frames.len(), boot_thin);
+                        while crate::boot_anim::FRAMES - state.frames.len() < next {
                             state.frames.pop_front();
                         }
                     }
@@ -313,6 +357,15 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                     Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return,
                 };
                 let now = std::time::Instant::now();
+                if request.effect.as_ref().map(|(effect, _)| *effect) == Some(Effect::Boot)
+                    && !active.values().any(|state| {
+                        state.request.effect.as_ref().map(|(effect, _)| *effect)
+                            == Some(Effect::Boot)
+                    })
+                {
+                    boot_started = false;
+                    boot_thin = false;
+                }
                 if request.effect.as_ref().map(|(effect, _)| *effect) == Some(Effect::BootCancel) {
                     if active.get(&request.id).is_some_and(|state| {
                         state.request.effect.as_ref().map(|(effect, _)| *effect)
@@ -458,17 +511,25 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                         }
                     }
                     let previous_sent = active.get(&request.id).and_then(|state| state.last_sent);
+                    // Rendering (including the first atlas decode) must not age frame zero.
+                    let now = std::time::Instant::now();
                     let cycle_left = if cycle.is_empty() { 0 } else { RUN_LOOP_MAX };
                     if !frames.is_empty() {
+                        let is_boot = request.effect.as_ref().map(|(effect, _)| *effect)
+                            == Some(Effect::Boot);
                         active.insert(
                             request.id.clone(),
                             Active {
                                 request,
                                 displayed: 0.0,
                                 frames,
-                                due: previous_sent
-                                    .map_or(now, |last| (last + FRAME_INTERVAL).max(now))
-                                    + delay,
+                                due: if is_boot {
+                                    now + std::time::Duration::from_secs(60)
+                                } else {
+                                    previous_sent
+                                        .map_or(now, |last| (last + FRAME_INTERVAL).max(now))
+                                        + delay
+                                },
                                 hold_until: now,
                                 last_sent: previous_sent,
                                 interval,
@@ -746,6 +807,34 @@ impl Transition {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn boot_grid_uses_one_thinning_decision_and_identical_indices() {
+        let mut remaining = [crate::boot_anim::FRAMES; 15];
+        let mut sequences = vec![Vec::new(); 15];
+        let mut thin = false;
+        while remaining[0] > 0 {
+            let index = crate::boot_anim::FRAMES - remaining[0];
+            thin = crate::boot_anim::thin_frame(
+                index,
+                if index == 4 {
+                    crate::boot_anim::INTERVAL_MS
+                } else {
+                    0
+                },
+                thin,
+            )
+            .0;
+            for (left, sequence) in remaining.iter_mut().zip(sequences.iter_mut()) {
+                let next = boot_next_index(*left, thin);
+                sequence.push(next);
+                *left = crate::boot_anim::FRAMES - next - 1;
+            }
+        }
+        assert!(thin);
+        assert!(sequences.iter().all(|sequence| sequence == &sequences[0]));
+        assert_eq!(sequences[0].last(), Some(&(crate::boot_anim::FRAMES - 1)));
+    }
     #[test]
     fn defaults_validation_and_unknown_source() {
         let anim: KeyAnim = serde_json::from_str("{}").unwrap();
