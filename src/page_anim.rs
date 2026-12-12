@@ -81,6 +81,9 @@ pub fn spawn_grid(
             Vec::new()
         };
         let mut frame = 1;
+        let mut sent = 0;
+        let mut acks = 0;
+        let mut outcome = "fin_normale";
         while frame <= steps && current.load(Ordering::Acquire) == generation {
             let images = changes
                 .iter()
@@ -111,10 +114,16 @@ pub fn spawn_grid(
             {
                 return;
             }
+            sent += changes.len();
             if frame == steps {
-                return;
+                break;
             }
             let acknowledged = ack.recv_timeout(Duration::from_millis(500)).ok() == Some(frame);
+            if acknowledged {
+                acks += 1;
+            } else {
+                outcome = "repli_500_ms";
+            }
             let next = next_frame(frame, steps, started.elapsed(), interval, acknowledged);
             if acknowledged && next == frame + 1 {
                 std::thread::sleep(
@@ -123,6 +132,12 @@ pub fn spawn_grid(
             }
             frame = next;
         }
+        if current.load(Ordering::Acquire) != generation {
+            return; // A newer transition owns the deck; never enqueue stale commands.
+        }
+        let _ = device.send(Command::PageTransitionSummary(
+            generation, sent, acks, outcome,
+        ));
     });
 }
 
