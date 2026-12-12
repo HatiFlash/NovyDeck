@@ -1,4 +1,4 @@
-# NovyDeck 0.22.3 — Page pop and audio labels
+# NovyDeck 0.22.3 — Zoom pop et touches de réglage
 
 ## English
 
@@ -6,7 +6,10 @@
 - **No duplicate two-state audio title**: when the optional headphones ↔ speakers artwork already contains the state name, NovyDeck no longer overlays the key title. Other keys and the audio icon without two-state mode retain their titles.
 - **Transition diagnosis**: the local HID session report now records each completed page transition’s generation, submitted image count, acknowledgements received and whether it finished normally or fell back after the 500 ms acknowledgement timeout. This distinguishes a slow or unacknowledged batch from a rendering issue; no physical-deck diagnosis has been confirmed yet.
 
-Pure rendering and navigation tests cover the zoom curve, both grid offsets, both image sizes, exact final JPEG bytes and conditional audio-title hiding. Physical deck timing has not been validated on every device.
+- **Direction badges and synchronized audio gauges**: generated app/device-volume and D6-brightness icons display + or −; built-in audio gauges also carry the badge, but personal images are unchanged. Visible audio gauges sharing the same endpoint refresh together after changes or initial readings.
+- **Opt-in accelerating hold and single-key mode**: progressive app/device-volume hold starts with a 1% step, then increases cadence and step size until release. For one relative volume or D6-brightness action without a long action or plugin, “Single key” lets a tap (< 300 ms) reverse direction without changing the level; a hold adjusts in the displayed direction and accelerates. D6 brightness starts at its configured step. Direction is saved per key; existing configurations keep their behavior and format when this option is absent.
+
+Pure rendering and navigation tests cover the zoom curve, both grid offsets, both image sizes, exact final JPEG bytes and conditional audio-title hiding. Single-key mode does not cover Home Assistant lamps, media actions or plugins; lamps use external plugins and there is no native HA relative-brightness step. No real audio or lighting commands were run on this CT. Rust build and tests require a newer compiler than the available rustc 1.85.1; Windows and physical-deck validation remain necessary.
 
 ## Français
 
@@ -14,4 +17,7 @@ Pure rendering and navigation tests cover the zoom curve, both grid offsets, bot
 - **Titre audio à deux états non dupliqué** : quand l’illustration casque ↔ enceintes facultative contient déjà le nom de l’état, NovyDeck ne superpose plus le titre de la touche. Les autres touches et l’icône audio sans mode deux états conservent leur titre.
 - **Diagnostic des transitions** : le rapport HID local indique désormais pour chaque transition terminée sa génération, le nombre d’images soumises, les accusés reçus et une fin normale ou un repli après 500 ms sans accusé. Cela distingue un lot lent ou non acquitté d’un problème de rendu ; la cause sur le deck physique reste à confirmer.
 
-Des tests purs couvrent la courbe, les deux décalages de grille, les deux tailles d’image, les octets JPEG finaux exacts et le masquage conditionnel du titre audio. Le rythme n’a pas été validé sur tous les decks physiques.
+- **Badges de direction et jauges audio synchronisées** : les icônes générées de volume applicatif/périphérique et de luminosité D6 affichent + ou − ; les jauges audio intégrées affichent aussi ce badge, sans modifier les images personnelles. Les jauges visibles partageant la même cible se repeignent ensemble au changement ou à la première mesure.
+- **Maintien accéléré et mode « touche unique » facultatifs** : le maintien progressif du volume commence par un pas de 1 %, puis accélère cadence et pas jusqu’au relâchement. Pour une seule action relative de volume ou de luminosité D6, sans action longue ni plugin, un appui court (< 300 ms) inverse le sens sans modifier la valeur ; un maintien ajuste dans le sens affiché en accélérant. La luminosité D6 commence au pas configuré. Le sens est sauvegardé par touche ; sans l’option, les anciennes configurations gardent leur fonctionnement et leur format.
+
+Des tests purs couvrent la courbe, les deux décalages de grille, les deux tailles d’image, les octets JPEG finaux exacts et le masquage conditionnel du titre audio. La touche unique ne couvre ni les lampes Home Assistant, ni les actions média, ni les plugins : les lampes utilisent des plugins externes et il n’existe pas de bloc HA natif de réglage relatif. Aucune commande réelle audio/lumière n’a été exécutée sur ce CT. Compilation et tests Rust nécessitent un compilateur plus récent que rustc 1.85.1 disponible ici ; la validation Windows et le rythme sur deck physique restent à confirmer.
