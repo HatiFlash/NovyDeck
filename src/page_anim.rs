@@ -1,0 +1,161 @@
+//! Page navigation frames: one identified, acknowledged HID batch per image.
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    mpsc::{Receiver, Sender},
+    Arc,
+};
+use std::time::{Duration, Instant};
+
+use crate::device::Command;
+use crate::key_anim::Effect;
+
+pub type Change = (usize, Vec<u8>, Vec<u8>);
+
+fn next_frame(
+    frame: usize,
+    steps: usize,
+    elapsed: Duration,
+    interval: Duration,
+    ack: bool,
+) -> usize {
+    if !ack {
+        return steps; // Safety timeout: never leave a partial transition on the deck.
+    }
+    let elapsed_frames = (elapsed.as_millis() / interval.as_millis().max(1)) as usize;
+    frame
+        .saturating_add(1)
+        .max(elapsed_frames.saturating_add(1))
+        .min(steps)
+}
+
+pub fn spawn(
+    generation: u64,
+    current: Arc<AtomicU64>,
+    changes: Vec<Change>,
+    effect: Effect,
+    steps: usize,
+    fps: u8,
+    device: Sender<Command>,
+    ack: Receiver<usize>,
+) {
+    std::thread::spawn(move || {
+        let started = Instant::now();
+        let interval = Duration::from_millis(1000 / u64::from(fps.max(1)));
+        let mut frame = 1;
+        while frame <= steps && current.load(Ordering::Acquire) == generation {
+            let images = changes
+                .iter()
+                .map(|(index, from, target)| {
+                    let jpeg = if frame == steps {
+                        target.clone()
+                    } else {
+                        let p =
+                            crate::key_anim::Easing::EaseInOut.sample(frame as f32 / steps as f32);
+                        crate::key_render::transition_frame(from, target, effect, p)
+                            .unwrap_or_else(|_| target.clone())
+                    };
+                    (*index, jpeg)
+                })
+                .collect();
+            if current.load(Ordering::Acquire) != generation
+                || device
+                    .send(Command::PageBatch(generation, frame, images))
+                    .is_err()
+            {
+                return;
+            }
+            if frame == steps {
+                return;
+            }
+            let acknowledged = ack.recv_timeout(Duration::from_millis(500)).ok() == Some(frame);
+            let next = next_frame(frame, steps, started.elapsed(), interval, acknowledged);
+            if acknowledged && next == frame + 1 {
+                std::thread::sleep(
+                    (started + interval * frame as u32).saturating_duration_since(Instant::now()),
+                );
+            }
+            frame = next;
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn complete_batch_and_real_final_faces() {
+        let current = Arc::new(AtomicU64::new(1));
+        let (device, commands) = std::sync::mpsc::channel();
+        let (acks, rx) = std::sync::mpsc::channel();
+        let changes = vec![(0, vec![1], vec![3]), (2, vec![2], vec![4])];
+        // One step means the actual final faces must be delivered together.
+        spawn(1, current, changes, Effect::NavNext, 1, 12, device, rx);
+        match commands.recv_timeout(Duration::from_secs(2)).unwrap() {
+            Command::PageBatch(1, 1, images) => {
+                assert_eq!(images, vec![(0, vec![3]), (2, vec![4])])
+            }
+            _ => panic!("expected one complete final batch"),
+        }
+        drop(acks);
+    }
+
+    #[test]
+    fn delayed_ack_thins_and_missing_ack_goes_to_final() {
+        let interval = Duration::from_millis(83);
+        assert_eq!(
+            next_frame(1, 8, Duration::from_millis(250), interval, true),
+            4
+        );
+        assert_eq!(
+            next_frame(1, 8, Duration::from_millis(500), interval, false),
+            8
+        );
+        assert_eq!(next_frame(7, 8, Duration::ZERO, interval, true), 8);
+    }
+
+    #[test]
+    fn no_ack_still_sends_real_final_faces() {
+        let current = Arc::new(AtomicU64::new(7));
+        let (device, commands) = std::sync::mpsc::channel();
+        let (_acks, rx) = std::sync::mpsc::channel();
+        spawn(
+            7,
+            current,
+            vec![(3, vec![1], vec![9])],
+            Effect::NavBack,
+            4,
+            12,
+            device,
+            rx,
+        );
+        assert!(matches!(
+            commands.recv_timeout(Duration::from_secs(2)),
+            Ok(Command::PageBatch(7, 1, _))
+        ));
+        match commands.recv_timeout(Duration::from_secs(2)).unwrap() {
+            Command::PageBatch(7, 4, images) => assert_eq!(images, vec![(3, vec![9])]),
+            _ => panic!("timeout must select final faces"),
+        }
+    }
+
+    #[test]
+    fn newer_navigation_cancels_old_producer() {
+        let current = Arc::new(AtomicU64::new(1));
+        let (device, commands) = std::sync::mpsc::channel();
+        let (_acks, rx) = std::sync::mpsc::channel();
+        spawn(
+            1,
+            current.clone(),
+            vec![(0, vec![1], vec![2])],
+            Effect::NavNext,
+            8,
+            12,
+            device,
+            rx,
+        );
+        let _ = commands.recv_timeout(Duration::from_secs(2)).unwrap();
+        current.store(2, Ordering::Release);
+        assert!(commands.recv_timeout(Duration::from_millis(650)).is_err());
+    }
+}

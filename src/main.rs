@@ -43,6 +43,7 @@ mod motion;
 mod network_actions;
 mod obs;
 mod obs_monitor;
+mod page_anim;
 mod persistent_variables;
 mod plugin_catalog;
 #[allow(dead_code)]
@@ -112,6 +113,7 @@ pub enum Event {
     },
     BootBatchSent(u64, usize),
     BootBatchFailed(u64),
+    PageBatchSent(u64, usize),
     BootIntroFailed,
     Block(Vec<usize>),
     WorkshopStep {

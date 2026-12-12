@@ -47,6 +47,8 @@ pub enum Command {
     Brightness(u8),
     KeyImage(usize, Vec<u8>),
     BootBatch(u64, usize, Vec<(usize, Vec<u8>)>),
+    PageCancel(u64),
+    PageBatch(u64, usize, Vec<(usize, Vec<u8>)>),
     Disconnect,
     TestStart,
     TestStop,
@@ -128,6 +130,8 @@ fn worker(
     let mut cursor = 0usize;
     let mut key_images: [Option<Vec<u8>>; 32] = std::array::from_fn(|_| None);
     let mut boot_batch: Option<(u64, usize, Vec<(usize, Vec<u8>)>)> = None;
+    let mut page_batch: Option<(u64, usize, Vec<(usize, Vec<u8>)>)> = None;
+    let mut page_generation = 0u64;
     loop {
         let mut update = false;
         let mut brightness = None;
@@ -235,7 +239,17 @@ fn worker(
                         send_input(&tx, &ctx, Event::BootBatchFailed(generation));
                     }
                 }
+                Ok(Command::PageCancel(generation)) => {
+                    page_generation = generation;
+                    page_batch = None;
+                }
+                Ok(Command::PageBatch(generation, frame, images)) => {
+                    if page_batch_matches(page_generation, generation, &images) {
+                        page_batch = Some((generation, frame, images));
+                    }
+                }
                 Ok(Command::Disconnect) => {
+                    page_batch = None;
                     wanted = false;
                     test_running = false;
                     deck = None;
@@ -307,6 +321,7 @@ fn worker(
         let mut failed = None;
         if update || deck.is_none() {
             boot_batch = None;
+            page_batch = None;
             animations.clear();
             animation_generation = animation_generation.wrapping_add(1);
         }
@@ -488,14 +503,19 @@ fn worker(
             // Pending runtime faces are replayed after a complete apply, never interleaved.
             if failed.is_none() && !update && !test_running {
                 if let Some((generation, frame, images)) = boot_batch.take() {
-                    for (index, jpeg) in images {
-                        if let Err(e) = d.set_key_image(index, &jpeg, frame_end()) {
-                            failed = Some(e.to_string());
-                            break;
-                        }
-                    }
-                    if failed.is_none() {
+                    if let Err(e) = upload_batch(d, images) {
+                        failed = Some(e.to_string());
+                    } else {
                         send_input(&tx, &ctx, Event::BootBatchSent(generation, frame));
+                    }
+                }
+                if failed.is_none() {
+                    if let Some((generation, frame, images)) = page_batch.take() {
+                        if let Err(e) = upload_batch(d, images) {
+                            failed = Some(e.to_string());
+                        } else {
+                            send_input(&tx, &ctx, Event::PageBatchSent(generation, frame));
+                        }
                     }
                 }
                 if let Some(index) = key_images.iter().position(Option::is_some) {
@@ -559,6 +579,39 @@ fn worker(
         }
     }
 }
+fn page_batch_matches(current: u64, generation: u64, images: &[(usize, Vec<u8>)]) -> bool {
+    current == generation && valid_page_batch(images)
+}
+
+#[cfg(test)]
+#[test]
+fn page_batch_rejects_stale_ids_and_incomplete_or_duplicate_keys() {
+    let complete = vec![(0, vec![1]), (2, vec![2])];
+    assert!(page_batch_matches(5, 5, &complete));
+    assert!(!page_batch_matches(6, 5, &complete));
+    assert!(!page_batch_matches(5, 5, &[]));
+    assert!(!page_batch_matches(5, 5, &[(0, vec![1]), (0, vec![2])]));
+}
+
+fn valid_page_batch(images: &[(usize, Vec<u8>)]) -> bool {
+    let mut seen = [false; 15];
+    !images.is_empty()
+        && images.iter().all(|(index, jpeg)| {
+            if *index >= seen.len() || jpeg.len() > 100_000 || seen[*index] {
+                return false;
+            }
+            seen[*index] = true;
+            true
+        })
+}
+
+fn upload_batch(d: &Deck, images: Vec<(usize, Vec<u8>)>) -> Result<()> {
+    for (index, jpeg) in images {
+        d.set_key_image(index, &jpeg, frame_end())?;
+    }
+    Ok(())
+}
+
 pub fn vendor_running() -> bool {
     use windows_sys::Win32::{
         Foundation::{CloseHandle, INVALID_HANDLE_VALUE},
