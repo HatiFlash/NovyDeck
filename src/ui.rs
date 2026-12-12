@@ -1500,13 +1500,17 @@ impl App {
             .page_generation
             .fetch_add(1, Ordering::AcqRel)
             .wrapping_add(1);
-        self.page_ack = None;
-        let _ = self.device.send(Command::PageCancel(generation));
+        let had_transition = self.page_ack.take().is_some();
+        if had_transition {
+            let _ = self.device.send(Command::PageCancel(generation));
+        }
         if !self.wanted
             || !self.gate.connected
             || self.gate.dirty
             || self.pending.is_some()
             || self.sleep.sleeping
+            || !self.applied.d6_animations
+            || self.preferences.reduce_motion
         {
             return;
         }
@@ -2031,8 +2035,15 @@ impl App {
         }
     }
     fn restore_folder_overlay_faces(&mut self, from: Vec<Option<Vec<u8>>>) {
-        let targets = self.nav_faces();
-        self.send_deck_transition(from, targets, false);
+        if !self.applied.d6_animations || self.preferences.reduce_motion {
+            self.send_deck_transition(from, Vec::new(), false);
+            for index in 0..self.device_keys().min(self.applied.keys().len()) {
+                self.send_applied_face(index);
+            }
+        } else {
+            let targets = self.nav_faces();
+            self.send_deck_transition(from, targets, false);
+        }
     }
     fn close_folder_overlay(&mut self) {
         let from = self.folder_faces();
@@ -2114,8 +2125,19 @@ impl App {
             .collect()
     }
     fn draw_folder_overlay(&mut self, from: Vec<Option<Vec<u8>>>) {
-        let targets = self.folder_faces();
-        self.send_deck_transition(from, targets, true);
+        if !self.applied.d6_animations || self.preferences.reduce_motion {
+            self.send_deck_transition(from, Vec::new(), true);
+            if self.wanted && self.gate.connected && !self.sleep.sleeping {
+                for (index, jpeg) in self.folder_faces().into_iter().enumerate() {
+                    if let Some(jpeg) = jpeg {
+                        let _ = self.device.send(Command::KeyImage(index, jpeg));
+                    }
+                }
+            }
+        } else {
+            let targets = self.folder_faces();
+            self.send_deck_transition(from, targets, true);
+        }
     }
     fn press_folder_overlay(&mut self, index: usize) {
         let Some((folder, page)) = &self.folder_overlay else {
@@ -2911,6 +2933,8 @@ impl App {
                                     || self.applied.profiles[self.applied.active].name
                                         != c.profiles[c.active].name)
                                     && self.folder_overlay.is_none()
+                                    && self.applied.d6_animations
+                                    && !self.preferences.reduce_motion
                                 {
                                     nav_slide =
                                         Some((self.nav_faces(), nav_forward(&self.applied, &c)));
