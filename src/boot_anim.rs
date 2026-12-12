@@ -5,6 +5,14 @@ use std::sync::OnceLock;
 pub const FRAMES: usize = 24;
 pub const INTERVAL_MS: u64 = 80;
 
+/// Once a worker misses an entire frame interval, keep only odd intermediate
+/// indices for the rest of the intro. Never drop the real final face.
+pub fn thin_frame(index: usize, late_ms: u64, already_thin: bool) -> (bool, bool) {
+    let thin = already_thin || late_ms >= INTERVAL_MS;
+    let send = !thin || index % 2 == 1 || index == FRAMES - 1;
+    (thin, send)
+}
+
 pub fn should_start(used: bool, enabled: bool, reduced: bool, supported: bool) -> bool {
     !used && enabled && !reduced && supported
 }
@@ -77,6 +85,31 @@ pub fn frames(rest: &[u8], index: usize) -> anyhow::Result<Vec<Vec<u8>>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn late_worker_thins_remaining_frames_but_preserves_final_face() {
+        let mut thin = false;
+        let mut sent = Vec::new();
+        for index in 0..FRAMES {
+            let (next, send) = thin_frame(index, if index == 4 { INTERVAL_MS } else { 0 }, thin);
+            thin = next;
+            if send {
+                sent.push(index);
+            }
+        }
+        assert_eq!(sent, vec![0, 1, 2, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23]);
+        assert!(thin);
+        assert_eq!(thin_frame(0, INTERVAL_MS - 1, false), (false, true));
+        assert_eq!(thin_frame(FRAMES - 1, INTERVAL_MS, false), (true, true));
+    }
+
+    #[test]
+    fn short_page_and_nonstandard_grid_are_rejected_without_panicking() {
+        assert!(!supported(3, 1, 3, 85));
+        assert!(!supported(4, 3, 12, 85));
+        assert!(!should_start(false, true, false, supported(3, 1, 3, 85)));
+    }
+
     #[test]
     fn timing_grid_and_final_face() {
         assert!(should_start(false, true, false, true));

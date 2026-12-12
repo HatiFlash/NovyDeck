@@ -196,6 +196,8 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                 return;
             };
             let mut active = std::collections::HashMap::<String, Active>::new();
+            // Shared by all 15 keys: one late worker deadline thins the whole intro.
+            let mut boot_thin = false;
             loop {
                 // Process pending replacements before any frame due from an older transition.
                 let queued = rx.try_recv().ok();
@@ -219,10 +221,29 @@ pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Send
                         state.cycle_pos += 1;
                         state.frames.push_back((0.0, jpeg));
                     }
+                    if state.request.effect.as_ref().map(|(effect, _)| *effect)
+                        == Some(Effect::Boot)
+                    {
+                        let late_ms = now.saturating_duration_since(state.due).as_millis() as u64;
+                        while !state.frames.is_empty() {
+                            let index = crate::boot_anim::FRAMES - state.frames.len();
+                            let (thin, send) =
+                                crate::boot_anim::thin_frame(index, late_ms, boot_thin);
+                            boot_thin = thin;
+                            if send {
+                                break;
+                            }
+                            state.frames.pop_front();
+                        }
+                    }
                     if let Some((value, jpeg)) = state.frames.pop_front() {
                         state.displayed = value;
                         state.last_sent = Some(now);
-                        state.due = if state.request.reduce_motion
+                        state.due = if state.request.effect.as_ref().map(|(effect, _)| *effect)
+                            == Some(Effect::Boot)
+                        {
+                            now + state.interval * if boot_thin { 2 } else { 1 }
+                        } else if state.request.reduce_motion
                             && state
                                 .request
                                 .effect
