@@ -392,6 +392,47 @@ mod single_key_badge_tests {
     }
 }
 
+/// Compose a decoded executable icon beneath the existing direction badge.
+/// The same pixels are used by both LCD sizes; resizing always starts from the original icon.
+fn draw_app_icon(image: &mut RgbImage, icon: &image::RgbaImage) {
+    let size = image.width();
+    let side = size * 2 / 3;
+    let scaled = image::imageops::resize(icon, side, side, image::imageops::FilterType::Lanczos3);
+    let offset = (size - side) / 2;
+    for (x, y, source) in scaled.enumerate_pixels() {
+        let target = image.get_pixel_mut(x + offset, y + offset);
+        let alpha = source[3] as u32;
+        for channel in 0..3 {
+            target[channel] =
+                ((source[channel] as u32 * alpha + target[channel] as u32 * (255 - alpha) + 127)
+                    / 255) as u8;
+        }
+    }
+}
+
+#[cfg(test)]
+mod app_icon_composition_tests {
+    use super::*;
+
+    #[test]
+    fn executable_artwork_composes_alpha_at_both_device_sizes() {
+        for size in [85, 126] {
+            let mut face = RgbImage::from_pixel(size, size, Rgb([10, 20, 30]));
+            let icon = image::RgbaImage::from_pixel(256, 256, image::Rgba([250, 80, 40, 255]));
+            draw_app_icon(&mut face, &icon);
+            assert_eq!(face.get_pixel(size / 2, size / 2).0, [250, 80, 40]);
+            assert_eq!(face.get_pixel(0, 0).0, [10, 20, 30]);
+            let mut badge = face.clone();
+            draw_step_badge(&mut badge, '+');
+            assert_ne!(badge, face);
+            assert_eq!(
+                badge.get_pixel(size / 2, size / 2),
+                face.get_pixel(size / 2, size / 2)
+            );
+        }
+    }
+}
+
 fn draw_step_badge(image: &mut RgbImage, sign: char) {
     let size = image.width();
     let side = (size / 5).max(15);
@@ -581,6 +622,11 @@ fn jpeg_with_overlay_frame(
                 }
             }
         }
+    }
+    // A generated volume face keeps its ring/bar and direction badge; the process artwork
+    // replaces only its central generic application pictogram.
+    if let Some(icon) = &k.runtime_app_icon {
+        draw_app_icon(&mut image, icon);
     }
     // Audio gauge faces are generated from the built-in catalog; unlike user images,
     // they may also carry a direction badge after their current frame is drawn.

@@ -846,6 +846,9 @@ pub struct Key {
     pub display_kind: Option<usize>,
     #[serde(skip)]
     pub runtime_badge: Option<String>,
+    /// Decoded executable artwork, resolved off the UI thread; never persisted.
+    #[serde(skip)]
+    pub runtime_app_icon: Option<std::sync::Arc<image::RgbaImage>>,
     #[serde(skip)]
     pub runtime_id: Option<String>,
     /// Ephemeral completion correlation for a plugin-state automatic action.
@@ -882,6 +885,7 @@ impl Default for Key {
             long_steps: vec![],
             display_kind: None,
             runtime_badge: None,
+            runtime_app_icon: None,
             runtime_id: None,
             runtime_auto: None,
             runtime_run: 0,

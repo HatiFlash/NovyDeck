@@ -470,6 +470,7 @@ pub struct App {
     boot_finished: Vec<bool>,
     anim_levels: std::collections::HashMap<String, f32>,
     volume_levels: HashMap<String, (f32, Option<bool>)>,
+    app_icon_generation: u64,
     volume_changed_since_apply: HashSet<String>,
     face_frames: std::cell::RefCell<HashMap<String, (Vec<u8>, Instant)>>,
     face_titles: std::cell::RefCell<HashMap<String, String>>,
@@ -940,6 +941,7 @@ impl App {
             boot_finished: vec![false; 15],
             anim_levels: std::collections::HashMap::new(),
             volume_levels: HashMap::new(),
+            app_icon_generation: 0,
             volume_changed_since_apply: HashSet::new(),
             face_frames: std::cell::RefCell::new(HashMap::new()),
             face_titles: std::cell::RefCell::new(HashMap::new()),
@@ -1249,6 +1251,24 @@ impl App {
                         key.image = rest.to_string_lossy().into_owned();
                     }
                 }
+            }
+        }
+        if let [Step::AppVolume {
+            target,
+            include_children,
+            ..
+        }] = key.steps.as_slice()
+        {
+            if key.audio_icon.as_ref().is_some_and(|icon| {
+                matches!(
+                    icon.variant.as_str(),
+                    "app-generic-ring" | "app-generic-bar"
+                )
+            }) && (key.image.is_empty()
+                || crate::assets::animated::installed_root()
+                    .is_ok_and(|root| std::path::Path::new(&key.image).starts_with(root)))
+            {
+                key.runtime_app_icon = crate::app_icon::get(target, *include_children);
             }
         }
         key
@@ -8131,6 +8151,19 @@ fn run_tick(state: &std::sync::Mutex<App>) {
     let lock = || state.lock().unwrap_or_else(|e| e.into_inner());
     {
         let mut app = lock();
+        let generation = crate::app_icon::generation();
+        if app.app_icon_generation != generation {
+            app.app_icon_generation = generation;
+            for index in 0..app.device_keys().min(app.applied.keys().len()) {
+                if app.applied.keys()[index]
+                    .steps
+                    .iter()
+                    .any(|step| matches!(step, Step::AppVolume { .. }))
+                {
+                    app.send_state_face(index);
+                }
+            }
+        }
         let mut timer = crate::frame_stats::StepTimer::new();
         app.tick_phase1(&mut timer);
         timer.finish();

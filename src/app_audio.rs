@@ -269,6 +269,11 @@ pub fn apply(target: &Target, action: &str, step: u8, level: u8) -> Result<Strin
 /// Aucun objet COM ne traverse l'apartment du thread appelant.
 /// Session muette seulement si toutes les sessions le sont ; erreur de lecture = inconnu.
 pub fn read_state(target: &Target) -> Option<(f32, Option<bool>)> {
+    read_state_with_pid(target).map(|(level, muted, _)| (level, muted))
+}
+
+/// The process ID comes from a matching live Core Audio session, not just a window.
+pub fn read_state_with_pid(target: &Target) -> Option<(f32, Option<bool>, u32)> {
     unsafe {
         CoInitializeEx(None, COINIT_MULTITHREADED).ok().ok()?;
         struct Com;
@@ -294,6 +299,7 @@ pub fn read_state(target: &Target) -> Option<(f32, Option<bool>)> {
         let mut sum = 0.0;
         let mut count = 0;
         let mut muted = Some(true);
+        let mut session_pid = None;
         for i in 0..outputs.GetCount().ok()? {
             let Some(device) = outputs.Item(i).ok() else {
                 continue;
@@ -323,6 +329,7 @@ pub fn read_state(target: &Target) -> Option<(f32, Option<bool>)> {
                         if let Some(level) = volume.GetMasterVolume().ok() {
                             sum += level;
                             count += 1;
+                            session_pid.get_or_insert(pid);
                             muted = match (muted, volume.GetMute().ok()) {
                                 (Some(previous), Some(current)) => {
                                     Some(previous && current.as_bool())
@@ -334,7 +341,7 @@ pub fn read_state(target: &Target) -> Option<(f32, Option<bool>)> {
                 }
             }
         }
-        (count > 0).then(|| (sum / count as f32, muted))
+        (count > 0).then(|| (sum / count as f32, muted, session_pid.unwrap()))
     }
 }
 pub fn read_level(target: &Target) -> Option<f32> {

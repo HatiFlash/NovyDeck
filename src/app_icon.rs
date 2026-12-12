@@ -1,0 +1,228 @@
+//! Executable artwork for opt-in application-volume keys. No process or shell call runs on the UI thread.
+use image::RgbaImage;
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, OnceLock},
+    time::{Duration, Instant},
+};
+
+type Icon = Arc<RgbaImage>;
+
+#[derive(Default)]
+struct Cache {
+    // Foreground can change: resolve it again periodically, never permanently cache by "foreground".
+    targets: HashMap<String, (Instant, Option<String>)>,
+    paths: HashMap<String, Option<Icon>>,
+    pending: std::collections::HashSet<String>,
+    generation: u64,
+}
+static CACHE: OnceLock<Arc<Mutex<Cache>>> = OnceLock::new();
+fn cache() -> &'static Arc<Mutex<Cache>> {
+    CACHE.get_or_init(|| Arc::new(Mutex::new(Cache::default())))
+}
+
+/// Returns only completed, memory-cached artwork. Misses schedule one background lookup.
+pub fn get(target: &str, include_children: bool) -> Option<Icon> {
+    let id = format!("{target}\0{include_children}");
+    let shared = cache().clone();
+    let mut state = shared.lock().ok()?;
+    let fresh = state
+        .targets
+        .get(&id)
+        .is_some_and(|(at, _)| at.elapsed() < Duration::from_secs(2));
+    if !fresh && state.pending.insert(id.clone()) {
+        let shared = shared.clone();
+        let lookup = id.clone();
+        let target = target.to_owned();
+        std::thread::spawn(move || {
+            let path = resolve(&target, include_children);
+            let path_key = path.as_ref().map(|p| p.to_string_lossy().to_lowercase());
+            // Avoid holding the lock during shell access, disk IO or image decoding.
+            let already = path_key
+                .as_ref()
+                .and_then(|p| shared.lock().ok()?.paths.get(p).cloned());
+            let icon = if let Some(icon) = already {
+                icon
+            } else {
+                path.as_ref().and_then(|p| load_or_extract(p))
+            };
+            if let Ok(mut state) = shared.lock() {
+                let changed = state
+                    .targets
+                    .get(&lookup)
+                    .is_none_or(|(_, previous)| previous != &path_key);
+                if let Some(key) = &path_key {
+                    let first_load = !state.paths.contains_key(key);
+                    state.paths.insert(key.clone(), icon);
+                    if changed || first_load {
+                        state.generation = state.generation.wrapping_add(1);
+                    }
+                } else if changed {
+                    state.generation = state.generation.wrapping_add(1);
+                }
+                state
+                    .targets
+                    .insert(lookup.clone(), (Instant::now(), path_key));
+                state.pending.remove(&lookup);
+            }
+        });
+    }
+    let path = state.targets.get(&id)?.1.as_ref()?;
+    state.paths.get(path)?.clone()
+}
+
+pub fn generation() -> u64 {
+    cache().lock().map(|c| c.generation).unwrap_or(0)
+}
+
+#[cfg(windows)]
+fn resolve(target: &str, include_children: bool) -> Option<std::path::PathBuf> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    let captured = crate::app_audio::capture(target, include_children).ok()?;
+    let (_, _, pid) = crate::app_audio::read_state_with_pid(&captured)?;
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return None;
+        }
+        let mut buffer = [0u16; 32768];
+        let mut length = buffer.len() as u32;
+        let ok = QueryFullProcessImageNameW(process, 0, buffer.as_mut_ptr(), &mut length) != 0;
+        CloseHandle(process);
+        ok.then(|| std::path::PathBuf::from(String::from_utf16_lossy(&buffer[..length as usize])))
+    }
+}
+#[cfg(not(windows))]
+fn resolve(_: &str, _: bool) -> Option<std::path::PathBuf> {
+    None
+}
+
+#[cfg(windows)]
+fn extract(path: &std::path::Path) -> Option<RgbaImage> {
+    use std::{os::windows::ffi::OsStrExt, ptr};
+    use windows_sys::Win32::{Graphics::Gdi::*, UI::WindowsAndMessaging::*};
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    unsafe {
+        for side in [256i32, 128, 64, 32] {
+            let mut handle = ptr::null_mut();
+            let count = PrivateExtractIconsW(
+                wide.as_ptr(),
+                0,
+                side,
+                side,
+                &mut handle,
+                ptr::null_mut(),
+                1,
+                0,
+            );
+            if count == 0 || count == u32::MAX || handle.is_null() {
+                continue;
+            }
+            let dc = CreateCompatibleDC(ptr::null_mut());
+            if dc.is_null() {
+                DestroyIcon(handle);
+                continue;
+            }
+            let mut info: BITMAPINFO = std::mem::zeroed();
+            info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+            info.bmiHeader.biWidth = side;
+            info.bmiHeader.biHeight = -side; // top-down BGRA
+            info.bmiHeader.biPlanes = 1;
+            info.bmiHeader.biBitCount = 32;
+            info.bmiHeader.biCompression = BI_RGB;
+            let mut bits = ptr::null_mut();
+            let bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, ptr::null_mut(), 0);
+            if bitmap.is_null() || bits.is_null() {
+                if !bitmap.is_null() {
+                    DeleteObject(bitmap);
+                }
+                DeleteDC(dc);
+                DestroyIcon(handle);
+                continue;
+            }
+            let old = SelectObject(dc, bitmap);
+            let drawn =
+                DrawIconEx(dc, 0, 0, handle, side, side, 0, ptr::null_mut(), DI_NORMAL) != 0;
+            let pixels = std::slice::from_raw_parts(bits as *const u8, (side * side * 4) as usize);
+            let mut rgba = pixels.to_vec();
+            for pixel in rgba.chunks_exact_mut(4) {
+                pixel.swap(0, 2);
+            }
+            SelectObject(dc, old);
+            DeleteObject(bitmap);
+            DeleteDC(dc);
+            DestroyIcon(handle);
+            if drawn && rgba.chunks_exact(4).any(|p| p[3] != 0) {
+                return RgbaImage::from_raw(side as u32, side as u32, rgba);
+            }
+        }
+    }
+    None
+}
+
+fn load_or_extract(path: &std::path::Path) -> Option<Icon> {
+    use sha2::{Digest, Sha256};
+    let cache_dir = std::env::var_os("LOCALAPPDATA")
+        .map(std::path::PathBuf::from)?
+        .join("NovyDeck/app-icons");
+    let mut hasher = Sha256::new();
+    hasher.update(path.to_string_lossy().to_lowercase().as_bytes());
+    let file = cache_dir.join(format!("{:x}.png", hasher.finalize()));
+    if let Ok(image) = image::open(&file) {
+        return Some(Arc::new(image.into_rgba8()));
+    }
+    #[cfg(windows)]
+    {
+        let image = extract(path)?;
+        if std::fs::create_dir_all(&cache_dir).is_ok() {
+            let temp = file.with_extension("part");
+            if image
+                .save_with_format(&temp, image::ImageFormat::Png)
+                .is_ok()
+            {
+                let _ = std::fs::rename(&temp, &file);
+            }
+        }
+        Some(Arc::new(image))
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn cached_artwork_and_missing_target_use_correct_fallback() {
+        let mut state = Cache::default();
+        let artwork = Arc::new(RgbaImage::from_pixel(256, 256, image::Rgba([1, 2, 3, 255])));
+        state
+            .paths
+            .insert("c:\\app.exe".into(), Some(artwork.clone()));
+        state.targets.insert(
+            "app\0true".into(),
+            (Instant::now(), Some("c:\\app.exe".into())),
+        );
+        assert_eq!(
+            state
+                .paths
+                .get(state.targets["app\0true"].1.as_ref().unwrap())
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .as_raw(),
+            artwork.as_raw()
+        );
+        state
+            .targets
+            .insert("none\0true".into(), (Instant::now(), None));
+        assert!(state.targets["none\0true"].1.is_none());
+        state.paths.insert("bad.exe".into(), None);
+        assert!(state.paths["bad.exe"].is_none());
+    }
+}
