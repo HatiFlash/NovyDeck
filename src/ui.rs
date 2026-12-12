@@ -1187,6 +1187,9 @@ impl App {
         self.state_key_in(&self.config, index, key)
     }
     fn volume_icon(key: &Key) -> Option<&str> {
+        if crate::key_icons::progressive_app_face(key) && key.audio_icon.is_none() {
+            return Some("app-generic-ring");
+        }
         let icon = key.audio_icon.as_ref()?.variant.as_str();
         match key.steps.as_slice() {
             [Step::AppVolume { .. }]
@@ -1250,7 +1253,11 @@ impl App {
                     if let Some((rest, _)) = crate::assets::animated::volume_face_state(
                         &root, icon, None, level.0, level.1, true,
                     ) {
-                        key.image = rest.to_string_lossy().into_owned();
+                        if key.image.is_empty()
+                            || std::path::Path::new(&key.image).starts_with(&root)
+                        {
+                            key.image = rest.to_string_lossy().into_owned();
+                        }
                     }
                 }
             }
@@ -1261,14 +1268,16 @@ impl App {
             ..
         }] = key.steps.as_slice()
         {
-            if key.audio_icon.as_ref().is_some_and(|icon| {
-                matches!(
-                    icon.variant.as_str(),
-                    "app-generic-ring" | "app-generic-bar"
-                )
-            }) && (key.image.is_empty()
-                || crate::assets::animated::installed_root()
-                    .is_ok_and(|root| std::path::Path::new(&key.image).starts_with(root)))
+            if (crate::key_icons::progressive_app_face(&key)
+                || key.audio_icon.as_ref().is_some_and(|icon| {
+                    matches!(
+                        icon.variant.as_str(),
+                        "app-generic-ring" | "app-generic-bar"
+                    )
+                }))
+                && (key.image.is_empty()
+                    || crate::assets::animated::installed_root()
+                        .is_ok_and(|root| std::path::Path::new(&key.image).starts_with(root)))
             {
                 key.runtime_app_icon = crate::app_icon::get(target, *include_children);
             }
