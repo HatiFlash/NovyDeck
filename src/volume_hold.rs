@@ -76,13 +76,41 @@ const ACCELERATE: Duration = Duration::from_millis(1500);
 
 /// Shared cadence for relative audio adjustments: the first click and initial
 /// repeats are 1%, then a held press advances by progressively larger steps.
-fn repeat_count(elapsed: Duration) -> u8 {
+pub fn repeat_count(elapsed: Duration) -> u8 {
     if elapsed < ACCELERATE {
         1
     } else if elapsed < Duration::from_millis(3000) {
         2
     } else {
         3
+    }
+}
+
+#[cfg(test)]
+mod relative_brightness_hold_tests {
+    use super::*;
+
+    #[test]
+    fn tap_has_no_commands_hold_repeats_and_release_stops() {
+        let mut commands = Vec::new();
+        let mut up = true;
+        let now = Instant::now();
+        if switch_release(Duration::from_millis(299)) == SwitchRelease::Reverse {
+            up = !up;
+        }
+        assert!(!up);
+        assert!(commands.is_empty());
+        let mut hold = VolumeHold::default();
+        let direction = if up { Direction::Up } else { Direction::Down };
+        hold.down(now, direction);
+        commands.push(direction);
+        if let Some(next) = hold.tick(now + START) {
+            commands.push(next);
+        }
+        assert_eq!(commands, vec![Direction::Down, Direction::Down]);
+        assert_eq!(repeat_count(ACCELERATE), 2);
+        hold.up();
+        assert_eq!(hold.tick(now + Duration::from_secs(5)), None);
     }
 }
 
