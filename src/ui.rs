@@ -2300,6 +2300,7 @@ impl App {
             }
         }
         if !long && c.keys()[index].plugin.is_none() && validate_key(&c.keys()[index], &c).is_ok() {
+            let switch_direction = active_switch_direction(&c.keys()[index]);
             let held = match c.keys()[index].steps.as_slice() {
                 [Step::AppVolume {
                     target,
@@ -2309,7 +2310,7 @@ impl App {
                     step: 1,
                     ..
                 }] => crate::volume_hold::repeat_direction(action, true).map(|direction| {
-                    let direction = match c.keys()[index].switch_direction_up {
+                    let direction = match switch_direction {
                         Some(true) => crate::volume_hold::Direction::Up,
                         Some(false) => crate::volume_hold::Direction::Down,
                         None => direction,
@@ -2334,7 +2335,7 @@ impl App {
                     step: 1,
                     ..
                 }] => crate::volume_hold::repeat_direction(action, true).map(|direction| {
-                    let direction = match c.keys()[index].switch_direction_up {
+                    let direction = match switch_direction {
                         Some(true) => crate::volume_hold::Direction::Up,
                         Some(false) => crate::volume_hold::Direction::Down,
                         None => direction,
@@ -2868,18 +2869,32 @@ impl App {
                     message,
                 } => self.workshop_journal.finish(ok, elapsed, message),
                 Event::D6Brightness(mode, value) => {
-                    self.config.brightness =
-                        crate::model::d6_brightness(self.config.brightness, &mode, value);
+                    let previous = self.config.brightness;
+                    self.config.brightness = crate::model::d6_brightness(previous, &mode, value);
                     if self.wanted && self.gate.connected && !self.sleep.sleeping {
                         let _ = self
                             .device
                             .send(Command::Brightness(self.config.brightness));
                     }
-                    // D6 updates mark the configuration dirty; keep this active hold
-                    // across edited(), which cancels holds for actual UI edits.
-                    let brightness_holds = std::mem::take(&mut self.brightness_holds);
-                    self.edited();
-                    self.brightness_holds = brightness_holds;
+                    if !self.switch_presses.is_empty() && !self.gate.dirty {
+                        // A brightness event must not invalidate another key's pending
+                        // short press. Persist it without entering the input gate's dirty state.
+                        match store::save_light(&self.path, &self.config) {
+                            Ok(()) => self.applied.brightness = self.config.brightness,
+                            Err(e) => {
+                                self.config.brightness = previous;
+                                self.fail(trf(
+                                    "Sauvegarde impossible : {error}",
+                                    &[("error", &e.to_string())],
+                                ));
+                            }
+                        }
+                    } else {
+                        // Keep the active brightness hold across edited() for ordinary edits.
+                        let brightness_holds = std::mem::take(&mut self.brightness_holds);
+                        self.edited();
+                        self.brightness_holds = brightness_holds;
+                    }
                 }
                 Event::StateDisplay(generation, index, active) => {
                     if generation == self.state_generation && index < 15 {
@@ -3364,17 +3379,25 @@ impl App {
                                 at.saturating_duration_since(pressed),
                             ) {
                                 crate::volume_hold::SwitchRelease::Reverse => {
-                                    if let Some(up) = self
-                                        .config
-                                        .keys_mut()
-                                        .get_mut(index)
-                                        .and_then(|key| key.switch_direction_up.as_mut())
-                                    {
-                                        *up = !*up;
-                                        self.applied.keys_mut()[index].switch_direction_up =
-                                            Some(*up);
-                                        self.send_applied_face(index);
-                                        self.save();
+                                    if reverse_single_key(
+                                        &mut self.config,
+                                        &mut self.applied,
+                                        index,
+                                    ) {
+                                        match store::save_light(&self.path, &self.config) {
+                                            Ok(()) => self.send_applied_face(index),
+                                            Err(e) => {
+                                                reverse_single_key(
+                                                    &mut self.config,
+                                                    &mut self.applied,
+                                                    index,
+                                                );
+                                                self.fail(trf(
+                                                    "Sauvegarde impossible : {error}",
+                                                    &[("error", &e.to_string())],
+                                                ));
+                                            }
+                                        }
                                     }
                                 }
                                 crate::volume_hold::SwitchRelease::Adjust => {
@@ -9266,6 +9289,121 @@ impl App {
         }
     }
 }
+fn active_switch_direction(key: &Key) -> Option<bool> {
+    key.switch_direction_up
+        .filter(|_| crate::model::single_key_direction(key).is_some())
+}
+
+// Reverse only matching live keys; stale navigation or removed keys are ignored.
+fn reverse_single_key(config: &mut Config, applied: &mut Config, index: usize) -> bool {
+    let (Some(source), Some(target)) = (
+        config.profiles.get(config.active),
+        applied.profiles.get(applied.active),
+    ) else {
+        return false;
+    };
+    if source.name != target.name || config.page != applied.page {
+        return false;
+    }
+    let (Some(source_key), Some(target_key)) = (
+        source
+            .keys_at(&config.page)
+            .and_then(|keys| keys.get(index)),
+        target
+            .keys_at(&applied.page)
+            .and_then(|keys| keys.get(index)),
+    ) else {
+        return false;
+    };
+    if crate::model::single_key_direction(source_key).is_none()
+        || crate::model::single_key_direction(target_key).is_none()
+        || source_key.switch_direction_up.is_none()
+        || source_key.switch_direction_up != target_key.switch_direction_up
+    {
+        return false;
+    }
+    let new_direction = !source_key.switch_direction_up.unwrap();
+    let (Some(source_key), Some(target_key)) = (
+        config.profiles[config.active]
+            .keys_at_mut(&config.page)
+            .and_then(|keys| keys.get_mut(index)),
+        applied.profiles[applied.active]
+            .keys_at_mut(&applied.page)
+            .and_then(|keys| keys.get_mut(index)),
+    ) else {
+        return false;
+    };
+    source_key.switch_direction_up = Some(new_direction);
+    target_key.switch_direction_up = Some(new_direction);
+    true
+}
+
+#[cfg(test)]
+mod switch_direction_regression_tests {
+    use super::*;
+
+    fn relative_config() -> Config {
+        let mut config = Config::default();
+        config.keys_mut()[0] = Key {
+            steps: vec![Step::D6Brightness {
+                mode: "up".into(),
+                value: 10,
+            }],
+            switch_direction_up: Some(true),
+            ..Default::default()
+        };
+        config
+    }
+
+    #[test]
+    fn tap_then_immediate_hold_keeps_gate_open_without_full_update() {
+        let mut config = relative_config();
+        let mut applied = config.clone();
+        let mut gate = InputGate::default();
+        gate.connected = true;
+        let revision = gate.request_apply();
+        assert!(gate.applied(revision));
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        assert_eq!(
+            crate::volume_hold::switch_release(Duration::from_millis(100)),
+            crate::volume_hold::SwitchRelease::Reverse
+        );
+        assert!(reverse_single_key(&mut config, &mut applied, 0));
+        store::save_light(&path, &config).unwrap();
+        assert_eq!(gate.decision(), Decision::Execute);
+        assert!(!gate.pending());
+        assert_eq!(applied.keys()[0].switch_direction_up, Some(false));
+        let stored = store::load(&path).unwrap();
+        assert_eq!(stored.keys()[0].switch_direction_up, Some(false));
+        let mut hold = crate::volume_hold::VolumeHold::default();
+        let pressed = Instant::now();
+        hold.down(pressed, crate::volume_hold::Direction::Down);
+        assert_eq!(
+            hold.tick(pressed + Duration::from_millis(400)),
+            Some(crate::volume_hold::Direction::Down)
+        );
+        assert_eq!(
+            crate::volume_hold::switch_release(Duration::from_millis(350)),
+            crate::volume_hold::SwitchRelease::Adjust
+        );
+    }
+
+    #[test]
+    fn stale_or_missing_key_is_ignored() {
+        let mut config = relative_config();
+        let mut applied = config.clone();
+        config.keys_mut().remove(0);
+        assert!(!reverse_single_key(&mut config, &mut applied, 14));
+        assert!(!reverse_single_key(&mut config, &mut applied, 0));
+        assert_eq!(applied.keys()[0].switch_direction_up, Some(true));
+        config.keys_mut()[0] = applied.keys()[0].clone();
+        config.keys_mut()[0].steps.clear();
+        assert_eq!(active_switch_direction(&config.keys()[0]), None);
+        assert!(!reverse_single_key(&mut config, &mut applied, 0));
+    }
+}
+
 // Réponse App à setSettings/getSettings ; même contrat que les événements du runtime.
 fn app_settings_event(
     v: &crate::plugin_runtime::Visible,
