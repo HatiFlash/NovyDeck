@@ -2214,9 +2214,6 @@ impl App {
                     level,
                     muted,
                 } => {
-                    if self.boot_active {
-                        self.cancel_boot();
-                    }
                     if !self.wanted
                         || !self.gate.connected
                         || self.gate.dirty
@@ -2232,7 +2229,9 @@ impl App {
                             && !self.volume_changed_since_apply.contains(&key)
                         {
                             self.volume_levels.insert(key, (level, muted));
-                            self.send_applied_face(index);
+                            if !self.boot_active {
+                                self.send_applied_face(index);
+                            }
                         }
                     }
                 }

@@ -515,6 +515,53 @@ fn workshop_chat_texts_and_buttons_stay_inside_the_panel() {
 }
 
 #[test]
+fn initial_volume_during_intro_updates_state_without_cancelling_and_boot_end_restores_face() {
+    let mut h = Harness::new();
+    h.app.applied.keys_mut()[0].audio_icon = Some(crate::model::AudioIcon {
+        variant: "master-speaker-ring".into(),
+        ..Default::default()
+    });
+    h.app.applied.keys_mut()[0].steps = vec![Step::DeviceVolume {
+        input: false,
+        device: String::new(),
+        action: "up".into(),
+        step: 10,
+        level: 50,
+        hold_accelerate: false,
+    }];
+    h.app.gate.enabled = true;
+    h.app.gate.connected = true;
+    h.app.wanted = true;
+    let revision = h.app.gate.request_apply();
+    h.app.gate.applied(revision);
+    h.app.boot_active = true;
+    let key = h.app.face_id(0);
+    let (tx, rx) = mpsc::channel();
+    h.app.events = rx;
+    tx.send(Event::InitialVolume {
+        revision,
+        key: key.clone(),
+        level: 37.0,
+        muted: Some(false),
+    })
+    .unwrap();
+    h.app.events();
+    assert!(h.app.boot_active);
+    assert_eq!(h.app.volume_levels.get(&key), Some(&(37.0, Some(false))));
+    for index in 0..15 {
+        tx.send(Event::AnimFrame {
+            key: h.app.face_id(index),
+            jpeg: Vec::new(),
+            effect: Some(crate::key_anim::Effect::BootEnd),
+        })
+        .unwrap();
+    }
+    h.app.events();
+    assert!(!h.app.boot_active);
+    assert_eq!(h.app.volume_levels.get(&key), Some(&(37.0, Some(false))));
+}
+
+#[test]
 fn short_page_renders_empty_grid_cells_without_changing_config() {
     let mut h = Harness::new();
     let mut page = crate::model::Page::new("short".into(), "Short".into(), false);
