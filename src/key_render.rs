@@ -351,6 +351,7 @@ fn step_badge(steps: &[crate::model::Step]) -> Option<char> {
 
 fn key_step_badge(key: &crate::model::Key) -> Option<char> {
     key.switch_direction_up
+        .filter(|_| crate::model::single_key_direction(key).is_some())
         .map(|up| if up { '+' } else { '−' })
         .or_else(|| step_badge(&key.steps))
 }
@@ -373,6 +374,20 @@ mod single_key_badge_tests {
         key.switch_direction_up = Some(true);
         assert_eq!(key_step_badge(&key), Some('+'));
         key.switch_direction_up = None;
+        assert_eq!(key_step_badge(&key), Some('+'));
+    }
+
+    #[test]
+    fn stale_direction_does_not_override_non_relative_action() {
+        let mut key = crate::model::Key {
+            switch_direction_up: Some(false),
+            ..Default::default()
+        };
+        assert_eq!(key_step_badge(&key), None);
+        key.steps = vec![serde_json::from_value(serde_json::json!({
+            "type": "media", "command": "volume_up"
+        }))
+        .unwrap()];
         assert_eq!(key_step_badge(&key), Some('+'));
     }
 }
