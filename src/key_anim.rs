@@ -303,6 +303,29 @@ mod boot_safety_tests {
     }
 }
 
+fn gauge_value(start: f32, target: f32, frame: usize, total: usize) -> f32 {
+    start + (target - start) * Easing::EaseOut.sample(frame as f32 / total as f32)
+}
+
+#[cfg(test)]
+mod step_gauge_tests {
+    use super::gauge_value;
+
+    #[test]
+    fn interpolation_is_monotone_and_ends_on_actual_value() {
+        for (start, target) in [(0.23, 0.79), (0.79, 0.23)] {
+            let values: Vec<_> = (1..=3).map(|i| gauge_value(start, target, i, 3)).collect();
+            assert!(values
+                .iter()
+                .all(|v| (*v - start) * (target - start) >= 0.0));
+            assert!(values
+                .windows(2)
+                .all(|p| (p[1] - p[0]) * (target - start) >= 0.0));
+            assert!((values[2] - target).abs() < 0.00001);
+        }
+    }
+}
+
 /// Une animation par touche; les JPEG sont calculés hors UI.
 pub fn spawn(tx: std::sync::mpsc::Sender<crate::Event>) -> std::sync::mpsc::Sender<Request> {
     spawn_with_ack(
@@ -767,24 +790,31 @@ pub fn spawn_with_ack(
                         frames.push_back((request.value, jpeg));
                     }
                 } else {
-                    if previous.is_none() {
+                    // Seules les touches de volume sautent la face de repos initiale :
+                    // les autres jauges gardent leurs 18 images historiques (repos,
+                    // onze images de progression, six images de sortie).
+                    let volume_step = matches!(
+                        request.key.steps.as_slice(),
+                        [crate::model::Step::DeviceVolume { .. }
+                            | crate::model::Step::AppVolume { .. }]
+                    );
+                    if previous.is_none() && !volume_step {
                         if let Ok(jpeg) = render(start, 0.0) {
                             frames.push_back((start, jpeg));
                         }
                     }
-                    // Entrée, valeur coalescée, maintien et six images de sortie.
-                    let steps = if previous.is_some() { 2 } else { 3 };
+                    // Une seule interpolation monotone, sans recul à chaque appui.
+                    let steps = if previous.is_some() {
+                        2
+                    } else if volume_step {
+                        3
+                    } else {
+                        11
+                    };
                     for i in 1..=steps {
-                        let p = Easing::EaseOut.sample(i as f32 / steps as f32);
-                        let v = start + (request.value - start) * p;
-                        if let Ok(jpeg) = render(v, p) {
-                            frames.push_back((v, jpeg));
-                        }
-                    }
-                    for i in 1..=8 {
-                        let v = start
-                            + (request.value - start) * Easing::EaseInOut.sample(i as f32 / 8.0);
-                        if let Ok(jpeg) = render(v, 1.0) {
+                        let t = i as f32 / steps as f32;
+                        let v = gauge_value(start, request.value, i, steps);
+                        if let Ok(jpeg) = render(v, t) {
                             frames.push_back((v, jpeg));
                         }
                     }
