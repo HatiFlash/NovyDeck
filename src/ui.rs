@@ -1331,10 +1331,37 @@ impl App {
                     &icon_config.second_type,
                 )?;
                 let root = crate::assets::animated::installed_root().ok()?;
-                let icon = if *input {
-                    "input-switch"
+                let pair = (!*input)
+                    .then(|| {
+                        crate::audio::switch2_transition(
+                            old,
+                            &self.audio,
+                            first,
+                            second,
+                            icon_config,
+                        )
+                    })
+                    .flatten();
+                // No other catalog transition may replace a two-state face.
+                let (icon, from, to) = if let Some((a, b)) = pair {
+                    ("switch-audio", a, b)
+                } else if icon_config.two_state
+                    && !*input
+                    && (crate::audio::switch2_state(old, first, second, icon_config).is_some()
+                        || crate::audio::switch2_state(&self.audio, first, second, icon_config)
+                            .is_some())
+                {
+                    return None;
                 } else {
-                    "output-switch"
+                    (
+                        if *input {
+                            "input-switch"
+                        } else {
+                            "output-switch"
+                        },
+                        from,
+                        to,
+                    )
                 };
                 crate::assets::animated::audio_face(
                     &root,
@@ -5538,6 +5565,9 @@ impl App {
                                             egui::ComboBox::from_id_salt(("audio_kind", n)).selected_text(audio_icon_label(kind)).show_ui(ui, |ui| {
                                                 for choice in choices { changed |= ui.selectable_value(kind, (*choice).to_owned(), audio_icon_label(choice)).changed(); }
                                             });
+                                        }
+                                        if !input {
+                                            changed |= theme::checkbox(ui, &mut icon.two_state, tr("Icône à deux états")).changed();
                                         }
                                     }
                                 });

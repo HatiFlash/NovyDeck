@@ -153,6 +153,153 @@ pub fn endpoint_state<'a>(
     }
 }
 
+/// Only a configured pair of distinct headphone and speaker outputs can use the two-face icon.
+pub fn switch2_state<'a>(
+    snapshot: &'a Snapshot,
+    first: &str,
+    second: &str,
+    config: &'a crate::model::AudioIcon,
+) -> Option<&'a str> {
+    if !config.two_state || first.is_empty() || second.is_empty() || first == second {
+        return None;
+    }
+    let kind = |id: &str, override_kind: &'a str| -> Option<&'a str> {
+        let device = snapshot.devices.iter().find(|d| !d.input && d.id == id)?;
+        Some(if override_kind.is_empty() {
+            endpoint_type(&device.name, false)
+        } else {
+            override_kind
+        })
+    };
+    let a = kind(first, &config.first_type)?;
+    let b = kind(second, &config.second_type)?;
+    if !matches!(
+        (a, b),
+        ("headphones", "speakers") | ("speakers", "headphones")
+    ) {
+        return None;
+    }
+    if snapshot.output == first {
+        Some(a)
+    } else if snapshot.output == second {
+        Some(b)
+    } else {
+        None
+    }
+}
+
+pub fn switch2_transition<'a>(
+    before: &'a Snapshot,
+    after: &'a Snapshot,
+    first: &str,
+    second: &str,
+    config: &'a crate::model::AudioIcon,
+) -> Option<(&'static str, &'static str)> {
+    if before.output == after.output {
+        return None;
+    }
+    let face = |kind| match kind {
+        "headphones" => Some("casque"),
+        "speakers" => Some("enceintes"),
+        _ => None,
+    };
+    let from = face(switch2_state(before, first, second, config)?)?;
+    let to = face(switch2_state(after, first, second, config)?)?;
+    (from != to).then_some((from, to))
+}
+
+#[cfg(test)]
+mod switch2_tests {
+    use super::*;
+
+    fn snapshot(output: &str) -> Snapshot {
+        Snapshot {
+            output: output.into(),
+            devices: [
+                ("a", "Casque USB"),
+                ("b", "Enceintes bureau"),
+                ("c", "HDMI"),
+            ]
+            .into_iter()
+            .map(|(id, name)| Endpoint {
+                id: id.into(),
+                name: name.into(),
+                input: false,
+            })
+            .collect(),
+            confirmed: true,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn rests_and_transitions_only_for_exact_configured_pair() {
+        let config = crate::model::AudioIcon {
+            variant: "switch".into(),
+            two_state: true,
+            ..Default::default()
+        };
+        let a = snapshot("a");
+        let b = snapshot("b");
+        let c = snapshot("c");
+        assert_eq!(switch2_state(&a, "a", "b", &config), Some("headphones"));
+        assert_eq!(switch2_state(&b, "a", "b", &config), Some("speakers"));
+        assert_eq!(switch2_state(&c, "a", "b", &config), None);
+        let mut key = crate::audio::tests::key();
+        key.audio_icon = Some(config.clone());
+        assert!(present_key(&key, &a).image.ends_with("rest-casque.png"));
+        assert!(present_key(&key, &b).image.ends_with("rest-enceintes.png"));
+        assert!(present_key(&key, &c).image.ends_with("rest-hdmi.png"));
+        assert_eq!(
+            switch2_transition(&a, &b, "a", "b", &config),
+            Some(("casque", "enceintes"))
+        );
+        assert_eq!(
+            switch2_transition(&b, &a, "a", "b", &config),
+            Some(("enceintes", "casque"))
+        );
+        assert_eq!(switch2_transition(&a, &a, "a", "b", &config), None);
+        assert_eq!(switch2_transition(&a, &c, "a", "b", &config), None);
+        assert_eq!(switch2_transition(&c, &b, "a", "b", &config), None);
+        assert_eq!(switch2_transition(&a, &b, "a", "c", &config), None);
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("res/animated-icons");
+        let (rest, gif) = crate::assets::animated::audio_face(
+            &root,
+            "switch-audio",
+            Some("casque"),
+            "enceintes",
+            false,
+        )
+        .unwrap();
+        assert!(rest.ends_with("rest-enceintes.png"));
+        assert!(gif.unwrap().ends_with("casque-vers-enceintes.gif"));
+    }
+
+    #[test]
+    fn option_off_and_legacy_configs_keep_existing_face() {
+        let key = crate::audio::tests::key();
+        let legacy = serde_json::to_value(&key).unwrap();
+        let restored: crate::model::Key = serde_json::from_value(legacy).unwrap();
+        assert!(restored.audio_icon.is_none());
+        assert_eq!(
+            present_key(&restored, &snapshot("a")).image,
+            present_key(&key, &snapshot("a")).image
+        );
+        let mut old_icon: serde_json::Value = serde_json::json!({"variant":"switch"});
+        let off: crate::model::AudioIcon = serde_json::from_value(old_icon.take()).unwrap();
+        assert!(!off.two_state);
+        assert_eq!(switch2_state(&snapshot("a"), "a", "b", &off), None);
+        assert_eq!(
+            switch2_transition(&snapshot("a"), &snapshot("b"), "a", "b", &off),
+            None
+        );
+        let mut key = key;
+        key.audio_icon = Some(off);
+        let shown = present_key(&key, &snapshot("a"));
+        assert!(shown.image.ends_with("rest-headphones.png"));
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct Endpoint {
     pub id: String,
@@ -619,12 +766,25 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
                         )
                     })
                     .flatten();
-                let icon = if *input {
+                let two_state = (!*input)
+                    .then(|| switch2_state(snapshot, first, second, config))
+                    .flatten();
+                let icon = if two_state.is_some() {
+                    "switch-audio"
+                } else if *input {
                     "input-switch"
                 } else {
                     "output-switch"
                 };
-                let resolved = state
+                let resolved = two_state
+                    .map(|state| {
+                        if state == "headphones" {
+                            "casque"
+                        } else {
+                            "enceintes"
+                        }
+                    })
+                    .or(state)
                     .and_then(|state| {
                         crate::assets::animated::audio_face(
                             &crate::assets::animated::installed_root().ok()?,
