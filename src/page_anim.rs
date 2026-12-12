@@ -11,6 +11,15 @@ use crate::key_anim::Effect;
 
 pub type Change = (usize, Vec<u8>, Vec<u8>);
 
+/// Start in the top-left corner, 25 ms later per diagonal; finish together.
+fn pop_progress(index: usize, cols: usize, frame: usize, steps: usize) -> f32 {
+    let delay = 25 * (index % cols + index / cols);
+    let total = 60 * steps.saturating_sub(1);
+    let elapsed = 60 * frame.saturating_sub(1);
+    (elapsed.saturating_sub(delay) as f32 / total.saturating_sub(delay).max(1) as f32)
+        .clamp(0.0, 1.0)
+}
+
 fn next_frame(
     frame: usize,
     steps: usize,
@@ -38,16 +47,54 @@ pub fn spawn(
     device: Sender<Command>,
     ack: Receiver<usize>,
 ) {
+    spawn_grid(
+        generation, current, changes, effect, steps, fps, 0, device, ack,
+    );
+}
+
+/// A nonzero column count selects the deck-wide pop (all rendering stays off the UI thread).
+#[allow(clippy::too_many_arguments)]
+pub fn spawn_grid(
+    generation: u64,
+    current: Arc<AtomicU64>,
+    changes: Vec<Change>,
+    effect: Effect,
+    steps: usize,
+    fps: u8,
+    cols: usize,
+    device: Sender<Command>,
+    ack: Receiver<usize>,
+) {
     std::thread::spawn(move || {
         let started = Instant::now();
-        let interval = Duration::from_millis(1000 / u64::from(fps.max(1)));
+        let interval = if cols > 0 && steps > 1 {
+            Duration::from_millis(60)
+        } else {
+            Duration::from_millis(1000 / u64::from(fps.max(1)))
+        };
+        let decoded: Vec<_> = if cols > 0 && steps > 1 {
+            changes
+                .iter()
+                .map(|(_, _, target)| image::load_from_memory(target).map(|img| img.to_rgb8()))
+                .collect()
+        } else {
+            Vec::new()
+        };
         let mut frame = 1;
         while frame <= steps && current.load(Ordering::Acquire) == generation {
             let images = changes
                 .iter()
-                .map(|(index, from, target)| {
+                .enumerate()
+                .map(|(ordinal, (index, from, target))| {
                     let jpeg = if frame == steps {
                         target.clone()
+                    } else if cols > 0 {
+                        let progress = pop_progress(*index, cols, frame, steps);
+                        decoded[ordinal]
+                            .as_ref()
+                            .ok()
+                            .and_then(|face| crate::key_render::pop_frame(face, progress).ok())
+                            .unwrap_or_else(|| target.clone())
                     } else {
                         let p =
                             crate::key_anim::Easing::EaseInOut.sample(frame as f32 / steps as f32);
