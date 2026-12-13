@@ -12,9 +12,23 @@ use image::RgbImage;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
+/// Automatic progressive foreground-app volume keys use a gauge without a pictogram.
+/// Explicit images and symbols continue through the usual rendering path.
+pub fn progressive_app_face(key: &Key) -> bool {
+    matches!(key.steps.as_slice(), [crate::model::Step::AppVolume { target, hold_accelerate: true, .. }] if target == "foreground")
+        && key.display_kind.is_none()
+        && (key.image.is_empty()
+            || crate::assets::animated::installed_root()
+                .is_ok_and(|root| std::path::Path::new(&key.image).starts_with(root)))
+}
+
 /// Icône par défaut d'une touche, ou `None` si l'utilisateur a choisi un visuel.
 pub fn for_key(key: &Key) -> Option<Ico> {
-    if !key.image.is_empty() || key.display_kind.is_some() || key.steps.is_empty() {
+    if progressive_app_face(key)
+        || !key.image.is_empty()
+        || key.display_kind.is_some()
+        || key.steps.is_empty()
+    {
         return None;
     }
     Some(crate::iconset::for_steps(&key.steps))

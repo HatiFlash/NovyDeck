@@ -404,6 +404,19 @@ fn app_icon_box(size: u32) -> (u32, u32) {
     (side, (size - side) / 2)
 }
 
+/// Remove only the baked generic application pictogram, never the outer gauge.
+/// The square is inside the gauge's inner radius at both supported LCD sizes.
+fn clear_app_pictogram(image: &mut RgbImage) {
+    let size = image.width();
+    let side = ((size as f32 * 0.32).round() as u32).max(app_icon_box(size).0 + 2);
+    let offset = (size - side) / 2;
+    for y in offset..offset + side {
+        for x in offset..offset + side {
+            image.put_pixel(x, y, Rgb([0, 0, 0]));
+        }
+    }
+}
+
 /// Compose a decoded executable icon beneath the existing direction badge.
 /// The same pixels are used by both LCD sizes; resizing always starts from the original icon.
 fn draw_app_icon(image: &mut RgbImage, icon: &image::RgbaImage) {
@@ -464,6 +477,58 @@ mod app_icon_composition_tests {
                 face.get_pixel(size / 2, size / 2)
             );
         }
+    }
+    #[test]
+    fn automatic_app_face_has_empty_center_until_detection_and_keeps_gauge_and_badge() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("res/animated-icons/audio/app-generic-ring/rest-50.png");
+        let original = image::open(root).unwrap().to_rgb8();
+        for size in [85, 126] {
+            let mut face = image::imageops::resize(
+                &original,
+                size,
+                size,
+                image::imageops::FilterType::Lanczos3,
+            );
+            let ring_x = size * 30 / 100;
+            let outer = *face.get_pixel(ring_x, size / 2);
+            assert_ne!(outer.0, [0, 0, 0]);
+            clear_app_pictogram(&mut face);
+            assert_eq!(face.get_pixel(size / 2, size / 2).0, [0, 0, 0]);
+            assert_eq!(*face.get_pixel(ring_x, size / 2), outer);
+            let mut empty = face.clone();
+            draw_step_badge(&mut empty, '+');
+            assert_ne!(empty, face);
+            assert_eq!(empty.get_pixel(size / 2, size / 2).0, [0, 0, 0]);
+            let icon = image::RgbaImage::from_pixel(256, 256, image::Rgba([250, 80, 40, 255]));
+            draw_app_icon(&mut face, &icon);
+            draw_step_badge(&mut face, '+');
+            assert_eq!(face.get_pixel(size / 2, size / 2).0, [250, 80, 40]);
+            let (side, offset) = app_icon_box(size);
+            assert_eq!(
+                face.get_pixel(offset - 1, offset - 1),
+                empty.get_pixel(offset - 1, offset - 1)
+            );
+            assert_eq!(*face.get_pixel(ring_x, size / 2), outer);
+            assert_ne!(face, empty);
+            assert!(side < size / 2);
+        }
+    }
+
+    #[test]
+    fn explicit_app_artwork_is_not_an_automatic_face() {
+        let step = serde_json::from_value(serde_json::json!({
+            "type": "app_volume", "target": "foreground", "hold_accelerate": true
+        }))
+        .unwrap();
+        let mut key = crate::model::Key {
+            steps: vec![step],
+            ..Default::default()
+        };
+        assert!(crate::key_icons::progressive_app_face(&key));
+        key.image = "user-selected.png".into();
+        assert!(!crate::key_icons::progressive_app_face(&key));
+        assert!(crate::key_icons::for_key(&key).is_none());
     }
 }
 
@@ -582,11 +647,33 @@ fn jpeg_with_overlay_frame(
     overlay: Option<(&crate::key_anim::ValueOverlay, f32, f32)>,
 ) -> Result<Vec<u8>> {
     anyhow::ensure!((32..=512).contains(&size), "Taille LCD invalide");
-    let background = if k.background { k.color } else { [0, 0, 0] };
+    let app_gauge = crate::key_icons::progressive_app_face(k);
+    let background = if app_gauge {
+        [0, 0, 0]
+    } else if k.background {
+        k.color
+    } else {
+        [0, 0, 0]
+    };
     let mut image = RgbImage::from_pixel(size, size, Rgb(background));
     // The catalog is only an automatic default, never a persisted user image.
     let default_image = crate::key_icons::animated_default(k)
-        .and_then(|icon| icon.path(icon.rest(k.runtime_animated_on)));
+        .and_then(|icon| icon.path(icon.rest(k.runtime_animated_on)))
+        .or_else(|| {
+            if !app_gauge || !k.image.is_empty() {
+                return None;
+            }
+            let root = crate::assets::animated::installed_root().ok()?;
+            crate::assets::animated::volume_face_state(
+                &root,
+                "app-generic-ring",
+                None,
+                50.0,
+                None,
+                true,
+            )
+            .map(|(rest, _)| rest)
+        });
     let source_path = default_image
         .as_ref()
         .and_then(|path| path.to_str())
@@ -635,7 +722,7 @@ fn jpeg_with_overlay_frame(
             }
         }
     }
-    let has_icon = source_path.is_empty() && !k.steps.is_empty();
+    let has_icon = source_path.is_empty() && !k.steps.is_empty() && !app_gauge;
     if has_icon {
         if let Some(ico) = crate::key_icons::for_key(k) {
             // Icône par défaut IconPark (aucun visuel choisi) ; pastille seulement sur fond noir.
@@ -664,8 +751,11 @@ fn jpeg_with_overlay_frame(
             }
         }
     }
-    // A generated volume face keeps its ring/bar and direction badge; the process artwork
-    // replaces only its central generic application pictogram.
+    // The catalog PNG already contains a generic application pictogram. Erase it
+    // before compositing the detected executable, or leave the center empty.
+    if app_gauge && !source_path.is_empty() {
+        clear_app_pictogram(&mut image);
+    }
     if let Some(icon) = &k.runtime_app_icon {
         draw_app_icon(&mut image, icon);
     }
