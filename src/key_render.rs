@@ -614,6 +614,113 @@ mod app_icon_composition_tests {
         }
     }
 
+    fn catalog_app_key(variant: &str, image: &str, detected: bool) -> crate::model::Key {
+        let mut key: crate::model::Key = serde_json::from_value(serde_json::json!({
+            "label": "", "color": [76, 166, 137], "background": true, "image": image,
+            "repeat": 1,
+            "steps": [{"type": "app_volume", "target": "foreground", "hold_accelerate": true}],
+            "audio_icon": {"variant": variant, "first_type": "", "second_type": "",
+                "two_state": false}
+        }))
+        .unwrap();
+        if detected {
+            key.runtime_app_icon = Some(std::sync::Arc::new(image::RgbaImage::from_pixel(
+                64,
+                64,
+                image::Rgba([230, 70, 40, 255]),
+            )));
+        }
+        key
+    }
+
+    fn catalog_face(key: &crate::model::Key, size: u32) -> RgbImage {
+        let jpeg = jpeg(key, size, &font().unwrap()).unwrap();
+        image::imageops::rotate180(&image::load_from_memory(&jpeg).unwrap().to_rgb8())
+    }
+
+    #[test]
+    fn detected_logo_replaces_every_catalog_variant_pictogram_with_a_dark_disk() {
+        for variant in [
+            "app-browser-ring",
+            "app-game-ring",
+            "app-voice-ring",
+            "app-music-ring",
+        ] {
+            let image = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("res/animated-icons/audio")
+                .join(variant)
+                .join("rest-50.png");
+            let image = image.to_str().unwrap();
+            for size in [85, 126] {
+                let (side, offset) = app_icon_box(size);
+                let face = catalog_face(&catalog_app_key(variant, image, true), size);
+                assert!(
+                    face.get_pixel(size / 2, size / 2)[0] > 170,
+                    "{variant} {size}"
+                );
+                for y in 0..size {
+                    for x in 0..size {
+                        let dx = x as f32 + 0.5 - size as f32 / 2.0;
+                        let dy = y as f32 + 0.5 - size as f32 / 2.0;
+                        if (dx * dx + dy * dy).sqrt() >= size as f32 * 0.30
+                            || (x >= offset - 3
+                                && x < offset + side + 3
+                                && y >= offset - 3
+                                && y < offset + side + 3)
+                        {
+                            continue;
+                        }
+                        let pixel = face.get_pixel(x, y).0;
+                        assert!(
+                            pixel.iter().all(|c| *c < 35),
+                            "{variant} {size}px pictogram/profile colour at ({x},{y}): {pixel:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn catalog_variants_keep_their_own_pictogram_until_an_app_is_detected() {
+        for variant in [
+            "app-browser-ring",
+            "app-game-ring",
+            "app-voice-ring",
+            "app-music-ring",
+        ] {
+            let image = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("res/animated-icons/audio")
+                .join(variant)
+                .join("rest-50.png");
+            let image = image.to_str().unwrap();
+            for size in [85, 126] {
+                let face = catalog_face(&catalog_app_key(variant, image, false), size);
+                let mut white = 0;
+                for y in size / 4..size * 3 / 4 {
+                    for x in size / 4..size * 3 / 4 {
+                        if face.get_pixel(x, y).0.iter().all(|c| *c > 200) {
+                            white += 1;
+                        }
+                    }
+                }
+                assert!(
+                    white >= 8,
+                    "{variant} {size}px lost its pictogram ({white})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn personal_image_is_never_rewritten_by_app_logo_detection() {
+        let image = "user-selected.png";
+        for variant in ["app-browser-ring", "app-game-ring", "app-generic-ring"] {
+            let key = catalog_app_key(variant, image, true);
+            assert!(!should_clear_app_pictogram(&key, image));
+        }
+    }
+
     #[test]
     fn explicit_app_artwork_is_not_an_automatic_face() {
         let step = serde_json::from_value(serde_json::json!({
