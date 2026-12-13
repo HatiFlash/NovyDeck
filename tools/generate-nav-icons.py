@@ -2,7 +2,7 @@
 """Regenerate the built-in page/folder navigation faces (requires Pillow).
 
 Run from anywhere: python3 tools/generate-nav-icons.py
-85px opaque black faces, 17-frame/680ms one-shot GIFs, like the system catalog.
+85px transparent faces, 17-frame/680ms one-shot GIFs.
 """
 from pathlib import Path
 import math
@@ -14,45 +14,43 @@ SIZE = 85
 SCALE = 3
 FRAMES = 17
 DURATION = 40
-BLACK = (0, 0, 0)
-BLUE = (55, 128, 246)
-CYAN = (119, 220, 247)
-WHITE = (235, 246, 255)
-DIM = (49, 88, 125)
+CLEAR = (0, 0, 0, 0)
+BLUE = (46, 120, 248, 255)
+WHITE = (252, 252, 252, 255)
+
+
+def line(draw: ImageDraw.ImageDraw, points, color=WHITE, width: float = 5):
+    vertices = [(round(x * SCALE), round(y * SCALE)) for x, y in points]
+    draw.line(vertices, fill=color, width=round(width * SCALE), joint="curve")
+    radius = width * SCALE / 2
+    for x, y in vertices:
+        draw.ellipse((round(x - radius), round(y - radius),
+                      round(x + radius), round(y + radius)), fill=color)
 
 
 def face(direction: int, folder: bool, phase: float) -> Image.Image:
-    canvas = Image.new("RGB", (SIZE * SCALE, SIZE * SCALE), BLACK)
+    canvas = Image.new("RGBA", (SIZE * SCALE, SIZE * SCALE), CLEAR)
     draw = ImageDraw.Draw(canvas)
-
-    def box(points, *, fill=None, outline=None, width=1, radius=0):
-        rect = tuple(round(v * SCALE) for v in points)
-        draw.rounded_rectangle(rect, radius=radius * SCALE, fill=fill,
-                               outline=outline, width=width * SCALE)
-
+    offset = direction * (6 * math.sin(math.pi * phase) ** 2)
     if folder:
-        box((13, 30, 70, 63), fill=(15, 36, 57), outline=BLUE, width=2, radius=5)
-        box((17, 25, 40, 35), fill=BLUE, radius=3)
-        draw.line([(19 * SCALE, 54 * SCALE), (64 * SCALE, 54 * SCALE)],
-                  fill=DIM, width=2 * SCALE)
+        # Tabbed folder outline; no solid body or enclosing card.
+        line(draw, [(18, 59), (18, 29), (21, 26), (35, 26),
+                    (40, 32), (65, 32), (68, 35), (68, 59),
+                    (65, 62), (21, 62), (18, 59)], width=5)
+        if abs(offset) > 1:
+            line(draw, [(49, 48), (55, 48)], color=BLUE, width=3)
+        line(draw, [(44 + offset, 40), (36 + offset, 47),
+                    (44 + offset, 54)], width=4.5)
+        line(draw, [(36 + offset, 47), (52 + offset, 47)], width=4.5)
     else:
-        # Two page sheets: recognizable navigation rather than a circled arrow.
-        box((21, 17, 61, 58), fill=(17, 36, 60), outline=DIM, width=2, radius=4)
-        box((25, 21, 65, 62), fill=(20, 45, 70), outline=BLUE, width=2, radius=4)
-        for y in (30, 35):
-            draw.line([(35 * SCALE, y * SCALE), (55 * SCALE, y * SCALE)],
-                      fill=DIM, width=2 * SCALE)
-
-    # The chevron slides in its direction and settles exactly on its resting face.
-    offset = direction * (8 * math.sin(math.pi * phase) ** 2)
-    x, y = 42 + offset, 43
-    tip = x + direction * 12
-    base = x - direction * 5
-    vertices = [(round(px * SCALE), round(py * SCALE)) for px, py in
-                [(base, y - 10), (tip, y), (base, y + 10)]]
-    draw.line(vertices, fill=WHITE, width=5 * SCALE, joint="curve")
-    draw.ellipse(((tip - 2) * SCALE, (y - 2) * SCALE,
-                  (tip + 2) * SCALE, (y + 2) * SCALE), fill=CYAN)
+        draw.ellipse((17 * SCALE, 17 * SCALE, 68 * SCALE, 68 * SCALE),
+                     outline=WHITE, width=4 * SCALE)
+        if abs(offset) > 1:
+            line(draw, [(42 - direction * 10, 42),
+                        (42 - direction * 5, 42)], color=BLUE, width=3)
+        line(draw, [(42 - direction * 8 + offset, 31),
+                    (42 + direction * 7 + offset, 42),
+                    (42 - direction * 8 + offset, 53)], width=5.5)
     return canvas.resize((SIZE, SIZE), Image.Resampling.LANCZOS)
 
 
@@ -60,16 +58,30 @@ def generate(name: str, direction: int, folder: bool = False) -> None:
     output = ROOT / name
     output.mkdir(parents=True, exist_ok=True)
     frames = [face(direction, folder, i / (FRAMES - 1)) for i in range(FRAMES)]
-    # GIF is palette-based. Saving the decoded final GIF frame as the rest PNG
-    # guarantees pixel-identical final/rest despite quantization.
-    frames[0].save(output / "navigate.gif", save_all=True,
-                   append_images=frames[1:], duration=DURATION,
-                   disposal=1, optimize=False)
+    # Keep one shared palette across every frame and reserve index zero for alpha.
+    colors = [(0, 0, 0)]
+    colors += [(round(252 * i / 32),) * 3 for i in range(1, 33)]
+    colors += [tuple(round(channel * i / 32) for channel in BLUE[:3])
+               for i in range(1, 33)]
+    palette = Image.new("P", (1, 1))
+    palette.putpalette([channel for color in colors for channel in color]
+                       + [0] * (768 - 3 * len(colors)))
+    indexed = []
+    for frame in frames:
+        alpha = frame.getchannel("A")
+        rgb = Image.new("RGB", frame.size)
+        rgb.paste(frame, mask=alpha)
+        quantized = rgb.quantize(palette=palette, dither=Image.Dither.NONE)
+        quantized.paste(0, mask=alpha.point([255] * 128 + [0] * 128))
+        indexed.append(quantized)
+    indexed[0].save(output / "navigate.gif", save_all=True,
+                    append_images=indexed[1:], duration=DURATION,
+                    disposal=2, transparency=0, optimize=False)
     with Image.open(output / "navigate.gif") as gif:
         count = getattr(gif, "n_frames", 1)
         assert count == FRAMES, (name, count)
         gif.seek(count - 1)
-        gif.convert("RGB").save(output / "rest-repos.png")
+        gif.convert("RGBA").save(output / "rest-repos.png")
 
 
 def main() -> None:
