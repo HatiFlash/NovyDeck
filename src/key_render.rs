@@ -421,13 +421,41 @@ fn clear_app_pictogram_on(image: &mut RgbImage, background: [u8; 3]) {
     }
 }
 
+/// Repaint the catalog ring's dark circular disk (window pictogram included)
+/// so a detected application logo sits on a clean dark disc instead of a
+/// coloured square. The blue ring starts at ~0.40 of the side, outside it.
+fn clear_app_disk(image: &mut RgbImage, background: [u8; 3]) {
+    let size = image.width();
+    let center = size as f32 / 2.0;
+    let radius = size as f32 * 0.36;
+    for y in 0..size {
+        for x in 0..size {
+            let dx = x as f32 + 0.5 - center;
+            let dy = y as f32 + 0.5 - center;
+            if dx * dx + dy * dy <= radius * radius {
+                image.put_pixel(x, y, Rgb(background));
+            }
+        }
+    }
+}
+
 fn should_clear_app_pictogram(k: &crate::model::Key, source_path: &str) -> bool {
-    crate::key_icons::progressive_app_face(k)
-        && !source_path.is_empty()
+    if source_path.is_empty() || k.display_kind.is_some() {
+        return false;
+    }
+    let generic_ring = crate::key_icons::progressive_app_face(k)
         && k.audio_icon
             .as_ref()
             .is_none_or(|icon| icon.variant == "app-generic-ring")
-        && crate::key_icons::automatic_app_image(source_path)
+        && crate::key_icons::automatic_app_image(source_path);
+    let detected_catalog_face = k.runtime_app_icon.is_some()
+        && k.audio_icon.as_ref().is_some_and(|icon| {
+            icon.variant.starts_with("app-")
+                && crate::assets::animated::installed_root().is_ok_and(|root| {
+                    crate::key_icons::automatic_volume_image(source_path, &root, &icon.variant)
+                })
+        });
+    generic_ring || detected_catalog_face
 }
 
 /// Compose a decoded executable icon beneath the existing direction badge.
@@ -525,6 +553,64 @@ mod app_icon_composition_tests {
             assert_eq!(*face.get_pixel(ring_x, size / 2), outer);
             assert_ne!(face, empty);
             assert!(side < size / 2);
+        }
+    }
+
+    #[test]
+    fn real_progressive_app_volume_face_has_a_dark_empty_disk_behind_the_logo() {
+        // Profile "Bureau", key 1 on 0.22.6; unrelated profile data omitted.
+        let mut key: crate::model::Key = serde_json::from_value(serde_json::json!({
+            "label": "Volume application + (progressif)",
+            "color": [76, 166, 137], "background": true, "image": "", "repeat": 1,
+            "steps": [{"type": "app_volume", "target": "foreground", "action": "up",
+                "step": 1, "level": 0, "include_children": true, "hold_accelerate": true}],
+            "switch_direction_up": false,
+            "audio_icon": {"variant": "app-generic-ring", "first_type": "",
+                "second_type": "", "two_state": false}
+        }))
+        .unwrap();
+        assert!(crate::key_icons::progressive_app_face(&key));
+        let font = font().unwrap();
+        let size = 126;
+        let (side, offset) = app_icon_box(size);
+        for detected in [false, true] {
+            if detected {
+                key.runtime_app_icon = Some(std::sync::Arc::new(image::RgbaImage::from_pixel(
+                    64,
+                    64,
+                    image::Rgba([230, 70, 40, 255]),
+                )));
+            }
+            let jpeg = jpeg(&key, size, &font).unwrap();
+            let face =
+                image::imageops::rotate180(&image::load_from_memory(&jpeg).unwrap().to_rgb8());
+            assert_eq!(face.width(), size);
+            for y in 0..size {
+                for x in 0..size {
+                    let dx = x as f32 + 0.5 - size as f32 / 2.0;
+                    let dy = y as f32 + 0.5 - size as f32 / 2.0;
+                    if y >= size / 2 - 3
+                        || (dx * dx + dy * dy).sqrt() >= size as f32 * 0.30
+                        || detected
+                            && x >= offset - 3
+                            && x < offset + side + 3
+                            && y >= offset - 3
+                            && y < offset + side + 3
+                    {
+                        continue;
+                    }
+                    let pixel = face.get_pixel(x, y).0;
+                    assert!(
+                        pixel.iter().all(|c| *c < 35),
+                        "catalog window or profile background at ({x},{y}): {pixel:?}"
+                    );
+                }
+            }
+            if detected {
+                assert!(face.get_pixel(size / 2, size / 2)[0] > 170);
+            } else {
+                assert!(face.get_pixel(size / 2, size / 2).0.iter().all(|c| *c < 35));
+            }
         }
     }
 
@@ -793,14 +879,15 @@ fn jpeg_with_overlay_frame(
             }
         }
     }
-    // Erase only our generated generic ring. The bar crosses the center, and
-    // browser/game/voice/music faces have their own pictogram to preserve.
+    // Erase catalog artwork only: the center of the gauge is dark even when
+    // the rest of the key uses the profile background. Personal images are untouched.
     if should_clear_app_pictogram(k, source_path) {
         if background == [0, 0, 0] {
             clear_app_pictogram(&mut image);
         } else {
             clear_app_pictogram_on(&mut image, background);
         }
+        clear_app_disk(&mut image, [0, 0, 0]);
     }
     if let Some(icon) = &k.runtime_app_icon {
         draw_app_icon(&mut image, icon);
