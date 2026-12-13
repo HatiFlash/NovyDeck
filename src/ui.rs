@@ -1302,13 +1302,19 @@ impl App {
             ..
         }] = key.steps.as_slice()
         {
-            if (crate::key_icons::progressive_app_face(&key)
-                || key.audio_icon.as_ref().is_some_and(|icon| {
-                    matches!(
-                        icon.variant.as_str(),
-                        "app-generic-ring" | "app-generic-bar"
-                    )
-                }))
+            if key.display_kind.is_none()
+                && (crate::key_icons::progressive_app_face(&key)
+                    || key.audio_icon.as_ref().is_some_and(|icon| {
+                        matches!(
+                            icon.variant.as_str(),
+                            "app-generic-ring"
+                                | "app-generic-bar"
+                                | "app-browser-ring"
+                                | "app-game-ring"
+                                | "app-voice-ring"
+                                | "app-music-ring"
+                        )
+                    }))
                 && (if key.audio_icon.is_none() {
                     crate::key_icons::automatic_app_image(&key.image)
                 } else {
