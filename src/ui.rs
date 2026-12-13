@@ -110,6 +110,40 @@ fn static_volume_gif_replaced_before_upload() {
     assert!(key.image.ends_with("rest-muet.png"));
 }
 
+#[cfg(test)]
+#[test]
+fn progressive_app_explicit_catalog_and_gif_are_not_replaced() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("res/animated-icons");
+    let step = serde_json::from_value(serde_json::json!({
+        "type": "app_volume", "target": "foreground", "hold_accelerate": true
+    }))
+    .unwrap();
+    let mut key = Key {
+        steps: vec![step],
+        ..Default::default()
+    };
+    assert_eq!(App::volume_icon(&key), Some("app-generic-ring"));
+    for path in [
+        root.join("audio/app-browser-ring/rest-50.png"),
+        root.join("audio/app-generic-ring/raise.gif"),
+    ] {
+        key.image = path.to_string_lossy().into_owned();
+        assert_eq!(App::volume_icon(&key), None);
+        App::volume_upload_face(&mut key, &root, Some((50.0, None)));
+        assert_eq!(key.image, path.to_string_lossy());
+    }
+    key.audio_icon = Some(crate::model::AudioIcon {
+        variant: "app-generic-ring".into(),
+        ..Default::default()
+    });
+    key.image = root
+        .join("audio/app-generic-ring/raise.gif")
+        .to_string_lossy()
+        .into_owned();
+    App::volume_upload_face(&mut key, &root, Some((50.0, None)));
+    assert!(key.image.ends_with("raise.gif"));
+}
+
 /// title-roll : titre numérique qui change (le seuil de 1 s est celui de state-fade).
 fn title_roll_applies(old: Option<&str>, new: &str) -> bool {
     let numeric = |text: &str| text.chars().any(|c| c.is_ascii_digit());
@@ -1218,7 +1252,9 @@ impl App {
         root: &std::path::Path,
         state: Option<(f32, Option<bool>)>,
     ) {
-        if !key.image.to_ascii_lowercase().ends_with(".gif") {
+        if !key.image.to_ascii_lowercase().ends_with(".gif")
+            || matches!(key.steps.as_slice(), [Step::AppVolume { .. }])
+        {
             return;
         }
         let Some(icon) = Self::volume_icon(key) else {
@@ -1253,9 +1289,7 @@ impl App {
                     if let Some((rest, _)) = crate::assets::animated::volume_face_state(
                         &root, icon, None, level.0, level.1, true,
                     ) {
-                        if key.image.is_empty()
-                            || std::path::Path::new(&key.image).starts_with(&root)
-                        {
+                        if crate::key_icons::automatic_volume_image(&key.image, &root, icon) {
                             key.image = rest.to_string_lossy().into_owned();
                         }
                     }
@@ -1275,9 +1309,18 @@ impl App {
                         "app-generic-ring" | "app-generic-bar"
                     )
                 }))
-                && (key.image.is_empty()
-                    || crate::assets::animated::installed_root()
-                        .is_ok_and(|root| std::path::Path::new(&key.image).starts_with(root)))
+                && (if key.audio_icon.is_none() {
+                    crate::key_icons::automatic_app_image(&key.image)
+                } else {
+                    key.image.is_empty()
+                        || crate::assets::animated::installed_root().is_ok_and(|root| {
+                            crate::key_icons::automatic_volume_image(
+                                &key.image,
+                                &root,
+                                &key.audio_icon.as_ref().unwrap().variant,
+                            )
+                        })
+                })
             {
                 key.runtime_app_icon = crate::app_icon::get(target, *include_children);
             }

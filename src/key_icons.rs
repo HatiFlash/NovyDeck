@@ -12,14 +12,55 @@ use image::RgbImage;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
+pub fn automatic_volume_image(image: &str, root: &std::path::Path, icon: &str) -> bool {
+    if image.is_empty() {
+        return true;
+    }
+    [
+        "rest-0.png",
+        "rest-25.png",
+        "rest-50.png",
+        "rest-75.png",
+        "rest-100.png",
+        "rest-muet.png",
+    ]
+    .iter()
+    .any(|face| std::path::Path::new(image) == root.join("audio").join(icon).join(face))
+}
+
+/// The only persisted automatic image for a foreground app volume key is one
+/// of our own generic-ring resting frames. Other catalog images are user choices.
+pub fn automatic_app_image(image: &str) -> bool {
+    if image.is_empty() {
+        return true;
+    }
+    let Ok(root) = crate::assets::animated::installed_root() else {
+        return false;
+    };
+    automatic_volume_image(image, &root, "app-generic-ring")
+}
+
 /// Automatic progressive foreground-app volume keys use a gauge without a pictogram.
 /// Explicit images and symbols continue through the usual rendering path.
 pub fn progressive_app_face(key: &Key) -> bool {
     matches!(key.steps.as_slice(), [crate::model::Step::AppVolume { target, hold_accelerate: true, .. }] if target == "foreground")
         && key.display_kind.is_none()
-        && (key.image.is_empty()
-            || crate::assets::animated::installed_root()
-                .is_ok_and(|root| std::path::Path::new(&key.image).starts_with(root)))
+        && matches!(
+            key.audio_icon.as_ref().map(|icon| icon.variant.as_str()),
+            None | Some("app-generic-ring" | "app-generic-bar")
+        )
+        && (if key.audio_icon.is_none() {
+            automatic_app_image(&key.image)
+        } else {
+            key.image.is_empty()
+                || crate::assets::animated::installed_root().is_ok_and(|root| {
+                    automatic_volume_image(
+                        &key.image,
+                        &root,
+                        &key.audio_icon.as_ref().unwrap().variant,
+                    )
+                })
+        })
 }
 
 /// Icône par défaut d'une touche, ou `None` si l'utilisateur a choisi un visuel.
@@ -354,6 +395,52 @@ mod tests {
         Key {
             steps,
             ..Default::default()
+        }
+    }
+
+    #[test]
+    fn automatic_app_face_preserves_explicit_catalog_and_gif_choices() {
+        let step = serde_json::from_value(serde_json::json!({
+            "type": "app_volume", "target": "foreground", "hold_accelerate": true
+        }))
+        .unwrap();
+        let mut key = key(vec![step]);
+        assert!(progressive_app_face(&key));
+        let root = crate::assets::animated::installed_root().unwrap();
+        key.image = root
+            .join("audio/app-generic-ring/rest-50.png")
+            .to_string_lossy()
+            .into_owned();
+        assert!(automatic_app_image(&key.image));
+        assert!(progressive_app_face(&key));
+        for image in [
+            root.join("audio/app-browser-ring/rest-50.png"),
+            root.join("audio/app-generic-ring/raise.gif"),
+            root.join("system/browser/rest-repos.png"),
+        ] {
+            key.image = image.to_string_lossy().into_owned();
+            assert!(!automatic_app_image(&key.image));
+            assert!(!progressive_app_face(&key));
+        }
+        key.image.clear();
+        for variant in [
+            "app-browser-ring",
+            "app-game-ring",
+            "app-voice-ring",
+            "app-music-ring",
+        ] {
+            key.audio_icon = Some(crate::model::AudioIcon {
+                variant: variant.into(),
+                ..Default::default()
+            });
+            assert!(!progressive_app_face(&key), "{variant} keeps its pictogram");
+        }
+        for variant in ["app-generic-ring", "app-generic-bar"] {
+            key.audio_icon = Some(crate::model::AudioIcon {
+                variant: variant.into(),
+                ..Default::default()
+            });
+            assert!(progressive_app_face(&key));
         }
     }
 

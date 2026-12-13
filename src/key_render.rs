@@ -407,14 +407,27 @@ fn app_icon_box(size: u32) -> (u32, u32) {
 /// Remove only the baked generic application pictogram, never the outer gauge.
 /// The square is inside the gauge's inner radius at both supported LCD sizes.
 fn clear_app_pictogram(image: &mut RgbImage) {
+    clear_app_pictogram_on(image, [0, 0, 0]);
+}
+
+fn clear_app_pictogram_on(image: &mut RgbImage, background: [u8; 3]) {
     let size = image.width();
     let side = ((size as f32 * 0.32).round() as u32).max(app_icon_box(size).0 + 2);
     let offset = (size - side) / 2;
     for y in offset..offset + side {
         for x in offset..offset + side {
-            image.put_pixel(x, y, Rgb([0, 0, 0]));
+            image.put_pixel(x, y, Rgb(background));
         }
     }
+}
+
+fn should_clear_app_pictogram(k: &crate::model::Key, source_path: &str) -> bool {
+    crate::key_icons::progressive_app_face(k)
+        && !source_path.is_empty()
+        && k.audio_icon
+            .as_ref()
+            .is_none_or(|icon| icon.variant == "app-generic-ring")
+        && crate::key_icons::automatic_app_image(source_path)
 }
 
 /// Compose a decoded executable icon beneath the existing direction badge.
@@ -529,6 +542,44 @@ mod app_icon_composition_tests {
         key.image = "user-selected.png".into();
         assert!(!crate::key_icons::progressive_app_face(&key));
         assert!(crate::key_icons::for_key(&key).is_none());
+    }
+    #[test]
+    fn pictogram_removal_is_only_for_automatic_generic_ring_and_keeps_profile_background() {
+        let step = serde_json::from_value(serde_json::json!({
+            "type": "app_volume", "target": "foreground", "hold_accelerate": true
+        }))
+        .unwrap();
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("res/animated-icons/audio");
+        let mut key = crate::model::Key {
+            steps: vec![step],
+            background: true,
+            color: [15, 50, 90],
+            ..Default::default()
+        };
+        let ring = root.join("app-generic-ring/rest-50.png");
+        assert!(should_clear_app_pictogram(&key, ring.to_str().unwrap()));
+        for variant in [
+            "app-browser-ring",
+            "app-game-ring",
+            "app-voice-ring",
+            "app-music-ring",
+            "app-generic-bar",
+        ] {
+            key.audio_icon = Some(crate::model::AudioIcon {
+                variant: variant.into(),
+                ..Default::default()
+            });
+            let face = root.join(variant).join("rest-50.png");
+            assert!(!should_clear_app_pictogram(&key, face.to_str().unwrap()));
+        }
+        key.audio_icon = None;
+        for size in [85, 126] {
+            let mut image = RgbImage::from_pixel(size, size, Rgb([0, 0, 0]));
+            clear_app_pictogram_on(&mut image, key.color);
+            assert_eq!(image.get_pixel(size / 2, size / 2).0, key.color);
+            assert_eq!(image.get_pixel(0, 0).0, [0, 0, 0]);
+        }
     }
 }
 
@@ -648,13 +699,7 @@ fn jpeg_with_overlay_frame(
 ) -> Result<Vec<u8>> {
     anyhow::ensure!((32..=512).contains(&size), "Taille LCD invalide");
     let app_gauge = crate::key_icons::progressive_app_face(k);
-    let background = if app_gauge {
-        [0, 0, 0]
-    } else if k.background {
-        k.color
-    } else {
-        [0, 0, 0]
-    };
+    let background = if k.background { k.color } else { [0, 0, 0] };
     let mut image = RgbImage::from_pixel(size, size, Rgb(background));
     // The catalog is only an automatic default, never a persisted user image.
     let default_image = crate::key_icons::animated_default(k)
@@ -664,15 +709,12 @@ fn jpeg_with_overlay_frame(
                 return None;
             }
             let root = crate::assets::animated::installed_root().ok()?;
-            crate::assets::animated::volume_face_state(
-                &root,
-                "app-generic-ring",
-                None,
-                50.0,
-                None,
-                true,
-            )
-            .map(|(rest, _)| rest)
+            let icon = match k.audio_icon.as_ref().map(|icon| icon.variant.as_str()) {
+                Some("app-generic-bar") => "app-generic-bar",
+                _ => "app-generic-ring",
+            };
+            crate::assets::animated::volume_face_state(&root, icon, None, 50.0, None, true)
+                .map(|(rest, _)| rest)
         });
     let source_path = default_image
         .as_ref()
@@ -751,10 +793,14 @@ fn jpeg_with_overlay_frame(
             }
         }
     }
-    // The catalog PNG already contains a generic application pictogram. Erase it
-    // before compositing the detected executable, or leave the center empty.
-    if app_gauge && !source_path.is_empty() {
-        clear_app_pictogram(&mut image);
+    // Erase only our generated generic ring. The bar crosses the center, and
+    // browser/game/voice/music faces have their own pictogram to preserve.
+    if should_clear_app_pictogram(k, source_path) {
+        if background == [0, 0, 0] {
+            clear_app_pictogram(&mut image);
+        } else {
+            clear_app_pictogram_on(&mut image, background);
+        }
     }
     if let Some(icon) = &k.runtime_app_icon {
         draw_app_icon(&mut image, icon);
