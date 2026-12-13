@@ -115,6 +115,27 @@ pub fn animated_default(key: &Key) -> Option<AnimatedDefault> {
             Some("show.gif"),
         ),
         [Step::Notify { .. }] => ("comms/bell", "rest-repos.png", "sonner.gif", None, None),
+        [Step::PagePrevious] => (
+            "system/page-previous",
+            "rest-repos.png",
+            "navigate.gif",
+            None,
+            None,
+        ),
+        [Step::PageNext] => (
+            "system/page-next",
+            "rest-repos.png",
+            "navigate.gif",
+            None,
+            None,
+        ),
+        [Step::Back] => (
+            "system/folder-back",
+            "rest-repos.png",
+            "navigate.gif",
+            None,
+            None,
+        ),
         [Step::Folder { .. }] => (
             "system/folder",
             "rest-ferme.png",
@@ -319,6 +340,10 @@ pub fn layout(size: u32, scale: u8, has_label: bool) -> ((f32, f32), u32) {
 #[cfg(test)]
 #[path = "key_icons_default_tests.rs"]
 mod animated_default_tests;
+
+#[cfg(test)]
+#[path = "key_icons_navigation_tests.rs"]
+mod navigation_tests;
 
 #[cfg(test)]
 mod tests {
