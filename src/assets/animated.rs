@@ -116,16 +116,23 @@ pub struct Entry {
 /// The executable directory takes priority for both the installer and portable ZIP.
 /// The checkout is used only when running from a development build (including tests).
 pub fn installed_root() -> Result<PathBuf> {
+    static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    if let Some(root) = ROOT.get() {
+        return Ok(root.clone());
+    }
     let exe = std::env::current_exe()?;
     let beside = exe.with_file_name("res").join("animated-icons");
-    if beside.is_dir() {
-        return Ok(beside);
-    }
-    let checkout = Path::new(env!("CARGO_MANIFEST_DIR"));
-    if exe.starts_with(checkout.join("target")) {
-        return Ok(checkout.join("res/animated-icons"));
-    }
-    Ok(beside)
+    let root = if beside.is_dir() {
+        beside
+    } else {
+        let checkout = Path::new(env!("CARGO_MANIFEST_DIR"));
+        if exe.starts_with(checkout.join("target")) {
+            checkout.join("res/animated-icons")
+        } else {
+            beside
+        }
+    };
+    Ok(ROOT.get_or_init(|| root).clone())
 }
 
 pub fn load(root: &Path, english: bool) -> Result<Vec<Entry>> {
