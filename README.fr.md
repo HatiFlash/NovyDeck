@@ -6,7 +6,7 @@
   <p>Logiciel libre pour Windows qui pilote les stream decks : touches, macros, médias et plugins, sans le logiciel officiel. Testé sur le FIFINE AmpliGame D6 et l'Elgato Stream Deck.</p>
   <p><a href="https://hatiflash.github.io/NovyDeck/">Découvrir le site NovyDeck</a></p>
   <p>
-    <img src="https://img.shields.io/badge/Version-v0.22.6-3478F6.svg" alt="Version v0.22.6">
+    <img src="https://img.shields.io/badge/Version-v0.22.7-3478F6.svg" alt="Version v0.22.7">
     <a href="LICENSE"><img src="https://img.shields.io/badge/Licence-MIT-22C58B.svg" alt="Licence MIT"></a>
     <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-555.svg" alt="Windows 10/11">
   </p>
@@ -30,6 +30,10 @@ Courts extraits de l'interface v0.19.5 (cliquez sur un aperçu pour ouvrir la vi
 |---|---|---|
 | [![Démo de l'atelier de blocs](docs/media/clips/v0195-workshop-fr.gif)](docs/media/clips/v0195-workshop-fr.mp4) | [![Démo de la touche ON/OFF](docs/media/clips/v0195-onoff-fr.gif)](docs/media/clips/v0195-onoff-fr.mp4) | [![Démo des profils et pages](docs/media/clips/v0195-profiles-fr.gif)](docs/media/clips/v0195-profiles-fr.mp4) |
 | Ajout d'actions et désactivation d'un bloc. | Bascule d'état et d'icône. | Changement de page et de profil (profils de démonstration). |
+
+## Nouveautés 0.22.7
+
+La touche de volume d’application n’affiche plus de fenêtre générique ni de carré coloré derrière le logo : quand une application est détectée, seul son logo apparaît sur un disque sombre, pour toutes les variantes de face. Avant la détection, le centre reste vide (face générique) ou garde le pictogramme propre à la variante. Voir les [notes de version 0.22.7](docs/RELEASE-0.22.7.md).
 
 ## Nouveautés 0.22.6
 
