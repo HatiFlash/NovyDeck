@@ -382,9 +382,10 @@ pub fn snapshot() -> Result<Snapshot> {
                 flow,
                 DEVICE_STATE_UNPLUGGED | DEVICE_STATE_NOTPRESENT | DEVICE_STATE_DISABLED,
             ) {
-                for i in 0..known.GetCount()? {
-                    let d = known.Item(i)?;
-                    let id = id(&d)?;
+                // Best effort: the editor list must never break presence monitoring.
+                for i in 0..known.GetCount().unwrap_or(0) {
+                    let Ok(d) = known.Item(i) else { continue };
+                    let Ok(id) = id(&d) else { continue };
                     let name = d
                         .OpenPropertyStore(STGM_READ)
                         .and_then(|p| p.GetValue(&PKEY_Device_FriendlyName))
@@ -586,9 +587,9 @@ pub fn next_available<'a>(
         .find(|id| present.contains(id))
 }
 
-/// The third role is explicit in its label; endpoint names alone often describe a
-/// shared sound card instead of the attached headphones or earbuds.
-pub fn switch3_role(label: &str, device_name: &str) -> &'static str {
+/// Role of one configured output: an explicit keyword in its label wins, otherwise
+/// the position gives a distinct default face (headphones, speakers, earbuds).
+pub fn switch3_role(label: &str, index: usize) -> &'static str {
     let label = label.to_lowercase();
     if label.contains("écouteur") || label.contains("ecouteur") || label.contains("earbud") {
         "ecouteurs"
@@ -597,28 +598,28 @@ pub fn switch3_role(label: &str, device_name: &str) -> &'static str {
     } else if label.contains("enceinte") || label.contains("speaker") {
         "enceintes"
     } else {
-        match endpoint_type(device_name, false) {
-            "headphones" => "casque",
-            _ => "enceintes",
+        match index {
+            0 => "casque",
+            1 => "enceintes",
+            _ => "ecouteurs",
         }
     }
 }
 
 /// Returns the configured role only for the actual active and present output.
-pub fn switch3_state<'a>(
-    snapshot: &'a Snapshot,
+pub fn switch3_state(
+    snapshot: &Snapshot,
     outputs: [&str; 3],
     labels: [&str; 3],
 ) -> Option<&'static str> {
-    let (index, _) = outputs
+    let index = outputs
         .iter()
-        .enumerate()
-        .find(|(_, id)| !id.is_empty() && **id == snapshot.output)?;
-    let device = snapshot
+        .position(|id| !id.is_empty() && *id == snapshot.output.as_str())?;
+    snapshot
         .devices
         .iter()
         .find(|device| !device.input && device.id == snapshot.output)?;
-    Some(switch3_role(labels[index], &device.name))
+    Some(switch3_role(labels[index], index))
 }
 
 /// A missing optional asset never replaces a resting face with a generic icon.
@@ -632,16 +633,12 @@ pub fn switch3_face(
         return None;
     }
     let folder = root.join("audio").join("switch-audio");
-    let rest = folder.join(format!("rest-{to}.png"));
-    let rest = if rest.is_file() {
-        rest
-    } else {
-        // The extra files are installed separately; keep the existing artwork.
-        folder.join("rest-casque.png")
-    };
-    if !rest.is_file() {
-        return None;
-    }
+    // The extra files may be installed separately: fall back on an existing resting
+    // face, never on a generic icon.
+    let rest = [to, "casque", "enceintes"]
+        .iter()
+        .map(|name| folder.join(format!("rest-{name}.png")))
+        .find(|path| path.is_file())?;
     let transition = from
         .filter(|from| {
             !reduced && *from != to && ["casque", "enceintes", "ecouteurs"].contains(from)
@@ -972,11 +969,15 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
                 &snapshot.output
             };
             let outputs = [first.as_str(), second.as_str(), third.as_str()];
-            let labels = [first_label, second_label, third_label];
+            let labels = [
+                first_label.as_str(),
+                second_label.as_str(),
+                third_label.as_str(),
+            ];
             let icons = [first_icon, second_icon, third_icon];
             let selected = outputs
                 .iter()
-                .position(|id| !id.is_empty() && *id == active);
+                .position(|id| !id.is_empty() && *id == active.as_str());
             let present = selected.filter(|_| {
                 snapshot
                     .devices
@@ -985,16 +986,22 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
             });
             if let Some(index) = present {
                 if !labels[index].is_empty() {
-                    shown.label = labels[index].clone();
+                    shown.label = labels[index].to_string();
                 }
-                if !icons[index].is_empty() {
-                    shown.image = if builtin_kind(icons[index]).is_some() {
+                let icon = icons[index];
+                if !icon.is_empty() {
+                    shown.image = if builtin_kind(icon).is_some() {
                         String::new()
                     } else {
-                        icons[index].clone()
+                        icon.clone()
                     };
-                    shown.display_kind =
-                        Some(builtin_kind(icons[index]).unwrap_or(if *input { 28 } else { 26 }));
+                    shown.display_kind = Some(builtin_kind(icon).unwrap_or(if *input {
+                        28
+                    } else if index == 0 {
+                        26
+                    } else {
+                        27
+                    }));
                     return shown;
                 }
             }
@@ -1004,24 +1011,50 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
                     .as_ref()
                     .is_some_and(|c| c.variant == "switch" && c.two_state)
             {
-                let state =
-                    switch3_state(snapshot, outputs, [first_label, second_label, third_label]);
+                let state = if present.is_some() {
+                    switch3_state(snapshot, outputs, labels)
+                } else if active.is_empty() || !snapshot.confirmed {
+                    // Before the first reliable reading, keep the configured resting face.
+                    Some(switch3_role(labels[0], 0))
+                } else {
+                    None
+                };
                 let root = crate::assets::animated::installed_root().ok();
-                if let Some((rest, _)) = root
-                    .as_ref()
-                    .and_then(|root| switch3_face(root, None, state.unwrap_or("casque"), true))
-                {
+                let face = match state {
+                    Some(role) => root
+                        .as_ref()
+                        .and_then(|root| switch3_face(root, None, role, true))
+                        .map(|(rest, _)| rest),
+                    // Confirmed: the active output is not one of the configured, present ones.
+                    None => root
+                        .as_ref()
+                        .and_then(|root| {
+                            crate::assets::animated::audio_face(
+                                root,
+                                "disconnected",
+                                None,
+                                "indisponible",
+                                true,
+                            )
+                        })
+                        .map(|(rest, _)| rest),
+                };
+                if let Some(rest) = face {
                     shown.image = rest.to_string_lossy().into_owned();
                     shown.display_kind = None;
-                    if state.is_some() {
+                    if present.is_some() {
+                        // The artwork already contains the state name.
                         shown.label.clear();
-                    } else {
+                    } else if state.is_none() {
                         shown.label = "Audio indisponible".into();
                     }
                     return shown;
                 }
             }
             if present.is_none() {
+                if active.is_empty() && !snapshot.confirmed {
+                    return shown;
+                }
                 shown.image.clear();
                 shown.label = "Audio indisponible".into();
                 shown.display_kind = Some(if *input { 28 } else { 27 });
@@ -1029,10 +1062,10 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
                 shown.image.clear();
                 shown.display_kind = Some(if *input {
                     28
-                } else if present == Some(1) {
-                    27
-                } else {
+                } else if present == Some(0) {
                     26
+                } else {
+                    27
                 });
             }
             return shown;
@@ -1333,18 +1366,96 @@ mod switch3_tests {
                 }
                 let (rest, transition) = switch3_face(&root, Some(from), to, false).unwrap();
                 assert!(rest.is_file());
-                assert!(
-                    rest.ends_with(format!("rest-{to}.png"))
-                        || (to == "ecouteurs" && rest.ends_with("rest-casque.png"))
-                );
+                assert!(rest.ends_with(format!("rest-{to}.png")));
                 assert!(transition
                     .as_ref()
-                    .is_none_or(|path| path.ends_with(format!("{from}-vers-{to}.gif"))));
-                if from != "ecouteurs" && to != "ecouteurs" {
-                    assert!(transition.is_some());
-                }
+                    .is_some_and(|path| path.ends_with(format!("{from}-vers-{to}.gif"))));
+                // Reduced motion or an unchanged role never plays a transition.
+                assert!(switch3_face(&root, Some(from), to, true)
+                    .unwrap()
+                    .1
+                    .is_none());
             }
         }
+    }
+
+    #[test]
+    fn two_outputs_cycle_exactly_as_before() {
+        let ids = ["a", "b"];
+        assert_eq!(next_available(&state("a", &ids), &ids, false), Some("b"));
+        assert_eq!(next_available(&state("b", &ids), &ids, false), Some("a"));
+        // The default is something else: start from the first configured output.
+        assert_eq!(
+            next_available(&state("z", &["a", "b", "z"]), &ids, false),
+            Some("a")
+        );
+    }
+
+    #[test]
+    fn absent_third_is_skipped_and_hotplug_is_picked_up() {
+        let ids = ["a", "b", "c"];
+        assert_eq!(
+            next_available(&state("b", &["a", "b"]), &ids, false),
+            Some("a")
+        );
+        assert_eq!(
+            next_available(&state("a", &["a", "c"]), &ids, false),
+            Some("c")
+        );
+        assert_eq!(
+            next_available(&state("c", &["a", "c"]), &ids, false),
+            Some("a")
+        );
+        // The third appears: the very next press reaches it.
+        assert_eq!(
+            next_available(&state("b", &["a", "b", "c"]), &ids, false),
+            Some("c")
+        );
+        // Only the active output is present: it stays selected.
+        assert_eq!(next_available(&state("a", &["a"]), &ids, false), Some("a"));
+        // Inputs and outputs never mix.
+        let mut mixed = state("a", &["a", "b", "c"]);
+        mixed.devices[1].input = true;
+        assert_eq!(next_available(&mixed, &ids, false), Some("c"));
+    }
+
+    #[test]
+    fn active_output_outside_the_configuration_starts_the_cycle() {
+        let ids = ["a", "b", "c"];
+        assert_eq!(
+            next_available(&state("hdmi", &["a", "b", "c", "hdmi"]), &ids, false),
+            Some("a")
+        );
+        assert_eq!(next_available(&state("hdmi", &["hdmi"]), &ids, false), None);
+        assert_eq!(
+            switch3_state(&state("hdmi", &["a", "hdmi"]), ids, ["", "", ""]),
+            None
+        );
+    }
+
+    #[test]
+    fn roles_follow_labels_then_position() {
+        assert_eq!(switch3_role("Mes écouteurs", 0), "ecouteurs");
+        assert_eq!(switch3_role("Earbuds", 1), "ecouteurs");
+        assert_eq!(switch3_role("Casque", 2), "casque");
+        assert_eq!(switch3_role("Enceintes", 0), "enceintes");
+        assert_eq!(switch3_role("", 0), "casque");
+        assert_eq!(switch3_role("", 1), "enceintes");
+        assert_eq!(switch3_role("Bureau", 2), "ecouteurs");
+    }
+
+    #[test]
+    fn missing_assets_fall_back_on_a_resting_face() {
+        let dir = std::env::temp_dir().join(format!("novy-switch3-{}", std::process::id()));
+        let folder = dir.join("audio").join("switch-audio");
+        std::fs::create_dir_all(&folder).unwrap();
+        assert!(switch3_face(&dir, Some("casque"), "ecouteurs", false).is_none());
+        std::fs::write(folder.join("rest-casque.png"), b"x").unwrap();
+        let (rest, transition) = switch3_face(&dir, Some("casque"), "ecouteurs", false).unwrap();
+        assert!(rest.ends_with("rest-casque.png"));
+        assert!(transition.is_none());
+        assert!(switch3_face(&dir, Some("casque"), "inconnu", false).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -1401,10 +1512,7 @@ mod switch3_tests {
             ..Default::default()
         });
         let active = present_key(&key, &state("c", &["a", "b", "c"]));
-        assert!(
-            active.image.ends_with("rest-ecouteurs.png")
-                || active.image.ends_with("rest-casque.png")
-        );
+        assert!(active.image.ends_with("rest-ecouteurs.png"));
         let now = present_key_retaining(&key, &state("b", &["a", "b"]), &active);
         assert!(now.image.ends_with("rest-enceintes.png"));
         let lost = present_key_retaining(&key, &state("c", &["a", "b"]), &active);

@@ -716,9 +716,9 @@ pub(super) fn audio_options(
         let has_third = !third.is_empty() || !third_label.is_empty();
         ui.columns(if has_third { 3 } else { 2 }, |columns| {
             for ((state, id, label, icon), column) in [
-                (0, first, first_label, first_icon),
-                (1, second, second_label, second_icon),
-                (2, third, third_label, third_icon),
+                (0, &mut *first, &mut *first_label, &mut *first_icon),
+                (1, &mut *second, &mut *second_label, &mut *second_icon),
+                (2, &mut *third, &mut *third_label, &mut *third_icon),
             ]
             .into_iter()
             .zip(columns)
@@ -889,13 +889,19 @@ pub(super) fn audio_options(
             }
         });
         if has_third {
-            if ui.small_button("Retirer les écouteurs").clicked() {
+            if ui
+                .small_button(crate::i18n::tr("Retirer les écouteurs"))
+                .clicked()
+            {
                 third.clear();
                 third_label.clear();
                 third_icon.clear();
                 changed = true;
             }
-        } else if ui.small_button("Ajouter des écouteurs").clicked() {
+        } else if ui
+            .small_button(crate::i18n::tr("Ajouter des écouteurs"))
+            .clicked()
+        {
             *third_label = "Écouteurs".into();
             changed = true;
         }
