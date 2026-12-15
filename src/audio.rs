@@ -380,7 +380,9 @@ pub fn snapshot() -> Result<Snapshot> {
             // Do not mix inactive endpoints into the presence/monitor snapshot.
             if let Ok(known) = e.EnumAudioEndpoints(
                 flow,
-                DEVICE_STATE_UNPLUGGED | DEVICE_STATE_NOTPRESENT | DEVICE_STATE_DISABLED,
+                DEVICE_STATE(
+                    DEVICE_STATE_UNPLUGGED.0 | DEVICE_STATE_NOTPRESENT.0 | DEVICE_STATE_DISABLED.0,
+                ),
             ) {
                 // Best effort: the editor list must never break presence monitoring.
                 for i in 0..known.GetCount().unwrap_or(0) {
