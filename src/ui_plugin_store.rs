@@ -560,6 +560,9 @@ fn native_audio_switch(audio: &crate::audio::Snapshot, input: bool) -> Option<Ke
             second_label: second.name.clone(),
             first_icon: String::new(),
             second_icon: String::new(),
+            third: String::new(),
+            third_label: String::new(),
+            third_icon: String::new(),
         }],
         ..Key::default()
     })

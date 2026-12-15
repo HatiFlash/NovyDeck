@@ -1367,10 +1367,11 @@ fn run_steps(
             Step::AudioSwitch {
                 first,
                 second,
+                third,
                 input,
                 ..
             } => {
-                crate::audio::toggle(first, second, *input)?;
+                crate::audio::toggle_three(first, second, third, *input)?;
             }
             Step::Notify { title, message } => {
                 let title = interpolate(title, variables);
