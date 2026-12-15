@@ -793,6 +793,11 @@ pub fn present_key_retaining(
         && previous.steps == key.steps
         && previous.audio_icon == key.audio_icon
         && (previous_catalog_face
+            && (!snapshot.confirmed
+                || ([first, second]
+                    .iter()
+                    .all(|id| snapshot.devices.iter().any(|d| !d.input && d.id == **id))
+                    && !snapshot.devices.iter().any(|d| !d.input && d.id == *active)))
             || ((!first_icon.is_empty() || !second_icon.is_empty())
                 && (previous_matches(first_icon) || previous_matches(second_icon))))
     {
@@ -870,6 +875,9 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
                     }
                     return shown;
                 }
+                if active.is_empty() && !snapshot.confirmed && !config.two_state {
+                    return shown;
+                }
                 let configured_missing = snapshot.confirmed
                     && [first, second].iter().any(|id| {
                         !id.is_empty()
@@ -900,7 +908,11 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
                                 || first.is_empty()
                                 || second.is_empty()
                                 || first == second
+                                || (snapshot.confirmed
+                                    && (configured_missing || !active.is_empty()))
                             {
+                                // A confirmed third output (e.g. HDMI), or a
+                                // confirmed missing endpoint, has its own face.
                                 return None;
                             }
                             let first_is_speakers = config.first_type == "speakers"
@@ -1157,8 +1169,11 @@ pub(crate) mod tests {
         .unwrap();
         let empty = Snapshot::default();
         let first = present_key(&key, &empty);
-        assert!(
-            first.image.ends_with("switch-audio/rest-casque.png"),
+        assert_eq!(
+            std::path::Path::new(&first.image)
+                .file_name()
+                .and_then(|name| name.to_str()),
+            Some("rest-casque.png"),
             "{}",
             first.image
         );
@@ -1169,15 +1184,17 @@ pub(crate) mod tests {
             ..Default::default()
         };
         let second = present_key(&key, &speakers);
-        assert!(
-            second.image.ends_with("switch-audio/rest-enceintes.png"),
+        assert_eq!(
+            std::path::Path::new(&second.image)
+                .file_name()
+                .and_then(|name| name.to_str()),
+            Some("rest-enceintes.png"),
             "{}",
             second.image
         );
         assert!(second.label.is_empty());
         let unknown = Snapshot {
             output: "unrelated".into(),
-            confirmed: true,
             ..Default::default()
         };
         let retained = present_key_retaining(&key, &unknown, &second);
@@ -1186,6 +1203,66 @@ pub(crate) mod tests {
         // A new page has no previous runtime face; its own configured first face wins.
         let new_page = present_key(&key, &unknown);
         assert_eq!(new_page.image, first.image);
+    }
+
+    #[test]
+    fn retained_catalog_face_does_not_mask_confirmed_hdmi_or_missing_output() {
+        let mut key = key();
+        key.audio_icon = Some(crate::model::AudioIcon {
+            variant: "switch".into(),
+            two_state: true,
+            ..Default::default()
+        });
+        let devices = [
+            ("headset", "Casque USB"),
+            ("speakers", "Enceintes bureau"),
+            ("hdmi", "HDMI"),
+        ]
+        .into_iter()
+        .map(|(id, name)| Endpoint {
+            id: id.into(),
+            name: name.into(),
+            input: false,
+        })
+        .collect::<Vec<_>>();
+        let known = Snapshot {
+            output: "headset".into(),
+            devices: devices.clone(),
+            confirmed: true,
+            ..Default::default()
+        };
+        let previous = present_key(&key, &known);
+        assert!(previous.image.ends_with("rest-casque.png"));
+        let no_default = Snapshot {
+            devices: devices.clone(),
+            confirmed: true,
+            ..Default::default()
+        };
+        assert!(present_key(&key, &no_default)
+            .image
+            .ends_with("rest-casque.png"));
+        assert_eq!(
+            present_key_retaining(&key, &no_default, &previous).image,
+            previous.image
+        );
+        let hdmi = Snapshot {
+            output: "hdmi".into(),
+            devices: devices.clone(),
+            confirmed: true,
+            ..Default::default()
+        };
+        assert!(present_key_retaining(&key, &hdmi, &previous)
+            .image
+            .ends_with("rest-hdmi.png"));
+        let missing = Snapshot {
+            output: "hdmi".into(),
+            devices: devices.into_iter().filter(|d| d.id != "speakers").collect(),
+            confirmed: true,
+            ..Default::default()
+        };
+        assert!(present_key_retaining(&key, &missing, &previous)
+            .image
+            .ends_with("rest-indisponible.png"));
     }
 
     #[test]
