@@ -579,6 +579,67 @@ pub fn next_available<'a>(
         .find(|id| present.contains(id))
 }
 
+/// The third role is explicit in its label; endpoint names alone often describe a
+/// shared sound card instead of the attached headphones or earbuds.
+pub fn switch3_role(label: &str, device_name: &str) -> &'static str {
+    let label = label.to_lowercase();
+    if label.contains("écouteur") || label.contains("ecouteur") || label.contains("earbud") {
+        "ecouteurs"
+    } else if label.contains("casque") || label.contains("headphone") {
+        "casque"
+    } else if label.contains("enceinte") || label.contains("speaker") {
+        "enceintes"
+    } else {
+        match endpoint_type(device_name, false) {
+            "headphones" => "casque",
+            _ => "enceintes",
+        }
+    }
+}
+
+/// Returns the configured role only for the actual active and present output.
+pub fn switch3_state<'a>(
+    snapshot: &'a Snapshot,
+    outputs: [&str; 3],
+    labels: [&str; 3],
+) -> Option<&'static str> {
+    let (index, _) = outputs.iter().enumerate().find(|(_, id)| {
+        !id.is_empty() && **id == snapshot.output
+    })?;
+    let device = snapshot.devices.iter().find(|device| {
+        !device.input && device.id == snapshot.output
+    })?;
+    Some(switch3_role(labels[index], &device.name))
+}
+
+/// A missing optional asset never replaces a resting face with a generic icon.
+pub fn switch3_face(
+    root: &std::path::Path,
+    from: Option<&str>,
+    to: &str,
+    reduced: bool,
+) -> Option<(std::path::PathBuf, Option<std::path::PathBuf>)> {
+    if !["casque", "enceintes", "ecouteurs"].contains(&to) {
+        return None;
+    }
+    let folder = root.join("audio").join("switch-audio");
+    let rest = folder.join(format!("rest-{to}.png"));
+    let rest = if rest.is_file() {
+        rest
+    } else {
+        // The extra files are installed separately; keep the existing artwork.
+        folder.join("rest-casque.png")
+    };
+    if !rest.is_file() {
+        return None;
+    }
+    let transition = from.filter(|from| !reduced && *from != to &&
+        ["casque", "enceintes", "ecouteurs"].contains(from))
+        .map(|from| folder.join(format!("{from}-vers-{to}.gif")))
+        .filter(|path| path.is_file());
+    Some((rest, transition))
+}
+
 pub fn toggle_three(first: &str, second: &str, third: &str, input: bool) -> Result<String> {
     if third.is_empty() {
         return toggle(first, second, input);
@@ -881,6 +942,9 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
         second_label,
         first_icon,
         second_icon,
+        third,
+        third_label,
+        third_icon,
     }) = single_switch(&key.steps)
     {
         if let Some(config) = &key.audio_icon {
