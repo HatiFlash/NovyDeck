@@ -1498,6 +1498,10 @@ impl App {
                 let crate::model::Step::AudioSwitch {
                     first,
                     second,
+                    third,
+                    first_label,
+                    second_label,
+                    third_label,
                     input,
                     ..
                 } = crate::audio::single_switch(&source.steps)?
@@ -1512,6 +1516,26 @@ impl App {
                 };
                 if old_id.is_empty() || old_id == new_id {
                     return None;
+                }
+                if !third.is_empty() {
+                    if *input || !icon_config.two_state || self.preferences.reduce_motion {
+                        return None;
+                    }
+                    let outputs = [first.as_str(), second.as_str(), third.as_str()];
+                    let labels = [
+                        first_label.as_str(),
+                        second_label.as_str(),
+                        third_label.as_str(),
+                    ];
+                    let from = crate::audio::switch3_state(old, outputs, labels)?;
+                    let to = crate::audio::switch3_state(&self.audio, outputs, labels)?;
+                    return crate::audio::switch3_face(
+                        &crate::assets::animated::installed_root().ok()?,
+                        Some(from),
+                        to,
+                        false,
+                    )?
+                    .1;
                 }
                 let from = crate::audio::endpoint_state(
                     old,

@@ -138,9 +138,14 @@ impl Target {
                 Some(Step::AudioSwitch {
                     first_icon,
                     second_icon,
+                    third_icon,
                     ..
                 }) => {
-                    *if *state == 0 { first_icon } else { second_icon } = image;
+                    *match *state {
+                        0 => first_icon,
+                        1 => second_icon,
+                        _ => third_icon,
+                    } = image;
                 }
                 _ => {
                     return Err(crate::i18n::tr(
@@ -790,7 +795,8 @@ pub(super) fn audio_options(
                                         .find(|d| d.id == *id)
                                         .map(|d| d.name.as_str())
                                         .unwrap_or_else(|| {
-                                            audio.known_devices
+                                            audio
+                                                .known_devices
                                                 .iter()
                                                 .find(|d| d.input == *input && d.id == *id)
                                                 .map(|d| d.name.as_str())
@@ -803,7 +809,10 @@ pub(super) fn audio_options(
                                 )
                                 .show_ui(ui, |ui| {
                                     if !id.is_empty()
-                                        && !audio.devices.iter().any(|d| d.id == *id && d.input == *input)
+                                        && !audio
+                                            .devices
+                                            .iter()
+                                            .any(|d| d.id == *id && d.input == *input)
                                     {
                                         ui.label(crate::i18n::tr("Non connecté"));
                                     }
@@ -812,9 +821,15 @@ pub(super) fn audio_options(
                                             .selectable_value(id, d.id.clone(), &d.name)
                                             .changed();
                                     }
-                                    for d in audio.known_devices.iter().filter(|d| d.input == *input) {
+                                    for d in
+                                        audio.known_devices.iter().filter(|d| d.input == *input)
+                                    {
                                         changed |= ui
-                                            .selectable_value(id, d.id.clone(), format!("{} · non connecté", d.name))
+                                            .selectable_value(
+                                                id,
+                                                d.id.clone(),
+                                                format!("{} · non connecté", d.name),
+                                            )
                                             .changed();
                                     }
                                 });

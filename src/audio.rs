@@ -378,7 +378,10 @@ pub fn snapshot() -> Result<Snapshot> {
                 s.devices.push(Endpoint { id, name, input });
             }
             // Do not mix inactive endpoints into the presence/monitor snapshot.
-            if let Ok(known) = e.EnumAudioEndpoints(flow, DEVICE_STATE_UNPLUGGED | DEVICE_STATE_NOTPRESENT | DEVICE_STATE_DISABLED) {
+            if let Ok(known) = e.EnumAudioEndpoints(
+                flow,
+                DEVICE_STATE_UNPLUGGED | DEVICE_STATE_NOTPRESENT | DEVICE_STATE_DISABLED,
+            ) {
                 for i in 0..known.GetCount()? {
                     let d = known.Item(i)?;
                     let id = id(&d)?;
@@ -564,11 +567,15 @@ pub fn next_available<'a>(
                     .any(|device| device.input == input && device.id == *id)
         })
         .collect();
-    let active = if input { &snapshot.input } else { &snapshot.output };
+    let active = if input {
+        &snapshot.input
+    } else {
+        &snapshot.output
+    };
     if present.is_empty() {
         return None;
     }
-    let current = outputs.iter().position(|id| *id == active);
+    let current = outputs.iter().position(|id| *id == active.as_str());
     let start = current.map_or(0, |index| index + 1);
     outputs
         .iter()
@@ -603,12 +610,14 @@ pub fn switch3_state<'a>(
     outputs: [&str; 3],
     labels: [&str; 3],
 ) -> Option<&'static str> {
-    let (index, _) = outputs.iter().enumerate().find(|(_, id)| {
-        !id.is_empty() && **id == snapshot.output
-    })?;
-    let device = snapshot.devices.iter().find(|device| {
-        !device.input && device.id == snapshot.output
-    })?;
+    let (index, _) = outputs
+        .iter()
+        .enumerate()
+        .find(|(_, id)| !id.is_empty() && **id == snapshot.output)?;
+    let device = snapshot
+        .devices
+        .iter()
+        .find(|device| !device.input && device.id == snapshot.output)?;
     Some(switch3_role(labels[index], &device.name))
 }
 
@@ -633,8 +642,10 @@ pub fn switch3_face(
     if !rest.is_file() {
         return None;
     }
-    let transition = from.filter(|from| !reduced && *from != to &&
-        ["casque", "enceintes", "ecouteurs"].contains(from))
+    let transition = from
+        .filter(|from| {
+            !reduced && *from != to && ["casque", "enceintes", "ecouteurs"].contains(from)
+        })
         .map(|from| folder.join(format!("{from}-vers-{to}.gif")))
         .filter(|path| path.is_file());
     Some((rest, transition))
@@ -644,7 +655,10 @@ pub fn toggle_three(first: &str, second: &str, third: &str, input: bool) -> Resu
     if third.is_empty() {
         return toggle(first, second, input);
     }
-    anyhow::ensure!(!first.is_empty() && !second.is_empty(), "Choisis les deux périphériques audio principaux");
+    anyhow::ensure!(
+        !first.is_empty() && !second.is_empty(),
+        "Choisis les deux périphériques audio principaux"
+    );
     let state = snapshot()?;
     let target = next_available(&state, &[first, second, third], input)
         .context("Aucun périphérique audio configuré n'est connecté")?;
@@ -875,11 +889,15 @@ pub fn present_key_retaining(
         input,
         first_icon,
         second_icon,
+        third,
         ..
     }) = single_switch(&key.steps)
     else {
         return present_key(key, snapshot);
     };
+    if !third.is_empty() {
+        return present_key(key, snapshot);
+    }
     let active = if *input {
         &snapshot.input
     } else {
@@ -947,6 +965,78 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
         third_icon,
     }) = single_switch(&key.steps)
     {
+        if !third.is_empty() {
+            let active = if *input {
+                &snapshot.input
+            } else {
+                &snapshot.output
+            };
+            let outputs = [first.as_str(), second.as_str(), third.as_str()];
+            let labels = [first_label, second_label, third_label];
+            let icons = [first_icon, second_icon, third_icon];
+            let selected = outputs
+                .iter()
+                .position(|id| !id.is_empty() && *id == active);
+            let present = selected.filter(|_| {
+                snapshot
+                    .devices
+                    .iter()
+                    .any(|d| d.input == *input && d.id == *active)
+            });
+            if let Some(index) = present {
+                if !labels[index].is_empty() {
+                    shown.label = labels[index].clone();
+                }
+                if !icons[index].is_empty() {
+                    shown.image = if builtin_kind(icons[index]).is_some() {
+                        String::new()
+                    } else {
+                        icons[index].clone()
+                    };
+                    shown.display_kind =
+                        Some(builtin_kind(icons[index]).unwrap_or(if *input { 28 } else { 26 }));
+                    return shown;
+                }
+            }
+            if !*input
+                && key
+                    .audio_icon
+                    .as_ref()
+                    .is_some_and(|c| c.variant == "switch" && c.two_state)
+            {
+                let state =
+                    switch3_state(snapshot, outputs, [first_label, second_label, third_label]);
+                let root = crate::assets::animated::installed_root().ok();
+                if let Some((rest, _)) = root
+                    .as_ref()
+                    .and_then(|root| switch3_face(root, None, state.unwrap_or("casque"), true))
+                {
+                    shown.image = rest.to_string_lossy().into_owned();
+                    shown.display_kind = None;
+                    if state.is_some() {
+                        shown.label.clear();
+                    } else {
+                        shown.label = "Audio indisponible".into();
+                    }
+                    return shown;
+                }
+            }
+            if present.is_none() {
+                shown.image.clear();
+                shown.label = "Audio indisponible".into();
+                shown.display_kind = Some(if *input { 28 } else { 27 });
+            } else {
+                shown.image.clear();
+                shown.display_kind = Some(if *input {
+                    28
+                } else if present == Some(1) {
+                    27
+                } else {
+                    26
+                });
+            }
+            return shown;
+        }
         if let Some(config) = &key.audio_icon {
             if config.variant == "switch" {
                 let active = if *input {
@@ -1178,6 +1268,150 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
     }
     shown
 }
+#[cfg(test)]
+mod switch3_tests {
+    use super::*;
+
+    fn state(output: &str, ids: &[&str]) -> Snapshot {
+        Snapshot {
+            output: output.into(),
+            devices: ids
+                .iter()
+                .map(|id| Endpoint {
+                    id: (*id).into(),
+                    name: (*id).into(),
+                    input: false,
+                })
+                .collect(),
+            confirmed: true,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn cycles_present_endpoints_and_recovers_after_hotplug() {
+        let ids = ["a", "b", "c"];
+        assert_eq!(next_available(&state("a", &ids), &ids, false), Some("b"));
+        assert_eq!(next_available(&state("b", &ids), &ids, false), Some("c"));
+        assert_eq!(next_available(&state("c", &ids), &ids, false), Some("a"));
+        assert_eq!(
+            next_available(&state("b", &["a", "b"]), &ids, false),
+            Some("a")
+        );
+        assert_eq!(
+            next_available(&state("c", &["a", "b"]), &ids, false),
+            Some("a")
+        );
+        assert_eq!(
+            next_available(&state("a", &["a", "b"]), &ids, false),
+            Some("b")
+        );
+        assert_eq!(next_available(&state("a", &ids), &ids, false), Some("b"));
+        assert_eq!(next_available(&state("a", &[]), &ids, false), None);
+    }
+
+    #[test]
+    fn roles_and_artwork_cover_each_pair_without_missing_assets() {
+        let outputs = ["a", "b", "c"];
+        let labels = ["Casque", "Enceintes", "Écouteurs"];
+        let roles = ["casque", "enceintes", "ecouteurs"];
+        for (index, id) in outputs.iter().enumerate() {
+            assert_eq!(
+                switch3_state(&state(id, &outputs), outputs, labels),
+                Some(roles[index])
+            );
+            assert_eq!(
+                switch3_state(&state(id, &["a", "b"]), outputs, labels),
+                (index != 2).then_some(roles[index])
+            );
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("res/animated-icons");
+        for from in roles {
+            for to in roles {
+                if from == to {
+                    continue;
+                }
+                let (rest, transition) = switch3_face(&root, Some(from), to, false).unwrap();
+                assert!(rest.is_file());
+                assert!(
+                    rest.ends_with(format!("rest-{to}.png"))
+                        || (to == "ecouteurs" && rest.ends_with("rest-casque.png"))
+                );
+                assert!(transition
+                    .as_ref()
+                    .is_none_or(|path| path.ends_with(format!("{from}-vers-{to}.gif"))));
+                if from != "ecouteurs" && to != "ecouteurs" {
+                    assert!(transition.is_some());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn serialization_preserves_legacy_fields_and_optional_third() {
+        let mut key = crate::audio::tests::key();
+        let legacy = serde_json::to_value(&key).unwrap();
+        let step = &legacy["steps"][0];
+        assert!(step.get("third").is_none());
+        assert!(step.get("third_label").is_none());
+        assert!(step.get("third_icon").is_none());
+        let old: crate::model::Key = serde_json::from_value(legacy.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&old).unwrap(), legacy);
+        if let crate::model::Step::AudioSwitch {
+            third,
+            third_label,
+            third_icon,
+            ..
+        } = &mut key.steps[0]
+        {
+            *third = "c".into();
+            *third_label = "Écouteurs".into();
+            *third_icon = "custom.png".into();
+        }
+        let value = serde_json::to_value(&key).unwrap();
+        assert_eq!(value["steps"][0]["third"], "c");
+        assert_eq!(
+            serde_json::to_value(
+                serde_json::from_value::<crate::model::Key>(value.clone()).unwrap()
+            )
+            .unwrap(),
+            value
+        );
+    }
+
+    #[test]
+    fn face_follows_actual_default_even_when_third_disappears() {
+        let mut key = crate::audio::tests::key();
+        if let crate::model::Step::AudioSwitch {
+            first,
+            second,
+            third,
+            third_label,
+            ..
+        } = &mut key.steps[0]
+        {
+            *first = "a".into();
+            *second = "b".into();
+            *third = "c".into();
+            *third_label = "Écouteurs".into();
+        }
+        key.audio_icon = Some(crate::model::AudioIcon {
+            variant: "switch".into(),
+            two_state: true,
+            ..Default::default()
+        });
+        let active = present_key(&key, &state("c", &["a", "b", "c"]));
+        assert!(
+            active.image.ends_with("rest-ecouteurs.png")
+                || active.image.ends_with("rest-casque.png")
+        );
+        let now = present_key_retaining(&key, &state("b", &["a", "b"]), &active);
+        assert!(now.image.ends_with("rest-enceintes.png"));
+        let lost = present_key_retaining(&key, &state("c", &["a", "b"]), &active);
+        assert_eq!(lost.label, "Audio indisponible");
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
