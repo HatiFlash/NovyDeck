@@ -771,16 +771,30 @@ pub fn present_key_retaining(
                 previous.image == icon
             }
     };
+    let previous_catalog_face = key.audio_icon.as_ref().is_some_and(|icon| {
+        icon.variant == "switch"
+            && icon.two_state
+            && !*input
+            && crate::assets::animated::installed_root().is_ok_and(|root| {
+                ["rest-casque.png", "rest-enceintes.png"]
+                    .iter()
+                    .any(|name| {
+                        std::path::Path::new(&previous.image)
+                            == root.join("audio").join("switch-audio").join(name)
+                    })
+            })
+    });
     if key
         .audio_icon
         .as_ref()
         .is_some_and(|icon| icon.variant == "switch")
-        && (!first_icon.is_empty() || !second_icon.is_empty())
         && active != first
         && active != second
         && previous.steps == key.steps
         && previous.audio_icon == key.audio_icon
-        && (previous_matches(first_icon) || previous_matches(second_icon))
+        && (previous_catalog_face
+            || ((!first_icon.is_empty() || !second_icon.is_empty())
+                && (previous_matches(first_icon) || previous_matches(second_icon))))
     {
         let mut shown = key.clone();
         shown.image = previous.image.clone();
@@ -838,6 +852,14 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
                         } else {
                             first_icon
                         };
+                        let fallback_label = if first_icon.is_empty() {
+                            second_label
+                        } else {
+                            first_label
+                        };
+                        if !fallback_label.is_empty() {
+                            shown.label = fallback_label.clone();
+                        }
                         shown.image = if builtin_kind(fallback).is_some() {
                             String::new()
                         } else {
@@ -846,9 +868,6 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
                         shown.display_kind =
                             Some(builtin_kind(fallback).unwrap_or(if *input { 28 } else { 26 }));
                     }
-                    return shown;
-                }
-                if active.is_empty() && !snapshot.confirmed {
                     return shown;
                 }
                 let configured_missing = snapshot.confirmed
@@ -872,7 +891,34 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
                     })
                     .flatten();
                 let two_state = (!*input)
-                    .then(|| switch2_state(snapshot, first, second, config))
+                    .then(|| {
+                        switch2_state(snapshot, first, second, config).or_else(|| {
+                            // A profile may be uploaded before Core Audio has enumerated
+                            // endpoints (or while the default is temporarily unknown).
+                            // The configured two-state artwork is still the resting face.
+                            if !config.two_state
+                                || first.is_empty()
+                                || second.is_empty()
+                                || first == second
+                            {
+                                return None;
+                            }
+                            let first_is_speakers = config.first_type == "speakers"
+                                || (config.first_type.is_empty()
+                                    && first_label.to_lowercase().contains("enceinte"));
+                            let second_is_headphones = config.second_type == "headphones"
+                                || (config.second_type.is_empty()
+                                    && second_label.to_lowercase().contains("casque"));
+                            let selected_second = active == second;
+                            Some(
+                                if selected_second == (first_is_speakers || second_is_headphones) {
+                                    "headphones"
+                                } else {
+                                    "speakers"
+                                },
+                            )
+                        })
+                    })
                     .flatten();
                 let icon = if two_state.is_some() {
                     "switch-audio"
@@ -934,6 +980,18 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
                             shown.label = label.clone();
                         }
                     }
+                    return shown;
+                }
+                if let Some(state) = two_state {
+                    // Missing catalog assets must not reveal the generic action title.
+                    shown.image.clear();
+                    shown.display_kind = Some(if state == "headphones" { 26 } else { 27 });
+                    shown.label = if active == second {
+                        second_label
+                    } else {
+                        first_label
+                    }
+                    .clone();
                     return shown;
                 }
             }
@@ -1084,6 +1142,89 @@ pub(crate) mod tests {
             "custom-headphones.png"
         );
     }
+    #[test]
+    fn real_two_state_configuration_renders_without_an_audio_poll_and_after_navigation() {
+        // Same fields as the installed key; only endpoint IDs have been anonymised.
+        let key: Key = serde_json::from_value(serde_json::json!({
+            "label": "Basculer le périphérique audio",
+            "color": [108, 135, 236], "background": false, "image": "", "repeat": 1,
+            "steps": [{"type": "audio_switch", "first": "output-a", "second": "output-b",
+                "input": false, "first_label": "Casque", "second_label": "Enceintes",
+                "first_icon": "", "second_icon": ""}],
+            "audio_icon": {"variant": "switch", "first_type": "", "second_type": "",
+                "two_state": true}
+        }))
+        .unwrap();
+        let empty = Snapshot::default();
+        let first = present_key(&key, &empty);
+        assert!(
+            first.image.ends_with("switch-audio/rest-casque.png"),
+            "{}",
+            first.image
+        );
+        assert!(first.label.is_empty());
+        assert_eq!(first.display_kind, None);
+        let speakers = Snapshot {
+            output: "output-b".into(),
+            ..Default::default()
+        };
+        let second = present_key(&key, &speakers);
+        assert!(
+            second.image.ends_with("switch-audio/rest-enceintes.png"),
+            "{}",
+            second.image
+        );
+        assert!(second.label.is_empty());
+        let unknown = Snapshot {
+            output: "unrelated".into(),
+            confirmed: true,
+            ..Default::default()
+        };
+        let retained = present_key_retaining(&key, &unknown, &second);
+        assert_eq!(retained.image, second.image);
+        assert_eq!(retained.label, second.label);
+        // A new page has no previous runtime face; its own configured first face wins.
+        let new_page = present_key(&key, &unknown);
+        assert_eq!(new_page.image, first.image);
+    }
+
+    #[test]
+    fn explicit_images_override_two_state_catalog_during_startup_and_unknown_polls() {
+        let mut key = key();
+        key.audio_icon = Some(crate::model::AudioIcon {
+            variant: "switch".into(),
+            two_state: true,
+            ..Default::default()
+        });
+        if let Step::AudioSwitch {
+            first_icon,
+            second_icon,
+            first_label,
+            second_label,
+            ..
+        } = &mut key.steps[0]
+        {
+            *first_icon = "my-headphones.png".into();
+            *second_icon = "my-speakers.png".into();
+            *first_label = "My headphones".into();
+            *second_label = "My speakers".into();
+        }
+        let initial = present_key(&key, &Snapshot::default());
+        assert_eq!(initial.image, "my-headphones.png");
+        let speakers = present_key(
+            &key,
+            &Snapshot {
+                output: "speakers".into(),
+                ..Default::default()
+            },
+        );
+        assert_eq!(speakers.image, "my-speakers.png");
+        assert_eq!(speakers.label, "My speakers");
+        let unknown = present_key_retaining(&key, &Snapshot::default(), &speakers);
+        assert_eq!(unknown.image, speakers.image);
+        assert_eq!(unknown.label, speakers.label);
+    }
+
     #[test]
     fn custom_two_state_face_survives_poll_and_unknown_default() {
         let mut key = key();
