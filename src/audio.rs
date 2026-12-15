@@ -317,6 +317,9 @@ pub struct Endpoint {
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct Snapshot {
     pub devices: Vec<Endpoint>,
+    /// All known endpoints, including disconnected devices, only for the editor.
+    #[serde(skip)]
+    pub known_devices: Vec<Endpoint>,
     pub output: String,
     pub input: String,
     pub error: String,
@@ -373,6 +376,19 @@ pub fn snapshot() -> Result<Snapshot> {
                     .map(|v| v.to_string())
                     .unwrap_or_else(|_| id.clone());
                 s.devices.push(Endpoint { id, name, input });
+            }
+            // Do not mix inactive endpoints into the presence/monitor snapshot.
+            if let Ok(known) = e.EnumAudioEndpoints(flow, DEVICE_STATE_UNPLUGGED | DEVICE_STATE_NOTPRESENT | DEVICE_STATE_DISABLED) {
+                for i in 0..known.GetCount()? {
+                    let d = known.Item(i)?;
+                    let id = id(&d)?;
+                    let name = d
+                        .OpenPropertyStore(STGM_READ)
+                        .and_then(|p| p.GetValue(&PKEY_Device_FriendlyName))
+                        .map(|v| v.to_string())
+                        .unwrap_or_else(|_| id.clone());
+                    s.known_devices.push(Endpoint { id, name, input });
+                }
             }
         }
         Ok(s)
@@ -530,6 +546,51 @@ pub fn set_default(target: &str, input: bool) -> Result<()> {
         Ok(())
     }
 }
+/// Select the next configured endpoint that is actually active in Core Audio.
+/// The pair-only path retains the historical behaviour (including its error messages).
+pub fn next_available<'a>(
+    snapshot: &Snapshot,
+    outputs: &[&'a str],
+    input: bool,
+) -> Option<&'a str> {
+    let present: Vec<_> = outputs
+        .iter()
+        .copied()
+        .filter(|id| {
+            !id.is_empty()
+                && snapshot
+                    .devices
+                    .iter()
+                    .any(|device| device.input == input && device.id == *id)
+        })
+        .collect();
+    let active = if input { &snapshot.input } else { &snapshot.output };
+    if present.is_empty() {
+        return None;
+    }
+    let current = outputs.iter().position(|id| *id == active);
+    let start = current.map_or(0, |index| index + 1);
+    outputs
+        .iter()
+        .cycle()
+        .skip(start)
+        .take(outputs.len())
+        .copied()
+        .find(|id| present.contains(id))
+}
+
+pub fn toggle_three(first: &str, second: &str, third: &str, input: bool) -> Result<String> {
+    if third.is_empty() {
+        return toggle(first, second, input);
+    }
+    anyhow::ensure!(!first.is_empty() && !second.is_empty(), "Choisis les deux périphériques audio principaux");
+    let state = snapshot()?;
+    let target = next_available(&state, &[first, second, third], input)
+        .context("Aucun périphérique audio configuré n'est connecté")?;
+    set_default(target, input)?;
+    Ok(target.into())
+}
+
 pub fn toggle(first: &str, second: &str, input: bool) -> Result<String> {
     anyhow::ensure!(
         !first.is_empty() && !second.is_empty(),

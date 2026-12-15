@@ -34,8 +34,13 @@ impl Target {
                 Some(Step::AudioSwitch {
                     first_icon,
                     second_icon,
+                    third_icon,
                     ..
-                }) => Ok(if *state == 0 { first_icon } else { second_icon }),
+                }) => Ok(match *state {
+                    0 => first_icon,
+                    1 => second_icon,
+                    _ => third_icon,
+                }),
                 _ => Err(crate::i18n::tr(
                     "Le bloc audio a changé. Rouvre la galerie depuis ce bloc.",
                 )
@@ -74,13 +79,14 @@ impl Target {
                         if let Step::AudioSwitch {
                             first_label,
                             second_label,
+                            third_label,
                             ..
                         } = s
                         {
-                            Some(if *state == 0 {
-                                first_label.as_str()
-                            } else {
-                                second_label.as_str()
+                            Some(match *state {
+                                0 => first_label.as_str(),
+                                1 => second_label.as_str(),
+                                _ => third_label.as_str(),
                             })
                         } else {
                             None
@@ -90,8 +96,10 @@ impl Target {
                 let state_label = if label.is_empty() {
                     if *state == 0 {
                         crate::i18n::tr("État 1")
-                    } else {
+                    } else if *state == 1 {
                         crate::i18n::tr("État 2")
+                    } else {
+                        crate::i18n::tr("État 3")
                     }
                 } else {
                     label
@@ -678,6 +686,9 @@ pub(super) fn audio_options(
         second_label,
         first_icon,
         second_icon,
+        third,
+        third_label,
+        third_icon,
     } = step
     else {
         return false;
@@ -697,10 +708,12 @@ pub(super) fn audio_options(
                 .changed();
         });
         let active = if *input { &audio.input } else { &audio.output };
-        ui.columns(2, |columns| {
+        let has_third = !third.is_empty() || !third_label.is_empty();
+        ui.columns(if has_third { 3 } else { 2 }, |columns| {
             for ((state, id, label, icon), column) in [
                 (0, first, first_label, first_icon),
                 (1, second, second_label, second_icon),
+                (2, third, third_label, third_icon),
             ]
             .into_iter()
             .zip(columns)
@@ -776,12 +789,32 @@ pub(super) fn audio_options(
                                         .iter()
                                         .find(|d| d.id == *id)
                                         .map(|d| d.name.as_str())
-                                        .unwrap_or(crate::i18n::tr("Choisir le périphérique…")),
+                                        .unwrap_or_else(|| {
+                                            audio.known_devices
+                                                .iter()
+                                                .find(|d| d.input == *input && d.id == *id)
+                                                .map(|d| d.name.as_str())
+                                                .unwrap_or(if id.is_empty() {
+                                                    crate::i18n::tr("Choisir le périphérique…")
+                                                } else {
+                                                    id.as_str()
+                                                })
+                                        }),
                                 )
                                 .show_ui(ui, |ui| {
+                                    if !id.is_empty()
+                                        && !audio.devices.iter().any(|d| d.id == *id && d.input == *input)
+                                    {
+                                        ui.label(crate::i18n::tr("Non connecté"));
+                                    }
                                     for d in audio.devices.iter().filter(|d| d.input == *input) {
                                         changed |= ui
                                             .selectable_value(id, d.id.clone(), &d.name)
+                                            .changed();
+                                    }
+                                    for d in audio.known_devices.iter().filter(|d| d.input == *input) {
+                                        changed |= ui
+                                            .selectable_value(id, d.id.clone(), format!("{} · non connecté", d.name))
                                             .changed();
                                     }
                                 });
@@ -805,6 +838,7 @@ pub(super) fn audio_options(
                                                 if let Some(Step::AudioSwitch {
                                                     first_icon,
                                                     second_icon,
+                                                    third_icon,
                                                     ..
                                                 }) = app
                                                     .config
@@ -818,8 +852,10 @@ pub(super) fn audio_options(
                                                 {
                                                     *(if state == 0 {
                                                         first_icon
-                                                    } else {
+                                                    } else if state == 1 {
                                                         second_icon
+                                                    } else {
+                                                        third_icon
                                                     }) = path.to_string_lossy().into_owned();
                                                     app.edited();
                                                 }
@@ -837,6 +873,17 @@ pub(super) fn audio_options(
                 });
             }
         });
+        if has_third {
+            if ui.small_button("Retirer les écouteurs").clicked() {
+                third.clear();
+                third_label.clear();
+                third_icon.clear();
+                changed = true;
+            }
+        } else if ui.small_button("Ajouter des écouteurs").clicked() {
+            *third_label = "Écouteurs".into();
+            changed = true;
+        }
         if !audio.error.is_empty() {
             ui.colored_label(Color32::LIGHT_RED, &audio.error);
         }
