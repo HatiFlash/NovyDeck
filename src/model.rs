@@ -2240,9 +2240,12 @@ pub fn validate_key(key: &Key, config: &Config) -> Result<()> {
             }
             // Une touche peut être posée avant le choix des deux périphériques (réglés ensuite dans
             // l'inspecteur) ; seul un même périphérique choisi deux fois est refusé.
-            Step::AudioSwitch { first, second, third, .. }
-                if !third.is_empty() && (third == first || third == second) =>
-            {
+            Step::AudioSwitch {
+                first,
+                second,
+                third,
+                ..
+            } if !third.is_empty() && (third == first || third == second) => {
                 bail!("Choisis trois périphériques audio différents")
             }
             Step::AudioSwitch { first, second, .. } if !first.is_empty() && first == second => {
