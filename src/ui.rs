@@ -2544,6 +2544,26 @@ impl App {
         self.pause_keys();
         self.gate.enabled = false;
     }
+    fn start_ha_brightness_hold(&mut self, index: usize) {
+        let Some(key) = self.applied.keys().get(index) else {
+            return;
+        };
+        let Some(up) = ha_brightness_direction(key) else {
+            return;
+        };
+        let Some(plugins) = &self.plugins else { return };
+        let Some(visible) = plugins
+            .visible()
+            .values()
+            .find(|v| v.index == index)
+            .cloned()
+        else {
+            return;
+        };
+        plugins.key_direction(index, true, up);
+        self.plugin_presses[index] = Some((self.plugin_generation, visible));
+        self.send_default_icon_press(index);
+    }
     fn execute_physical(&mut self, index: usize, long: bool) {
         if self.gate.decision() != Decision::Execute {
             return;
@@ -3593,6 +3613,12 @@ impl App {
                             &[("key", &format!("{:02}", index + 1)), ("reason", &reason)],
                         )),
                         Decision::Execute => {
+                            if ha_brightness_switch(&self.applied.keys()[index]) {
+                                // Same short-tap-to-reverse / hold-to-adjust gate as app volume.
+                                // Do not dispatch keyDown on a tap: that would change the light.
+                                self.switch_presses.insert(index, at);
+                                continue;
+                            }
                             if self.applied.keys()[index].plugin.is_some() {
                                 if let Some(plugins) = &self.plugins {
                                     if let Some(visible) = plugins
@@ -3662,6 +3688,9 @@ impl App {
                                 at.saturating_duration_since(pressed),
                             ) {
                                 crate::volume_hold::SwitchRelease::Reverse => {
+                                    if ha_brightness_switch(&self.applied.keys()[index]) {
+                                        self.plugin_presses[index] = None;
+                                    }
                                     if reverse_single_key(
                                         &mut self.config,
                                         &mut self.applied,
@@ -3684,11 +3713,19 @@ impl App {
                                     }
                                 }
                                 crate::volume_hold::SwitchRelease::Adjust => {
-                                    self.execute_physical(index, false);
-                                    if let Some(hold) = self.app_holds.remove(&index) {
-                                        hold.release();
+                                    if ha_brightness_switch(&self.applied.keys()[index]) {
+                                        self.start_ha_brightness_hold(index);
+                                        if let Some(plugins) = &self.plugins {
+                                            plugins.key(index, false);
+                                        }
+                                        self.plugin_presses[index] = None;
+                                    } else {
+                                        self.execute_physical(index, false);
+                                        if let Some(hold) = self.app_holds.remove(&index) {
+                                            hold.release();
+                                        }
+                                        self.brightness_holds.remove(&index);
                                     }
-                                    self.brightness_holds.remove(&index);
                                 }
                             }
                         }
@@ -8514,6 +8551,7 @@ impl App {
         if !key.image.is_empty()
             || key.display_kind.is_some()
             || self.explicit_state_face(config, index)
+            || crate::key_icons::animated_default(&key).is_some()
         {
             return None;
         }
@@ -8556,6 +8594,14 @@ impl App {
                         key.image.clear();
                     }
                 }
+            }
+        }
+        if let Some(up) = ha_brightness_direction(&key) {
+            if let Some(binding) = key.plugin.as_mut() {
+                if !binding.settings.is_object() {
+                    binding.settings = serde_json::json!({});
+                }
+                binding.settings["direction"] = serde_json::json!(if up { "up" } else { "down" });
             }
         }
         key
@@ -9617,7 +9663,11 @@ impl App {
             .collect();
         for index in ready {
             self.switch_presses.remove(&index);
-            self.execute_physical(index, false);
+            if ha_brightness_switch(&self.applied.keys()[index]) {
+                self.start_ha_brightness_hold(index);
+            } else {
+                self.execute_physical(index, false);
+            }
         }
         let now = Instant::now();
         for (&index, (hold, started)) in &mut self.brightness_holds {
@@ -9668,6 +9718,26 @@ impl App {
         }
     }
 }
+fn ha_brightness_direction(key: &Key) -> Option<bool> {
+    let binding = key.plugin.as_ref()?;
+    if binding.plugin != "com.novydeck.homeassistant"
+        || binding.action != "com.novydeck.homeassistant.brightness"
+        || !key.steps.is_empty()
+        || !key.long_steps.is_empty()
+        || key.repeat != 1
+    {
+        return None;
+    }
+    let initial = match binding.settings["direction"].as_str().unwrap_or("up") {
+        "up" => true,
+        "down" => false,
+        _ => return None,
+    };
+    Some(key.switch_direction_up.unwrap_or(initial))
+}
+fn ha_brightness_switch(key: &Key) -> bool {
+    ha_brightness_direction(key).is_some()
+}
 fn active_switch_direction(key: &Key) -> Option<bool> {
     key.switch_direction_up
         .filter(|_| crate::model::single_key_direction(key).is_some())
@@ -9694,6 +9764,22 @@ fn reverse_single_key(config: &mut Config, applied: &mut Config, index: usize) -
     ) else {
         return false;
     };
+    if let Some(up) = ha_brightness_direction(source_key) {
+        if source_key.plugin == target_key.plugin && ha_brightness_direction(target_key) == Some(up)
+        {
+            let new_direction = !up;
+            config.profiles[config.active]
+                .keys_at_mut(&config.page)
+                .unwrap()[index]
+                .switch_direction_up = Some(new_direction);
+            applied.profiles[applied.active]
+                .keys_at_mut(&applied.page)
+                .unwrap()[index]
+                .switch_direction_up = Some(new_direction);
+            return true;
+        }
+        return false;
+    }
     if crate::model::single_key_direction(source_key).is_none()
         || crate::model::single_key_direction(target_key).is_none()
         || source_key.switch_direction_up.is_none()

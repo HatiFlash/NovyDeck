@@ -763,3 +763,159 @@ fn legacy_home_assistant_conditions_are_listed_by_profile_page_and_key() {
     );
     assert!(crate::conditions::legacy_ha_keys(&Config::default()).is_empty());
 }
+
+#[test]
+fn ha_brightness_animated_icon_beats_runtime_image_and_keeps_percentage_title() {
+    let mut h = setup();
+    let mut binding = PluginBinding {
+        plugin: "com.novydeck.homeassistant".into(),
+        action: "com.novydeck.homeassistant.brightness".into(),
+        settings: json!({"entity": "light.bureau", "direction": "up"}),
+        state: 0,
+    };
+    h.app.config.keys_mut()[0] = Key {
+        plugin: Some(binding.clone()),
+        ..Key::default()
+    };
+    h.app.applied = h.app.config.clone();
+    let mut manager =
+        crate::plugin_runtime::Manager::start(Vec::new(), crate::plugin_runtime::Device::default());
+    manager.sync(&h.app.applied);
+    let context = manager
+        .visible()
+        .values()
+        .find(|v| v.index == 0)
+        .unwrap()
+        .context
+        .clone();
+    h.app.plugins = Some(manager);
+    let face = PluginFace {
+        title: "80 %".into(),
+        image_bytes: Some(vec![1, 2, 3, 4]),
+        ..PluginFace::default()
+    };
+    h.app.plugin_faces.insert(context, face.clone());
+    assert!(h
+        .app
+        .plugin_image_bytes(0, Some(&face), &h.app.applied)
+        .is_none());
+    let rendered =
+        h.app
+            .plugin_render_key(0, h.app.applied.keys()[0].clone(), &face, &h.app.applied);
+    assert_eq!(rendered.label, "80 %");
+    let icon = crate::key_icons::animated_default(&rendered).unwrap();
+    assert_eq!(
+        (icon.icon, icon.rest, icon.press),
+        ("lights/ampoule", "rest-chaud-25.png", "ajuster.gif")
+    );
+    // Non-animated HA action (e.g. sensor/state) still uses plugin runtime image bytes.
+    binding.action = "com.novydeck.homeassistant.state".into();
+    h.app.config.keys_mut()[0].plugin = Some(binding);
+    h.app.applied = h.app.config.clone();
+    h.app.plugins.as_mut().unwrap().sync(&h.app.applied);
+    assert!(h
+        .app
+        .plugin_image_bytes(0, Some(&face), &h.app.applied)
+        .is_some());
+}
+
+#[test]
+fn ha_brightness_custom_image_beats_animated_and_runtime_image() {
+    let mut h = setup();
+    let custom = h.dir.path().join("base.png").to_string_lossy().into_owned();
+    h.app.config.keys_mut()[0] = Key {
+        image: custom.clone(),
+        plugin: Some(PluginBinding {
+            plugin: "com.novydeck.homeassistant".into(),
+            action: "com.novydeck.homeassistant.brightness".into(),
+            settings: json!({"entity": "light.bureau", "direction": "up"}),
+            state: 0,
+        }),
+        ..Key::default()
+    };
+    h.app.applied = h.app.config.clone();
+    let mut manager =
+        crate::plugin_runtime::Manager::start(Vec::new(), crate::plugin_runtime::Device::default());
+    manager.sync(&h.app.applied);
+    h.app.plugins = Some(manager);
+    let face = PluginFace {
+        title: "80 %".into(),
+        image_bytes: Some(vec![1, 2, 3, 4]),
+        ..PluginFace::default()
+    };
+    assert!(h
+        .app
+        .plugin_image_bytes(0, Some(&face), &h.app.applied)
+        .is_none());
+    let rendered =
+        h.app
+            .plugin_render_key(0, h.app.applied.keys()[0].clone(), &face, &h.app.applied);
+    assert_eq!(rendered.image, custom);
+    assert!(crate::key_icons::animated_default(&rendered).is_none());
+}
+
+#[test]
+fn ha_brightness_tap_reverses_direction_and_switches_bulb_animation() {
+    let mut h = setup();
+    h.app.config.keys_mut()[0] = Key {
+        plugin: Some(PluginBinding {
+            plugin: "com.novydeck.homeassistant".into(),
+            action: "com.novydeck.homeassistant.brightness".into(),
+            settings: json!({"entity": "light.bureau", "direction": "up"}),
+            state: 0,
+        }),
+        ..Key::default()
+    };
+    h.app.applied = h.app.config.clone();
+    assert!(ha_brightness_switch(&h.app.applied.keys()[0]));
+    assert_eq!(
+        ha_brightness_direction(&h.app.applied.keys()[0]),
+        Some(true)
+    );
+    let up_key = h
+        .app
+        .automatic_plugin_key(h.app.applied.keys()[0].clone(), &h.app.applied, 0);
+    let up_icon = crate::key_icons::animated_default(&up_key).unwrap();
+    assert_eq!(
+        (up_icon.rest, up_icon.press),
+        ("rest-chaud-25.png", "ajuster.gif")
+    );
+    // Short tap reverses direction without adjusting.
+    assert_eq!(
+        crate::volume_hold::switch_release(Duration::from_millis(100)),
+        crate::volume_hold::SwitchRelease::Reverse
+    );
+    assert!(reverse_single_key(&mut h.app.config, &mut h.app.applied, 0));
+    assert_eq!(
+        ha_brightness_direction(&h.app.applied.keys()[0]),
+        Some(false)
+    );
+    assert_eq!(h.app.config.keys()[0].switch_direction_up, Some(false));
+    let down_key = h
+        .app
+        .automatic_plugin_key(h.app.applied.keys()[0].clone(), &h.app.applied, 0);
+    let down_icon = crate::key_icons::animated_default(&down_key).unwrap();
+    assert_eq!(
+        (down_icon.rest, down_icon.press),
+        ("rest-chaud-80.png", "baisser.gif")
+    );
+    // Hold enters Adjust in the current (down) direction.
+    assert_eq!(
+        crate::volume_hold::switch_release(Duration::from_millis(350)),
+        crate::volume_hold::SwitchRelease::Adjust
+    );
+    // Second tap reverses back to up.
+    assert!(reverse_single_key(&mut h.app.config, &mut h.app.applied, 0));
+    assert_eq!(
+        ha_brightness_direction(&h.app.applied.keys()[0]),
+        Some(true)
+    );
+    let back_up = h
+        .app
+        .automatic_plugin_key(h.app.applied.keys()[0].clone(), &h.app.applied, 0);
+    let back_icon = crate::key_icons::animated_default(&back_up).unwrap();
+    assert_eq!(
+        (back_icon.rest, back_icon.press),
+        ("rest-chaud-25.png", "ajuster.gif")
+    );
+}
