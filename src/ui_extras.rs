@@ -2423,12 +2423,16 @@ impl App {
         let Some(key) = self.config.keys().get(index) else {
             return Key::default();
         };
-        self.state_key(
-            index,
-            crate::obs_monitor::present_key(
-                &crate::audio::present_key(key, &self.audio),
-                &self.obs_state,
+        self.automatic_plugin_key(
+            self.state_key(
+                index,
+                crate::obs_monitor::present_key(
+                    &crate::audio::present_key(key, &self.audio),
+                    &self.obs_state,
+                ),
             ),
+            &self.config,
+            index,
         )
     }
     pub(super) fn refresh_hotkeys(&self) {

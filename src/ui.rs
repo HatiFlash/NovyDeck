@@ -1737,7 +1737,7 @@ impl App {
         let key = if let Some(face) = face {
             self.plugin_render_key(index, key, face, &self.applied)
         } else {
-            key
+            self.automatic_plugin_key(key, &self.applied, index)
         };
         let jpeg = crate::key_render::for_plugin(
             &key,
@@ -1980,7 +1980,7 @@ impl App {
         let key = if let Some(face) = face {
             self.plugin_render_key(index, key, face, &self.applied)
         } else {
-            key
+            self.automatic_plugin_key(key, &self.applied, index)
         };
         if let Ok(font) = crate::key_render::font() {
             let identity = crate::engine::identity(
@@ -8506,7 +8506,11 @@ impl App {
                 && v.action == binding.action
                 && v.settings == binding.settings
         })?;
-        let key = self.state_key_in(config, index, original.clone());
+        let key = self.automatic_plugin_key(
+            self.state_key_in(config, index, original.clone()),
+            config,
+            index,
+        );
         if !key.image.is_empty()
             || key.display_kind.is_some()
             || self.explicit_state_face(config, index)
@@ -8537,6 +8541,25 @@ impl App {
         let face = if active { &display.on } else { &display.off };
         face.image.is_some() || face.label.is_some()
     }
+    /// Strip only a manifest-assigned HA image in the presentation copy, never
+    /// in the saved profile. The same copy is used by the editor and the deck.
+    fn automatic_plugin_key(&self, mut key: Key, config: &Config, index: usize) -> Key {
+        if !self.explicit_state_face(config, index) {
+            if let Some(binding) = key.plugin.as_ref() {
+                if let Some(action) = self
+                    .plugins
+                    .as_ref()
+                    .and_then(|manager| manager.catalog.iter().find(|p| p.uuid == binding.plugin))
+                    .and_then(|plugin| plugin.actions.iter().find(|a| a.uuid == binding.action))
+                {
+                    if crate::key_icons::automatic_ha_manifest_image(&key, action) {
+                        key.image.clear();
+                    }
+                }
+            }
+        }
+        key
+    }
     fn plugin_render_key(
         &self,
         index: usize,
@@ -8544,6 +8567,7 @@ impl App {
         face: &PluginFace,
         config: &Config,
     ) -> Key {
+        key = self.automatic_plugin_key(key, config, index);
         if key.plugin_state.is_some() {
             return key;
         }
@@ -8716,7 +8740,7 @@ impl App {
         let key = if let Some(face) = face {
             self.plugin_render_key(index, key, face, &self.applied)
         } else {
-            key
+            self.automatic_plugin_key(key, &self.applied, index)
         };
         let Ok(font) = crate::key_render::font() else {
             return;
