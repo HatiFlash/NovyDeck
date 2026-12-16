@@ -175,28 +175,40 @@ pub(crate) fn state_fade_allowed(since_last: Duration, is_gif: bool, reduce_moti
     !is_gif && !reduce_motion && since_last >= Duration::from_secs(1)
 }
 
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum FeedbackBrightness {
+    #[default]
+    NotReceived,
+    Level(u8),
+    Unavailable,
+}
+
 #[derive(Default, Clone)]
 struct PluginFace {
     title: String,
     image_bytes: Option<Vec<u8>>,
     state: u8,
-    brightness: Option<u8>,
+    brightness: FeedbackBrightness,
     flash: Option<(bool, Instant)>,
     version: u64,
 }
 
 /// Prefer exact feedback over the title emitted by older HA plugins.
 fn ha_brightness_from_face(face: &PluginFace) -> Option<u8> {
-    face.brightness.or_else(|| {
-        let digits = face
-            .title
-            .strip_suffix(" %")
-            .or_else(|| face.title.strip_suffix("\u{a0}%"))?;
-        if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-            return None;
+    match face.brightness {
+        FeedbackBrightness::Level(level) => Some(level),
+        FeedbackBrightness::Unavailable => None,
+        FeedbackBrightness::NotReceived => {
+            let digits = face
+                .title
+                .strip_suffix(" %")
+                .or_else(|| face.title.strip_suffix("\u{a0}%"))?;
+            if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+                return None;
+            }
+            digits.parse::<u8>().ok().filter(|&value| value <= 100)
         }
-        digits.parse::<u8>().ok().filter(|&value| value <= 100)
-    })
+    }
 }
 
 #[cfg(test)]
@@ -225,10 +237,35 @@ mod ha_brightness_face_tests {
     fn feedback_takes_priority_over_stale_title() {
         let face = PluginFace {
             title: "80 %".into(),
-            brightness: Some(31),
+            brightness: FeedbackBrightness::Level(31),
             ..Default::default()
         };
         assert_eq!(ha_brightness_from_face(&face), Some(31));
+    }
+
+    #[test]
+    fn unavailable_feedback_never_reuses_stale_title_but_numeric_feedback_recovers() {
+        let mut face = PluginFace {
+            title: "80 %".into(),
+            ..Default::default()
+        };
+        assert_eq!(ha_brightness_from_face(&face), Some(80));
+        for state in ["unknown", "unavailable"] {
+            let update = crate::plugin_runtime::feedback_brightness_update(
+                &serde_json::json!({"brightness": null, "state": state}),
+            );
+            face.brightness = update
+                .unwrap()
+                .map_or(FeedbackBrightness::Unavailable, FeedbackBrightness::Level);
+            assert_eq!(ha_brightness_from_face(&face), None);
+        }
+        let update = crate::plugin_runtime::feedback_brightness_update(
+            &serde_json::json!({"brightness": 40, "state": "on"}),
+        );
+        face.brightness = update
+            .unwrap()
+            .map_or(FeedbackBrightness::Unavailable, FeedbackBrightness::Level);
+        assert_eq!(ha_brightness_from_face(&face), Some(40));
     }
 }
 #[cfg(test)]
@@ -9405,7 +9442,8 @@ impl App {
                         if let Some(brightness) =
                             crate::plugin_runtime::feedback_brightness_update(&message["payload"])
                         {
-                            face.brightness = brightness;
+                            face.brightness = brightness
+                                .map_or(FeedbackBrightness::Unavailable, FeedbackBrightness::Level);
                         }
                     }
                     "setState" => {
