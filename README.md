@@ -33,7 +33,7 @@ Short captures of the v0.19.5 interface (French UI; click any preview to open th
 
 ## What's new in 0.23.1
 
-Home Assistant plugin keys now get an automatic animated icon (bulb for brightness, colour temperature and light toggles; plug, fan, shutter, lock, thermostat, scene… by entity or service) whenever the key has no image of its own. Custom images, state faces and existing profiles are never changed. See the [0.23.1 release notes](docs/RELEASE-0.23.1.md).
+Home Assistant plugin keys now get an automatic animated icon (bulb for brightness, with a dimming clip for “down”, colour temperature and light toggles; plug, fan, shutter, lock, thermostat, scene… by entity or service) whenever the key has no image of its own. Custom images, state faces and existing profiles are never changed. See the [0.23.1 release notes](docs/RELEASE-0.23.1.md).
 
 ## What's new in 0.23.0
 

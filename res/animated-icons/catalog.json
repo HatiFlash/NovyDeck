@@ -7044,6 +7044,14 @@
               "frames": 18
             },
             {
+              "id": "baisser",
+              "from": "chaud-80",
+              "to": "chaud-25",
+              "file": "lights/ampoule/baisser.gif",
+              "duration_ms": 760,
+              "frames": 18
+            },
+            {
               "id": "couleur",
               "from": "chaud-60",
               "to": "bleu-60",

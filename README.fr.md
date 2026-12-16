@@ -33,7 +33,7 @@ Courts extraits de l'interface v0.19.5 (cliquez sur un aperçu pour ouvrir la vi
 
 ## Nouveautés 0.23.1
 
-Les touches du plugin Home Assistant reçoivent désormais automatiquement une icône animée (ampoule pour la luminosité, la température de couleur et les lumières ; prise, ventilateur, volet, serrure, thermostat, scène… selon l’entité ou le service) quand la touche n’a pas d’image personnelle. Les images personnalisées, les faces d’état et les profils existants ne sont jamais modifiés. Voir les [notes de version 0.23.1](docs/RELEASE-0.23.1.md).
+Les touches du plugin Home Assistant reçoivent désormais automatiquement une icône animée (ampoule pour la luminosité, avec un clip d’assombrissement pour « moins », la température de couleur et les lumières ; prise, ventilateur, volet, serrure, thermostat, scène… selon l’entité ou le service) quand la touche n’a pas d’image personnelle. Les images personnalisées, les faces d’état et les profils existants ne sont jamais modifiés. Voir les [notes de version 0.23.1](docs/RELEASE-0.23.1.md).
 
 ## Nouveautés 0.23.0
 
