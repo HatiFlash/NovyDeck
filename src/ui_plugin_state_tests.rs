@@ -1031,3 +1031,169 @@ fn ha_brightness_custom_image_and_display_kind_beat_procedural_brightness() {
         .plugin_render_key(0, display_key, &face, &h.app.applied);
     assert_eq!(rendered_state.runtime_brightness, None);
 }
+
+fn live_ha_brightness() -> (Harness, String) {
+    let mut h = setup();
+    h.app.config.keys_mut()[0] = Key {
+        plugin: Some(PluginBinding {
+            plugin: "com.novydeck.homeassistant".into(),
+            action: "com.novydeck.homeassistant.brightness".into(),
+            settings: json!({"entity": "light.bureau", "direction": "up"}),
+            state: 0,
+        }),
+        ..Key::default()
+    };
+    h.app.applied = h.app.config.clone();
+    let mut manager = crate::plugin_runtime::Manager::new(Vec::new());
+    manager.sync(&h.app.applied);
+    let context = manager
+        .visible()
+        .values()
+        .find(|v| v.index == 0)
+        .unwrap()
+        .context
+        .clone();
+    h.app.plugins = Some(manager);
+    h.app.wanted = true;
+    h.app.gate.connected = true;
+    h.app.gate.dirty = false;
+    (h, context)
+}
+
+#[test]
+fn ha_brightness_hold_uses_live_face_not_catalog_gif() {
+    let (mut h, context) = live_ha_brightness();
+    let (anim_tx, anim_rx) = std::sync::mpsc::channel();
+    h.app.key_anim = anim_tx;
+    let (device_tx, device_rx) = std::sync::mpsc::channel();
+    h.app.device = device_tx;
+    h.app.plugin_faces.insert(
+        context,
+        PluginFace {
+            brightness: Some(20),
+            ..Default::default()
+        },
+    );
+    h.app.start_ha_brightness_hold(0);
+    assert!(h.app.plugin_presses[0].is_some());
+    assert!(
+        anim_rx.try_iter().all(|request: crate::key_anim::Request| {
+            request
+                .effect
+                .as_ref()
+                .is_some_and(|(effect, _)| *effect == crate::key_anim::Effect::AudioCancel)
+        }),
+        "a catalog animation was started"
+    );
+    assert!(device_rx
+        .try_iter()
+        .any(|command| matches!(command, crate::device::Command::KeyImage(0, _))));
+}
+
+#[test]
+fn ha_brightness_feedback_repaints_each_hold_target_without_gif() {
+    let (mut h, context) = live_ha_brightness();
+    let (anim_tx, anim_rx) = std::sync::mpsc::channel();
+    h.app.key_anim = anim_tx;
+    let (device_tx, device_rx) = std::sync::mpsc::channel();
+    h.app.device = device_tx;
+    h.app.start_ha_brightness_hold(0);
+    let font = crate::key_render::font().unwrap();
+    let mut previous = None;
+    for value in [20, 35, 50] {
+        h.app.plugin_message("com.novydeck.homeassistant", &json!({
+            "event": "setFeedback", "context": context, "payload": {"brightness": value, "state": "on"}
+        }));
+        let face = h.app.plugin_face(0).unwrap();
+        assert_eq!(face.brightness, Some(value));
+        let key = h
+            .app
+            .plugin_render_key(0, h.app.applied.keys()[0].clone(), face, &h.app.applied);
+        assert_eq!(key.runtime_brightness, Some(value));
+        let expected =
+            crate::key_render::for_plugin(&key, h.app.applied.image_size, &font, None, None)
+                .unwrap();
+        let actual = device_rx
+            .try_iter()
+            .filter_map(|command| match command {
+                crate::device::Command::KeyImage(0, jpeg) => Some(jpeg),
+                _ => None,
+            })
+            .last()
+            .expect("feedback must send a deck image immediately");
+        assert_eq!(actual, expected);
+        assert_ne!(previous.as_ref(), Some(&actual));
+        previous = Some(actual);
+    }
+    assert!(anim_rx.try_iter().all(|request: crate::key_anim::Request| {
+        request
+            .effect
+            .as_ref()
+            .is_some_and(|(effect, _)| *effect == crate::key_anim::Effect::AudioCancel)
+    }));
+}
+
+#[test]
+fn ha_brightness_reverse_repaints_badge_without_plugin_message() {
+    let (mut h, context) = live_ha_brightness();
+    let (device_tx, device_rx) = std::sync::mpsc::channel();
+    h.app.device = device_tx;
+    h.app.plugin_faces.insert(
+        context,
+        PluginFace {
+            brightness: Some(40),
+            ..Default::default()
+        },
+    );
+    h.app.send_plugin_face(0);
+    let up_image = device_rx
+        .try_iter()
+        .filter_map(|command| match command {
+            crate::device::Command::KeyImage(0, jpeg) => Some(jpeg),
+            _ => None,
+        })
+        .last()
+        .unwrap();
+    assert_eq!(
+        ha_brightness_direction(&h.app.applied.keys()[0]),
+        Some(true)
+    );
+    assert!(reverse_single_key(&mut h.app.config, &mut h.app.applied, 0));
+    h.app.send_plugin_face(0);
+    let down_image = device_rx
+        .try_iter()
+        .filter_map(|command| match command {
+            crate::device::Command::KeyImage(0, jpeg) => Some(jpeg),
+            _ => None,
+        })
+        .last()
+        .expect("reversal must send a deck image");
+    assert_eq!(
+        ha_brightness_direction(&h.app.applied.keys()[0]),
+        Some(false)
+    );
+    assert_ne!(up_image, down_image);
+    assert!(h.app.plugin_presses[0].is_none());
+}
+
+#[test]
+fn ha_brightness_legacy_title_repaints_without_feedback() {
+    let (mut h, context) = live_ha_brightness();
+    let (device_tx, device_rx) = std::sync::mpsc::channel();
+    h.app.device = device_tx;
+    h.app.plugin_message(
+        "com.novydeck.homeassistant",
+        &json!({
+            "event": "setTitle", "context": context, "payload": {"title": "80 %"}
+        }),
+    );
+    let face = h.app.plugin_face(0).unwrap();
+    assert_eq!(face.brightness, None);
+    let key = h
+        .app
+        .plugin_render_key(0, h.app.applied.keys()[0].clone(), face, &h.app.applied);
+    assert_eq!(key.runtime_brightness, Some(80));
+    assert!(device_rx
+        .try_iter()
+        .any(|command| matches!(command, crate::device::Command::KeyImage(0, _))));
+}
