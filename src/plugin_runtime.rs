@@ -152,6 +152,48 @@ pub fn shutting_down() -> bool {
     }
     false
 }
+/// Only forward well-formed brightness feedback; other feedback remains unsupported.
+fn feedback_brightness(payload: &Value) -> Option<u8> {
+    if !matches!(payload["state"].as_str(), Some("on" | "off")) {
+        return None;
+    }
+    payload["brightness"]
+        .as_u64()
+        .filter(|&brightness| brightness <= 100)
+        .map(|brightness| brightness as u8)
+}
+
+#[cfg(test)]
+mod brightness_feedback_tests {
+    use super::*;
+
+    #[test]
+    fn accepts_integer_brightness_boundaries_and_valid_states() {
+        assert_eq!(
+            feedback_brightness(&json!({"brightness": 0, "state": "off"})),
+            Some(0)
+        );
+        assert_eq!(
+            feedback_brightness(&json!({"brightness": 100, "state": "on"})),
+            Some(100)
+        );
+    }
+
+    #[test]
+    fn ignores_out_of_bounds_and_non_numeric_feedback() {
+        for brightness in [json!(-1), json!(101), json!(null), json!(42.5), json!("80")] {
+            assert_eq!(
+                feedback_brightness(&json!({"brightness": brightness, "state": "on"})),
+                None
+            );
+        }
+        assert_eq!(
+            feedback_brightness(&json!({"brightness": 80, "state": "unknown"})),
+            None
+        );
+    }
+}
+
 fn restart_delay(attempts: usize) -> Duration {
     Duration::from_secs(5 * (1u64 << attempts.saturating_sub(1).min(3)))
 }
@@ -1896,18 +1938,22 @@ fn run(
                     ));
                     continue;
                 }
-                // Commandes des molettes/écrans tactiles : sans objet pour une touche, ignorées sans erreur.
-                if matches!(
-                    name.as_str(),
-                    "setFeedback" | "setFeedbackLayout" | "setTriggerDescription"
-                ) {
+                // Commandes des molettes/écrans tactiles : sans objet pour une touche.
+                if matches!(name.as_str(), "setFeedbackLayout" | "setTriggerDescription") {
                     continue;
+                }
+                if name == "setFeedback" {
+                    let Some(brightness) = feedback_brightness(&value["payload"]) else {
+                        continue;
+                    };
+                    value["payload"]["brightness"] = json!(brightness);
                 }
                 if !matches!(
                     name.as_str(),
                     "registerPlugin"
                         | "logMessage"
                         | "setTitle"
+                        | "setFeedback"
                         | "setImage"
                         | "setState"
                         | "setPluginState"
@@ -2173,6 +2219,7 @@ fn run(
                 if matches!(
                     name.as_str(),
                     "setTitle"
+                        | "setFeedback"
                         | "setImage"
                         | "setState"
                         | "novydeckStateUnknown"

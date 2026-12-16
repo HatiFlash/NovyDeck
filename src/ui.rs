@@ -180,8 +180,56 @@ struct PluginFace {
     title: String,
     image_bytes: Option<Vec<u8>>,
     state: u8,
+    brightness: Option<u8>,
     flash: Option<(bool, Instant)>,
     version: u64,
+}
+
+/// Prefer exact feedback over the title emitted by older HA plugins.
+fn ha_brightness_from_face(face: &PluginFace) -> Option<u8> {
+    face.brightness.or_else(|| {
+        let digits = face
+            .title
+            .strip_suffix(" %")
+            .or_else(|| face.title.strip_suffix("\u{a0}%"))?;
+        if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        digits.parse::<u8>().ok().filter(|&value| value <= 100)
+    })
+}
+
+#[cfg(test)]
+mod ha_brightness_face_tests {
+    use super::*;
+
+    #[test]
+    fn parses_legacy_brightness_titles() {
+        let mut face = PluginFace::default();
+        for (title, expected) in [("0 %", 0), ("80 %", 80), ("100\u{a0}%", 100)] {
+            face.title = title.into();
+            assert_eq!(ha_brightness_from_face(&face), Some(expected));
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_or_unavailable_titles() {
+        let mut face = PluginFace::default();
+        for title in ["Hors ligne", "120 %", "-1 %", "42.5 %", "80%", "", " 80 %"] {
+            face.title = title.into();
+            assert_eq!(ha_brightness_from_face(&face), None);
+        }
+    }
+
+    #[test]
+    fn feedback_takes_priority_over_stale_title() {
+        let face = PluginFace {
+            title: "80 %".into(),
+            brightness: Some(31),
+            ..Default::default()
+        };
+        assert_eq!(ha_brightness_from_face(&face), Some(31));
+    }
 }
 #[cfg(test)]
 #[test]
@@ -9304,7 +9352,7 @@ impl App {
                     ));
                 }
             }
-            "setTitle" | "setState" | "setImage" | "showOk" | "showAlert" => {
+            "setTitle" | "setFeedback" | "setState" | "setImage" | "showOk" | "showAlert" => {
                 if visible.is_none() {
                     return;
                 }
@@ -9314,6 +9362,14 @@ impl App {
                     "setTitle" => {
                         if let Some(title) = message["payload"]["title"].as_str() {
                             face.title = title.chars().take(100).collect();
+                        }
+                    }
+                    "setFeedback" => {
+                        if let Some(brightness) = message["payload"]["brightness"]
+                            .as_u64()
+                            .filter(|&brightness| brightness <= 100)
+                        {
+                            face.brightness = Some(brightness as u8);
                         }
                     }
                     "setState" => {
@@ -9340,6 +9396,7 @@ impl App {
                 if face.title != previous.title
                     || face.image_bytes != previous.image_bytes
                     || face.state != previous.state
+                    || face.brightness != previous.brightness
                     || face.flash.is_some()
                 {
                     face.version = face.version.wrapping_add(1);
