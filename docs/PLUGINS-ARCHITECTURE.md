@@ -18,7 +18,7 @@ Matrice vérifiée dans `plugin_runtime.rs:run`, `ui.rs` et `plugin_host.rs` : �
 | getGlobalSettings / setGlobalSettings | partiel | chemin de message existant, persistance à confirmer |
 | deviceDidConnect / deviceDidDisconnect (D2) | partiel | lancement/redémarrage et changement de grille ; pas de preuve matérielle ni identifiant série |
 | applicationDidLaunch / applicationDidTerminate | émis | `ApplicationsToMonitor.windows` du manifeste, processus relus toutes les 2 s, noms insensibles à la casse ; tests de logique, pas encore d’essai avec un plugin tiers qui en dépend |
-| setFeedback / setFeedbackLayout / setTriggerDescription | ignorés sans erreur | commandes de molettes/écrans tactiles sans objet pour une touche ; molettes non simulées |
+| setFeedback / setFeedbackLayout / setTriggerDescription | partiel (`setFeedback` luminosité), autres ignorés sans erreur | `setFeedback` transmet la luminosité exacte (`brightness` 0..=100 avec `state` `on`/`off`, ou `null` avec `unknown`/`unavailable` pour réinitialiser) ; les autres champs, `setFeedbackLayout` et `setTriggerDescription` restent ignorés (molettes non simulées) |
 | systemDidWakeUp | absent | émission non implémentée |
 
 Les plugins exécutables tournent avec les droits de l'utilisateur : processus séparé ≠ sandbox. Le catalogue n'accorde aucun droit ; la compatibilité est « non vérifiée » jusqu'à un essai explicite. Ni archive chiffrée ni API non reconnue ne sont déchiffrées ou adaptées automatiquement. L'installation est une copie atomique sans liaison de touche ; affecter une action ultérieurement peut démarrer le plugin. SHA256 en métadonnée locale pour les archives seulement, non preuve d'éditeur.
