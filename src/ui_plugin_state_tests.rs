@@ -917,3 +917,117 @@ fn ha_brightness_tap_reverses_direction_and_switches_bulb_animation() {
         ("rest-chaud-25.png", "ajuster.gif")
     );
 }
+
+#[test]
+fn ha_brightness_procedural_face_uses_feedback_and_falls_back_when_unknown() {
+    let mut h = setup();
+    h.app.config.keys_mut()[0] = Key {
+        plugin: Some(PluginBinding {
+            plugin: "com.novydeck.homeassistant".into(),
+            action: "com.novydeck.homeassistant.brightness".into(),
+            settings: json!({"entity": "light.bureau", "direction": "up"}),
+            state: 0,
+        }),
+        ..Key::default()
+    };
+    h.app.applied = h.app.config.clone();
+    let mut manager = crate::plugin_runtime::Manager::new(Vec::new());
+    manager.sync(&h.app.applied);
+    h.app.plugins = Some(manager);
+
+    let exact = PluginFace {
+        title: "80 %".into(),
+        brightness: Some(37),
+        ..PluginFace::default()
+    };
+    let rendered_exact =
+        h.app
+            .plugin_render_key(0, h.app.applied.keys()[0].clone(), &exact, &h.app.applied);
+    assert_eq!(rendered_exact.runtime_brightness, Some(37));
+
+    let legacy = PluginFace {
+        title: "80 %".into(),
+        brightness: None,
+        ..PluginFace::default()
+    };
+    let rendered_legacy =
+        h.app
+            .plugin_render_key(0, h.app.applied.keys()[0].clone(), &legacy, &h.app.applied);
+    assert_eq!(rendered_legacy.runtime_brightness, Some(80));
+
+    let unknown = PluginFace {
+        title: "Hors ligne".into(),
+        brightness: None,
+        ..PluginFace::default()
+    };
+    let rendered_unknown =
+        h.app
+            .plugin_render_key(0, h.app.applied.keys()[0].clone(), &unknown, &h.app.applied);
+    assert_eq!(rendered_unknown.runtime_brightness, None);
+    assert!(crate::key_icons::animated_default(&rendered_unknown).is_some());
+}
+
+#[test]
+fn ha_brightness_custom_image_and_display_kind_beat_procedural_brightness() {
+    let mut h = setup();
+    let custom = h.dir.path().join("base.png").to_string_lossy().into_owned();
+    let binding = PluginBinding {
+        plugin: "com.novydeck.homeassistant".into(),
+        action: "com.novydeck.homeassistant.brightness".into(),
+        settings: json!({"entity": "light.bureau", "direction": "up"}),
+        state: 0,
+    };
+    h.app.config.keys_mut()[0] = Key {
+        image: custom.clone(),
+        plugin: Some(binding.clone()),
+        ..Key::default()
+    };
+    h.app.applied = h.app.config.clone();
+    let mut manager = crate::plugin_runtime::Manager::new(Vec::new());
+    manager.sync(&h.app.applied);
+    h.app.plugins = Some(manager);
+
+    let face = PluginFace {
+        title: "60 %".into(),
+        brightness: Some(60),
+        ..PluginFace::default()
+    };
+    let rendered =
+        h.app
+            .plugin_render_key(0, h.app.applied.keys()[0].clone(), &face, &h.app.applied);
+    assert_eq!(rendered.image, custom);
+    assert_eq!(rendered.runtime_brightness, None);
+
+    // Rendered JPEG keeps the solid blue custom image (no bulb or top-right badge).
+    let font = crate::key_render::font().unwrap();
+    let jpg = crate::key_render::jpeg(&rendered, 85, &font).unwrap();
+    let decoded = image::imageops::rotate180(&image::load_from_memory(&jpg).unwrap().to_rgb8());
+    let center = decoded.get_pixel(42, 42).0;
+    assert!(
+        center[2] > 160 && center[0] < 70,
+        "custom image lost at center: {center:?}"
+    );
+    let top_right = decoded.get_pixel(72, 12).0;
+    assert!(
+        top_right[2] > 160 && top_right[0] < 70,
+        "badge overwrote custom image: {top_right:?}"
+    );
+
+    // Custom display_kind and plugin_state also stay ahead of procedural brightness.
+    let mut display_key = Key {
+        plugin: Some(binding.clone()),
+        display_kind: Some(0),
+        ..Key::default()
+    };
+    let rendered_display = h
+        .app
+        .plugin_render_key(0, display_key.clone(), &face, &h.app.applied);
+    assert_eq!(rendered_display.runtime_brightness, None);
+
+    display_key.display_kind = None;
+    display_key.plugin_state = Some(PluginStateTarget::Direct);
+    let rendered_state = h
+        .app
+        .plugin_render_key(0, display_key, &face, &h.app.applied);
+    assert_eq!(rendered_state.runtime_brightness, None);
+}

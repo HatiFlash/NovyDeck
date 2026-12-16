@@ -8691,6 +8691,13 @@ impl App {
         if !explicit
             && key.image.is_empty()
             && key.display_kind.is_none()
+            && ha_brightness_switch(&key)
+        {
+            key.runtime_brightness = ha_brightness_from_face(face);
+        }
+        if !explicit
+            && key.image.is_empty()
+            && key.display_kind.is_none()
             && face.image_bytes.is_none()
         {
             if let Some(action) = self
@@ -9776,21 +9783,7 @@ impl App {
     }
 }
 fn ha_brightness_direction(key: &Key) -> Option<bool> {
-    let binding = key.plugin.as_ref()?;
-    if binding.plugin != "com.novydeck.homeassistant"
-        || binding.action != "com.novydeck.homeassistant.brightness"
-        || !key.steps.is_empty()
-        || !key.long_steps.is_empty()
-        || key.repeat != 1
-    {
-        return None;
-    }
-    let initial = match binding.settings["direction"].as_str().unwrap_or("up") {
-        "up" => true,
-        "down" => false,
-        _ => return None,
-    };
-    Some(key.switch_direction_up.unwrap_or(initial))
+    crate::model::ha_brightness_direction(key)
 }
 fn ha_brightness_switch(key: &Key) -> bool {
     ha_brightness_direction(key).is_some()
