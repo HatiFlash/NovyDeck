@@ -75,6 +75,9 @@ pub fn for_key(key: &Key) -> Option<Ico> {
     Some(crate::iconset::for_steps(&key.steps))
 }
 
+#[path = "key_icons_ha.rs"]
+mod ha;
+
 /// Catalog-relative assets for an automatic face. `on` is only used when the
 /// existing state display reports a real second state; other actions play a
 /// one-shot press transition and return to their initial resting frame.
@@ -90,7 +93,16 @@ pub struct AnimatedDefault {
 /// Explicit action → catalog mapping. No guessed state for external applications.
 pub fn animated_default(key: &Key) -> Option<AnimatedDefault> {
     use crate::model::Step;
-    if for_key(key).is_none() || key.audio_icon.is_some() || key.plugin.is_some() {
+    if let Some(binding) = key.plugin.as_ref() {
+        // Home Assistant actions only, and never over a user image, symbol or state face.
+        return (key.image.is_empty()
+            && key.display_kind.is_none()
+            && key.audio_icon.is_none()
+            && key.plugin_state.is_none())
+        .then(|| ha::for_binding(binding))
+        .flatten();
+    }
+    if for_key(key).is_none() || key.audio_icon.is_some() {
         return None;
     }
     let (icon, rest, press, on_rest, on_press) = match key.steps.as_slice() {
