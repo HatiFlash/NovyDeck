@@ -1197,3 +1197,64 @@ fn ha_brightness_legacy_title_repaints_without_feedback() {
         .try_iter()
         .any(|command| matches!(command, crate::device::Command::KeyImage(0, _))));
 }
+
+#[test]
+fn ha_brightness_feedback_unavailable_resets_to_none() {
+    let (mut h, context) = live_ha_brightness();
+    let (device_tx, device_rx) = std::sync::mpsc::channel();
+    h.app.device = device_tx;
+    h.app.plugin_message(
+        "com.novydeck.homeassistant",
+        &json!({
+            "event": "setFeedback", "context": context, "payload": {"brightness": 50, "state": "on"}
+        }),
+    );
+    assert_eq!(h.app.plugin_face(0).unwrap().brightness, Some(50));
+    let _ = device_rx.try_iter().count();
+    // Invalid payload must not clobber the current live brightness.
+    h.app.plugin_message(
+        "com.novydeck.homeassistant",
+        &json!({
+            "event": "setFeedback", "context": context, "payload": {"brightness": null, "state": "on"}
+        }),
+    );
+    assert_eq!(h.app.plugin_face(0).unwrap().brightness, Some(50));
+    // Unavailable + null brightness resets face.brightness to None and repaints.
+    h.app.plugin_message(
+        "com.novydeck.homeassistant",
+        &json!({
+            "event": "setFeedback", "context": context, "payload": {"brightness": null, "state": "unavailable"}
+        }),
+    );
+    let face = h.app.plugin_face(0).unwrap();
+    assert_eq!(face.brightness, None);
+    let key = h
+        .app
+        .plugin_render_key(0, h.app.applied.keys()[0].clone(), face, &h.app.applied);
+    assert_eq!(key.runtime_brightness, None);
+    assert!(device_rx
+        .try_iter()
+        .any(|command| matches!(command, crate::device::Command::KeyImage(0, _))));
+}
+
+#[test]
+fn ha_brightness_feedback_off_zero_sets_zero() {
+    let (mut h, context) = live_ha_brightness();
+    let (device_tx, device_rx) = std::sync::mpsc::channel();
+    h.app.device = device_tx;
+    h.app.plugin_message(
+        "com.novydeck.homeassistant",
+        &json!({
+            "event": "setFeedback", "context": context, "payload": {"brightness": 0, "state": "off"}
+        }),
+    );
+    let face = h.app.plugin_face(0).unwrap();
+    assert_eq!(face.brightness, Some(0));
+    let key = h
+        .app
+        .plugin_render_key(0, h.app.applied.keys()[0].clone(), face, &h.app.applied);
+    assert_eq!(key.runtime_brightness, Some(0));
+    assert!(device_rx
+        .try_iter()
+        .any(|command| matches!(command, crate::device::Command::KeyImage(0, _))));
+}

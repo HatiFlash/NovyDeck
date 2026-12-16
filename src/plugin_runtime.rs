@@ -163,6 +163,22 @@ fn feedback_brightness(payload: &Value) -> Option<u8> {
         .map(|brightness| brightness as u8)
 }
 
+/// Parse a well-formed brightness feedback payload:
+/// - `Some(Some(0..=100))` for `state: "on" | "off"` with an integer brightness in `0..=100`
+/// - `Some(None)` for `state: "unknown" | "unavailable"` with `brightness: null` (clears live level)
+/// - `None` for any unsupported or malformed payload
+pub(crate) fn feedback_brightness_update(payload: &Value) -> Option<Option<u8>> {
+    if let Some(brightness) = feedback_brightness(payload) {
+        return Some(Some(brightness));
+    }
+    if matches!(payload["state"].as_str(), Some("unknown" | "unavailable"))
+        && payload.get("brightness").is_some_and(Value::is_null)
+    {
+        return Some(None);
+    }
+    None
+}
+
 #[cfg(test)]
 mod brightness_feedback_tests {
     use super::*;
@@ -191,6 +207,32 @@ mod brightness_feedback_tests {
             feedback_brightness(&json!({"brightness": 80, "state": "unknown"})),
             None
         );
+    }
+
+    #[test]
+    fn accepts_unavailable_null_reset_and_off_zero_update() {
+        assert_eq!(
+            feedback_brightness_update(&json!({"brightness": null, "state": "unavailable"})),
+            Some(None)
+        );
+        assert_eq!(
+            feedback_brightness_update(&json!({"brightness": null, "state": "unknown"})),
+            Some(None)
+        );
+        assert_eq!(
+            feedback_brightness_update(&json!({"brightness": 0, "state": "off"})),
+            Some(Some(0))
+        );
+        for invalid in [
+            json!({"brightness": null, "state": "on"}),
+            json!({"brightness": null, "state": "off"}),
+            json!({"brightness": 80, "state": "unavailable"}),
+            json!({"brightness": 80, "state": "unknown"}),
+            json!({"state": "unavailable"}),
+            json!({"brightness": 101, "state": "on"}),
+        ] {
+            assert_eq!(feedback_brightness_update(&invalid), None);
+        }
     }
 }
 
@@ -1943,10 +1985,13 @@ fn run(
                     continue;
                 }
                 if name == "setFeedback" {
-                    let Some(brightness) = feedback_brightness(&value["payload"]) else {
+                    let Some(update) = feedback_brightness_update(&value["payload"]) else {
                         continue;
                     };
-                    value["payload"]["brightness"] = json!(brightness);
+                    value["payload"]["brightness"] = match update {
+                        Some(brightness) => json!(brightness),
+                        None => Value::Null,
+                    };
                 }
                 if !matches!(
                     name.as_str(),
