@@ -261,9 +261,27 @@ fn group_face(settings: &Value) -> Option<AnimatedDefault> {
     })
 }
 
+/// True when the (lowercased) service data carries a negative `brightness_step[_pct]`.
+fn is_dimming(data: &str) -> bool {
+    data.find("brightness_step")
+        .and_then(|i| data[i..].split_once(':'))
+        .is_some_and(|(_, rest)| {
+            rest.trim_start_matches(|c: char| c.is_whitespace() || c == '"')
+                .starts_with('-')
+        })
+}
+
 fn light_on_face(data: &str) -> AnimatedDefault {
     let data = data.to_ascii_lowercase();
-    if data.contains("brightness") {
+    if data.contains("brightness") && is_dimming(&data) {
+        face(
+            "lights/ampoule",
+            "rest-chaud-80.png",
+            "baisser.gif",
+            None,
+            None,
+        )
+    } else if data.contains("brightness") {
         face(
             "lights/ampoule",
             "rest-chaud-25.png",
@@ -309,11 +327,10 @@ pub fn for_binding(binding: &PluginBinding) -> Option<AnimatedDefault> {
     let settings = &binding.settings;
     match binding.action.strip_prefix(PREFIX)? {
         "brightness" => Some(if settings["direction"] == "down" {
-            // No reverse catalog clip exists: pulse on the bright bulb.
             face(
                 "lights/ampoule",
                 "rest-chaud-80.png",
-                "groupe.gif",
+                "baisser.gif",
                 None,
                 None,
             )

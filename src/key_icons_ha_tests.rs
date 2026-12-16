@@ -41,7 +41,8 @@ fn brightness_color_cycle_and_scene_get_animated_faces() {
     assert_eq!(default, up);
     let down = crate::key_icons::animated_default(&key("brightness", json!({"direction": "down"})))
         .unwrap();
-    assert_eq!(down.icon, "lights/ampoule");
+    assert_eq!((down.icon, down.press), ("lights/ampoule", "baisser.gif"));
+    assert_eq!(down.rest, "rest-chaud-80.png");
     assert_ne!(down.rest, up.rest);
     for action in ["color_temp", "cycle"] {
         let icon = crate::key_icons::animated_default(&key(action, json!({}))).unwrap();
@@ -110,6 +111,19 @@ fn service_presets_pick_the_matching_clip() {
     };
     assert_eq!(
         light("{\"brightness_pct\":40}", "turn_on").unwrap().press,
+        "ajuster.gif"
+    );
+    for dim in [
+        "{\"brightness_step_pct\":-10}",
+        "{\"brightness_step\": -20}",
+        "{\"brightness_step_pct\":\"-10\"}",
+    ] {
+        assert_eq!(light(dim, "turn_on").unwrap().press, "baisser.gif", "{dim}");
+    }
+    assert_eq!(
+        light("{\"brightness_step_pct\":10}", "turn_on")
+            .unwrap()
+            .press,
         "ajuster.gif"
     );
     assert_eq!(
