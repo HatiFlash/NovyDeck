@@ -4192,7 +4192,7 @@ ws.addEventListener('message',m=>{
             index: 2,
             state: 0,
         };
-        let device = Device::default();
+        let device = Device::virtual_device();
         let down_events = key_direction_events(&visible, &device, true, false);
         assert_eq!(down_events.len(), 2);
         assert_eq!(down_events[0]["event"], "didReceiveSettings");
