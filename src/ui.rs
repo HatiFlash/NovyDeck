@@ -175,7 +175,7 @@ pub(crate) fn state_fade_allowed(since_last: Duration, is_gif: bool, reduce_moti
     !is_gif && !reduce_motion && since_last >= Duration::from_secs(1)
 }
 
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 enum FeedbackBrightness {
     #[default]
     NotReceived,
