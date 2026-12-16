@@ -33,7 +33,7 @@ Courts extraits de l'interface v0.19.5 (cliquez sur un aperçu pour ouvrir la vi
 
 ## Nouveautés 0.23.3
 
-Les icônes animées Home Assistant priment désormais sur l'image d'exécution générée par le plugin (tout en conservant le pourcentage en surimpression et la priorité aux images personnalisées). La touche Home Assistant « Luminosité +/− » fonctionne également comme une touche unique façon volume par application : un appui bref inverse le sens mémorisé (monter/baisser) et l'animation d'ampoule (`ajuster.gif` / `baisser.gif`), un maintien règle la luminosité dans le sens courant. Voir les [notes de version 0.23.3](docs/RELEASE-0.23.3.md).
+Les icônes automatiques Home Assistant priment désormais sur l'image d'exécution générée par le plugin (tout en conservant le pourcentage en surimpression et la priorité aux images personnalisées). La touche Home Assistant « Luminosité +/− » dessine en direct une ampoule et un cercle de progression selon la luminosité exacte (`setFeedback`, ou titre « NN % » à défaut) avec un badge `+` / `−` en haut à droite, les GIF ne servant qu'en repli ; un appui bref inverse le sens et un maintien règle la luminosité. La précision en direct nécessite le plugin Home Assistant avec `setFeedback` (sinon repli sur le titre « NN % ») ; les touches en mode « toggle » restent inchangées. Voir les [notes de version 0.23.3](docs/RELEASE-0.23.3.md).
 
 ## Nouveautés 0.23.2
 

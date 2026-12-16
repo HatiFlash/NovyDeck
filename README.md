@@ -33,7 +33,7 @@ Short captures of the v0.19.5 interface (French UI; click any preview to open th
 
 ## What's new in 0.23.3
 
-Home Assistant animated icons now take priority over the plugin's generated runtime image (while keeping percentage titles overlaid and custom user images first). The Home Assistant Brightness +/− key also works as a single-key switch like per-app volume: a short tap flips the stored up/down direction and bulb animation (`ajuster.gif` / `baisser.gif`), and holding adjusts brightness in the current direction. See the [0.23.3 release notes](docs/RELEASE-0.23.3.md).
+Home Assistant automatic icons now take priority over the plugin's generated runtime image (while keeping percentage titles overlaid and custom user images first). The Home Assistant Brightness +/− key draws a live bulb and progress ring from the exact brightness level (`setFeedback`, or `"NN %"` title fallback) with a top-right `+` / `−` direction badge, using GIFs only as a fallback; a short tap flips the up/down direction and holding adjusts brightness. Exact live updates require the Home Assistant plugin with `setFeedback` (otherwise `"NN %"` titles are used); keys in `"toggle"` mode are unchanged. See the [0.23.3 release notes](docs/RELEASE-0.23.3.md).
 
 ## What's new in 0.23.2
 
