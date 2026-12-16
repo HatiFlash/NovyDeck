@@ -1257,21 +1257,39 @@ fn brightness_bulb_assets() -> (&'static RgbImage, &'static RgbImage) {
     (off, on)
 }
 
+fn brightness_bulb_assets_for_size(size: u32) -> std::sync::Arc<(RgbImage, RgbImage)> {
+    static CACHE: OnceLock<
+        std::sync::Mutex<std::collections::HashMap<u32, std::sync::Arc<(RgbImage, RgbImage)>>>,
+    > = OnceLock::new();
+    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    let mut guard = cache.lock().unwrap_or_else(|poison| poison.into_inner());
+    if let Some(entry) = guard.get(&size) {
+        return std::sync::Arc::clone(entry);
+    }
+    let (off_src, on_src) = brightness_bulb_assets();
+    let off = if off_src.width() == size && off_src.height() == size {
+        off_src.clone()
+    } else {
+        image::imageops::resize(off_src, size, size, image::imageops::FilterType::Lanczos3)
+    };
+    let on = if on_src.width() == size && on_src.height() == size {
+        on_src.clone()
+    } else {
+        image::imageops::resize(on_src, size, size, image::imageops::FilterType::Lanczos3)
+    };
+    let entry = std::sync::Arc::new((off, on));
+    guard.insert(size, std::sync::Arc::clone(&entry));
+    entry
+}
+
 /// Procedural bulb face driven by exact brightness (0..=100):
 /// central bulb interpolated between `rest-eteinte.png` and `rest-chaud-100.png`,
 /// surrounded by a 0..360 deg clockwise amber progress ring starting at top.
 pub(crate) fn draw_brightness_bulb_face(level: u8, size: u32) -> RgbImage {
     let clamped = level.min(100);
     let t = clamped as f32 / 100.0;
-    let (off_src, on_src) = brightness_bulb_assets();
-    let off_owned = (off_src.width() != size || off_src.height() != size).then(|| {
-        image::imageops::resize(off_src, size, size, image::imageops::FilterType::Lanczos3)
-    });
-    let on_owned = (on_src.width() != size || on_src.height() != size).then(|| {
-        image::imageops::resize(on_src, size, size, image::imageops::FilterType::Lanczos3)
-    });
-    let off = off_owned.as_ref().unwrap_or(off_src);
-    let on = on_owned.as_ref().unwrap_or(on_src);
+    let assets = brightness_bulb_assets_for_size(size);
+    let (off, on) = (&assets.0, &assets.1);
 
     let s = size as f32;
     let center = s * 0.5;
@@ -1429,6 +1447,21 @@ mod brightness_bulb_face_tests {
                 plus_arm[0] > minus_arm[0] + 80,
                 "expected '+' vertical stroke brighter than '−' at {size}px: plus={plus_arm:?} minus={minus_arm:?}"
             );
+        }
+    }
+
+    #[test]
+    fn brightness_bulb_face_cached_renders_are_byte_identical() {
+        for size in [85u32, 126] {
+            for level in [0u8, 42, 100] {
+                let first = draw_brightness_bulb_face(level, size);
+                let second = draw_brightness_bulb_face(level, size);
+                assert_eq!(
+                    first.as_raw(),
+                    second.as_raw(),
+                    "successive renders must be byte-identical at {size}px level={level}"
+                );
+            }
         }
     }
 }
