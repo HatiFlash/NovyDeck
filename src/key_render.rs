@@ -352,6 +352,7 @@ fn step_badge(steps: &[crate::model::Step]) -> Option<char> {
 fn key_step_badge(key: &crate::model::Key) -> Option<char> {
     key.switch_direction_up
         .filter(|_| crate::model::single_key_direction(key).is_some())
+        .or_else(|| crate::model::ha_brightness_direction(key))
         .map(|up| if up { '+' } else { '−' })
         .or_else(|| step_badge(&key.steps))
 }
@@ -1365,6 +1366,68 @@ mod brightness_bulb_face_tests {
             assert!(
                 center_lumas.windows(2).all(|w| w[0] < w[1]),
                 "center bulb luminance not strictly monotonic at {size}px: {center_lumas:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn ha_brightness_direction_badge_renders_top_right_on_bulb_face() {
+        let font = font().unwrap();
+        let mut key = crate::model::Key {
+            plugin: Some(crate::model::PluginBinding {
+                plugin: "com.novydeck.homeassistant".into(),
+                action: "com.novydeck.homeassistant.brightness".into(),
+                settings: serde_json::json!({"entity": "light.bureau", "direction": "up"}),
+                state: 0,
+            }),
+            runtime_brightness: Some(50),
+            ..Default::default()
+        };
+        assert_eq!(key_step_badge(&key), Some('+'));
+        key.switch_direction_up = Some(false);
+        assert_eq!(key_step_badge(&key), Some('−'));
+        key.switch_direction_up = Some(true);
+        assert_eq!(key_step_badge(&key), Some('+'));
+
+        for size in [85u32, 126] {
+            let side = (size / 5).max(15);
+            let left = size - side - (size / 18).max(2);
+            let top = (size / 18).max(2);
+            let cx = left + side / 2;
+            let cy = top + side / 2;
+
+            key.switch_direction_up = Some(true);
+            let plus_jpg = jpeg(&key, size, &font).unwrap();
+            let plus =
+                image::imageops::rotate180(&image::load_from_memory(&plus_jpg).unwrap().to_rgb8());
+
+            key.switch_direction_up = Some(false);
+            let minus_jpg = jpeg(&key, size, &font).unwrap();
+            let minus =
+                image::imageops::rotate180(&image::load_from_memory(&minus_jpg).unwrap().to_rgb8());
+
+            for (label, face) in [("+", &plus), ("-", &minus)] {
+                let mut bright = 0usize;
+                for y in top..top + side {
+                    for x in left..left + side {
+                        let p = face.get_pixel(x, y).0;
+                        if p[0] > 160 && p[1] > 160 && p[2] > 160 {
+                            bright += 1;
+                        }
+                    }
+                }
+                assert!(
+                    bright >= 6,
+                    "missing top-right '{label}' badge at {size}px (bright={bright})"
+                );
+            }
+            // The vertical arm of '+' is bright above/below center while '−' stays dark navy.
+            let arm_offset = (side / 4).max(2);
+            let plus_arm = plus.get_pixel(cx, cy - arm_offset).0;
+            let minus_arm = minus.get_pixel(cx, cy - arm_offset).0;
+            assert!(
+                plus_arm[0] > minus_arm[0] + 80,
+                "expected '+' vertical stroke brighter than '−' at {size}px: plus={plus_arm:?} minus={minus_arm:?}"
             );
         }
     }
