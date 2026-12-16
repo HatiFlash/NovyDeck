@@ -2610,7 +2610,8 @@ impl App {
         };
         plugins.key_direction(index, true, up);
         self.plugin_presses[index] = Some((self.plugin_generation, visible));
-        self.send_default_icon_press(index);
+        // Brightness feedback drives the live bulb; a catalog GIF would hide updates.
+        self.send_plugin_face(index);
     }
     fn execute_physical(&mut self, index: usize, long: bool) {
         if self.gate.decision() != Decision::Execute {
@@ -3127,6 +3128,12 @@ impl App {
                                 )
                             })
                     {
+                        // A queued catalog frame must not overwrite live HA feedback.
+                        if effect == Some(crate::key_anim::Effect::AudioGif)
+                            && ha_brightness_switch(&self.applied.keys()[index])
+                        {
+                            continue;
+                        }
                         if self.wanted && self.gate.connected && !self.sleep.sleeping {
                             let _ = self.device.send(Command::KeyImage(index, jpeg));
                         }
@@ -3745,6 +3752,17 @@ impl App {
                                         index,
                                     ) {
                                         match store::save_light(&self.path, &self.config) {
+                                            Ok(())
+                                                if ha_brightness_switch(
+                                                    &self.applied.keys()[index],
+                                                ) =>
+                                            {
+                                                if self.plugin_face(index).is_some() {
+                                                    self.send_plugin_face(index);
+                                                } else {
+                                                    self.send_applied_face(index);
+                                                }
+                                            }
                                             Ok(()) => self.send_applied_face(index),
                                             Err(e) => {
                                                 reverse_single_key(
@@ -8884,6 +8902,18 @@ impl App {
         let Some(face) = self.plugin_face(index) else {
             return;
         };
+        if ha_brightness_switch(&self.applied.keys()[index]) {
+            // Cancel an older catalog transition before sending the current live face.
+            let _ = self.key_anim.send(crate::key_anim::Request {
+                id: self.face_id(index),
+                key: Key::default(),
+                size: self.applied.image_size,
+                value: 0.0,
+                reduce_motion: false,
+                effect: Some((crate::key_anim::Effect::AudioCancel, Vec::new())),
+                fade_from: None,
+            });
+        }
         let key = self.state_key_in(&self.applied, index, self.applied.keys()[index].clone());
         let key = self.plugin_render_key(index, key, face, &self.applied);
         if let Ok(font) = crate::key_render::font() {
