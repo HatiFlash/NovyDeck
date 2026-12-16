@@ -1257,12 +1257,18 @@ fn brightness_bulb_assets() -> (&'static RgbImage, &'static RgbImage) {
     (off, on)
 }
 
+const BRIGHTNESS_BULB_CACHE_CAPACITY: usize = 4;
+type BrightnessBulbCache = std::collections::HashMap<u32, std::sync::Arc<(RgbImage, RgbImage)>>;
+
+fn brightness_bulb_cache() -> &'static std::sync::Mutex<BrightnessBulbCache> {
+    static CACHE: OnceLock<std::sync::Mutex<BrightnessBulbCache>> = OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
 fn brightness_bulb_assets_for_size(size: u32) -> std::sync::Arc<(RgbImage, RgbImage)> {
-    static CACHE: OnceLock<
-        std::sync::Mutex<std::collections::HashMap<u32, std::sync::Arc<(RgbImage, RgbImage)>>>,
-    > = OnceLock::new();
-    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
-    let mut guard = cache.lock().unwrap_or_else(|poison| poison.into_inner());
+    let mut guard = brightness_bulb_cache()
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
     if let Some(entry) = guard.get(&size) {
         return std::sync::Arc::clone(entry);
     }
@@ -1278,6 +1284,19 @@ fn brightness_bulb_assets_for_size(size: u32) -> std::sync::Arc<(RgbImage, RgbIm
         image::imageops::resize(on_src, size, size, image::imageops::FilterType::Lanczos3)
     };
     let entry = std::sync::Arc::new((off, on));
+    if guard.len() >= BRIGHTNESS_BULB_CACHE_CAPACITY {
+        // Bounded even if callers request arbitrary sizes; keep the usual deck sizes
+        // (85 and 126 px) ahead of incidental sizes when choosing a victim.
+        if let Some(victim) = guard
+            .keys()
+            .copied()
+            .filter(|&key| key != 85 && key != 126)
+            .min()
+            .or_else(|| guard.keys().copied().min())
+        {
+            guard.remove(&victim);
+        }
+    }
     guard.insert(size, std::sync::Arc::clone(&entry));
     entry
 }
@@ -1447,6 +1466,18 @@ mod brightness_bulb_face_tests {
                 plus_arm[0] > minus_arm[0] + 80,
                 "expected '+' vertical stroke brighter than '−' at {size}px: plus={plus_arm:?} minus={minus_arm:?}"
             );
+        }
+    }
+
+    #[test]
+    fn brightness_bulb_cache_is_bounded_for_arbitrary_sizes() {
+        for size in 32u32..40 {
+            let assets = brightness_bulb_assets_for_size(size);
+            assert_eq!(assets.0.width(), size);
+            let cache = brightness_bulb_cache()
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner());
+            assert!(cache.len() <= BRIGHTNESS_BULB_CACHE_CAPACITY);
         }
     }
 

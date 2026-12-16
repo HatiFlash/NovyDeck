@@ -937,7 +937,7 @@ fn ha_brightness_procedural_face_uses_feedback_and_falls_back_when_unknown() {
 
     let exact = PluginFace {
         title: "80 %".into(),
-        brightness: Some(37),
+        brightness: FeedbackBrightness::Level(37),
         ..PluginFace::default()
     };
     let rendered_exact =
@@ -947,7 +947,7 @@ fn ha_brightness_procedural_face_uses_feedback_and_falls_back_when_unknown() {
 
     let legacy = PluginFace {
         title: "80 %".into(),
-        brightness: None,
+        brightness: FeedbackBrightness::NotReceived,
         ..PluginFace::default()
     };
     let rendered_legacy =
@@ -957,7 +957,7 @@ fn ha_brightness_procedural_face_uses_feedback_and_falls_back_when_unknown() {
 
     let unknown = PluginFace {
         title: "Hors ligne".into(),
-        brightness: None,
+        brightness: FeedbackBrightness::NotReceived,
         ..PluginFace::default()
     };
     let rendered_unknown =
@@ -989,7 +989,7 @@ fn ha_brightness_custom_image_and_display_kind_beat_procedural_brightness() {
 
     let face = PluginFace {
         title: "60 %".into(),
-        brightness: Some(60),
+        brightness: FeedbackBrightness::Level(60),
         ..PluginFace::default()
     };
     let rendered =
@@ -1070,7 +1070,7 @@ fn ha_brightness_hold_uses_live_face_not_catalog_gif() {
     h.app.plugin_faces.insert(
         context,
         PluginFace {
-            brightness: Some(20),
+            brightness: FeedbackBrightness::Level(20),
             ..Default::default()
         },
     );
@@ -1105,7 +1105,7 @@ fn ha_brightness_feedback_repaints_each_hold_target_without_gif() {
             "event": "setFeedback", "context": context, "payload": {"brightness": value, "state": "on"}
         }));
         let face = h.app.plugin_face(0).unwrap();
-        assert_eq!(face.brightness, Some(value));
+        assert_eq!(face.brightness, FeedbackBrightness::Level(value));
         let key = h
             .app
             .plugin_render_key(0, h.app.applied.keys()[0].clone(), face, &h.app.applied);
@@ -1141,7 +1141,7 @@ fn ha_brightness_reverse_repaints_badge_without_plugin_message() {
     h.app.plugin_faces.insert(
         context,
         PluginFace {
-            brightness: Some(40),
+            brightness: FeedbackBrightness::Level(40),
             ..Default::default()
         },
     );
@@ -1188,7 +1188,7 @@ fn ha_brightness_legacy_title_repaints_without_feedback() {
         }),
     );
     let face = h.app.plugin_face(0).unwrap();
-    assert_eq!(face.brightness, None);
+    assert_eq!(face.brightness, FeedbackBrightness::NotReceived);
     let key = h
         .app
         .plugin_render_key(0, h.app.applied.keys()[0].clone(), face, &h.app.applied);
@@ -1206,10 +1206,19 @@ fn ha_brightness_feedback_unavailable_resets_to_none() {
     h.app.plugin_message(
         "com.novydeck.homeassistant",
         &json!({
+            "event": "setTitle", "context": context, "payload": {"title": "80 %"}
+        }),
+    );
+    h.app.plugin_message(
+        "com.novydeck.homeassistant",
+        &json!({
             "event": "setFeedback", "context": context, "payload": {"brightness": 50, "state": "on"}
         }),
     );
-    assert_eq!(h.app.plugin_face(0).unwrap().brightness, Some(50));
+    assert_eq!(
+        h.app.plugin_face(0).unwrap().brightness,
+        FeedbackBrightness::Level(50)
+    );
     let _ = device_rx.try_iter().count();
     // Invalid payload must not clobber the current live brightness.
     h.app.plugin_message(
@@ -1218,8 +1227,11 @@ fn ha_brightness_feedback_unavailable_resets_to_none() {
             "event": "setFeedback", "context": context, "payload": {"brightness": null, "state": "on"}
         }),
     );
-    assert_eq!(h.app.plugin_face(0).unwrap().brightness, Some(50));
-    // Unavailable + null brightness resets face.brightness to None and repaints.
+    assert_eq!(
+        h.app.plugin_face(0).unwrap().brightness,
+        FeedbackBrightness::Level(50)
+    );
+    // Unavailable + null brightness moves to Unavailable and repaints.
     h.app.plugin_message(
         "com.novydeck.homeassistant",
         &json!({
@@ -1227,7 +1239,7 @@ fn ha_brightness_feedback_unavailable_resets_to_none() {
         }),
     );
     let face = h.app.plugin_face(0).unwrap();
-    assert_eq!(face.brightness, None);
+    assert_eq!(face.brightness, FeedbackBrightness::Unavailable);
     let key = h
         .app
         .plugin_render_key(0, h.app.applied.keys()[0].clone(), face, &h.app.applied);
@@ -1235,6 +1247,18 @@ fn ha_brightness_feedback_unavailable_resets_to_none() {
     assert!(device_rx
         .try_iter()
         .any(|command| matches!(command, crate::device::Command::KeyImage(0, _))));
+    h.app.plugin_message(
+        "com.novydeck.homeassistant",
+        &json!({
+            "event": "setFeedback", "context": context, "payload": {"brightness": 40, "state": "on"}
+        }),
+    );
+    let face = h.app.plugin_face(0).unwrap();
+    assert_eq!(face.brightness, FeedbackBrightness::Level(40));
+    let key = h
+        .app
+        .plugin_render_key(0, h.app.applied.keys()[0].clone(), face, &h.app.applied);
+    assert_eq!(key.runtime_brightness, Some(40));
 }
 
 #[test]
@@ -1249,7 +1273,7 @@ fn ha_brightness_feedback_off_zero_sets_zero() {
         }),
     );
     let face = h.app.plugin_face(0).unwrap();
-    assert_eq!(face.brightness, Some(0));
+    assert_eq!(face.brightness, FeedbackBrightness::Level(0));
     let key = h
         .app
         .plugin_render_key(0, h.app.applied.keys()[0].clone(), face, &h.app.applied);
