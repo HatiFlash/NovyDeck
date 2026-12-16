@@ -778,8 +778,7 @@ fn ha_brightness_animated_icon_beats_runtime_image_and_keeps_percentage_title() 
         ..Key::default()
     };
     h.app.applied = h.app.config.clone();
-    let mut manager =
-        crate::plugin_runtime::Manager::start(Vec::new(), crate::plugin_runtime::Device::default());
+    let mut manager = crate::plugin_runtime::Manager::new(Vec::new());
     manager.sync(&h.app.applied);
     let context = manager
         .visible()
@@ -834,8 +833,7 @@ fn ha_brightness_custom_image_beats_animated_and_runtime_image() {
         ..Key::default()
     };
     h.app.applied = h.app.config.clone();
-    let mut manager =
-        crate::plugin_runtime::Manager::start(Vec::new(), crate::plugin_runtime::Device::default());
+    let mut manager = crate::plugin_runtime::Manager::new(Vec::new());
     manager.sync(&h.app.applied);
     h.app.plugins = Some(manager);
     let face = PluginFace {
