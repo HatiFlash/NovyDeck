@@ -58,7 +58,7 @@ fn brightness_key_03_shape_with_manifest_image_is_an_automatic_default() {
 #[test]
 fn scene_key_11_and_every_manifest_action_are_classified() {
     for (uuid, animated) in [
-        ("toggle", true),
+        ("toggle", false),
         ("service", false),
         ("state", false),
         ("auto", false),
@@ -70,12 +70,30 @@ fn scene_key_11_and_every_manifest_action_are_classified() {
     ] {
         let manifest = action(uuid, uuid);
         let key = assigned(&manifest, json!({}));
-        // service and toggle need an entity/service to resolve an animation.
+        // Without an entity/service, toggle and service have no animation.
         assert_eq!(
             automatic_ha_manifest_image(&key, &manifest),
             animated,
             "{uuid}"
         );
+    }
+    for (uuid, settings, icon) in [
+        (
+            "toggle",
+            json!({"entity":"light.kitchen"}),
+            "lights/ampoule",
+        ),
+        (
+            "service",
+            json!({"domain":"switch","service":"turn_on"}),
+            "home/plug",
+        ),
+    ] {
+        let manifest = action(uuid, uuid);
+        let mut key = assigned(&manifest, settings);
+        assert!(automatic_ha_manifest_image(&key, &manifest), "{uuid}");
+        key.image.clear();
+        assert_eq!(animated_default(&key).unwrap().icon, icon, "{uuid}");
     }
     let manifest = action("scene", "scene");
     let mut scene = assigned(&manifest, json!({}));
