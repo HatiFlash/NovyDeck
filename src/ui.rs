@@ -8590,11 +8590,15 @@ impl App {
                         key.label = title.clone();
                     }
                 }
+                // Catalog animated face (Home Assistant): the manifest icon stays the
+                // fallback for every other action; the default image is resolved at render.
+                let animated = crate::key_icons::animated_default(&key).is_some();
                 if let Some(icon) = action
                     .states
                     .get(face.state as usize)
                     .and_then(Option::as_ref)
                     .or(action.icon.as_ref())
+                    .filter(|_| !animated)
                 {
                     key.image = icon.to_string_lossy().into_owned();
                 }
@@ -8656,6 +8660,14 @@ impl App {
         let Some((mut key, rest)) = self.rendered_face(index) else {
             return;
         };
+        // A face pushed by the plugin itself is never replaced by a catalog clip.
+        if key.plugin.is_some()
+            && self
+                .plugin_image_bytes(index, self.plugin_face(index), &self.applied)
+                .is_some()
+        {
+            return;
+        }
         let Some(icon) = crate::key_icons::animated_default(&key) else {
             return;
         };
