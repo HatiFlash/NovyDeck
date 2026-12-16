@@ -853,6 +853,9 @@ pub struct Key {
     /// Effective state of the existing toggle display; never saved in the profile.
     #[serde(skip)]
     pub runtime_animated_on: bool,
+    /// Live brightness percentage (0..=100) for procedural bulb rendering; never persisted.
+    #[serde(skip)]
+    pub runtime_brightness: Option<u8>,
     #[serde(skip)]
     pub runtime_badge: Option<String>,
     /// Decoded executable artwork, resolved off the UI thread; never persisted.
@@ -894,6 +897,7 @@ impl Default for Key {
             long_steps: vec![],
             display_kind: None,
             runtime_animated_on: false,
+            runtime_brightness: None,
             runtime_badge: None,
             runtime_app_icon: None,
             runtime_id: None,
@@ -1056,6 +1060,7 @@ impl Key {
             long_steps,
             display_kind: _,
             runtime_animated_on: _,
+            runtime_brightness: _,
             runtime_badge: _,
             runtime_app_icon: _,
             runtime_id: _,
@@ -1084,6 +1089,7 @@ impl Key {
             long_steps: o_long_steps,
             display_kind: _,
             runtime_animated_on: _,
+            runtime_brightness: _,
             runtime_badge: _,
             runtime_app_icon: _,
             runtime_id: _,
@@ -2349,6 +2355,25 @@ pub fn validate_key(key: &Key, config: &Config) -> Result<()> {
     }
     Ok(())
 }
+/// Effective direction (`true` = up, `false` = down) for a single-key Home Assistant brightness key.
+pub fn ha_brightness_direction(key: &Key) -> Option<bool> {
+    let binding = key.plugin.as_ref()?;
+    if binding.plugin != "com.novydeck.homeassistant"
+        || binding.action != "com.novydeck.homeassistant.brightness"
+        || !key.steps.is_empty()
+        || !key.long_steps.is_empty()
+        || key.repeat != 1
+    {
+        return None;
+    }
+    let initial = match binding.settings["direction"].as_str().unwrap_or("up") {
+        "up" => true,
+        "down" => false,
+        _ => return None,
+    };
+    Some(key.switch_direction_up.unwrap_or(initial))
+}
+
 /// Relative direction shared by the single-key editor and physical key handling.
 pub fn single_key_direction(key: &Key) -> Option<bool> {
     if key.plugin.is_some() || !key.long_steps.is_empty() || key.repeat != 1 {
