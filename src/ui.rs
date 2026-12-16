@@ -9402,11 +9402,10 @@ impl App {
                         }
                     }
                     "setFeedback" => {
-                        if let Some(brightness) = message["payload"]["brightness"]
-                            .as_u64()
-                            .filter(|&brightness| brightness <= 100)
+                        if let Some(brightness) =
+                            crate::plugin_runtime::feedback_brightness_update(&message["payload"])
                         {
-                            face.brightness = Some(brightness as u8);
+                            face.brightness = brightness;
                         }
                     }
                     "setState" => {
