@@ -78,6 +78,32 @@ pub fn for_key(key: &Key) -> Option<Ico> {
 #[path = "key_icons_ha.rs"]
 mod ha;
 
+/// The plugin picker persists its manifest icon as `image` on assignment. This
+/// is an automatic default, not a user-selected picture. Only the exact path
+/// supplied by the installed action may be treated as automatic; other images
+/// (including catalog choices) retain priority.
+pub fn automatic_ha_manifest_image(key: &Key, action: &crate::plugins::Action) -> bool {
+    let Some(binding) = key.plugin.as_ref() else {
+        return false;
+    };
+    if binding.action != action.uuid
+        || ha::for_binding(binding).is_none()
+        || key.display_kind.is_some()
+        || key.audio_icon.is_some()
+        || key.plugin_state.is_some()
+        || key.image.is_empty()
+    {
+        return false;
+    }
+    let image = std::path::Path::new(&key.image);
+    action
+        .states
+        .first()
+        .and_then(Option::as_ref)
+        .or(action.icon.as_ref())
+        .is_some_and(|path| image == path)
+}
+
 /// Catalog-relative assets for an automatic face. `on` is only used when the
 /// existing state display reports a real second state; other actions play a
 /// one-shot press transition and return to their initial resting frame.
@@ -393,6 +419,10 @@ pub fn layout(size: u32, scale: u8, has_label: bool) -> ((f32, f32), u32) {
 #[cfg(test)]
 #[path = "key_icons_default_tests.rs"]
 mod animated_default_tests;
+
+#[cfg(test)]
+#[path = "key_icons_ha_manifest_tests.rs"]
+mod ha_manifest_tests;
 
 #[cfg(test)]
 #[path = "key_icons_navigation_tests.rs"]
