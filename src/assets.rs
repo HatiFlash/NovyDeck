@@ -1,5 +1,6 @@
 //! Local icon discovery and bounded package import. Plugins are never executed here.
 pub mod animated;
+pub mod builtin_pack;
 use anyhow::{ensure, Result};
 use std::{
     collections::{HashMap, HashSet},
@@ -126,10 +127,16 @@ pub fn scan(extra: &[PathBuf]) -> Vec<Icon> {
                 path,
             });
             if icons.len() >= 8000 {
-                return icons;
+                break;
             }
         }
+        if icons.len() >= 8000 {
+            break;
+        }
     }
+    icons.extend(builtin_pack::load_installed_icons(
+        crate::i18n::current() == "en",
+    ));
     icons.sort_by(|a, b| (&a.pack, &a.name).cmp(&(&b.pack, &b.name)));
     icons
 }
