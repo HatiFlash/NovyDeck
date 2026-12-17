@@ -6,7 +6,7 @@
   <p>Logiciel libre pour Windows qui pilote les stream decks : touches, macros, médias et plugins, sans le logiciel officiel. Testé sur le FIFINE AmpliGame D6 et l'Elgato Stream Deck.</p>
   <p><a href="https://hatiflash.github.io/NovyDeck/">Découvrir le site NovyDeck</a></p>
   <p>
-    <img src="https://img.shields.io/badge/Version-v0.23.3-3478F6.svg" alt="Version v0.23.3">
+    <img src="https://img.shields.io/badge/Version-v0.23.4-3478F6.svg" alt="Version v0.23.4">
     <a href="LICENSE"><img src="https://img.shields.io/badge/Licence-MIT-22C58B.svg" alt="Licence MIT"></a>
     <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-555.svg" alt="Windows 10/11">
   </p>
@@ -30,6 +30,10 @@ Courts extraits de l'interface v0.19.5 (cliquez sur un aperçu pour ouvrir la vi
 |---|---|---|
 | [![Démo de l'atelier de blocs](docs/media/clips/v0195-workshop-fr.gif)](docs/media/clips/v0195-workshop-fr.mp4) | [![Démo de la touche ON/OFF](docs/media/clips/v0195-onoff-fr.gif)](docs/media/clips/v0195-onoff-fr.mp4) | [![Démo des profils et pages](docs/media/clips/v0195-profiles-fr.gif)](docs/media/clips/v0195-profiles-fr.mp4) |
 | Ajout d'actions et désactivation d'un bloc. | Bascule d'état et d'icône. | Changement de page et de profil (profils de démonstration). |
+
+## Nouveautés 0.23.4
+
+Prise en charge d'un châssis dédié piloté par le modèle pour l'**AJAZZ AKP153E rev. 2 (0300:3010)** : 15 touches LCD 3×5 et écran latéral droit (trois zones 82×82 adressables sur BAT 16–18). Chaque zone latérale est sélectionnable et éditable directement depuis la vue de l'appareil (texte, taille, couleur de fond, image) avec aperçu en direct et persistance par page ; les écrans auxiliaires non adressables restent affichés comme zones non éditables clairement indiquées. Voir les [notes de version 0.23.4](docs/RELEASE-0.23.4.md).
 
 ## Nouveautés 0.23.3
 
@@ -491,6 +495,7 @@ Quand NovyDeck se lance avec Windows, il peut maintenant rester réduit près de
 |---|---|
 | Windows 10 et 11, 64 bits | Pris en charge ; installateur par utilisateur ou ZIP portable |
 | FIFINE AmpliGame D6 (15 touches) | Pris en charge et testé ; périphérique principal |
+| AJAZZ AKP153E rev. 2 (15 touches + écran latéral) | Pris en charge (expérimental ; châssis 3×5 + écran latéral droit dédié) |
 | Elgato Stream Deck | Testé |
 | Autres decks sur base Mirabox (Mirabox, AJAZZ / Stream Dock…) | Devrait fonctionner ; pas encore testé |
 | Plugins Stream Deck | Plugins non chiffrés pris en charge ; plugins Elgato chiffrés non pris en charge |

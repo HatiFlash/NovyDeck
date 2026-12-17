@@ -443,6 +443,7 @@ struct DeviceGrid {
     rows: usize,
     cols: usize,
     experimental: bool,
+    auxiliary: &'static [crate::devices::AuxiliaryDisplay],
 }
 /// A video import that is waiting for FFmpeg to be installed.
 #[derive(Clone)]
@@ -462,18 +463,22 @@ impl Default for DeviceGrid {
             rows: 3,
             cols: 5,
             experimental: false,
+            auxiliary: &[],
         }
     }
 }
 impl DeviceGrid {
     fn new(name: String, keys: u8, rows: u8, cols: u8, experimental: bool) -> Option<Self> {
         let (keys, rows, cols) = (keys as usize, rows as usize, cols as usize);
+        let auxiliary =
+            crate::devices::by_name(&name).map_or(&[][..], |model| model.auxiliary_displays());
         (keys > 0 && keys <= 32 && rows > 0 && cols > 0 && rows * cols == keys).then_some(Self {
             name,
             keys,
             rows,
             cols,
             experimental,
+            auxiliary,
         })
     }
     fn total_width(&self, width: f32) -> f32 {
@@ -501,6 +506,7 @@ pub struct App {
     repaint_after_abort: bool,
     path: PathBuf,
     selected: usize,
+    selected_auxiliary: Option<usize>,
     engine: Engine,
     device: Sender<Command>,
     events: Receiver<Event>,
@@ -550,6 +556,7 @@ pub struct App {
     hardware_report: Option<crate::hardware_report::Report>,
     show_hardware_test: bool,
     hardware_test: Option<crate::devices::test_assistant::Session>,
+    hardware_test_prior_enabled: bool,
     show_saved_variables: bool,
     show_about: bool,
     crop_session: Option<crate::ui_media_crop::CropSession>,
@@ -850,6 +857,30 @@ impl DragVisual {
         }
     }
 }
+
+fn paused_key_notice_due(enabled: bool, connected: bool, since_key: Option<Duration>) -> bool {
+    !enabled && connected && since_key.is_some_and(|age| age < Duration::from_secs(15))
+}
+
+#[cfg(test)]
+#[test]
+fn physical_press_in_pause_shows_reactivation_notice_only_while_recent_and_connected() {
+    assert!(paused_key_notice_due(false, true, Some(Duration::ZERO)));
+    assert!(paused_key_notice_due(
+        false,
+        true,
+        Some(Duration::from_secs(14))
+    ));
+    assert!(!paused_key_notice_due(
+        false,
+        true,
+        Some(Duration::from_secs(15))
+    ));
+    assert!(!paused_key_notice_due(true, true, Some(Duration::ZERO)));
+    assert!(!paused_key_notice_due(false, false, Some(Duration::ZERO)));
+    assert!(!paused_key_notice_due(false, true, None));
+}
+
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Runner {
         use raw_window_handle::HasWindowHandle;
@@ -982,6 +1013,7 @@ impl App {
             repaint_after_abort: false,
             path: path.clone(),
             selected: 0,
+            selected_auxiliary: None,
             engine,
             device,
             events,
@@ -1022,6 +1054,7 @@ impl App {
             hardware_report: None,
             show_hardware_test: false,
             hardware_test: None,
+            hardware_test_prior_enabled: false,
             show_saved_variables: false,
             show_about: false,
             crop_session: None,
@@ -3454,8 +3487,11 @@ impl App {
                         if message.starts_with("ÉCHEC")
                             || message.starts_with("Images numérotées : ÉCHEC")
                             || message.starts_with("Test arrêté")
+                            || (message.contains("100 %") && test.next == test.keys)
                         {
                             test.active = false;
+                            self.gate.enabled = self.hardware_test_prior_enabled;
+                            let _ = self.device.send(Command::TestStop);
                         }
                     }
                     self.log(trf(
@@ -3476,6 +3512,12 @@ impl App {
                         crate::model::extend_for_device(&mut self.config, grid.keys);
                         crate::model::extend_for_device(&mut self.applied, grid.keys);
                         self.selected = self.selected.min(grid.keys - 1);
+                        if self
+                            .selected_auxiliary
+                            .is_some_and(|idx| idx >= grid.auxiliary.len())
+                        {
+                            self.selected_auxiliary = None;
+                        }
                         if let Some(plugins) = &self.plugins {
                             plugins.device(crate::plugin_runtime::Device::from_grid(
                                 grid.name.clone(),
@@ -3589,6 +3631,7 @@ impl App {
                         // An audio notification may have arrived while an apply was
                         // pending. Correct its face after the HID generation completes.
                         self.refresh_audio_faces(None);
+                        self.push_auxiliary_images();
                         // Core Audio and process snapshots belong on an MTA worker, never
                         // on the STA UI thread. Discard replies from superseded applies.
                         let keys: Vec<_> = (0..self.device_keys().min(self.applied.keys().len()))
@@ -5019,8 +5062,28 @@ impl App {
                             ui.label(RichText::new(label).size(12.0).strong().color(color)).on_hover_text(detail);
                         }
                 });
+                self.paused_key_notice(ui);
             });
             });
+    }
+    fn paused_key_notice(&mut self, ui: &mut egui::Ui) {
+        if paused_key_notice_due(
+            self.gate.enabled,
+            self.gate.connected,
+            self.last_key.map(|(_, at)| at.elapsed()),
+        ) {
+            ui.ctx().request_repaint_after(Duration::from_secs(1));
+            ui.horizontal(|ui| {
+                ui.colored_label(
+                    theme::WARNING,
+                    tr("Touche reçue — touches en pause : aucune action exécutée."),
+                );
+                if ui.button(tr("Réactiver les touches")).clicked() {
+                    self.gate.enabled = true;
+                    self.gate.inspect = false;
+                }
+            });
+        }
     }
     fn header_standard(&mut self, ctx: &egui::Context) {
         let p = theme::palette(ctx);
@@ -5204,6 +5267,7 @@ impl App {
                         }
                     });
                 });
+                self.paused_key_notice(ui);
             });
     }
     fn save_preferences(&mut self) -> bool {
@@ -6140,7 +6204,209 @@ impl App {
                 });
         }
     }
+    fn push_auxiliary_image(&self, slot: usize) {
+        let Some(surface) = self
+            .device_model
+            .as_ref()
+            .and_then(|g| g.auxiliary.get(slot))
+        else {
+            return;
+        };
+        if surface.address.is_none() {
+            return;
+        }
+        let key = self.config.auxiliary_slot(slot).as_render_key();
+        if let Ok(font) = crate::key_render::font() {
+            if let Ok((jpeg, _)) =
+                crate::key_render::for_device(&key, self.config.image_size, &font)
+            {
+                let _ = self.device.send(Command::AuxiliaryImage(slot, jpeg));
+            }
+        }
+    }
+    fn push_auxiliary_images(&self) {
+        let count = self.device_model.as_ref().map_or(0, |g| g.auxiliary.len());
+        for slot in 0..count {
+            self.push_auxiliary_image(slot);
+        }
+    }
+    fn auxiliary_editor(
+        &mut self,
+        ctx: &egui::Context,
+        slot: usize,
+        surface: crate::devices::AuxiliaryDisplay,
+    ) {
+        let p = theme::palette(ctx);
+        let addressable = surface.address.is_some();
+        let current = self.config.auxiliary_slot(slot);
+        let render_key = current.as_render_key();
+        let preview = if addressable {
+            self.key_previews
+                .texture(ctx, 1000 + slot, &render_key, self.config.image_size, None)
+                .ok()
+        } else {
+            None
+        };
+        let mut changed = false;
+        let mut back_to_keys = false;
+        let mut clear_slot = false;
+        let mut pick_image = false;
+        let mut clear_image = false;
+        egui::TopBottomPanel::bottom("key_inspector")
+            .default_height(if ctx.screen_rect().height() < 700.0 {
+                (ctx.screen_rect().height() * 0.34).clamp(180.0, 240.0)
+            } else {
+                260.0
+            })
+            .height_range(120.0..=(ctx.screen_rect().height() * 0.5).max(140.0))
+            .resizable(true)
+            .frame(
+                egui::Frame::new()
+                    .fill(p.surface)
+                    .inner_margin(egui::Margin::symmetric(16, 12)),
+            )
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    let (mini, _) =
+                        ui.allocate_exact_size(Vec2::splat(28.0), egui::Sense::hover());
+                    ui.painter().rect_filled(mini, 6.0, p.raised);
+                    if let Some(texture) = &preview {
+                        theme::rounded_image(ui.painter(), texture.id(), mini.shrink(3.0), 4.0);
+                    }
+                    ui.label(
+                        RichText::new(trf(
+                            "Écran latéral {slot}",
+                            &[("slot", &format!("{:02}", slot + 1))],
+                        ))
+                        .font(theme::strong(15.0)),
+                    );
+                    let badge_text = if addressable {
+                        format!("{}×{} · {}", surface.width, surface.height, tr("Adressable"))
+                    } else {
+                        format!("{}×{} · {}", surface.width, surface.height, tr("Non éditable"))
+                    };
+                    theme::status_badge(
+                        ui,
+                        &badge_text,
+                        if addressable { GREEN } else { p.text_tertiary },
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.add(theme::ghost_button(tr("Retour aux touches"))).clicked() {
+                            back_to_keys = true;
+                        }
+                        if addressable
+                            && !current.is_empty()
+                            && ui.add(theme::danger_button(tr("Vider"))).clicked()
+                        {
+                            clear_slot = true;
+                        }
+                    });
+                });
+                ui.add_space(8.0);
+                if !addressable {
+                    ui.label(
+                        RichText::new(tr("Cette zone d'écran matériel n'est pas adressable par le protocole connu : elle reste affichée sur le châssis en lecture seule."))
+                            .color(p.muted),
+                    );
+                    return;
+                }
+                let entry = self.config.auxiliary_slot_mut(slot);
+                ui.horizontal(|ui| {
+                    ui.label(tr("Texte"));
+                    if ui
+                        .add(
+                            egui::TextEdit::singleline(&mut entry.label)
+                                .desired_width(240.0)
+                                .hint_text(tr("Titre ou étiquette…")),
+                        )
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                    ui.add_space(12.0);
+                    ui.label(tr("Taille"));
+                    if ui
+                        .add(egui::Slider::new(&mut entry.title_size, 10..=20).show_value(true))
+                        .changed()
+                    {
+                        changed = true;
+                    }
+                });
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.label(tr("Fond"));
+                    let mut bg = entry.background.unwrap_or([22, 26, 34]);
+                    if ui.color_edit_button_srgb(&mut bg).changed() {
+                        entry.background = Some(bg);
+                        changed = true;
+                    }
+                    if entry.background.is_some()
+                        && ui.add(theme::ghost_button(tr("Par défaut"))).clicked()
+                    {
+                        entry.background = None;
+                        changed = true;
+                    }
+                    ui.add_space(12.0);
+                    if ui.add(theme::ghost_button(tr("Choisir une image…"))).clicked() {
+                        pick_image = true;
+                    }
+                    if !entry.image.is_empty()
+                        && ui.add(theme::ghost_button(tr("Retirer l'image"))).clicked()
+                    {
+                        clear_image = true;
+                    }
+                });
+            });
+        if back_to_keys {
+            self.selected_auxiliary = None;
+        }
+        if clear_slot {
+            *self.config.auxiliary_slot_mut(slot) = crate::model::AuxiliarySlot::default();
+            changed = true;
+        }
+        if clear_image {
+            self.config.auxiliary_slot_mut(slot).image.clear();
+            changed = true;
+        }
+        if pick_image {
+            let active = self.config.active;
+            let page = self.config.page.clone();
+            let tx = self.dialog_tx.clone();
+            std::thread::spawn(move || {
+                let path = rfd::FileDialog::new()
+                    .add_filter(tr("Image"), &["png", "jpg", "jpeg"])
+                    .pick_file();
+                if let Some(path) = path {
+                    let _ = tx.send(Some(Box::new(move |app: &mut App| {
+                        if app.config.active == active && app.config.page == page {
+                            app.config.auxiliary_slot_mut(slot).image =
+                                path.to_string_lossy().into_owned();
+                            app.edited();
+                            app.push_auxiliary_image(slot);
+                        }
+                    }) as DialogEffect));
+                }
+            });
+        }
+        if changed {
+            self.edited();
+            self.push_auxiliary_image(slot);
+        }
+    }
     fn editor(&mut self, ctx: &egui::Context) {
+        if let Some(aux_idx) = self.selected_auxiliary {
+            if let Some(surface) = self
+                .device_model
+                .as_ref()
+                .and_then(|g| g.auxiliary.get(aux_idx))
+                .copied()
+            {
+                self.auxiliary_editor(ctx, aux_idx, surface);
+                return;
+            } else {
+                self.selected_auxiliary = None;
+            }
+        }
         let p = theme::palette(ctx);
         if self.config.keys().get(self.selected).is_none() {
             egui::TopBottomPanel::bottom("key_inspector")
@@ -6716,7 +6982,7 @@ impl App {
             }
             key = rendered;
         }
-        let selected = i == self.selected;
+        let selected = i == self.selected && self.selected_auxiliary.is_none();
         let flashing = self
             .last_key
             .is_some_and(|(idx, t)| idx == i && t.elapsed() < Duration::from_millis(350));
@@ -6884,6 +7150,7 @@ impl App {
         self.drop_targets.push((r.intersect(ui.clip_rect()), i));
         if response.clicked() {
             self.selected = i;
+            self.selected_auxiliary = None;
             self.retarget_gallery();
         }
         response.context_menu(|ui| {
@@ -7065,7 +7332,105 @@ impl App {
                 let page_index = self.config.profiles[self.config.active].pages.iter()
                     .position(|page| page.id == self.config.page).map_or(0, |index| index as i32 + 1);
                 let deck_slide = motion::begin_slide(ui, "deck_page_grid", page_index, self.animations());
-                if crate::deck_chassis::applies(grid.cols, grid.rows) {
+                if !grid.auxiliary.is_empty() {
+                    let available = ui.available_rect_before_wrap().intersect(ctx.screen_rect());
+                    if let Some(layout) = crate::deck_chassis::fit_auxiliary(
+                        available,
+                        grid.cols,
+                        grid.rows,
+                        grid.auxiliary,
+                    ) {
+                        ui.allocate_rect(
+                            egui::Rect::from_min_max(
+                                available.min,
+                                egui::pos2(available.max.x, layout.chassis.max.y),
+                            ),
+                            egui::Sense::hover(),
+                        );
+                        let width = layout.key_face_size.x;
+                        if self.flicker.as_ref().is_some_and(|session| session.active()) {
+                            self.diagnostic_key_width = width;
+                        }
+                        crate::deck_chassis::paint_auxiliary_chassis(
+                            ui.painter(),
+                            &layout,
+                            motion::deck_color(ctx, self.preferences.deck_color, self.animations()),
+                        );
+                        for (i, r) in layout.keys.iter().copied().enumerate().take(grid.keys) {
+                            let response = ui.interact(
+                                r,
+                                ui.id().with(("deck_key", i)),
+                                egui::Sense::click_and_drag(),
+                            );
+                            self.deck_key(ctx, ui, i, r, response, width, Some(layout.scale));
+                        }
+                        let enabled = self.animations();
+                        for slot in &layout.auxiliary {
+                            let response = ui.interact(
+                                slot.rect,
+                                ui.id().with(("deck_aux", slot.index)),
+                                egui::Sense::click(),
+                            );
+                            let hover = ctx.animate_bool_with_time(
+                                egui::Id::new(("deck_aux_hover", slot.index)),
+                                response.hovered(),
+                                if enabled { 0.12 } else { 0.0 },
+                            );
+                            let entry = self.config.auxiliary_slot(slot.index);
+                            let texture_id = if slot.addressable && !entry.is_empty() {
+                                let render_key = entry.as_render_key();
+                                self.key_previews
+                                    .texture(
+                                        ctx,
+                                        1000 + slot.index,
+                                        &render_key,
+                                        self.config.image_size,
+                                        None,
+                                    )
+                                    .ok()
+                                    .map(|t| t.id())
+                            } else {
+                                None
+                            };
+                            let empty_label = if slot.addressable {
+                                entry.is_empty().then_some(tr("Écran"))
+                            } else {
+                                Some(tr("Non éditable"))
+                            };
+                            crate::deck_chassis::paint_auxiliary_slot(
+                                ui.painter(),
+                                slot,
+                                layout.scale,
+                                self.selected_auxiliary == Some(slot.index),
+                                hover,
+                                texture_id,
+                                empty_label,
+                            );
+                            if response.clicked() {
+                                self.selected_auxiliary = Some(slot.index);
+                            }
+                            let tip = if slot.addressable {
+                                format!(
+                                    "{} S{} · {}×{}",
+                                    tr("Écran latéral"),
+                                    slot.index + 1,
+                                    slot.width,
+                                    slot.height
+                                )
+                            } else {
+                                format!(
+                                    "{} S{} · {}×{} · {}",
+                                    tr("Écran latéral"),
+                                    slot.index + 1,
+                                    slot.width,
+                                    slot.height,
+                                    tr("Non éditable")
+                                )
+                            };
+                            response.on_hover_text(tip);
+                        }
+                    }
+                } else if crate::deck_chassis::applies(grid.cols, grid.rows) {
                     // Châssis SVG (couche 1), faces dynamiques (couche 2), aperçus LCD (couche 3).
                     // Bornée à l'écran : à la première image, la zone disponible peut être démesurée.
                     let available = ui.available_rect_before_wrap().intersect(ctx.screen_rect());
@@ -7780,11 +8145,12 @@ impl App {
                 let p=theme::palette(ui.ctx());
                 ui.label(RichText::new(self.device_label()).strong());
                 theme::status_badge(ui, &self.status, if self.gate.connected { GREEN } else { theme::WARNING });
-                ui.label(tr("Ce test met les macros en pause et remplace temporairement les images. Ferme Elgato / Stream Dock / FIFINE Control Deck avant de commencer."));
+                ui.label(tr("Ce test met les touches en pause (elles le restent après le test) et remplace temporairement les images. Pour réactiver les touches, utilise la bascule en haut. Ferme Elgato / Stream Dock / FIFINE Control Deck avant de commencer."));
                 let active=self.hardware_test.as_ref().is_some_and(|t|t.active);
                 if ui.add_enabled(self.gate.connected && !active,theme::secondary_button(tr("Lancer le test"))).clicked() {
                     self.close_folder_overlay();
                     self.engine.stop();
+                    self.hardware_test_prior_enabled = self.gate.enabled;
                     self.gate.enabled=false;
                     self.cancel_app_holds();
                     self.long_press.clear();

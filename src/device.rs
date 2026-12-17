@@ -1,6 +1,8 @@
 use crate::devices::elgato;
 use crate::devices::report::{self, Report};
-use crate::devices::{self, Detection, DeviceModel, Family, ImageFormat, Protocol};
+use crate::devices::{
+    self, AuxiliaryDisplay, Detection, DeviceModel, DisplayAddress, Family, ImageFormat, Protocol,
+};
 use crate::key_render::for_device as render_key_or_default;
 #[cfg(test)]
 use crate::key_render::jpeg as render_key;
@@ -52,6 +54,8 @@ pub enum Command {
     UpdatePop(Config, u64),
     Brightness(u8),
     KeyImage(usize, Vec<u8>),
+    /// Side display row (not a mechanical key); JPEG source uses the key renderer orientation.
+    AuxiliaryImage(usize, Vec<u8>),
     BootBatch(u64, usize, Vec<(usize, Vec<u8>)>),
     PageCancel(u64),
     /// A planned pop was abandoned; allow queued static faces to repaint.
@@ -362,6 +366,7 @@ fn worker(
     let mut last_per_key = [Instant::now() - Duration::from_secs(1); 15];
     let mut cursor = 0usize;
     let mut key_images: [Option<Vec<u8>>; 32] = std::array::from_fn(|_| None);
+    let mut auxiliary_images: Vec<Option<Vec<u8>>> = Vec::new();
     let mut boot_batch: Option<(u64, usize, Vec<(usize, Vec<u8>)>)> = None;
     let mut page_batch: Option<(u64, usize, Vec<(usize, Vec<u8>)>)> = None;
     let mut page_generation = 0u64;
@@ -440,6 +445,9 @@ fn worker(
                 Ok(Command::TestStop) => {
                     if test_running {
                         test_running = false;
+                        if let Some(d) = &deck {
+                            d.transitions.set(0);
+                        }
                         test_brightness_at = None;
                         update = true;
                         initialize_for_pop = false;
@@ -479,6 +487,13 @@ fn worker(
                 Ok(Command::KeyImage(index, jpeg)) => {
                     if index < 32 && jpeg.len() <= 100_000 {
                         key_images[index] = Some(jpeg);
+                    }
+                }
+                Ok(Command::AuxiliaryImage(index, jpeg)) => {
+                    if jpeg.len() <= 100_000 {
+                        if let Some(slot) = auxiliary_images.get_mut(index) {
+                            *slot = Some(jpeg);
+                        }
                     }
                 }
                 Ok(Command::BootBatch(generation, frame, images)) => {
@@ -560,6 +575,7 @@ fn worker(
                     test_running = false;
                     deck = None;
                     key_images.fill(None);
+                    auxiliary_images.clear();
                     boot_batch = None;
                     let _ = tx.send(Event::Device(
                         false,
@@ -601,6 +617,7 @@ fn worker(
                         r.log(&format!("Ouverture {} OK ; version firmware non disponible via le protocole connu", d.driver.model().name));
                     }
                     let model = d.driver.model();
+                    auxiliary_images = vec![None; model.auxiliary_displays().len()];
                     let _ = tx.send(Event::DeviceModel {
                         name: model.name.to_owned(),
                         keys: model.keys,
@@ -646,6 +663,7 @@ fn worker(
                         // Old incremental frames belong to the previous HID image generation.
                         // The UI replays current faces on Event::Applied.
                         key_images.fill(None);
+                        auxiliary_images.fill(None);
                         let _ = tx.send(Event::Device(
                             true,
                             format!(
@@ -773,7 +791,12 @@ fn worker(
                         {
                             d.note(&format!("Test entrée brute : {}", report::hex(&data[..n])));
                         }
-                        for event in d.decode_input(&data[..n]) {
+                        for event in normal_input_events(
+                            d.driver.model(),
+                            &data[..n],
+                            &d.transitions,
+                            test_running,
+                        ) {
                             match event {
                                 InputEvent::Key(mut k, down)
                                     if k < d.driver.model().keys as usize
@@ -864,6 +887,19 @@ fn worker(
                     if let Some(index) = key_images.iter().position(Option::is_some) {
                         if let Some(jpeg) = key_images[index].take() {
                             if let Err(e) = d.set_key_image(index, &jpeg, frame_end()) {
+                                failed = Some(e.to_string());
+                            }
+                        }
+                    }
+                }
+                if failed.is_none() && pop_init_at.is_none() {
+                    if let Some((index, slot)) = auxiliary_images
+                        .iter_mut()
+                        .enumerate()
+                        .find(|(_, image)| image.is_some())
+                    {
+                        if let Some(jpeg) = slot.take() {
+                            if let Err(e) = d.set_auxiliary_image(index, &jpeg) {
                                 failed = Some(e.to_string());
                             }
                         }
@@ -1303,6 +1339,73 @@ mod akp153_contract_tests {
             .all(|part| part.len() <= 1024));
     }
 }
+#[cfg(test)]
+mod auxiliary_display_tests {
+    use super::*;
+
+    #[test]
+    fn rev2_side_has_three_touch_surfaces_with_distinct_bat_addresses() {
+        let model = devices::MODELS
+            .iter()
+            .find(|m| m.id == "akp153e_rev2")
+            .unwrap();
+        assert_eq!((model.rows, model.cols, model.keys), (3, 5, 15));
+        for (row, surface) in model.auxiliary_displays().iter().enumerate() {
+            assert_eq!(surface.side, devices::DisplaySide::Right);
+            assert_eq!(surface.row as usize, row);
+            assert_eq!((surface.width, surface.height), (82, 82));
+            assert_eq!(surface.touch_tag, Some(16 + row as u8));
+            assert_eq!(
+                surface.address,
+                Some(DisplayAddress::MiraboxBat(16 + row as u8))
+            );
+            assert_eq!(surface.format, ImageFormat::Jpeg);
+            assert_eq!(surface.rotation, 90);
+            assert!(surface.mirror_x && surface.mirror_y);
+            assert_eq!(
+                auxiliary_bat_tail(surface, 0x1234).unwrap(),
+                [b'B', b'A', b'T', 0, 0, 0x12, 0x34, 16 + row as u8]
+            );
+        }
+        assert_eq!(model.auxiliary_displays().len(), 3);
+        assert!(devices::MODELS
+            .iter()
+            .filter(|m| m.id != "akp153e_rev2")
+            .all(|m| m.auxiliary_displays().is_empty()));
+        let no_address = AuxiliaryDisplay {
+            address: None,
+            ..model.auxiliary_displays()[0]
+        };
+        assert!(auxiliary_bat_tail(&no_address, 100).is_err());
+        assert!(auxiliary_bat_tail(&model.auxiliary_displays()[0], 65536).is_err());
+    }
+
+    #[test]
+    fn side_jpeg_is_82_square_and_d6_bytes_remain_untouched() {
+        let model = devices::MODELS
+            .iter()
+            .find(|m| m.id == "akp153e_rev2")
+            .unwrap();
+        let d6 = devices::MODELS
+            .iter()
+            .find(|m| m.id == "fifine_d6")
+            .unwrap();
+        let mut jpeg = Vec::new();
+        let source = image::RgbImage::from_pixel(126, 126, image::Rgb([17, 29, 41]));
+        image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+            .encode(&source, 126, 126, image::ExtendedColorType::Rgb8)
+            .unwrap();
+        let output = auxiliary_image(&jpeg, &model.auxiliary_displays()[0]).unwrap();
+        assert_eq!(
+            image::load_from_memory(&output)
+                .unwrap()
+                .to_rgb8()
+                .dimensions(),
+            (82, 82)
+        );
+        assert_eq!(canonical_image(&jpeg, d6).unwrap(), jpeg);
+    }
+}
 fn akp153e_rev2_key(index: usize) -> Result<u8> {
     // OpenDeck's 3x6 layout reserves every sixth slot for a touch point.
     // NovyDeck exposes only the 3x5 physical keys (row-major).
@@ -1340,35 +1443,73 @@ fn bat_tail(model: &DeviceModel, index: usize, len: usize) -> Result<[u8; 8]> {
         mirabox_key(model, index)?,
     ])
 }
+fn auxiliary_bat_tail(surface: &AuxiliaryDisplay, len: usize) -> Result<[u8; 8]> {
+    anyhow::ensure!(len <= 65535, "Image auxiliaire trop lourde");
+    let Some(DisplayAddress::MiraboxBat(tag)) = surface.address else {
+        anyhow::bail!("Écran auxiliaire sans adresse BAT vérifiée");
+    };
+    anyhow::ensure!(tag != 0, "Adresse BAT nulle");
+    Ok([b'B', b'A', b'T', 0, 0, (len >> 8) as u8, len as u8, tag])
+}
 fn canonical_image(jpeg: &[u8], model: &DeviceModel) -> Result<Vec<u8>> {
     if model.id == "fifine_d6" {
         return Ok(jpeg.to_vec());
     }
+    transform_image(
+        jpeg,
+        model.image_w,
+        model.image_h,
+        model.image_format,
+        model.rotation,
+        model.mirror_x,
+        model.mirror_y,
+    )
+}
+fn auxiliary_image(jpeg: &[u8], surface: &AuxiliaryDisplay) -> Result<Vec<u8>> {
+    transform_image(
+        jpeg,
+        surface.width,
+        surface.height,
+        surface.format,
+        surface.rotation,
+        surface.mirror_x,
+        surface.mirror_y,
+    )
+}
+fn transform_image(
+    jpeg: &[u8],
+    width: u16,
+    height: u16,
+    format: ImageFormat,
+    rotation: u16,
+    mirror_x: bool,
+    mirror_y: bool,
+) -> Result<Vec<u8>> {
     // key_render produces D6-oriented pixels (180 degrees). Undo that transform,
     // then apply the catalogue orientation; no re-encoding on the D6 path.
     let source = image::load_from_memory(jpeg)?.to_rgb8();
     let source = image::imageops::rotate180(&source);
     let mut out = image::imageops::resize(
         &source,
-        model.image_w.into(),
-        model.image_h.into(),
+        width.into(),
+        height.into(),
         image::imageops::FilterType::Lanczos3,
     );
-    out = match model.rotation {
+    out = match rotation {
         0 => out,
         90 => image::imageops::rotate90(&out),
         180 => image::imageops::rotate180(&out),
         270 => image::imageops::rotate270(&out),
         _ => anyhow::bail!("Rotation non prise en charge"),
     };
-    if model.mirror_x {
+    if mirror_x {
         out = image::imageops::flip_horizontal(&out);
     }
-    if model.mirror_y {
+    if mirror_y {
         out = image::imageops::flip_vertical(&out);
     }
     let mut bytes = Vec::new();
-    match model.image_format {
+    match format {
         ImageFormat::Jpeg => image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 88)
             .encode(
                 &out,
@@ -1385,6 +1526,66 @@ fn canonical_image(jpeg: &[u8], model: &DeviceModel) -> Result<Vec<u8>> {
     }
     Ok(bytes)
 }
+#[cfg(test)]
+mod rev2_live_input_tests {
+    use super::*;
+
+    #[test]
+    fn captured_v3_reports_reach_normal_press_release_path_for_all_keys() {
+        let model = devices::MODELS
+            .iter()
+            .find(|m| m.id == "akp153e_rev2")
+            .unwrap();
+        let transitions = Cell::new(0);
+        let tags = [
+            0x0d, 0x0a, 0x07, 0x04, 0x01, 0x0e, 0x0b, 0x08, 0x05, 0x02, 0x0f, 0x0c, 0x09, 0x06,
+            0x03,
+        ];
+        for (index, tag) in tags.into_iter().enumerate() {
+            let mut report = [0u8; 1024];
+            report[..11].copy_from_slice(&[0x41, 0x43, 0x4b, 0, 0, 0x4f, 0x4b, 0, 0, tag, 1]);
+            for _ in 0..2 {
+                assert_eq!(
+                    normal_input_events(model, &report, &transitions, false),
+                    vec![InputEvent::Key(index, true), InputEvent::Key(index, false)]
+                );
+            }
+        }
+        assert_eq!(transitions.get(), 0);
+        let mut ack = [0u8; 1024];
+        ack[..7].copy_from_slice(b"ACK\0\0OK");
+        assert!(normal_input_events(model, &ack, &transitions, false).is_empty());
+        assert_eq!(
+            normal_input_events(model, &ack, &transitions, true),
+            Vec::new()
+        );
+        assert_eq!(
+            normal_input_events(model, &ack, &transitions, false),
+            Vec::new()
+        );
+    }
+}
+
+// The rev.2 has been observed sending press reports without matching release
+// reports. The UI needs both edges (and a cleared latch for the next tap).
+// The hardware-test assistant deliberately retains the raw press-only decode.
+fn normal_input_events(
+    model: &DeviceModel,
+    data: &[u8],
+    transitions: &Cell<u64>,
+    testing: bool,
+) -> Vec<InputEvent> {
+    let mut events = decode_model_input(model, data, transitions);
+    if model.id == "akp153e_rev2" && !testing {
+        if let [InputEvent::Key(index, true)] = events.as_slice() {
+            let index = *index;
+            transitions.set(transitions.get() & !(1u64 << index));
+            events.push(InputEvent::Key(index, false));
+        }
+    }
+    events
+}
+
 fn decode_model_input(
     model: &DeviceModel,
     data: &[u8],
@@ -1486,7 +1687,9 @@ impl Deck {
             self.report(chunk)?;
         }
         self.await_ack()?;
-        if matches!(end, FrameEnd::UlendStp) {
+        // The D6 diagnostic override must never send ULEND to unrelated decks,
+        // especially the rev. 2 v3 interface which requires STP alone.
+        if self.driver.model().id == "fifine_d6" && matches!(end, FrameEnd::UlendStp) {
             self.command(b"ULEND")?;
         }
         let result = self.command(b"STP");
@@ -1501,6 +1704,21 @@ impl Deck {
     }
     fn set_key_image(&self, idx: usize, image: &[u8], end: FrameEnd) -> Result<()> {
         self.send_frame(idx, image, end)
+    }
+    fn set_auxiliary_image(&self, slot: usize, image: &[u8]) -> Result<()> {
+        let surface = self
+            .driver
+            .model()
+            .auxiliary_displays()
+            .get(slot)
+            .context("Écran auxiliaire absent de ce modèle")?;
+        let data = auxiliary_image(image, surface)?;
+        self.command(&auxiliary_bat_tail(surface, data.len())?)?;
+        for chunk in data.chunks(self.packet) {
+            self.report(chunk)?;
+        }
+        self.await_ack()?;
+        self.command(b"STP")
     }
     fn set_brightness(&self, value: u8) -> Result<()> {
         if self.driver.model().family == Family::Elgato {

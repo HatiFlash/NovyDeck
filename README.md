@@ -6,7 +6,7 @@ English · [Français](README.fr.md)
   <p>Open-source Windows software for stream decks: keys, macros, media and plugins, without the official software. Tested on the FIFINE AmpliGame D6 and the Elgato Stream Deck.</p>
   <p><a href="https://hatiflash.github.io/NovyDeck/">Explore the NovyDeck website</a></p>
   <p>
-    <img src="https://img.shields.io/badge/Release-v0.23.3-3478F6.svg" alt="Release v0.23.3">
+    <img src="https://img.shields.io/badge/Release-v0.23.4-3478F6.svg" alt="Release v0.23.4">
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-22C58B.svg" alt="MIT license"></a>
     <img src="https://img.shields.io/badge/Windows-10%20%2F%2011-555.svg" alt="Windows 10/11">
   </p>
@@ -30,6 +30,10 @@ Short captures of the v0.19.5 interface (French UI; click any preview to open th
 |---|---|---|
 | [![Block workshop demo clip (French UI)](docs/media/clips/v0195-workshop-fr.gif)](docs/media/clips/v0195-workshop-fr.mp4) | [![ON/OFF key demo clip (French UI)](docs/media/clips/v0195-onoff-fr.gif)](docs/media/clips/v0195-onoff-fr.mp4) | [![Profiles and pages demo clip (French UI)](docs/media/clips/v0195-profiles-fr.gif)](docs/media/clips/v0195-profiles-fr.mp4) |
 | Adding actions and disabling a block. | Toggling state and icon. | Switching pages and profiles (demo profiles). |
+
+## What's new in 0.23.4
+
+Added dedicated, model-driven device chassis support for the **AJAZZ AKP153E rev. 2 (0300:3010)**: 15 mechanical LCD keys (3×5) plus its right-hand vertical side display (three 82×82 addressable zones mapped to BAT 16–18). Each side zone can be selected and edited directly on the device view (text, size, background colour, image) with live preview and per-page persistence, while non-addressable auxiliary displays are shown as clearly marked read-only hardware zones. See the [0.23.4 release notes](docs/RELEASE-0.23.4.md).
 
 ## What's new in 0.23.3
 
@@ -491,6 +495,7 @@ When NovyDeck starts with Windows, it can now stay minimized near the clock with
 |---|---|
 | Windows 10 and 11, 64-bit | Supported; per-user installer or portable ZIP |
 | FIFINE AmpliGame D6 (15 keys) | Supported and tested; primary device |
+| AJAZZ AKP153E rev. 2 (15 keys + side display) | Supported (experimental; dedicated 3×5 + right side display chassis) |
 | Elgato Stream Deck | Tested |
 | Other Mirabox-based decks (Mirabox, AJAZZ / Stream Dock…) | Expected to work; not tested yet |
 | Stream Deck plugins | Unencrypted plugins supported; encrypted Elgato plugins not supported |
