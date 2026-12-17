@@ -54,6 +54,7 @@ pub const MODELS: &[DeviceModel] = &[
     DeviceModel { id: "akp153", name: "AJAZZ AKP153 / Mirabox HSV293S / 293V3", family: Family::Mirabox, vid: 0x5548, pid: 0x6674, rows: 3, cols: 5, keys: 15, image_w: 85, image_h: 85, image_format: ImageFormat::Jpeg, rotation: 90, mirror_x: true, mirror_y: true, packet_len: 512, protocol: Protocol::MiraboxV1, encoders: 0, verified: false, notes: "Trois marques pour le meme VID:PID ; modele experimental." },
     DeviceModel { id: "akp153e", name: "AJAZZ AKP153E", family: Family::Mirabox, vid: 0x0300, pid: 0x1010, rows: 3, cols: 5, keys: 15, image_w: 85, image_h: 85, image_format: ImageFormat::Jpeg, rotation: 90, mirror_x: true, mirror_y: true, packet_len: 512, protocol: Protocol::MiraboxV1, encoders: 0, verified: false, notes: "" },
     DeviceModel { id: "akp153r", name: "AJAZZ AKP153R", family: Family::Mirabox, vid: 0x0300, pid: 0x1020, rows: 3, cols: 5, keys: 15, image_w: 85, image_h: 85, image_format: ImageFormat::Jpeg, rotation: 90, mirror_x: true, mirror_y: true, packet_len: 512, protocol: Protocol::MiraboxV1, encoders: 0, verified: false, notes: "" },
+    DeviceModel { id: "akp153e_rev2", name: "AJAZZ AKP153E rev. 2 (0300:3010)", family: Family::Mirabox, vid: 0x0300, pid: 0x3010, rows: 3, cols: 5, keys: 15, image_w: 95, image_h: 95, image_format: ImageFormat::Jpeg, rotation: 90, mirror_x: true, mirror_y: true, packet_len: 1024, protocol: Protocol::MiraboxV3, encoders: 0, verified: false, notes: "OpenDeck: protocole 3 ; format image 95x95 ou 82x82 selon touche. Grille 3x5 fournie par NovyDeck (OpenDeck expose 3x6)." },
     DeviceModel { id: "akp03", name: "AJAZZ AKP03", family: Family::Mirabox, vid: 0x0300, pid: 0x1001, rows: 2, cols: 3, keys: 6, image_w: 60, image_h: 60, image_format: ImageFormat::Jpeg, rotation: 0, mirror_x: false, mirror_y: false, packet_len: 1024, protocol: Protocol::MiraboxV2, encoders: 3, verified: false, notes: "Identifiant attribue a AKP153 dans un ancien registre contradictoire ; verifier sur materiel." },
     DeviceModel { id: "akp03e", name: "AJAZZ AKP03E", family: Family::Mirabox, vid: 0x0300, pid: 0x3002, rows: 2, cols: 3, keys: 6, image_w: 60, image_h: 60, image_format: ImageFormat::Jpeg, rotation: 0, mirror_x: false, mirror_y: false, packet_len: 1024, protocol: Protocol::MiraboxV3, encoders: 3, verified: false, notes: "" },
     DeviceModel { id: "akp03r", name: "AJAZZ AKP03R", family: Family::Mirabox, vid: 0x0300, pid: 0x1003, rows: 2, cols: 3, keys: 6, image_w: 60, image_h: 60, image_format: ImageFormat::Jpeg, rotation: 0, mirror_x: false, mirror_y: false, packet_len: 1024, protocol: Protocol::MiraboxV2, encoders: 3, verified: false, notes: "" },
@@ -118,9 +119,13 @@ pub fn detect(devices: &[HidInfo]) -> Vec<Detection> {
                 .iter()
                 .find(|m| (m.vid, m.pid) == (info.vid, info.pid))
             {
-                let right_interface = match model.family {
-                    Family::Mirabox => info.usage_page >= 0xff00,
-                    Family::Elgato => info.interface == 0,
+                let right_interface = if model.id == "akp153e_rev2" {
+                    info.interface == 0 && info.usage_page == 0xffa0 && info.usage == 1
+                } else {
+                    match model.family {
+                        Family::Mirabox => info.usage_page >= 0xff00,
+                        Family::Elgato => info.interface == 0,
+                    }
                 };
                 if right_interface {
                     return Some(Detection::Matched {
@@ -212,6 +217,37 @@ mod tests {
         ));
         assert!(
             matches!(detect(&[info(0x0300, 0x1001, 0xff00, 0)])[0], Detection::Matched { model, .. } if model.id == "akp03")
+        );
+    }
+    #[test]
+    fn akp153e_rev2_vendor_interface_only() {
+        let vendor = info(0x0300, 0x3010, 0xffa0, 0);
+        let mut keyboard = info(0x0300, 0x3010, 1, 1);
+        keyboard.usage = 6;
+        let results = detect(&[vendor, keyboard]);
+        assert!(
+            matches!(results[0], Detection::Matched { model, .. } if model.id == "akp153e_rev2")
+        );
+        assert!(matches!(results[1], Detection::UnknownCandidate { .. }));
+        for (page, interface, usage) in [(0xffa0, 1, 1), (0xff00, 0, 1), (0xffa0, 0, 6)] {
+            let mut other = info(0x0300, 0x3010, page, interface);
+            other.usage = usage;
+            assert!(matches!(
+                detect(&[other])[0],
+                Detection::UnknownCandidate { .. }
+            ));
+        }
+        let model = MODELS.iter().find(|m| m.id == "akp153e_rev2").unwrap();
+        assert_eq!((model.rows, model.cols, model.keys), (3, 5, 15));
+        assert_eq!(
+            (
+                model.image_format,
+                model.image_w,
+                model.image_h,
+                model.packet_len,
+                model.protocol
+            ),
+            (ImageFormat::Jpeg, 95, 95, 1024, Protocol::MiraboxV3)
         );
     }
 }
