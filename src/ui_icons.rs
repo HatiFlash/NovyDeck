@@ -372,7 +372,7 @@ impl App {
                         .map(|i| (crate::assets::Icon { pack: i.lot.clone(), name: i.name.clone(), path: i.path.clone() }, i.preview.clone())).collect()
                 } else {
                     self.available_icons.iter().filter(|i| (self.icon_pack.is_empty() || self.icon_pack == i.pack)
-                        && format!("{} {}", i.pack, i.name).to_lowercase().contains(&query))
+                        && crate::assets::builtin_pack::matches_icon(i, &query))
                         .map(|i| (i.clone(), i.path.clone())).collect()
                 };
                 let columns=((ui.available_width()/92.0)as usize).max(1);let rows=items.len().div_ceil(columns);

@@ -4326,11 +4326,7 @@ impl App {
                 let icons = self
                     .available_icons
                     .iter()
-                    .filter(|i| {
-                        format!("{} {}", i.name, i.pack)
-                            .to_lowercase()
-                            .contains(&query)
-                    })
+                    .filter(|i| crate::assets::builtin_pack::matches_icon(i, &query))
                     .take(limit as usize)
                     .map(|i| json!({"name":i.name,"pack":i.pack,"path":i.path}))
                     .collect::<Vec<_>>();
