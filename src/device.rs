@@ -1155,6 +1155,93 @@ enum InputEvent {
 }
 
 // Pure transformations and packet construction: no HID handle and no hardware in tests.
+#[cfg(test)]
+mod akp153_contract_tests {
+    use super::*;
+
+    #[test]
+    fn akp153_variants_detect_on_vendor_interface_only() {
+        for (vid, pid, id) in [
+            (0x5548, 0x6674, "akp153"),
+            (0x0300, 0x1010, "akp153e"),
+            (0x0300, 0x1020, "akp153r"),
+        ] {
+            let info = |page| devices::HidInfo {
+                vid,
+                pid,
+                usage_page: page,
+                usage: 1,
+                interface: 0,
+                product: None,
+                manufacturer: None,
+                path: "test".into(),
+            };
+            assert!(
+                matches!(&devices::detect(&[info(0xff00)])[0], Detection::Matched { model, .. } if model.id == id)
+            );
+            assert!(matches!(
+                &devices::detect(&[info(1)])[0],
+                Detection::UnknownCandidate { .. }
+            ));
+        }
+    }
+
+    #[test]
+    fn akp153_geometry_key_mapping_and_bat_format() {
+        for model in devices::MODELS
+            .iter()
+            .filter(|m| matches!(m.id, "akp153" | "akp153e" | "akp153r"))
+        {
+            assert_eq!((model.rows, model.cols, model.keys), (3, 5, 15));
+            assert_eq!((model.image_w, model.image_h, model.rotation), (85, 85, 90));
+            assert_eq!(model.image_format, ImageFormat::Jpeg);
+            assert_eq!(model.protocol, Protocol::MiraboxV1);
+            for i in 0..15 {
+                assert_eq!(mirabox_key(model, i).unwrap(), (i + 1) as u8);
+            }
+            assert!(mirabox_key(model, 15).is_err());
+            assert_eq!(
+                bat_tail(model, 0, 0x1234).unwrap(),
+                [b'B', b'A', b'T', 0, 0, 0x12, 0x34, 1]
+            );
+            let edges = Cell::new(0);
+            let mut input = b"ACK\0\0OK\0\0".to_vec();
+            input.extend_from_slice(&[15, 1]);
+            assert_eq!(
+                decode_model_input(model, &input, &edges),
+                vec![InputEvent::Key(14, true)]
+            );
+            assert_eq!(
+                decode_model_input(model, &input, &edges),
+                vec![InputEvent::Key(14, false)]
+            );
+        }
+    }
+
+    #[test]
+    fn akp153_image_is_resized_to_jpeg_without_touching_d6() {
+        let source = image::RgbImage::from_pixel(126, 126, image::Rgb([17, 29, 41]));
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+            .encode(&source, 126, 126, image::ExtendedColorType::Rgb8)
+            .unwrap();
+        let akp = devices::MODELS.iter().find(|m| m.id == "akp153").unwrap();
+        let result = canonical_image(&jpeg, akp).unwrap();
+        assert_eq!(&result[..2], &[0xff, 0xd8]);
+        assert_eq!(
+            image::load_from_memory(&result)
+                .unwrap()
+                .to_rgb8()
+                .dimensions(),
+            (85, 85)
+        );
+        let d6 = devices::MODELS
+            .iter()
+            .find(|m| m.id == "fifine_d6")
+            .unwrap();
+        assert_eq!(canonical_image(&jpeg, d6).unwrap(), jpeg);
+    }
+}
 fn mirabox_key(model: &DeviceModel, index: usize) -> Result<u8> {
     anyhow::ensure!(
         index < model.keys as usize && index < 15,

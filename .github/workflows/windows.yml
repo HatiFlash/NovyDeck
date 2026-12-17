@@ -37,6 +37,8 @@ jobs:
           path: |
             target/release/novydeck.exe
             target/release/novydeck-mcp.exe
+            target/release/novydeck-diag.exe
+            tools/diag-akp153.ps1
             LICENSE
             THIRD-PARTY-NOTICES.txt
             README.md
