@@ -1242,9 +1242,12 @@ mod rev2_legacy_profile_tests {
         let mut config: Config = serde_json::from_value(old).unwrap();
         assert!(config.auxiliary().is_empty());
         assert_eq!(config.keys().len(), 15);
-        let original = config.keys().clone();
+        let original = serde_json::to_value(config.keys()).unwrap();
         extend_for_device(&mut config, 18);
-        assert_eq!(&config.keys()[..15], original.as_slice());
+        assert_eq!(
+            serde_json::to_value(&config.keys()[..15]).unwrap(),
+            original
+        );
         assert_eq!(config.keys().len(), 18);
     }
 }
