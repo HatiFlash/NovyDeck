@@ -6838,12 +6838,10 @@ impl App {
             return;
         }
         let key = self.config.auxiliary_slot(slot).as_render_key();
-        if let Ok(font) = crate::key_render::font() {
-            if let Ok((jpeg, _)) =
-                crate::key_render::for_device(&key, self.config.image_size, &font)
-            {
-                let _ = self.device.send(Command::AuxiliaryImage(slot, jpeg));
-            }
+        if let Ok((jpeg, _)) = crate::key_render::font()
+            .and_then(|font| crate::key_render::for_device(&key, self.config.image_size, &font))
+        {
+            let _ = self.device.send(Command::AuxiliaryImage(slot, jpeg));
         }
     }
     fn push_auxiliary_images(&self) {
