@@ -352,6 +352,7 @@ fn step_badge(steps: &[crate::model::Step]) -> Option<char> {
 fn key_step_badge(key: &crate::model::Key) -> Option<char> {
     key.switch_direction_up
         .filter(|_| crate::model::single_key_direction(key).is_some())
+        .or_else(|| crate::model::ha_brightness_direction(key))
         .map(|up| if up { '+' } else { '−' })
         .or_else(|| step_badge(&key.steps))
 }
@@ -894,26 +895,51 @@ fn jpeg_with_overlay_frame(
     let app_gauge = crate::key_icons::progressive_app_face(k);
     let background = if k.background { k.color } else { [0, 0, 0] };
     let mut image = RgbImage::from_pixel(size, size, Rgb(background));
+    let brightness_bulb = if frame.is_none() && k.image.is_empty() && k.display_kind.is_none() {
+        k.runtime_brightness
+    } else {
+        None
+    };
     // The catalog is only an automatic default, never a persisted user image.
-    let default_image = crate::key_icons::animated_default(k)
-        .and_then(|icon| icon.path(icon.rest(k.runtime_animated_on)))
-        .or_else(|| {
-            if !app_gauge || !k.image.is_empty() {
-                return None;
-            }
-            let root = crate::assets::animated::installed_root().ok()?;
-            let icon = match k.audio_icon.as_ref().map(|icon| icon.variant.as_str()) {
-                Some("app-generic-bar") => "app-generic-bar",
-                _ => "app-generic-ring",
-            };
-            crate::assets::animated::volume_face_state(&root, icon, None, 50.0, None, true)
-                .map(|(rest, _)| rest)
-        });
+    let default_image = if brightness_bulb.is_some() {
+        None
+    } else {
+        crate::key_icons::animated_default(k)
+            .and_then(|icon| icon.path(icon.rest(k.runtime_animated_on)))
+            .or_else(|| {
+                if !app_gauge || !k.image.is_empty() {
+                    return None;
+                }
+                let root = crate::assets::animated::installed_root().ok()?;
+                let icon = match k.audio_icon.as_ref().map(|icon| icon.variant.as_str()) {
+                    Some("app-generic-bar") => "app-generic-bar",
+                    _ => "app-generic-ring",
+                };
+                crate::assets::animated::volume_face_state(&root, icon, None, 50.0, None, true)
+                    .map(|(rest, _)| rest)
+            })
+    };
     let source_path = default_image
         .as_ref()
         .and_then(|path| path.to_str())
         .unwrap_or(&k.image);
-    if !source_path.is_empty() {
+    if let Some(level) = brightness_bulb {
+        let bulb = draw_brightness_bulb_face(level, size);
+        if k.icon_scale == 100 {
+            image = bulb;
+        } else {
+            let side =
+                ((size as f32 * k.icon_scale.clamp(20, 200) as f32 / 100.0).round() as u32).max(1);
+            let resized =
+                image::imageops::resize(&bulb, side, side, image::imageops::FilterType::Lanczos3);
+            image::imageops::overlay(
+                &mut image,
+                &resized,
+                (size as i64 - side as i64) / 2,
+                (size as i64 - side as i64) / 2,
+            );
+        }
+    } else if !source_path.is_empty() {
         if frame.is_none() {
             anyhow::ensure!(
                 std::fs::metadata(source_path)?.len()
@@ -957,7 +983,8 @@ fn jpeg_with_overlay_frame(
             }
         }
     }
-    let has_icon = source_path.is_empty() && !k.steps.is_empty() && !app_gauge;
+    let has_artwork = !source_path.is_empty() || brightness_bulb.is_some();
+    let has_icon = !has_artwork && !k.steps.is_empty() && !app_gauge;
     if has_icon {
         if let Some(ico) = crate::key_icons::for_key(k) {
             // Icône par défaut IconPark (aucun visuel choisi) ; pastille seulement sur fond noir.
@@ -1020,12 +1047,12 @@ fn jpeg_with_overlay_frame(
         let height = scaled.height();
         let y0 = if has_icon {
             size as f32 * 0.59
-        } else if source_path.is_empty() {
+        } else if !has_artwork {
             (size as f32 - height * lines.len() as f32) / 2.0
         } else {
             size as f32 - height * lines.len() as f32 - 4.0
         };
-        if !source_path.is_empty() && k.label_overlay {
+        if has_artwork && k.label_overlay {
             // Dégradé sous le titre, si demandé.
             let ramp = (height * 0.8).max(4.0);
             let start = (y0 - ramp).max(0.0);
@@ -1210,6 +1237,264 @@ fn jpeg_with_overlay_frame(
         image::ExtendedColorType::Rgb8,
     )?;
     Ok(bytes)
+}
+
+fn brightness_bulb_assets() -> (&'static RgbImage, &'static RgbImage) {
+    static ASSETS: std::sync::OnceLock<(RgbImage, RgbImage)> = std::sync::OnceLock::new();
+    let (off, on) = ASSETS.get_or_init(|| {
+        let off = image::load_from_memory(include_bytes!(
+            "../res/animated-icons/lights/ampoule/rest-eteinte.png"
+        ))
+        .expect("embedded rest-eteinte.png must decode")
+        .to_rgb8();
+        let on = image::load_from_memory(include_bytes!(
+            "../res/animated-icons/lights/ampoule/rest-chaud-100.png"
+        ))
+        .expect("embedded rest-chaud-100.png must decode")
+        .to_rgb8();
+        (off, on)
+    });
+    (off, on)
+}
+
+const BRIGHTNESS_BULB_CACHE_CAPACITY: usize = 4;
+type BrightnessBulbCache = std::collections::HashMap<u32, std::sync::Arc<(RgbImage, RgbImage)>>;
+
+fn brightness_bulb_cache() -> &'static std::sync::Mutex<BrightnessBulbCache> {
+    static CACHE: OnceLock<std::sync::Mutex<BrightnessBulbCache>> = OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+fn brightness_bulb_assets_for_size(size: u32) -> std::sync::Arc<(RgbImage, RgbImage)> {
+    let mut guard = brightness_bulb_cache()
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    if let Some(entry) = guard.get(&size) {
+        return std::sync::Arc::clone(entry);
+    }
+    let (off_src, on_src) = brightness_bulb_assets();
+    let off = if off_src.width() == size && off_src.height() == size {
+        off_src.clone()
+    } else {
+        image::imageops::resize(off_src, size, size, image::imageops::FilterType::Lanczos3)
+    };
+    let on = if on_src.width() == size && on_src.height() == size {
+        on_src.clone()
+    } else {
+        image::imageops::resize(on_src, size, size, image::imageops::FilterType::Lanczos3)
+    };
+    let entry = std::sync::Arc::new((off, on));
+    if guard.len() >= BRIGHTNESS_BULB_CACHE_CAPACITY {
+        // Bounded even if callers request arbitrary sizes; keep the usual deck sizes
+        // (85 and 126 px) ahead of incidental sizes when choosing a victim.
+        if let Some(victim) = guard
+            .keys()
+            .copied()
+            .filter(|&key| key != 85 && key != 126)
+            .min()
+            .or_else(|| guard.keys().copied().min())
+        {
+            guard.remove(&victim);
+        }
+    }
+    guard.insert(size, std::sync::Arc::clone(&entry));
+    entry
+}
+
+/// Procedural bulb face driven by exact brightness (0..=100):
+/// central bulb interpolated between `rest-eteinte.png` and `rest-chaud-100.png`,
+/// surrounded by a 0..360 deg clockwise amber progress ring starting at top.
+pub(crate) fn draw_brightness_bulb_face(level: u8, size: u32) -> RgbImage {
+    let clamped = level.min(100);
+    let t = clamped as f32 / 100.0;
+    let assets = brightness_bulb_assets_for_size(size);
+    let (off, on) = (&assets.0, &assets.1);
+
+    let s = size as f32;
+    let center = s * 0.5;
+    let bulb_radius = s * 0.31;
+    let ring_radius = s * 0.405;
+    let ring_half_thickness = (s * 0.068).max(4.0) * 0.5;
+    let track = [38u8, 42, 48];
+    let amber = [255u8, 190, 92];
+
+    let mut img = RgbImage::from_pixel(size, size, Rgb([0, 0, 0]));
+    for (x, y, pixel) in img.enumerate_pixels_mut() {
+        let dx = x as f32 + 0.5 - center;
+        let dy = y as f32 + 0.5 - center;
+        let distance = (dx * dx + dy * dy).sqrt();
+        if distance <= bulb_radius {
+            let a = off.get_pixel(x, y).0;
+            let b = on.get_pixel(x, y).0;
+            *pixel = Rgb(std::array::from_fn(|i| {
+                (a[i] as f32 + (b[i] as f32 - a[i] as f32) * t)
+                    .round()
+                    .clamp(0.0, 255.0) as u8
+            }));
+        } else if (distance - ring_radius).abs() <= ring_half_thickness {
+            let angle = dx.atan2(-dy).to_degrees().rem_euclid(360.0);
+            let filled = clamped > 0 && (clamped >= 100 || angle / 360.0 <= t);
+            *pixel = Rgb(if filled { amber } else { track });
+        }
+    }
+    img
+}
+
+#[cfg(test)]
+mod brightness_bulb_face_tests {
+    use super::*;
+
+    #[test]
+    fn brightness_bulb_ring_and_center_luminance_grow_monotonically_at_both_sizes() {
+        let amber = [255u8, 190, 92];
+        let track = [38u8, 42, 48];
+        for size in [85u32, 126] {
+            let s = size as f32;
+            let center = s * 0.5;
+            let ring_radius = s * 0.405;
+            let ring_half = (s * 0.068).max(4.0) * 0.5;
+            let mut amber_counts = Vec::new();
+            let mut center_lumas = Vec::new();
+            for level in [0u8, 25, 50, 100] {
+                let face = draw_brightness_bulb_face(level, size);
+                assert_eq!((face.width(), face.height()), (size, size));
+                let mut amber_count = 0usize;
+                let mut track_count = 0usize;
+                let mut luma = 0u64;
+                for (x, y, pixel) in face.enumerate_pixels() {
+                    let dx = x as f32 + 0.5 - center;
+                    let dy = y as f32 + 0.5 - center;
+                    let dist = (dx * dx + dy * dy).sqrt();
+                    if dist <= s * 0.20 {
+                        luma += pixel.0[0] as u64 + pixel.0[1] as u64 + pixel.0[2] as u64;
+                    } else if (dist - ring_radius).abs() <= ring_half {
+                        if pixel.0 == amber {
+                            amber_count += 1;
+                        } else if pixel.0 == track {
+                            track_count += 1;
+                        }
+                    }
+                }
+                if level == 0 {
+                    assert_eq!(amber_count, 0, "0% should have no amber ring at {size}px");
+                    assert!(
+                        track_count > 0,
+                        "0% should still draw dark track at {size}px"
+                    );
+                } else if level == 100 {
+                    assert_eq!(track_count, 0, "100% should fill full ring at {size}px");
+                    assert!(amber_count > 0);
+                }
+                if level == 25 {
+                    let q1_x = (center + ring_radius * 0.707) as u32;
+                    let q1_y = (center - ring_radius * 0.707) as u32;
+                    let q4_x = (center - ring_radius * 0.707) as u32;
+                    let q4_y = (center - ring_radius * 0.707) as u32;
+                    assert_eq!(face.get_pixel(q1_x, q1_y).0, amber);
+                    assert_eq!(face.get_pixel(q4_x, q4_y).0, track);
+                }
+                amber_counts.push(amber_count);
+                center_lumas.push(luma);
+            }
+            assert!(
+                amber_counts.windows(2).all(|w| w[0] < w[1]),
+                "ring amber count not strictly monotonic at {size}px: {amber_counts:?}"
+            );
+            assert!(
+                center_lumas.windows(2).all(|w| w[0] < w[1]),
+                "center bulb luminance not strictly monotonic at {size}px: {center_lumas:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn ha_brightness_direction_badge_renders_top_right_on_bulb_face() {
+        let font = font().unwrap();
+        let mut key = crate::model::Key {
+            plugin: Some(crate::model::PluginBinding {
+                plugin: "com.novydeck.homeassistant".into(),
+                action: "com.novydeck.homeassistant.brightness".into(),
+                settings: serde_json::json!({"entity": "light.bureau", "direction": "up"}),
+                state: 0,
+            }),
+            runtime_brightness: Some(50),
+            ..Default::default()
+        };
+        assert_eq!(key_step_badge(&key), Some('+'));
+        key.switch_direction_up = Some(false);
+        assert_eq!(key_step_badge(&key), Some('−'));
+        key.switch_direction_up = Some(true);
+        assert_eq!(key_step_badge(&key), Some('+'));
+
+        for size in [85u32, 126] {
+            let side = (size / 5).max(15);
+            let left = size - side - (size / 18).max(2);
+            let top = (size / 18).max(2);
+            let cx = left + side / 2;
+            let cy = top + side / 2;
+
+            key.switch_direction_up = Some(true);
+            let plus_jpg = jpeg(&key, size, &font).unwrap();
+            let plus =
+                image::imageops::rotate180(&image::load_from_memory(&plus_jpg).unwrap().to_rgb8());
+
+            key.switch_direction_up = Some(false);
+            let minus_jpg = jpeg(&key, size, &font).unwrap();
+            let minus =
+                image::imageops::rotate180(&image::load_from_memory(&minus_jpg).unwrap().to_rgb8());
+
+            for (label, face) in [("+", &plus), ("-", &minus)] {
+                let mut bright = 0usize;
+                for y in top..top + side {
+                    for x in left..left + side {
+                        let p = face.get_pixel(x, y).0;
+                        if p[0] > 160 && p[1] > 160 && p[2] > 160 {
+                            bright += 1;
+                        }
+                    }
+                }
+                assert!(
+                    bright >= 6,
+                    "missing top-right '{label}' badge at {size}px (bright={bright})"
+                );
+            }
+            // The vertical arm of '+' is bright above/below center while '−' stays dark navy.
+            let arm_offset = (side / 4).max(2);
+            let plus_arm = plus.get_pixel(cx, cy - arm_offset).0;
+            let minus_arm = minus.get_pixel(cx, cy - arm_offset).0;
+            assert!(
+                plus_arm[0] > minus_arm[0] + 80,
+                "expected '+' vertical stroke brighter than '−' at {size}px: plus={plus_arm:?} minus={minus_arm:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn brightness_bulb_cache_is_bounded_for_arbitrary_sizes() {
+        for size in 32u32..40 {
+            let assets = brightness_bulb_assets_for_size(size);
+            assert_eq!(assets.0.width(), size);
+            let cache = brightness_bulb_cache()
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner());
+            assert!(cache.len() <= BRIGHTNESS_BULB_CACHE_CAPACITY);
+        }
+    }
+
+    #[test]
+    fn brightness_bulb_face_cached_renders_are_byte_identical() {
+        for size in [85u32, 126] {
+            for level in [0u8, 42, 100] {
+                let first = draw_brightness_bulb_face(level, size);
+                let second = draw_brightness_bulb_face(level, size);
+                assert_eq!(
+                    first.as_raw(),
+                    second.as_raw(),
+                    "successive renders must be byte-identical at {size}px level={level}"
+                );
+            }
+        }
+    }
 }
 
 /// Dessin pixel par pixel à la taille native ; pas d'allocations par pixel.

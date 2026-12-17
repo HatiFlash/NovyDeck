@@ -175,13 +175,98 @@ pub(crate) fn state_fade_allowed(since_last: Duration, is_gif: bool, reduce_moti
     !is_gif && !reduce_motion && since_last >= Duration::from_secs(1)
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum FeedbackBrightness {
+    #[default]
+    NotReceived,
+    Level(u8),
+    Unavailable,
+}
+
 #[derive(Default, Clone)]
 struct PluginFace {
     title: String,
     image_bytes: Option<Vec<u8>>,
     state: u8,
+    brightness: FeedbackBrightness,
     flash: Option<(bool, Instant)>,
     version: u64,
+}
+
+/// Prefer exact feedback over the title emitted by older HA plugins.
+fn ha_brightness_from_face(face: &PluginFace) -> Option<u8> {
+    match face.brightness {
+        FeedbackBrightness::Level(level) => Some(level),
+        FeedbackBrightness::Unavailable => None,
+        FeedbackBrightness::NotReceived => {
+            let digits = face
+                .title
+                .strip_suffix(" %")
+                .or_else(|| face.title.strip_suffix("\u{a0}%"))?;
+            if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+                return None;
+            }
+            digits.parse::<u8>().ok().filter(|&value| value <= 100)
+        }
+    }
+}
+
+#[cfg(test)]
+mod ha_brightness_face_tests {
+    use super::*;
+
+    #[test]
+    fn parses_legacy_brightness_titles() {
+        let mut face = PluginFace::default();
+        for (title, expected) in [("0 %", 0), ("80 %", 80), ("100\u{a0}%", 100)] {
+            face.title = title.into();
+            assert_eq!(ha_brightness_from_face(&face), Some(expected));
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_or_unavailable_titles() {
+        let mut face = PluginFace::default();
+        for title in ["Hors ligne", "120 %", "-1 %", "42.5 %", "80%", "", " 80 %"] {
+            face.title = title.into();
+            assert_eq!(ha_brightness_from_face(&face), None);
+        }
+    }
+
+    #[test]
+    fn feedback_takes_priority_over_stale_title() {
+        let face = PluginFace {
+            title: "80 %".into(),
+            brightness: FeedbackBrightness::Level(31),
+            ..Default::default()
+        };
+        assert_eq!(ha_brightness_from_face(&face), Some(31));
+    }
+
+    #[test]
+    fn unavailable_feedback_never_reuses_stale_title_but_numeric_feedback_recovers() {
+        let mut face = PluginFace {
+            title: "80 %".into(),
+            ..Default::default()
+        };
+        assert_eq!(ha_brightness_from_face(&face), Some(80));
+        for state in ["unknown", "unavailable"] {
+            let update = crate::plugin_runtime::feedback_brightness_update(
+                &serde_json::json!({"brightness": null, "state": state}),
+            );
+            face.brightness = update
+                .unwrap()
+                .map_or(FeedbackBrightness::Unavailable, FeedbackBrightness::Level);
+            assert_eq!(ha_brightness_from_face(&face), None);
+        }
+        let update = crate::plugin_runtime::feedback_brightness_update(
+            &serde_json::json!({"brightness": 40, "state": "on"}),
+        );
+        face.brightness = update
+            .unwrap()
+            .map_or(FeedbackBrightness::Unavailable, FeedbackBrightness::Level);
+        assert_eq!(ha_brightness_from_face(&face), Some(40));
+    }
 }
 #[cfg(test)]
 #[test]
@@ -2544,6 +2629,27 @@ impl App {
         self.pause_keys();
         self.gate.enabled = false;
     }
+    fn start_ha_brightness_hold(&mut self, index: usize) {
+        let Some(key) = self.applied.keys().get(index) else {
+            return;
+        };
+        let Some(up) = ha_brightness_direction(key) else {
+            return;
+        };
+        let Some(plugins) = &self.plugins else { return };
+        let Some(visible) = plugins
+            .visible()
+            .values()
+            .find(|v| v.index == index)
+            .cloned()
+        else {
+            return;
+        };
+        plugins.key_direction(index, true, up);
+        self.plugin_presses[index] = Some((self.plugin_generation, visible));
+        // Brightness feedback drives the live bulb; a catalog GIF would hide updates.
+        self.send_plugin_face(index);
+    }
     fn execute_physical(&mut self, index: usize, long: bool) {
         if self.gate.decision() != Decision::Execute {
             return;
@@ -3059,6 +3165,12 @@ impl App {
                                 )
                             })
                     {
+                        // A queued catalog frame must not overwrite live HA feedback.
+                        if effect == Some(crate::key_anim::Effect::AudioGif)
+                            && ha_brightness_switch(&self.applied.keys()[index])
+                        {
+                            continue;
+                        }
                         if self.wanted && self.gate.connected && !self.sleep.sleeping {
                             let _ = self.device.send(Command::KeyImage(index, jpeg));
                         }
@@ -3593,6 +3705,12 @@ impl App {
                             &[("key", &format!("{:02}", index + 1)), ("reason", &reason)],
                         )),
                         Decision::Execute => {
+                            if ha_brightness_switch(&self.applied.keys()[index]) {
+                                // Same short-tap-to-reverse / hold-to-adjust gate as app volume.
+                                // Do not dispatch keyDown on a tap: that would change the light.
+                                self.switch_presses.insert(index, at);
+                                continue;
+                            }
                             if self.applied.keys()[index].plugin.is_some() {
                                 if let Some(plugins) = &self.plugins {
                                     if let Some(visible) = plugins
@@ -3662,12 +3780,26 @@ impl App {
                                 at.saturating_duration_since(pressed),
                             ) {
                                 crate::volume_hold::SwitchRelease::Reverse => {
+                                    if ha_brightness_switch(&self.applied.keys()[index]) {
+                                        self.plugin_presses[index] = None;
+                                    }
                                     if reverse_single_key(
                                         &mut self.config,
                                         &mut self.applied,
                                         index,
                                     ) {
                                         match store::save_light(&self.path, &self.config) {
+                                            Ok(())
+                                                if ha_brightness_switch(
+                                                    &self.applied.keys()[index],
+                                                ) =>
+                                            {
+                                                if self.plugin_face(index).is_some() {
+                                                    self.send_plugin_face(index);
+                                                } else {
+                                                    self.send_applied_face(index);
+                                                }
+                                            }
                                             Ok(()) => self.send_applied_face(index),
                                             Err(e) => {
                                                 reverse_single_key(
@@ -3684,11 +3816,19 @@ impl App {
                                     }
                                 }
                                 crate::volume_hold::SwitchRelease::Adjust => {
-                                    self.execute_physical(index, false);
-                                    if let Some(hold) = self.app_holds.remove(&index) {
-                                        hold.release();
+                                    if ha_brightness_switch(&self.applied.keys()[index]) {
+                                        self.start_ha_brightness_hold(index);
+                                        if let Some(plugins) = &self.plugins {
+                                            plugins.key(index, false);
+                                        }
+                                        self.plugin_presses[index] = None;
+                                    } else {
+                                        self.execute_physical(index, false);
+                                        if let Some(hold) = self.app_holds.remove(&index) {
+                                            hold.release();
+                                        }
+                                        self.brightness_holds.remove(&index);
                                     }
-                                    self.brightness_holds.remove(&index);
                                 }
                             }
                         }
@@ -8514,6 +8654,7 @@ impl App {
         if !key.image.is_empty()
             || key.display_kind.is_some()
             || self.explicit_state_face(config, index)
+            || crate::key_icons::animated_default(&key).is_some()
         {
             return None;
         }
@@ -8558,6 +8699,14 @@ impl App {
                 }
             }
         }
+        if let Some(up) = ha_brightness_direction(&key) {
+            if let Some(binding) = key.plugin.as_mut() {
+                if !binding.settings.is_object() {
+                    binding.settings = serde_json::json!({});
+                }
+                binding.settings["direction"] = serde_json::json!(if up { "up" } else { "down" });
+            }
+        }
         key
     }
     fn plugin_render_key(
@@ -8593,6 +8742,13 @@ impl App {
             && !face.title.is_empty()
         {
             key.label = face.title.clone();
+        }
+        if !explicit
+            && key.image.is_empty()
+            && key.display_kind.is_none()
+            && ha_brightness_switch(&key)
+        {
+            key.runtime_brightness = ha_brightness_from_face(face);
         }
         if !explicit
             && key.image.is_empty()
@@ -8783,6 +8939,18 @@ impl App {
         let Some(face) = self.plugin_face(index) else {
             return;
         };
+        if ha_brightness_switch(&self.applied.keys()[index]) {
+            // Cancel an older catalog transition before sending the current live face.
+            let _ = self.key_anim.send(crate::key_anim::Request {
+                id: self.face_id(index),
+                key: Key::default(),
+                size: self.applied.image_size,
+                value: 0.0,
+                reduce_motion: false,
+                effect: Some((crate::key_anim::Effect::AudioCancel, Vec::new())),
+                fade_from: None,
+            });
+        }
         let key = self.state_key_in(&self.applied, index, self.applied.keys()[index].clone());
         let key = self.plugin_render_key(index, key, face, &self.applied);
         if let Ok(font) = crate::key_render::font() {
@@ -9258,7 +9426,7 @@ impl App {
                     ));
                 }
             }
-            "setTitle" | "setState" | "setImage" | "showOk" | "showAlert" => {
+            "setTitle" | "setFeedback" | "setState" | "setImage" | "showOk" | "showAlert" => {
                 if visible.is_none() {
                     return;
                 }
@@ -9268,6 +9436,14 @@ impl App {
                     "setTitle" => {
                         if let Some(title) = message["payload"]["title"].as_str() {
                             face.title = title.chars().take(100).collect();
+                        }
+                    }
+                    "setFeedback" => {
+                        if let Some(brightness) =
+                            crate::plugin_runtime::feedback_brightness_update(&message["payload"])
+                        {
+                            face.brightness = brightness
+                                .map_or(FeedbackBrightness::Unavailable, FeedbackBrightness::Level);
                         }
                     }
                     "setState" => {
@@ -9294,6 +9470,7 @@ impl App {
                 if face.title != previous.title
                     || face.image_bytes != previous.image_bytes
                     || face.state != previous.state
+                    || face.brightness != previous.brightness
                     || face.flash.is_some()
                 {
                     face.version = face.version.wrapping_add(1);
@@ -9617,7 +9794,11 @@ impl App {
             .collect();
         for index in ready {
             self.switch_presses.remove(&index);
-            self.execute_physical(index, false);
+            if ha_brightness_switch(&self.applied.keys()[index]) {
+                self.start_ha_brightness_hold(index);
+            } else {
+                self.execute_physical(index, false);
+            }
         }
         let now = Instant::now();
         for (&index, (hold, started)) in &mut self.brightness_holds {
@@ -9668,6 +9849,12 @@ impl App {
         }
     }
 }
+fn ha_brightness_direction(key: &Key) -> Option<bool> {
+    crate::model::ha_brightness_direction(key)
+}
+fn ha_brightness_switch(key: &Key) -> bool {
+    ha_brightness_direction(key).is_some()
+}
 fn active_switch_direction(key: &Key) -> Option<bool> {
     key.switch_direction_up
         .filter(|_| crate::model::single_key_direction(key).is_some())
@@ -9694,6 +9881,22 @@ fn reverse_single_key(config: &mut Config, applied: &mut Config, index: usize) -
     ) else {
         return false;
     };
+    if let Some(up) = ha_brightness_direction(source_key) {
+        if source_key.plugin == target_key.plugin && ha_brightness_direction(target_key) == Some(up)
+        {
+            let new_direction = !up;
+            config.profiles[config.active]
+                .keys_at_mut(&config.page)
+                .unwrap()[index]
+                .switch_direction_up = Some(new_direction);
+            applied.profiles[applied.active]
+                .keys_at_mut(&applied.page)
+                .unwrap()[index]
+                .switch_direction_up = Some(new_direction);
+            return true;
+        }
+        return false;
+    }
     if crate::model::single_key_direction(source_key).is_none()
         || crate::model::single_key_direction(target_key).is_none()
         || source_key.switch_direction_up.is_none()

@@ -152,6 +152,90 @@ pub fn shutting_down() -> bool {
     }
     false
 }
+/// Only forward well-formed brightness feedback; other feedback remains unsupported.
+fn feedback_brightness(payload: &Value) -> Option<u8> {
+    if !matches!(payload["state"].as_str(), Some("on" | "off")) {
+        return None;
+    }
+    payload["brightness"]
+        .as_u64()
+        .filter(|&brightness| brightness <= 100)
+        .map(|brightness| brightness as u8)
+}
+
+/// Parse a well-formed brightness feedback payload:
+/// - `Some(Some(0..=100))` for `state: "on" | "off"` with an integer brightness in `0..=100`
+/// - `Some(None)` for `state: "unknown" | "unavailable"` with `brightness: null` (clears live level)
+/// - `None` for any unsupported or malformed payload
+pub(crate) fn feedback_brightness_update(payload: &Value) -> Option<Option<u8>> {
+    if let Some(brightness) = feedback_brightness(payload) {
+        return Some(Some(brightness));
+    }
+    if matches!(payload["state"].as_str(), Some("unknown" | "unavailable"))
+        && payload.get("brightness").is_some_and(Value::is_null)
+    {
+        return Some(None);
+    }
+    None
+}
+
+#[cfg(test)]
+mod brightness_feedback_tests {
+    use super::*;
+
+    #[test]
+    fn accepts_integer_brightness_boundaries_and_valid_states() {
+        assert_eq!(
+            feedback_brightness(&json!({"brightness": 0, "state": "off"})),
+            Some(0)
+        );
+        assert_eq!(
+            feedback_brightness(&json!({"brightness": 100, "state": "on"})),
+            Some(100)
+        );
+    }
+
+    #[test]
+    fn ignores_out_of_bounds_and_non_numeric_feedback() {
+        for brightness in [json!(-1), json!(101), json!(null), json!(42.5), json!("80")] {
+            assert_eq!(
+                feedback_brightness(&json!({"brightness": brightness, "state": "on"})),
+                None
+            );
+        }
+        assert_eq!(
+            feedback_brightness(&json!({"brightness": 80, "state": "unknown"})),
+            None
+        );
+    }
+
+    #[test]
+    fn accepts_unavailable_null_reset_and_off_zero_update() {
+        assert_eq!(
+            feedback_brightness_update(&json!({"brightness": null, "state": "unavailable"})),
+            Some(None)
+        );
+        assert_eq!(
+            feedback_brightness_update(&json!({"brightness": null, "state": "unknown"})),
+            Some(None)
+        );
+        assert_eq!(
+            feedback_brightness_update(&json!({"brightness": 0, "state": "off"})),
+            Some(Some(0))
+        );
+        for invalid in [
+            json!({"brightness": null, "state": "on"}),
+            json!({"brightness": null, "state": "off"}),
+            json!({"brightness": 80, "state": "unavailable"}),
+            json!({"brightness": 80, "state": "unknown"}),
+            json!({"state": "unavailable"}),
+            json!({"brightness": 101, "state": "on"}),
+        ] {
+            assert_eq!(feedback_brightness_update(&invalid), None);
+        }
+    }
+}
+
 fn restart_delay(attempts: usize) -> Duration {
     Duration::from_secs(5 * (1u64 << attempts.saturating_sub(1).min(3)))
 }
@@ -304,6 +388,28 @@ pub(crate) fn event(name: &str, v: &Visible, device: &Device) -> Value {
     }
     json!({"event":name,"action":v.action,"context":v.context,"device":device.id,"payload":payload})
 }
+pub(crate) fn key_direction_events(
+    v: &Visible,
+    device: &Device,
+    down: bool,
+    up: bool,
+) -> Vec<Value> {
+    let mut overridden = v.clone();
+    if !overridden.settings.is_object() {
+        overridden.settings = json!({});
+    }
+    overridden.settings["direction"] = json!(if up { "up" } else { "down" });
+    let mut messages = Vec::with_capacity(if down { 2 } else { 1 });
+    if down {
+        messages.push(event("didReceiveSettings", &overridden, device));
+    }
+    messages.push(event(
+        if down { "keyDown" } else { "keyUp" },
+        &overridden,
+        device,
+    ));
+    messages
+}
 pub(crate) fn title_event(v: &Visible, device: &Device, title: &str) -> Value {
     json!({"event":"titleParametersDidChange","action":v.action,"context":v.context,"device":device.id,
         "payload":{"controller":"Keypad","settings":v.settings,"resources":{},"title":title,"titleParameters":{"fontFamily":"","fontSize":14,"fontStyle":"Regular","fontUnderline":false,"showTitle":true,"titleAlignment":"middle","titleColor":"#ffffff"},"state":v.state,"coordinates":{"column":v.index%device.columns,"row":v.index/device.columns}}})
@@ -387,6 +493,7 @@ enum Request {
     TestSessions(Sender<Vec<(String, String, u16)>>),
     Device(Device),
     Key(String, bool),
+    KeyDirection(String, bool, bool),
     Title(String, String),
     Send(String, Value),
     StateOptions(String, String, Value),
@@ -893,6 +1000,13 @@ impl Manager {
     pub fn key(&self, index: usize, down: bool) {
         if let Some(v) = self.visible.values().find(|v| v.index == index) {
             let _ = self.tx.send(Request::Key(v.context.clone(), down));
+        }
+    }
+    pub fn key_direction(&self, index: usize, down: bool, up: bool) {
+        if let Some(v) = self.visible.values().find(|v| v.index == index) {
+            let _ = self
+                .tx
+                .send(Request::KeyDirection(v.context.clone(), down, up));
         }
     }
     pub fn inspector_path(&self, index: usize) -> Option<String> {
@@ -1657,6 +1771,40 @@ fn run(
                     }
                 }
             }
+            Ok(Request::KeyDirection(context, down, up)) => {
+                if let Some(v) = current.get(&context) {
+                    if let Some(host) = hosts.get(&v.plugin) {
+                        let mut messages = key_direction_events(v, &device, down, up);
+                        if ack_capable.contains(&v.plugin) {
+                            if let Some(message) = messages.last_mut() {
+                                let id = if down {
+                                    let id = format!(
+                                        "{:x}-{:x}",
+                                        std::process::id(),
+                                        ACTION_REQUEST_ID.fetch_add(1, Ordering::Relaxed)
+                                    );
+                                    manual_presses.insert(context.clone(), id.clone());
+                                    id
+                                } else {
+                                    manual_presses.remove(&context).unwrap_or_else(|| {
+                                        format!(
+                                            "{:x}-{:x}",
+                                            std::process::id(),
+                                            ACTION_REQUEST_ID.fetch_add(1, Ordering::Relaxed)
+                                        )
+                                    })
+                                };
+                                message["payload"]["novydeckAction"] = json!({
+                                    "version":1,"requestId":id,"source":"manual"
+                                });
+                            }
+                        }
+                        for message in messages {
+                            let _ = host.send(message);
+                        }
+                    }
+                }
+            }
             Ok(Request::SelectFolder(id, requested_generation, index, item_id)) => {
                 let current_folder = folder.lock().unwrap().clone();
                 let selected = current_folder.and_then(|f| {
@@ -1832,18 +1980,25 @@ fn run(
                     ));
                     continue;
                 }
-                // Commandes des molettes/écrans tactiles : sans objet pour une touche, ignorées sans erreur.
-                if matches!(
-                    name.as_str(),
-                    "setFeedback" | "setFeedbackLayout" | "setTriggerDescription"
-                ) {
+                // Commandes des molettes/écrans tactiles : sans objet pour une touche.
+                if matches!(name.as_str(), "setFeedbackLayout" | "setTriggerDescription") {
                     continue;
+                }
+                if name == "setFeedback" {
+                    let Some(update) = feedback_brightness_update(&value["payload"]) else {
+                        continue;
+                    };
+                    value["payload"]["brightness"] = match update {
+                        Some(brightness) => json!(brightness),
+                        None => Value::Null,
+                    };
                 }
                 if !matches!(
                     name.as_str(),
                     "registerPlugin"
                         | "logMessage"
                         | "setTitle"
+                        | "setFeedback"
                         | "setImage"
                         | "setState"
                         | "setPluginState"
@@ -2109,6 +2264,7 @@ fn run(
                 if matches!(
                     name.as_str(),
                     "setTitle"
+                        | "setFeedback"
                         | "setImage"
                         | "setState"
                         | "novydeckStateUnknown"
@@ -4116,5 +4272,32 @@ ws.addEventListener('message',m=>{
             }
         }
         assert!(manager.visible().is_empty());
+    }
+
+    #[test]
+    fn key_direction_events_send_settings_before_key_down() {
+        let visible = Visible {
+            context: "ctx-bright".into(),
+            plugin: "com.novydeck.homeassistant".into(),
+            action: "com.novydeck.homeassistant.brightness".into(),
+            settings: json!({"entity": "light.bureau", "direction": "up"}),
+            index: 2,
+            state: 0,
+        };
+        let device = Device::virtual_device();
+        let down_events = key_direction_events(&visible, &device, true, false);
+        assert_eq!(down_events.len(), 2);
+        assert_eq!(down_events[0]["event"], "didReceiveSettings");
+        assert_eq!(down_events[0]["payload"]["settings"]["direction"], "down");
+        assert_eq!(
+            down_events[0]["payload"]["settings"]["entity"],
+            "light.bureau"
+        );
+        assert_eq!(down_events[1]["event"], "keyDown");
+        assert_eq!(down_events[1]["payload"]["settings"]["direction"], "down");
+        let up_events = key_direction_events(&visible, &device, false, false);
+        assert_eq!(up_events.len(), 1);
+        assert_eq!(up_events[0]["event"], "keyUp");
+        assert_eq!(up_events[0]["payload"]["settings"]["direction"], "down");
     }
 }
