@@ -346,9 +346,10 @@ fn decode_plugin_image(value: &str) -> anyhow::Result<Option<Vec<u8>>> {
 }
 type DialogEffect = Box<dyn FnOnce(&mut App) + Send>;
 type StepTarget = (usize, String, usize, Vec<usize>);
+const SUPPORTED_APP_EXTENSIONS: &[&str] = &["exe", "com", "lnk", "url", "appref-ms"];
 fn launch_key_from_file(path: &std::path::Path) -> Option<Key> {
     let extension = path.extension()?.to_str()?;
-    if !["exe", "com", "lnk", "url"]
+    if !SUPPORTED_APP_EXTENSIONS
         .iter()
         .any(|e| extension.eq_ignore_ascii_case(e))
         || !path.is_file()
@@ -364,6 +365,95 @@ fn launch_key_from_file(path: &std::path::Path) -> Option<Key> {
         }],
         ..Key::default()
     })
+}
+fn resolve_file_drop_target(
+    pointer_pos: Option<egui::Pos2>,
+    drop_targets: &[(egui::Rect, usize)],
+    selected: Option<usize>,
+    keys: &[Key],
+) -> Option<usize> {
+    if let Some(pos) = pointer_pos {
+        if let Some((_, index)) = drop_targets
+            .iter()
+            .find(|(rect, index)| rect.contains(pos) && *index < keys.len())
+        {
+            return Some(*index);
+        }
+    }
+    if let Some(index) = selected.filter(|&index| index < keys.len()) {
+        return Some(index);
+    }
+    keys.iter()
+        .position(|key| key.steps.is_empty() && key.image.is_empty() && key.label.is_empty())
+        .or_else(|| (!keys.is_empty()).then_some(0))
+}
+enum FileDropPlan {
+    Assign {
+        path: PathBuf,
+        key: Key,
+        target: usize,
+        extension: String,
+        count: usize,
+    },
+    Rejected {
+        #[cfg_attr(not(test), allow(dead_code))]
+        target: Option<usize>,
+        #[cfg_attr(not(test), allow(dead_code))]
+        extension: String,
+        #[cfg_attr(not(test), allow(dead_code))]
+        count: usize,
+        reason: String,
+    },
+}
+fn plan_file_drop(paths: &[PathBuf], total_files: usize, target: Option<usize>) -> FileDropPlan {
+    let count = total_files.max(paths.len());
+    let first_ext = paths
+        .first()
+        .and_then(|p| p.extension())
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_else(|| "aucune".into());
+    let Some(target_index) = target else {
+        return FileDropPlan::Rejected {
+            target: None,
+            extension: first_ext.clone(),
+            count,
+            reason: trf(
+                "Dépôt refusé ({count} fichier(s), extension {ext}) : aucune touche cible disponible.",
+                &[("count", &count.to_string()), ("ext", &first_ext)],
+            ),
+        };
+    };
+    if let Some((path, key)) = paths
+        .iter()
+        .find_map(|path| launch_key_from_file(path).map(|key| (path.clone(), key)))
+    {
+        let extension = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase())
+            .unwrap_or(first_ext);
+        return FileDropPlan::Assign {
+            path,
+            key,
+            target: target_index,
+            extension,
+            count,
+        };
+    }
+    FileDropPlan::Rejected {
+        target: Some(target_index),
+        extension: first_ext.clone(),
+        count,
+        reason: trf(
+            "Dépôt refusé sur la touche {key} ({count} fichier(s), extension {ext}) : format non pris en charge (.exe, .com, .lnk, .url, .appref-ms).",
+            &[
+                ("key", &format!("{:02}", target_index + 1)),
+                ("count", &count.to_string()),
+                ("ext", &first_ext),
+            ],
+        ),
+    }
 }
 fn append_action(current: &mut Key, key: Key) {
     if current.steps.is_empty() {
@@ -445,6 +535,146 @@ mod launch_drop_tests {
         assert!(key.image.is_empty());
         assert!(apply_app_artwork(&mut key, Some("generated.png".into())));
     }
+
+    #[test]
+    fn file_drop_target_falls_back_without_pointer_position() {
+        let rects = vec![
+            (
+                egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(50.0, 50.0)),
+                0,
+            ),
+            (
+                egui::Rect::from_min_size(egui::pos2(60.0, 0.0), egui::vec2(50.0, 50.0)),
+                1,
+            ),
+            (
+                egui::Rect::from_min_size(egui::pos2(120.0, 0.0), egui::vec2(50.0, 50.0)),
+                2,
+            ),
+        ];
+        let mut keys = vec![Key::default(), Key::default(), Key::default()];
+        keys[0].label = "Occupied".into();
+        // Pointer over key 1 wins
+        assert_eq!(
+            resolve_file_drop_target(Some(egui::pos2(75.0, 25.0)), &rects, Some(2), &keys),
+            Some(1)
+        );
+        // Without pointer (Windows OLE drop), selected key wins
+        assert_eq!(
+            resolve_file_drop_target(None, &rects, Some(2), &keys),
+            Some(2)
+        );
+        // Without pointer and without selected key, first empty key wins
+        assert_eq!(resolve_file_drop_target(None, &rects, None, &keys), Some(1));
+        // Stale pointer outside key rects falls back to selected key
+        assert_eq!(
+            resolve_file_drop_target(Some(egui::pos2(400.0, 400.0)), &rects, Some(2), &keys),
+            Some(2)
+        );
+    }
+
+    #[test]
+    fn file_drop_accepts_exe_lnk_url_and_appref_ms() {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, expected_ext) in [
+            ("Blender.exe", "exe"),
+            ("Blender.lnk", "lnk"),
+            ("Blender.url", "url"),
+            ("Blender.appref-ms", "appref-ms"),
+        ] {
+            let file = dir.path().join(name);
+            std::fs::write(&file, b"sample").unwrap();
+            match plan_file_drop(&[file.clone()], 1, Some(3)) {
+                FileDropPlan::Assign {
+                    key,
+                    target,
+                    extension,
+                    count,
+                    ..
+                } => {
+                    assert_eq!(key.label, "Blender");
+                    assert_eq!(target, 3);
+                    assert_eq!(extension, expected_ext);
+                    assert_eq!(count, 1);
+                }
+                FileDropPlan::Rejected { reason, .. } => {
+                    panic!("expected {name} to be accepted, got: {reason}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn file_drop_rejects_unsupported_extension_with_diagnostic_message() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("notes.txt");
+        std::fs::write(&file, b"hello").unwrap();
+        match plan_file_drop(&[file], 1, Some(4)) {
+            FileDropPlan::Rejected {
+                target,
+                extension,
+                count,
+                reason,
+            } => {
+                assert_eq!(target, Some(4));
+                assert_eq!(extension, "txt");
+                assert_eq!(count, 1);
+                assert!(reason.contains("05"));
+                assert!(reason.contains("txt"));
+                assert!(reason.contains("1"));
+            }
+            FileDropPlan::Assign { .. } => panic!("expected .txt to be rejected"),
+        }
+    }
+}
+fn apply_launch_icon_from_path(
+    tx: Sender<Option<DialogEffect>>,
+    target: StepTarget,
+    program: String,
+) {
+    let trimmed = program.trim().to_owned();
+    if trimmed.is_empty() {
+        return;
+    }
+    let reply_tx = tx.clone();
+    let _ = tx.send(Some(Box::new(move |app: &mut App| {
+        let assets = app.path.parent().unwrap().join("assets/mes-icones");
+        let path = PathBuf::from(&trimmed);
+        let program_label = trimmed.clone();
+        let reply_tx = reply_tx.clone();
+        std::thread::spawn(move || {
+            let image = crate::app_icon::import_key_icon(&path, &assets);
+            let _ = reply_tx.send(Some(Box::new(move |app: &mut App| {
+                let (profile, page, index, step_path) = target;
+                if let Some(image) = image {
+                    if let Some(key) = app
+                        .config
+                        .profiles
+                        .get_mut(profile)
+                        .and_then(|p| p.keys_at_mut(&page))
+                        .and_then(|keys| keys.get_mut(index))
+                    {
+                        if matches!(
+                            extras::step_mut(&mut key.steps, &step_path),
+                            Some(Step::Launch { .. })
+                        ) {
+                            key.image = image;
+                            app.edited();
+                            app.log(trf(
+                                "Icône de l'application appliquée sur la touche {key}.",
+                                &[("key", &format!("{:02}", index + 1))],
+                            ));
+                        }
+                    }
+                } else {
+                    app.fail(trf(
+                        "Impossible d'extraire l'icône de {program}.",
+                        &[("program", &program_label)],
+                    ));
+                }
+            }) as DialogEffect));
+        });
+    }) as DialogEffect));
 }
 fn choose_step_file(tx: Sender<Option<DialogEffect>>, target: StepTarget, executable: bool) {
     std::thread::spawn(move || {
@@ -458,7 +688,7 @@ fn choose_step_file(tx: Sender<Option<DialogEffect>>, target: StepTarget, execut
                 if executable {
                     &["exe"][..]
                 } else {
-                    &["exe", "com", "lnk", "url"][..]
+                    SUPPORTED_APP_EXTENSIONS
                 },
             )
             .pick_file();
@@ -7177,16 +7407,24 @@ impl App {
             r.center() - Vec2::new(0.0, 2.0 * hover * chassis.unwrap_or(1.0)),
             r.size() * shrink * (1.0 + 0.06 * magnetic) * pop,
         );
-        if magnetic > 0.0 {
+        let file_drop_hovered = ctx.input(|i| !i.raw.hovered_files.is_empty())
+            && resolve_file_drop_target(
+                ctx.input(|i| i.pointer.hover_pos()),
+                &self.drop_targets,
+                self.selected_auxiliary.is_none().then_some(self.selected),
+                self.config.keys(),
+            ) == Some(i);
+        if magnetic > 0.0 || file_drop_hovered {
+            let glow = if file_drop_hovered { 1.0 } else { magnetic };
             ui.painter().rect_filled(
                 painted.expand(5.0),
                 15.0,
-                p.accent.gamma_multiply(0.30 * magnetic),
+                p.accent.gamma_multiply(0.30 * glow),
             );
             ui.painter().rect_stroke(
                 painted.expand(3.0),
                 12.0,
-                egui::Stroke::new(2.0, p.accent.gamma_multiply(magnetic)),
+                egui::Stroke::new(2.0, p.accent.gamma_multiply(glow)),
                 egui::StrokeKind::Outside,
             );
         }
@@ -7337,7 +7575,38 @@ impl App {
                 }
                 let scene = ui.max_rect().shrink(2.0);
                 theme::rounded_gradient(ui.painter(), scene, 14.0, p.surface, p.raised);
-                ui.painter().rect_stroke(scene, 14.0, egui::Stroke::new(1.0, p.hairline), egui::StrokeKind::Inside);
+                let file_drag_hover = ctx.input(|i| !i.raw.hovered_files.is_empty());
+                if file_drag_hover {
+                    ui.painter().rect_filled(scene, 14.0, p.accent.gamma_multiply(0.08));
+                    ui.painter().rect_stroke(
+                        scene,
+                        14.0,
+                        egui::Stroke::new(2.5, p.accent),
+                        egui::StrokeKind::Inside,
+                    );
+                    let banner = if let Some(target) = resolve_file_drop_target(
+                        ctx.input(|i| i.pointer.hover_pos()),
+                        &self.drop_targets,
+                        self.selected_auxiliary.is_none().then_some(self.selected),
+                        self.config.keys(),
+                    ) {
+                        trf(
+                            "Dépose une application sur la touche {key}",
+                            &[("key", &format!("{:02}", target + 1))],
+                        )
+                    } else {
+                        tr("Dépose une application (.exe, .lnk, .url, .appref-ms)").into()
+                    };
+                    ui.painter().text(
+                        egui::pos2(scene.center().x, scene.top() + 18.0),
+                        egui::Align2::CENTER_CENTER,
+                        banner,
+                        egui::FontId::proportional(13.0),
+                        p.accent,
+                    );
+                } else {
+                    ui.painter().rect_stroke(scene, 14.0, egui::Stroke::new(1.0, p.hairline), egui::StrokeKind::Inside);
+                }
                 let in_folder = !self.config.page.is_empty()
                     && self.config.profiles[self.config.active]
                         .pages
@@ -8811,49 +9080,76 @@ impl App {
         if let Some((item, target)) = &dropped {
             self.assign(item.clone(), *target);
         }
-        if !modal {
-            let files = ctx.input(|i| i.raw.dropped_files.clone());
-            let pos = ctx.input(|i| i.pointer.latest_pos());
-            if let Some((path, target)) =
-                files
-                    .into_iter()
-                    .filter_map(|file| file.path)
-                    .find_map(|path| {
-                        let target = pos.and_then(|pos| {
-                            self.drop_targets
-                                .iter()
-                                .find(|(rect, _)| rect.contains(pos))
-                                .map(|(_, index)| *index)
-                        })?;
-                        Some((path, target))
-                    })
-            {
-                if let Some(key) = launch_key_from_file(&path) {
-                    let program = path.to_string_lossy().into_owned();
-                    self.assign(DragItem::Bind(key), target);
-                    if matches!(self.config.keys()[target].steps.as_slice(), [Step::Launch { program: current, .. }] if current == &program)
-                    {
-                        let profile = self.config.active;
-                        let page = self.config.page.clone();
-                        let assets = self.path.parent().unwrap().join("assets/mes-icones");
-                        let tx = self.dialog_tx.clone();
-                        std::thread::spawn(move || {
-                            let image = crate::app_icon::import_key_icon(&path, &assets);
-                            if let Some(image) = image {
-                                let _ = tx.send(Some(Box::new(move |app: &mut App| {
-                                    if let Some(key) = app.config.profiles.get_mut(profile).and_then(|p| p.keys_at_mut(&page)).and_then(|keys| keys.get_mut(target)) {
-                                        if matches!(key.steps.as_slice(), [Step::Launch { program: current, .. }] if current == &program) && apply_app_artwork(key, Some(image)) {
-                                            app.edited();
+        let dropped_files = ctx.input(|i| i.raw.dropped_files.clone());
+        if !dropped_files.is_empty() {
+            if modal {
+                self.fail(trf(
+                    "Dépôt ignoré ({count} fichier(s)) : ferme d'abord la fenêtre ouverte.",
+                    &[("count", &dropped_files.len().to_string())],
+                ));
+            } else {
+                let pos = ctx.input(|i| i.pointer.hover_pos());
+                let target = resolve_file_drop_target(
+                    pos,
+                    &self.drop_targets,
+                    self.selected_auxiliary.is_none().then_some(self.selected),
+                    self.config.keys(),
+                );
+                let paths: Vec<PathBuf> = dropped_files
+                    .iter()
+                    .filter_map(|file| file.path.clone())
+                    .collect();
+                match plan_file_drop(&paths, dropped_files.len(), target) {
+                    FileDropPlan::Assign {
+                        path,
+                        key,
+                        target,
+                        extension,
+                        count,
+                    } => {
+                        let name = key.label.clone();
+                        let program = path.to_string_lossy().into_owned();
+                        self.assign(DragItem::Bind(key), target);
+                        self.log(trf(
+                            "Application ajoutée sur la touche {key} : {name} ({count} fichier(s), .{ext})",
+                            &[
+                                ("key", &format!("{:02}", target + 1)),
+                                ("name", &name),
+                                ("count", &count.to_string()),
+                                ("ext", &extension),
+                            ],
+                        ));
+                        if matches!(self.config.keys()[target].steps.as_slice(), [Step::Launch { program: current, .. }] if current == &program)
+                        {
+                            let profile = self.config.active;
+                            let page = self.config.page.clone();
+                            let assets = self.path.parent().unwrap().join("assets/mes-icones");
+                            let tx = self.dialog_tx.clone();
+                            std::thread::spawn(move || {
+                                let image = crate::app_icon::import_key_icon(&path, &assets);
+                                if let Some(image) = image {
+                                    let _ = tx.send(Some(Box::new(move |app: &mut App| {
+                                        if let Some(key) = app
+                                            .config
+                                            .profiles
+                                            .get_mut(profile)
+                                            .and_then(|p| p.keys_at_mut(&page))
+                                            .and_then(|keys| keys.get_mut(target))
+                                        {
+                                            if matches!(key.steps.as_slice(), [Step::Launch { program: current, .. }] if current == &program)
+                                                && apply_app_artwork(key, Some(image))
+                                            {
+                                                app.edited();
+                                            }
                                         }
-                                    }
-                                }) as DialogEffect));
-                            }
-                        });
+                                    }) as DialogEffect));
+                                }
+                            });
+                        }
                     }
-                } else {
-                    self.fail(
-                        tr("Dépose un fichier .exe, .lnk ou .url valide sur une touche.").into(),
-                    );
+                    FileDropPlan::Rejected { reason, .. } => {
+                        self.fail(reason);
+                    }
                 }
             }
         }
@@ -11866,6 +12162,15 @@ fn edit_step(
                     choose_step_file(tx.clone(), target.clone(), false);
                 }
             });
+            if ui
+                .add_enabled(
+                    !program.trim().is_empty(),
+                    egui::Button::new(tr("Utiliser l'icône de l'application")),
+                )
+                .clicked()
+            {
+                apply_launch_icon_from_path(tx.clone(), target.clone(), program.clone());
+            }
             changed |= theme::checkbox(
                 ui,
                 focus_if_running,

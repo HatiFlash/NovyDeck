@@ -1651,7 +1651,10 @@ fn run_steps(
                     .collect::<Result<Vec<_>>>()?;
                 let target = resolve_program(program);
                 let extension = target.extension().and_then(|e| e.to_str()).unwrap_or("");
-                if extension.eq_ignore_ascii_case("lnk") || extension.eq_ignore_ascii_case("url") {
+                if extension.eq_ignore_ascii_case("lnk")
+                    || extension.eq_ignore_ascii_case("url")
+                    || extension.eq_ignore_ascii_case("appref-ms")
+                {
                     anyhow::ensure!(
                         target.is_file(),
                         "Application non lancée : raccourci introuvable ({program})"
