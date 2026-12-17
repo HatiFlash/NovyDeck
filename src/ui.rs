@@ -9169,6 +9169,96 @@ impl Runner {
         Self { app, stop }
     }
 }
+/// A persisted manifest icon is a fallback, not an explicit user image.
+fn plugin_image_can_override(key: &Key, action: Option<&crate::plugins::Action>) -> bool {
+    key.image.is_empty()
+        || action.is_some_and(|action| {
+            let image = std::path::Path::new(&key.image);
+            action.icon.as_deref() == Some(image)
+                || action
+                    .states
+                    .iter()
+                    .flatten()
+                    .any(|state| state.as_path() == image)
+        })
+}
+
+fn plugin_image_for_key<'a>(
+    key: &Key,
+    action: Option<&crate::plugins::Action>,
+    face: Option<&'a PluginFace>,
+) -> Option<&'a [u8]> {
+    plugin_image_can_override(key, action)
+        .then_some(face?)
+        .and_then(|face| face.image_bytes.as_deref())
+}
+
+#[cfg(test)]
+mod plugin_image_priority_tests {
+    use super::*;
+
+    fn cpu_action() -> crate::plugins::Action {
+        crate::plugins::Action {
+            uuid: "com.novydeck.sysmonitor.cpu".into(),
+            name: "CPU".into(),
+            icon: None,
+            states: vec![Some("plugins/sysmonitor/images/cpu@2x.png".into())],
+            titles: vec![],
+            multi_action: false,
+            inspector: None,
+        }
+    }
+
+    fn png() -> Vec<u8> {
+        let image = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+            2,
+            2,
+            image::Rgba([32, 128, 64, 255]),
+        ));
+        let mut output = std::io::Cursor::new(Vec::new());
+        image
+            .write_to(&mut output, image::ImageFormat::Png)
+            .unwrap();
+        output.into_inner()
+    }
+
+    #[test]
+    fn sysmonitor_manifest_image_yields_to_set_image_png() {
+        let action = cpu_action();
+        let key = Key {
+            image: action.states[0]
+                .as_ref()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned(),
+            ..Key::default()
+        };
+        let face = PluginFace {
+            image_bytes: Some(png()),
+            ..PluginFace::default()
+        };
+        assert_eq!(
+            plugin_image_for_key(&key, Some(&action), Some(&face)),
+            face.image_bytes.as_deref()
+        );
+        assert!(plugin_image_for_key(&key, Some(&action), None).is_none());
+    }
+
+    #[test]
+    fn sysmonitor_personal_image_stays_above_set_image() {
+        let action = cpu_action();
+        let key = Key {
+            image: "C:/Users/me/my-cpu.png".into(),
+            ..Key::default()
+        };
+        let face = PluginFace {
+            image_bytes: Some(png()),
+            ..PluginFace::default()
+        };
+        assert!(plugin_image_for_key(&key, Some(&action), Some(&face)).is_none());
+    }
+}
+
 impl App {
     fn plugin_face(&self, index: usize) -> Option<&PluginFace> {
         let manager = self.plugins.as_ref()?;
@@ -9202,14 +9292,25 @@ impl App {
             config,
             index,
         );
-        if !key.image.is_empty()
-            || key.display_kind.is_some()
+        let action = self
+            .plugins
+            .as_ref()?
+            .catalog
+            .iter()
+            .find(|plugin| plugin.uuid == binding.plugin)
+            .and_then(|plugin| {
+                plugin
+                    .actions
+                    .iter()
+                    .find(|action| action.uuid == binding.action)
+            });
+        if key.display_kind.is_some()
             || self.explicit_state_face(config, index)
             || crate::key_icons::animated_default(&key).is_some()
         {
             return None;
         }
-        face.and_then(|face| face.image_bytes.as_deref())
+        plugin_image_for_key(&key, action, face)
     }
     fn explicit_state_face(&self, config: &Config, index: usize) -> bool {
         let Some(key) = config.keys().get(index) else {
