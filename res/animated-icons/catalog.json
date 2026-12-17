@@ -5531,12 +5531,13 @@
       "icons": [
         {
           "id": "switch-audio",
-          "label_fr": "Bascule audio : casque, enceintes et écouteurs",
-          "label_en": "Audio switch: headphones, speakers and earbuds",
+          "label_fr": "Bascule audio : casque, enceintes, écouteurs et écran",
+          "label_en": "Audio switch: headphones, speakers, earbuds and screen",
           "states": [
             {"id": "casque", "file": "audio/switch-audio/rest-casque.png", "fr": "Casque", "en": "Headphones"},
             {"id": "enceintes", "file": "audio/switch-audio/rest-enceintes.png", "fr": "Enceintes", "en": "Speakers"},
-            {"id": "ecouteurs", "file": "audio/switch-audio/rest-ecouteurs.png", "fr": "Écouteurs", "en": "Earbuds"}
+            {"id": "ecouteurs", "file": "audio/switch-audio/rest-ecouteurs.png", "fr": "Écouteurs", "en": "Earbuds"},
+            {"id": "ecran", "file": "audio/switch-audio/rest-ecran.png", "fr": "Écran", "en": "Screen"}
           ],
           "animations": [
             {"id": "casque-vers-enceintes", "from": "casque", "to": "enceintes", "file": "audio/switch-audio/casque-vers-enceintes.gif", "duration_ms": 700, "frames": 14},
@@ -5544,10 +5545,16 @@
             {"id": "casque-vers-ecouteurs", "from": "casque", "to": "ecouteurs", "file": "audio/switch-audio/casque-vers-ecouteurs.gif", "duration_ms": 700, "frames": 14},
             {"id": "ecouteurs-vers-casque", "from": "ecouteurs", "to": "casque", "file": "audio/switch-audio/ecouteurs-vers-casque.gif", "duration_ms": 700, "frames": 14},
             {"id": "enceintes-vers-ecouteurs", "from": "enceintes", "to": "ecouteurs", "file": "audio/switch-audio/enceintes-vers-ecouteurs.gif", "duration_ms": 700, "frames": 14},
-            {"id": "ecouteurs-vers-enceintes", "from": "ecouteurs", "to": "enceintes", "file": "audio/switch-audio/ecouteurs-vers-enceintes.gif", "duration_ms": 700, "frames": 14}
+            {"id": "ecouteurs-vers-enceintes", "from": "ecouteurs", "to": "enceintes", "file": "audio/switch-audio/ecouteurs-vers-enceintes.gif", "duration_ms": 700, "frames": 14},
+            {"id": "casque-vers-ecran", "from": "casque", "to": "ecran", "file": "audio/switch-audio/casque-vers-ecran.gif", "duration_ms": 700, "frames": 14},
+            {"id": "ecran-vers-casque", "from": "ecran", "to": "casque", "file": "audio/switch-audio/ecran-vers-casque.gif", "duration_ms": 700, "frames": 14},
+            {"id": "enceintes-vers-ecran", "from": "enceintes", "to": "ecran", "file": "audio/switch-audio/enceintes-vers-ecran.gif", "duration_ms": 700, "frames": 14},
+            {"id": "ecran-vers-enceintes", "from": "ecran", "to": "enceintes", "file": "audio/switch-audio/ecran-vers-enceintes.gif", "duration_ms": 700, "frames": 14},
+            {"id": "ecouteurs-vers-ecran", "from": "ecouteurs", "to": "ecran", "file": "audio/switch-audio/ecouteurs-vers-ecran.gif", "duration_ms": 700, "frames": 14},
+            {"id": "ecran-vers-ecouteurs", "from": "ecran", "to": "ecouteurs", "file": "audio/switch-audio/ecran-vers-ecouteurs.gif", "duration_ms": 700, "frames": 14}
           ],
-          "keywords_fr": ["audio", "casque", "enceintes", "écouteurs", "bascule"],
-          "keywords_en": ["audio", "headphones", "speakers", "earbuds", "switch"]
+          "keywords_fr": ["audio", "casque", "enceintes", "écouteurs", "écran", "moniteur", "hdmi", "bascule"],
+          "keywords_en": ["audio", "headphones", "speakers", "earbuds", "screen", "monitor", "hdmi", "switch"]
         },
         {
           "id": "output-switch",
