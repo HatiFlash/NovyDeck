@@ -453,7 +453,7 @@ fn choose_step_file(tx: Sender<Option<DialogEffect>>, target: StepTarget, execut
                 if executable {
                     "AutoHotkey"
                 } else {
-                    "Application ou raccourci"
+                    tr("Application ou raccourci")
                 },
                 if executable {
                     &["exe"][..]
