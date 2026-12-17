@@ -464,6 +464,38 @@ mod audio_switch_tests {
     }
 }
 
+#[cfg(test)]
+mod audio_switch_ecran_tests {
+    use super::*;
+
+    #[test]
+    fn switch_audio_catalog_contains_ecran_rest_and_all_transitions() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("res/animated-icons");
+        let (rest, none) = audio_face(&root, "switch-audio", None, "ecran", false).unwrap();
+        assert!(rest.is_file());
+        assert!(rest.ends_with("rest-ecran.png"));
+        assert!(none.is_none());
+        for (from, to, expected_gif) in [
+            ("ecran", "casque", "ecran-vers-casque.gif"),
+            ("casque", "ecran", "casque-vers-ecran.gif"),
+            ("ecran", "enceintes", "ecran-vers-enceintes.gif"),
+            ("enceintes", "ecran", "enceintes-vers-ecran.gif"),
+            ("ecran", "ecouteurs", "ecran-vers-ecouteurs.gif"),
+            ("ecouteurs", "ecran", "ecouteurs-vers-ecran.gif"),
+        ] {
+            let (target_rest, transition) =
+                audio_face(&root, "switch-audio", Some(from), to, false).unwrap();
+            assert!(target_rest.is_file());
+            assert!(target_rest.ends_with(format!("rest-{to}.png")));
+            let gif = transition.expect("expected transition gif");
+            assert!(gif.is_file());
+            assert!(gif.ends_with(expected_gif));
+            let (_, reduced) = audio_face(&root, "switch-audio", Some(from), to, true).unwrap();
+            assert!(reduced.is_none());
+        }
+    }
+}
+
 // Windows reparse tags: mount point (junction) and symbolic link. Cloud/WOF tags
 // are not links and must remain usable in portable installations.
 fn is_link_tag(tag: u32) -> bool {
