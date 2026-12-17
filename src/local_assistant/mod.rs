@@ -717,6 +717,7 @@ fn parse_one(text: &str) -> (Option<Step>, Option<Status>, Vec<String>) {
             program: String::new(),
             args: vec![],
             focus_if_running: false,
+            hide_console: false,
         },
         Some("url") => {
             let url = text
@@ -1289,6 +1290,7 @@ fn propose_plain(text: &str, config: &Config, knowledge: &crate::local_llm::Know
                     program: app.exe.clone(),
                     args: vec![],
                     focus_if_running: false,
+                    hide_console: false,
                 });
                 result.notes.push(format!(
                     "Programme : {} (applications connues de ia-locale.json).",
@@ -1752,7 +1754,8 @@ mod tests {
         assert!(explain(&Step::Launch {
             program: String::new(),
             args: vec![],
-            focus_if_running: false
+            focus_if_running: false,
+            hide_console: false,
         })
         .1
         .iter()

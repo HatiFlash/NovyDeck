@@ -141,6 +141,7 @@ fn launch(app: &KnownApp) -> Step {
         program: app.exe.clone(),
         args: vec![],
         focus_if_running: false,
+        hide_console: false,
     }
 }
 

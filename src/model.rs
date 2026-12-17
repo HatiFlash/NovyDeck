@@ -37,6 +37,8 @@ pub enum Step {
         args: Vec<String>,
         #[serde(default)]
         focus_if_running: bool,
+        #[serde(default)]
+        hide_console: bool,
     },
     Url {
         url: String,
@@ -2956,11 +2958,45 @@ mod launch_option_tests {
                 steps: vec![Step::Launch {
                     program: "".into(),
                     args: vec![],
-                    focus_if_running: true
+                    focus_if_running: true,
+                    hide_console: false,
                 }],
                 ..Key::default()
             },
             &Config::default()
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn hide_console_serde_default_is_backward_compatible() {
+        let legacy: Step =
+            serde_json::from_str(r#"{"type":"launch","program":"blender.exe","args":[]}"#).unwrap();
+        assert!(matches!(
+            legacy,
+            Step::Launch {
+                hide_console: false,
+                focus_if_running: false,
+                ..
+            }
+        ));
+        let hidden: Step = serde_json::from_str(
+            r#"{"type":"launch","program":"blender.exe","args":[],"hide_console":true}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            hidden,
+            Step::Launch {
+                hide_console: true,
+                ..
+            }
+        ));
+        assert_eq!(
+            hidden,
+            serde_json::from_str(&serde_json::to_string(&hidden).unwrap()).unwrap()
+        );
+        assert!(serde_json::from_str::<Step>(
+            r#"{"type":"launch","program":"blender.exe","args":[],"hide_console":"yes"}"#
         )
         .is_err());
     }
@@ -3097,6 +3133,7 @@ mod tests {
             program: "C:\\DeckForge\\assets\\automations-codex\\module\\FocusAudio.exe".into(),
             args: args.iter().map(|a| a.to_string()).collect(),
             focus_if_running: false,
+            hide_console: false,
         };
         let app = |action: &str, step: u8, level: u8| Step::AppVolume {
             target: "foreground".into(),
@@ -3135,7 +3172,8 @@ mod tests {
             focus_audio_step(&Step::Launch {
                 program: "notepad.exe".into(),
                 args: vec!["up".into(), "5".into()],
-                focus_if_running: false
+                focus_if_running: false,
+                hide_console: false,
             }),
             None
         );

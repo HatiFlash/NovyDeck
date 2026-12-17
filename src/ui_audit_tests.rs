@@ -10,6 +10,7 @@ fn audit_macro(h: &mut Harness) {
             program: "brave.exe".into(),
             args: vec![],
             focus_if_running: true,
+            hide_console: false,
         },
         Step::Delay { ms: 500 },
         Step::IfCondition {
@@ -23,6 +24,7 @@ fn audit_macro(h: &mut Harness) {
                 program: "brave.exe".into(),
                 args: vec![],
                 focus_if_running: false,
+                hide_console: false,
             }],
         },
         Step::Repeat {

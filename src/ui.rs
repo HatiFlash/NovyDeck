@@ -347,6 +347,49 @@ fn decode_plugin_image(value: &str) -> anyhow::Result<Option<Vec<u8>>> {
 type DialogEffect = Box<dyn FnOnce(&mut App) + Send>;
 type StepTarget = (usize, String, usize, Vec<usize>);
 const SUPPORTED_APP_EXTENSIONS: &[&str] = &["exe", "com", "lnk", "url", "appref-ms"];
+fn resolve_launcher_sibling(path: &std::path::Path) -> Option<PathBuf> {
+    let extension = path.extension()?.to_str()?;
+    if !extension.eq_ignore_ascii_case("exe") {
+        return None;
+    }
+    let stem = path.file_stem()?.to_str()?;
+    if stem.to_ascii_lowercase().ends_with("-launcher") {
+        return None;
+    }
+    let parent = path.parent()?;
+    let exact = parent.join(format!("{stem}-launcher.exe"));
+    if exact.is_file() {
+        return Some(exact);
+    }
+    let lower = parent.join(format!("{}-launcher.exe", stem.to_ascii_lowercase()));
+    if lower != exact && lower.is_file() {
+        return Some(lower);
+    }
+    None
+}
+fn is_console_program_cached(program: &str) -> bool {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<HashMap<String, bool>>> = OnceLock::new();
+    let key = program.trim();
+    if key.is_empty() {
+        return false;
+    }
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(map) = cache.lock() {
+        if let Some(&val) = map.get(key) {
+            return val;
+        }
+    }
+    let val = crate::engine::is_console_program(key);
+    if let Ok(mut map) = cache.lock() {
+        if map.len() >= 64 {
+            map.clear();
+        }
+        map.insert(key.to_owned(), val);
+    }
+    val
+}
 fn launch_key_from_file(path: &std::path::Path) -> Option<Key> {
     let extension = path.extension()?.to_str()?;
     if !SUPPORTED_APP_EXTENSIONS
@@ -356,12 +399,15 @@ fn launch_key_from_file(path: &std::path::Path) -> Option<Key> {
     {
         return None;
     }
+    let effective = resolve_launcher_sibling(path).unwrap_or_else(|| path.to_path_buf());
+    let hide_console = crate::engine::is_console_exe(&effective);
     Some(Key {
         label: path.file_stem()?.to_string_lossy().into_owned(),
         steps: vec![Step::Launch {
-            program: path.to_string_lossy().into_owned(),
+            program: effective.to_string_lossy().into_owned(),
             args: vec![],
             focus_if_running: false,
+            hide_console,
         }],
         ..Key::default()
     })
@@ -390,6 +436,7 @@ fn resolve_file_drop_target(
 enum FileDropPlan {
     Assign {
         path: PathBuf,
+        original_path: Option<PathBuf>,
         key: Key,
         target: usize,
         extension: String,
@@ -424,10 +471,14 @@ fn plan_file_drop(paths: &[PathBuf], total_files: usize, target: Option<usize>) 
             ),
         };
     };
-    if let Some((path, key)) = paths
-        .iter()
-        .find_map(|path| launch_key_from_file(path).map(|key| (path.clone(), key)))
-    {
+    if let Some((path, original_path, key)) = paths.iter().find_map(|dropped| {
+        let key = launch_key_from_file(dropped)?;
+        let (effective, original) = match resolve_launcher_sibling(dropped) {
+            Some(launcher) => (launcher, Some(dropped.clone())),
+            None => (dropped.clone(), None),
+        };
+        Some((effective, original, key))
+    }) {
         let extension = path
             .extension()
             .and_then(|e| e.to_str())
@@ -435,6 +486,7 @@ fn plan_file_drop(paths: &[PathBuf], total_files: usize, target: Option<usize>) 
             .unwrap_or(first_ext);
         return FileDropPlan::Assign {
             path,
+            original_path,
             key,
             target: target_index,
             extension,
@@ -500,11 +552,13 @@ mod launch_drop_tests {
             program: String::new(),
             args: vec![],
             focus_if_running: false,
+            hide_console: false,
         };
         let filled = Step::Launch {
             program: "FusionLauncher.exe".into(),
             args: vec![],
             focus_if_running: false,
+            hide_console: false,
         };
         let mut key = Key {
             steps: vec![empty],
@@ -626,6 +680,72 @@ mod launch_drop_tests {
             FileDropPlan::Assign { .. } => panic!("expected .txt to be rejected"),
         }
     }
+
+    fn synthetic_pe(subsystem: u16) -> Vec<u8> {
+        let mut buf = vec![0u8; 0x100];
+        buf[0..2].copy_from_slice(b"MZ");
+        buf[0x3C..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+        buf[0x80..0x84].copy_from_slice(b"PE\0\0");
+        buf[0x80 + 20..0x80 + 22].copy_from_slice(&96u16.to_le_bytes());
+        buf[0x80 + 24..0x80 + 26].copy_from_slice(&0x020Bu16.to_le_bytes());
+        buf[0x80 + 24 + 68..0x80 + 24 + 70].copy_from_slice(&subsystem.to_le_bytes());
+        buf
+    }
+
+    #[test]
+    fn exe_drop_prefers_sibling_launcher_and_sets_hide_console_for_console_targets() {
+        let dir = tempfile::tempdir().unwrap();
+        let blender = dir.path().join("blender.exe");
+        let launcher = dir.path().join("blender-launcher.exe");
+        std::fs::write(&blender, synthetic_pe(3)).unwrap();
+        std::fs::write(&launcher, synthetic_pe(2)).unwrap();
+        assert_eq!(resolve_launcher_sibling(&blender), Some(launcher.clone()));
+        assert_eq!(resolve_launcher_sibling(&launcher), None);
+        match plan_file_drop(&[blender.clone()], 1, Some(0)) {
+            FileDropPlan::Assign {
+                path,
+                original_path,
+                key,
+                ..
+            } => {
+                assert_eq!(path, launcher);
+                assert_eq!(original_path, Some(blender));
+                assert_eq!(key.label, "blender");
+                assert!(matches!(
+                    key.steps.as_slice(),
+                    [Step::Launch {
+                        program,
+                        hide_console: false,
+                        ..
+                    }] if program == &launcher.to_string_lossy()
+                ));
+            }
+            FileDropPlan::Rejected { reason, .. } => panic!("unexpected rejection: {reason}"),
+        }
+        // Console exe without sibling launcher enables hide_console by default
+        let solo_console = dir.path().join("cli-tool.exe");
+        std::fs::write(&solo_console, synthetic_pe(3)).unwrap();
+        let key = launch_key_from_file(&solo_console).unwrap();
+        assert!(matches!(
+            key.steps.as_slice(),
+            [Step::Launch {
+                program,
+                hide_console: true,
+                ..
+            }] if program == &solo_console.to_string_lossy()
+        ));
+        // GUI exe without sibling launcher keeps hide_console false
+        let solo_gui = dir.path().join("gui-app.exe");
+        std::fs::write(&solo_gui, synthetic_pe(2)).unwrap();
+        let key = launch_key_from_file(&solo_gui).unwrap();
+        assert!(matches!(
+            key.steps.as_slice(),
+            [Step::Launch {
+                hide_console: false,
+                ..
+            }]
+        ));
+    }
 }
 fn apply_launch_icon_from_path(
     tx: Sender<Option<DialogEffect>>,
@@ -695,21 +815,58 @@ fn choose_step_file(tx: Sender<Option<DialogEffect>>, target: StepTarget, execut
         let icon_tx = tx.clone();
         let _ = tx.send(path.map(|path| {
             Box::new(move |app: &mut App| {
-                let icon_path = path.clone();
-                let expected_program = path.to_string_lossy().into_owned();
+                let (chosen_path, original_path) = if !executable {
+                    match resolve_launcher_sibling(&path) {
+                        Some(launcher) => (launcher, Some(path)),
+                        None => (path, None),
+                    }
+                } else {
+                    (path, None)
+                };
+                let icon_path = chosen_path.clone();
+                let fallback_icon = original_path.clone();
+                let expected_program = chosen_path.to_string_lossy().into_owned();
+                let expected_program_for_icon = expected_program.clone();
+                let hide_console_default =
+                    !executable && crate::engine::is_console_exe(&chosen_path);
                 let icon_target = target.clone();
                 let assets = app.path.parent().unwrap().join("assets/mes-icones");
                 if !executable {
+                    if let Some(orig) = original_path.as_ref() {
+                        let launcher_name = chosen_path
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_else(|| expected_program.clone());
+                        let original_name = orig
+                            .file_name()
+                            .map(|n| n.to_string_lossy().into_owned())
+                            .unwrap_or_else(|| orig.to_string_lossy().into_owned());
+                        app.log(trf(
+                            "Lanceur détecté : {launcher} utilisé à la place de {original}.",
+                            &[("launcher", &launcher_name), ("original", &original_name)],
+                        ));
+                    }
                     let icon_tx = icon_tx.clone();
                     std::thread::spawn(move || {
-                        let image = crate::app_icon::import_key_icon(&icon_path, &assets);
+                        let image = crate::app_icon::import_key_icon(&icon_path, &assets)
+                            .or_else(|| {
+                                fallback_icon.as_deref().and_then(|orig| {
+                                    crate::app_icon::import_key_icon(orig, &assets)
+                                })
+                            });
                         if let Some(image) = image {
                             let _ = icon_tx.send(Some(Box::new(move |app: &mut App| {
                                 let (profile, page, index, step_path) = icon_target;
-                                if let Some(key) = app.config.profiles.get_mut(profile)
+                                if let Some(key) = app
+                                    .config
+                                    .profiles
+                                    .get_mut(profile)
                                     .and_then(|p| p.keys_at_mut(&page))
-                                    .and_then(|keys| keys.get_mut(index)) {
-                                    if key.image.is_empty() && matches!(extras::step_mut(&mut key.steps, &step_path), Some(Step::Launch { program, .. }) if program == &expected_program) {
+                                    .and_then(|keys| keys.get_mut(index))
+                                {
+                                    if key.image.is_empty()
+                                        && matches!(extras::step_mut(&mut key.steps, &step_path), Some(Step::Launch { program, .. }) if program == &expected_program_for_icon)
+                                    {
                                         key.image = image;
                                         app.edited();
                                     }
@@ -728,12 +885,17 @@ fn choose_step_file(tx: Sender<Option<DialogEffect>>, target: StepTarget, execut
                     .and_then(|key| extras::step_mut(&mut key.steps, &step_path))
                 {
                     match step {
-                        Step::Launch { program, .. } if !executable => {
-                            *program = path.to_string_lossy().into_owned()
+                        Step::Launch {
+                            program,
+                            hide_console,
+                            ..
+                        } if !executable => {
+                            *program = expected_program;
+                            *hide_console = hide_console_default;
                         }
                         Step::AutoHotkey {
                             executable: file, ..
-                        } if executable => *file = path.to_string_lossy().into_owned(),
+                        } if executable => *file = expected_program,
                         _ => return,
                     }
                     app.edited();
@@ -9102,6 +9264,7 @@ impl App {
                 match plan_file_drop(&paths, dropped_files.len(), target) {
                     FileDropPlan::Assign {
                         path,
+                        original_path,
                         key,
                         target,
                         extension,
@@ -9110,6 +9273,20 @@ impl App {
                         let name = key.label.clone();
                         let program = path.to_string_lossy().into_owned();
                         self.assign(DragItem::Bind(key), target);
+                        if let Some(orig) = original_path.as_ref() {
+                            let launcher_name = path
+                                .file_name()
+                                .map(|n| n.to_string_lossy().into_owned())
+                                .unwrap_or_else(|| program.clone());
+                            let original_name = orig
+                                .file_name()
+                                .map(|n| n.to_string_lossy().into_owned())
+                                .unwrap_or_else(|| orig.to_string_lossy().into_owned());
+                            self.log(trf(
+                                "Lanceur détecté : {launcher} utilisé à la place de {original}.",
+                                &[("launcher", &launcher_name), ("original", &original_name)],
+                            ));
+                        }
                         self.log(trf(
                             "Application ajoutée sur la touche {key} : {name} ({count} fichier(s), .{ext})",
                             &[
@@ -9126,7 +9303,12 @@ impl App {
                             let assets = self.path.parent().unwrap().join("assets/mes-icones");
                             let tx = self.dialog_tx.clone();
                             std::thread::spawn(move || {
-                                let image = crate::app_icon::import_key_icon(&path, &assets);
+                                let image = crate::app_icon::import_key_icon(&path, &assets)
+                                    .or_else(|| {
+                                        original_path.as_deref().and_then(|orig| {
+                                            crate::app_icon::import_key_icon(orig, &assets)
+                                        })
+                                    });
                                 if let Some(image) = image {
                                     let _ = tx.send(Some(Box::new(move |app: &mut App| {
                                         if let Some(key) = app
@@ -12152,6 +12334,7 @@ fn edit_step(
             program,
             args,
             focus_if_running,
+            hide_console,
         } => {
             ui.label(tr(
                 "Arguments : {nom}, {date}, {heure}, {horodatage}, {presse_papiers}.",
@@ -12177,6 +12360,10 @@ fn edit_step(
                 tr("Si déjà ouverte, activer au lieu de relancer"),
             )
             .changed();
+            if is_console_program_cached(program) {
+                changed |= theme::checkbox(ui, hide_console, tr("Masquer la fenêtre de console"))
+                    .changed();
+            }
             ui.label(
                 RichText::new(tr("Arguments : un par ligne, sans guillemets ajoutés")).small(),
             );

@@ -418,7 +418,7 @@ fn parse_item(item: &Value, nested: bool, total: &mut usize) -> Result<Step, Str
                 return Err("programme vide".into());
             }
             let args = item["args"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).take(8).collect()).unwrap_or_default();
-            Step::Launch { program, args, focus_if_running: false }
+            Step::Launch { program, args, focus_if_running: false, hide_console: false }
         }
         "focus_app" => window_step("exe", &exe_of(item)?, "activate")?,
         "focus_window" => window_step("title", &contains_of(item)?, "activate")?,
