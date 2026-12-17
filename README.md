@@ -33,7 +33,7 @@ Short captures of the v0.19.5 interface (French UI; click any preview to open th
 
 ## What's new in 0.23.4
 
-Added dedicated, model-driven device chassis support for the **AJAZZ AKP153E rev. 2 (0300:3010)**: 15 mechanical LCD keys (3×5) plus its right-hand vertical side display (three 82×82 addressable zones mapped to BAT 16–18). Each side zone can be selected and edited directly on the device view (text, size, background colour, image) with live preview and per-page persistence, while non-addressable auxiliary displays are shown as clearly marked read-only hardware zones. See the [0.23.4 release notes](docs/RELEASE-0.23.4.md).
+Added a dedicated chassis for the **AJAZZ AKP153E rev. 2 (0300:3010)**: 15 mechanical LCD keys (3×5) plus three 82×82 right-hand preview zones aligned with the key rows. The side zones are visual previews only: BAT addresses and touch input have not been verified on this hardware, so no images are sent to the side display. See the [0.23.4 release notes](docs/RELEASE-0.23.4.md).
 
 ## What's new in 0.23.3
 

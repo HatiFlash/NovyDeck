@@ -33,7 +33,7 @@ Courts extraits de l'interface v0.19.5 (cliquez sur un aperçu pour ouvrir la vi
 
 ## Nouveautés 0.23.4
 
-Prise en charge d'un châssis dédié piloté par le modèle pour l'**AJAZZ AKP153E rev. 2 (0300:3010)** : 15 touches LCD 3×5 et écran latéral droit (trois zones 82×82 adressables sur BAT 16–18). Chaque zone latérale est sélectionnable et éditable directement depuis la vue de l'appareil (texte, taille, couleur de fond, image) avec aperçu en direct et persistance par page ; les écrans auxiliaires non adressables restent affichés comme zones non éditables clairement indiquées. Voir les [notes de version 0.23.4](docs/RELEASE-0.23.4.md).
+Châssis dédié pour l'**AJAZZ AKP153E rev. 2 (0300:3010)** : 15 touches LCD 3×5 et trois zones latérales droites 82×82 en aperçu, alignées avec les rangées. Ces zones restent de simples aperçus : les adresses BAT et entrées tactiles ne sont pas confirmées sur cet appareil, donc aucune image n'est envoyée à l'écran latéral. Voir les [notes de version 0.23.4](docs/RELEASE-0.23.4.md).
 
 ## Nouveautés 0.23.3
 

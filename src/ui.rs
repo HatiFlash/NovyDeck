@@ -6281,7 +6281,7 @@ impl App {
                     let badge_text = if addressable {
                         format!("{}×{} · {}", surface.width, surface.height, tr("Adressable"))
                     } else {
-                        format!("{}×{} · {}", surface.width, surface.height, tr("Non éditable"))
+                        format!("{}×{} · {}", surface.width, surface.height, tr("Aperçu seulement"))
                     };
                     theme::status_badge(
                         ui,
@@ -6303,7 +6303,7 @@ impl App {
                 ui.add_space(8.0);
                 if !addressable {
                     ui.label(
-                        RichText::new(tr("Cette zone d'écran matériel n'est pas adressable par le protocole connu : elle reste affichée sur le châssis en lecture seule."))
+                        RichText::new(tr("Aperçu de la zone latérale uniquement : les adresses BAT et les entrées tactiles ne sont pas confirmées sur cet appareil. Aucune image n'est envoyée au périphérique."))
                             .color(p.muted),
                     );
                     return;
@@ -8143,7 +8143,7 @@ impl App {
                 let p=theme::palette(ui.ctx());
                 ui.label(RichText::new(self.device_label()).strong());
                 theme::status_badge(ui, &self.status, if self.gate.connected { GREEN } else { theme::WARNING });
-                ui.label(tr("Ce test met les touches en pause (elles le restent après le test) et remplace temporairement les images. Pour réactiver les touches, utilise la bascule en haut. Ferme Elgato / Stream Dock / FIFINE Control Deck avant de commencer."));
+                ui.label(tr("Ce test met temporairement les touches en pause et remplace les images. À la fin du test complet, leur état initial est rétabli ; après une interruption, réactive-les au besoin avec la bascule en haut. Ferme Elgato / Stream Dock / FIFINE Control Deck avant de commencer."));
                 let active=self.hardware_test.as_ref().is_some_and(|t|t.active);
                 if ui.add_enabled(self.gate.connected && !active,theme::secondary_button(tr("Lancer le test"))).clicked() {
                     self.close_folder_overlay();

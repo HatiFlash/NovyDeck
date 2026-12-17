@@ -2,14 +2,14 @@
 
 ## English
 
-- Add dedicated, model-driven device chassis rendering for decks with auxiliary displays, starting with **AJAZZ AKP153E rev. 2 (0300:3010)** (3×5 mechanical LCD keys + right-hand vertical side display with three 82×82 addressable zones mapped to BAT 16–18).
-- The layout engine (`src/deck_chassis.rs`) is driven by `DeviceModel::auxiliary_displays()` (`DisplaySide::Left`, `Right`, `Below`), adapts cleanly to any window size at 60 fps, and keeps the existing FIFINE D6 3×5 SVG chassis and all other decks unchanged.
-- Each addressable side display zone (`S1`–`S3`) can be selected directly on the device view and edited (text, title size, background colour, image) with live preview and per-page persistence (`AuxiliarySlot`), pushing updates to the device via `Command::AuxiliaryImage`. Non-addressable auxiliary surfaces are rendered as clearly marked read-only hardware zones.
-- Add unit and UI tests covering AKP153E rev. 2 layout proportions, 3×5 key mapping, right-side alignment, generic Left/Below/non-addressable layouts, and auxiliary slot persistence.
+- Add a dedicated, model-driven chassis for **AJAZZ AKP153E rev. 2 (0300:3010)**: 3×5 mechanical LCD keys plus three 82×82 right-hand preview zones aligned with the key rows. BAT addresses and touch tags have not been verified on rev. 2 hardware.
+- The layout engine (`src/deck_chassis.rs`) uses `DeviceModel::auxiliary_displays()` (`DisplaySide::Left`, `Right`, `Below`) and keeps the existing FIFINE D6 chassis and other decks unchanged.
+- The three side zones are visual previews only, not editable and not uploaded to the device. Image uploads are disabled until hardware addresses are confirmed. The auxiliary-slot data model is present for future use.
+- Add unit and UI tests covering the AKP153E rev. 2 layout, key mapping, right-side alignment, generic layouts and auxiliary-slot persistence.
 
 ## Français
 
-- Ajout d'un châssis dédié piloté par le modèle pour les decks dotés d'écrans auxiliaires, à commencer par l'**AJAZZ AKP153E rev. 2 (0300:3010)** (15 touches LCD 3×5 + écran latéral droit à trois zones 82×82 adressables sur BAT 16–18).
-- Le moteur de mise en page (`src/deck_chassis.rs`) s'appuie sur `DeviceModel::auxiliary_displays()` (`DisplaySide::Left`, `Right`, `Below`), s'adapte à toutes les tailles de fenêtre à 60 ips et laisse intacts le châssis SVG 3×5 du FIFINE D6 ainsi que tous les autres decks.
-- Chaque zone latérale adressable (`S1`–`S3`) est sélectionnable directement sur la vue de l'appareil et éditable (texte, taille, couleur de fond, image) avec aperçu temps réel, persistance par page (`AuxiliarySlot`) et envoi au périphérique via `Command::AuxiliaryImage`. Les surfaces non adressables sont affichées comme zones matérielles non éditables clairement indiquées.
-- Ajout de tests unitaires et UI couvrant les proportions AKP153E rev. 2, le mapping des 15 touches 3×5, l'alignement de l'écran latéral droit, les dispositions génériques gauche/dessous/non éditables et la persistance.
+- Ajout d'un châssis dédié pour l'**AJAZZ AKP153E rev. 2 (0300:3010)** : 15 touches LCD 3×5 et trois zones latérales droites 82×82 en aperçu, alignées avec les rangées. Les adresses BAT et entrées tactiles ne sont pas confirmées sur ce matériel.
+- Le moteur de mise en page (`src/deck_chassis.rs`) utilise `DeviceModel::auxiliary_displays()` et conserve le châssis du FIFINE D6 et les autres decks.
+- Les trois zones latérales sont des aperçus non éditables : aucune image n'est envoyée au périphérique tant que les adresses matérielles ne sont pas vérifiées. Le modèle de données `AuxiliarySlot` prépare une prise en charge ultérieure.
+- Tests unitaires et UI des proportions, des 15 touches, de l'alignement latéral, des dispositions génériques et de la persistance auxiliaire.
