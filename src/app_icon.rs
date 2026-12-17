@@ -169,7 +169,7 @@ fn resolve(_: &str, _: bool) -> Option<std::path::PathBuf> {
 #[cfg(windows)]
 fn extract(path: &std::path::Path) -> Option<RgbaImage> {
     use std::{os::windows::ffi::OsStrExt, ptr};
-    use windows_sys::Win32::{Graphics::Gdi::*, UI::WindowsAndMessaging::*};
+    use windows_sys::Win32::UI::WindowsAndMessaging::*;
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
     unsafe {
         for side in [256i32, 128, 64, 32] {
