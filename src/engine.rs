@@ -1628,6 +1628,14 @@ fn run_steps(
                 args,
                 focus_if_running,
             } => {
+                anyhow::ensure!(
+                    !program.trim().is_empty(),
+                    "Application non lancée : chemin du programme vide"
+                );
+                anyhow::ensure!(
+                    !std::path::Path::new(program).is_dir(),
+                    "Application non lancée : la cible est un dossier ({program})"
+                );
                 if *focus_if_running {
                     if let Some(window) = find_window_by_exe(program) {
                         activate_window(window)?;
@@ -1641,12 +1649,49 @@ fn run_steps(
                     .iter()
                     .map(|arg| interpolate_runtime(arg, variables, cancel))
                     .collect::<Result<Vec<_>>>()?;
-                let mut child = std::process::Command::new(resolve_program(program))
-                    .args(&args)
-                    .spawn()?;
-                std::thread::spawn(move || {
-                    let _ = child.wait();
-                });
+                let target = resolve_program(program);
+                let extension = target.extension().and_then(|e| e.to_str()).unwrap_or("");
+                if extension.eq_ignore_ascii_case("lnk") || extension.eq_ignore_ascii_case("url") {
+                    anyhow::ensure!(
+                        target.is_file(),
+                        "Application non lancée : raccourci introuvable ({program})"
+                    );
+                    use std::os::windows::ffi::OsStrExt;
+                    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+                    let wide: Vec<u16> = target.as_os_str().encode_wide().chain(Some(0)).collect();
+                    let parameters = args.join(" ");
+                    let parameters: Vec<u16> = parameters.encode_utf16().chain(Some(0)).collect();
+                    let result = unsafe {
+                        ShellExecuteW(
+                            std::ptr::null_mut(),
+                            std::ptr::null(),
+                            wide.as_ptr(),
+                            if args.is_empty() {
+                                std::ptr::null()
+                            } else {
+                                parameters.as_ptr()
+                            },
+                            std::ptr::null(),
+                            windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL,
+                        )
+                    };
+                    anyhow::ensure!(
+                        result as isize > 32,
+                        "Application non lancée : raccourci inaccessible ({program}, code {})",
+                        result as isize
+                    );
+                } else {
+                    if program.contains(['\\', '/', ':']) {
+                        anyhow::ensure!(
+                            target.is_file(),
+                            "Application non lancée : fichier introuvable ({program})"
+                        );
+                    }
+                    let mut child = std::process::Command::new(target).args(&args).spawn()?;
+                    std::thread::spawn(move || {
+                        let _ = child.wait();
+                    });
+                }
             }
             Step::Url { url } => {
                 let url = interpolate_runtime(url, variables, cancel)?;

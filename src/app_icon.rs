@@ -114,6 +114,33 @@ pub fn generation() -> u64 {
     cache().lock().unwrap_or_else(|e| e.into_inner()).generation
 }
 
+/// Import application artwork as a personal key image; a failed extraction leaves the key unchanged.
+pub fn import_key_icon(path: &std::path::Path, assets: &std::path::Path) -> Option<String> {
+    #[cfg(windows)]
+    let source = extract(path)?;
+    #[cfg(not(windows))]
+    let source: RgbaImage = {
+        let _ = (path, assets);
+        return None;
+    };
+    #[allow(unreachable_code)]
+    {
+        let resized =
+            image::imageops::resize(&source, 144, 144, image::imageops::FilterType::Lanczos3);
+        let mut canvas = RgbaImage::from_pixel(144, 144, image::Rgba([0, 0, 0, 255]));
+        image::imageops::overlay(&mut canvas, &resized, 0, 0);
+        std::fs::create_dir_all(assets).ok()?;
+        use sha2::{Digest, Sha256};
+        let mut hash = Sha256::new();
+        hash.update(path_identity(path).as_bytes());
+        let file = assets.join(format!("application-{:x}.png", hash.finalize()));
+        canvas
+            .save_with_format(&file, image::ImageFormat::Png)
+            .ok()?;
+        Some(file.to_string_lossy().into_owned())
+    }
+}
+
 #[cfg(windows)]
 fn resolve(target: &str, include_children: bool) -> Option<std::path::PathBuf> {
     use windows_sys::Win32::Foundation::CloseHandle;
@@ -160,45 +187,72 @@ fn extract(path: &std::path::Path) -> Option<RgbaImage> {
             if count == 0 || count == u32::MAX || handle.is_null() {
                 continue;
             }
-            let dc = CreateCompatibleDC(ptr::null_mut());
-            if dc.is_null() {
+            if let Some(image) = draw_icon(handle, side) {
                 DestroyIcon(handle);
-                continue;
+                return Some(image);
             }
-            let mut info: BITMAPINFO = std::mem::zeroed();
-            info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
-            info.bmiHeader.biWidth = side;
-            info.bmiHeader.biHeight = -side; // top-down BGRA
-            info.bmiHeader.biPlanes = 1;
-            info.bmiHeader.biBitCount = 32;
-            info.bmiHeader.biCompression = BI_RGB;
-            let mut bits = ptr::null_mut();
-            let bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, ptr::null_mut(), 0);
-            if bitmap.is_null() || bits.is_null() {
-                if !bitmap.is_null() {
-                    DeleteObject(bitmap);
-                }
-                DeleteDC(dc);
-                DestroyIcon(handle);
-                continue;
-            }
-            let old = SelectObject(dc, bitmap);
-            let drawn =
-                DrawIconEx(dc, 0, 0, handle, side, side, 0, ptr::null_mut(), DI_NORMAL) != 0;
-            let pixels = std::slice::from_raw_parts(bits as *const u8, (side * side * 4) as usize);
-            let mut rgba = pixels.to_vec();
-            for pixel in rgba.chunks_exact_mut(4) {
-                pixel.swap(0, 2);
-            }
-            normalize_draw_icon_pixels(&mut rgba);
-            SelectObject(dc, old);
-            DeleteObject(bitmap);
-            DeleteDC(dc);
             DestroyIcon(handle);
-            if drawn && rgba.chunks_exact(4).any(|p| p[3] != 0) {
-                return RgbaImage::from_raw(side as u32, side as u32, rgba);
-            }
         }
+        use windows_sys::Win32::UI::Shell::{
+            SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON,
+        };
+        let mut info: SHFILEINFOW = std::mem::zeroed();
+        let ok = SHGetFileInfoW(
+            wide.as_ptr(),
+            0,
+            &mut info,
+            std::mem::size_of::<SHFILEINFOW>() as u32,
+            SHGFI_ICON | SHGFI_LARGEICON,
+        );
+        if ok != 0 && !info.hIcon.is_null() {
+            let image = draw_icon(info.hIcon, 48);
+            DestroyIcon(info.hIcon);
+            return image;
+        }
+    }
+    None
+}
+
+#[cfg(windows)]
+unsafe fn draw_icon(
+    handle: windows_sys::Win32::UI::WindowsAndMessaging::HICON,
+    side: i32,
+) -> Option<RgbaImage> {
+    use std::ptr;
+    use windows_sys::Win32::{Graphics::Gdi::*, UI::WindowsAndMessaging::*};
+    let dc = CreateCompatibleDC(ptr::null_mut());
+    if dc.is_null() {
+        return None;
+    }
+    let mut info: BITMAPINFO = std::mem::zeroed();
+    info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+    info.bmiHeader.biWidth = side;
+    info.bmiHeader.biHeight = -side; // top-down BGRA
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+    let mut bits = ptr::null_mut();
+    let bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, ptr::null_mut(), 0);
+    if bitmap.is_null() || bits.is_null() {
+        if !bitmap.is_null() {
+            DeleteObject(bitmap);
+        }
+        DeleteDC(dc);
+        return None;
+    }
+    let old = SelectObject(dc, bitmap);
+    let drawn = DrawIconEx(dc, 0, 0, handle, side, side, 0, ptr::null_mut(), DI_NORMAL) != 0;
+    let pixels = std::slice::from_raw_parts(bits as *const u8, (side * side * 4) as usize);
+    let mut rgba = pixels.to_vec();
+    for pixel in rgba.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    normalize_draw_icon_pixels(&mut rgba);
+    SelectObject(dc, old);
+    DeleteObject(bitmap);
+    DeleteDC(dc);
+    if drawn && rgba.chunks_exact(4).any(|p| p[3] != 0) {
+        return RgbaImage::from_raw(side as u32, side as u32, rgba);
     }
     None
 }
