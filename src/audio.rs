@@ -153,7 +153,16 @@ pub fn endpoint_state<'a>(
     }
 }
 
-/// Only a configured pair of distinct headphone and speaker outputs can use the two-face icon.
+pub fn switch2_face_name(kind: &str) -> Option<&'static str> {
+    match kind {
+        "headphones" => Some("casque"),
+        "speakers" => Some("enceintes"),
+        "hdmi" => Some("ecran"),
+        _ => None,
+    }
+}
+
+/// Only a configured pair of distinct supported outputs (headphones, speakers, monitor/HDMI) can use the two-face icon.
 pub fn switch2_state<'a>(
     snapshot: &'a Snapshot,
     first: &str,
@@ -173,10 +182,7 @@ pub fn switch2_state<'a>(
     };
     let a = kind(first, &config.first_type)?;
     let b = kind(second, &config.second_type)?;
-    if !matches!(
-        (a, b),
-        ("headphones", "speakers") | ("speakers", "headphones")
-    ) {
+    if a == b || switch2_face_name(a).is_none() || switch2_face_name(b).is_none() {
         return None;
     }
     if snapshot.output == first {
@@ -198,14 +204,34 @@ pub fn switch2_transition<'a>(
     if before.output == after.output {
         return None;
     }
-    let face = |kind| match kind {
-        "headphones" => Some("casque"),
-        "speakers" => Some("enceintes"),
-        _ => None,
-    };
-    let from = face(switch2_state(before, first, second, config)?)?;
-    let to = face(switch2_state(after, first, second, config)?)?;
+    let from = switch2_face_name(switch2_state(before, first, second, config)?)?;
+    let to = switch2_face_name(switch2_state(after, first, second, config)?)?;
     (from != to).then_some((from, to))
+}
+
+/// Resolve a transition GIF for an automatic output switch: prefer `output-switch`,
+/// and fall back to `switch-audio` for pairs like `hdmi` <-> `headphones` that have
+/// dedicated transitions there.
+pub fn output_switch_transition_face(
+    root: &std::path::Path,
+    from: &str,
+    to: &str,
+    reduced: bool,
+) -> Option<std::path::PathBuf> {
+    if reduced || from == to {
+        return None;
+    }
+    if let Some((_, Some(gif))) =
+        crate::assets::animated::audio_face(root, "output-switch", Some(from), to, false)
+    {
+        return Some(gif);
+    }
+    let from_face = switch2_face_name(from)?;
+    let to_face = switch2_face_name(to)?;
+    if from_face == to_face {
+        return None;
+    }
+    crate::assets::animated::audio_face(root, "switch-audio", Some(from_face), to_face, false)?.1
 }
 
 #[cfg(test)]
@@ -305,6 +331,124 @@ mod switch2_tests {
         key.audio_icon = Some(off);
         let shown = present_key(&key, &snapshot("a"));
         assert!(shown.image.ends_with("rest-headphones.png"));
+    }
+}
+
+#[cfg(test)]
+mod switch_ecran_tests {
+    use super::*;
+
+    fn snapshot(output: &str) -> Snapshot {
+        Snapshot {
+            output: output.into(),
+            devices: [
+                ("a", "Casque USB"),
+                ("b", "Enceintes bureau"),
+                ("c", "LG ULTRAGEAR (NVIDIA High Definition Audio)"),
+            ]
+            .into_iter()
+            .map(|(id, name)| Endpoint {
+                id: id.into(),
+                name: name.into(),
+                input: false,
+            })
+            .collect(),
+            confirmed: true,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn two_state_supports_monitor_with_headphones_and_speakers() {
+        let config = crate::model::AudioIcon {
+            variant: "switch".into(),
+            two_state: true,
+            ..Default::default()
+        };
+        let a = snapshot("a");
+        let b = snapshot("b");
+        let c = snapshot("c");
+
+        // Monitor <-> Headphones
+        assert_eq!(switch2_state(&a, "a", "c", &config), Some("headphones"));
+        assert_eq!(switch2_state(&c, "a", "c", &config), Some("hdmi"));
+        assert_eq!(switch2_state(&b, "a", "c", &config), None);
+        assert_eq!(
+            switch2_transition(&c, &a, "a", "c", &config),
+            Some(("ecran", "casque"))
+        );
+        assert_eq!(
+            switch2_transition(&a, &c, "a", "c", &config),
+            Some(("casque", "ecran"))
+        );
+        assert_eq!(switch2_transition(&c, &c, "a", "c", &config), None);
+
+        // Monitor <-> Speakers
+        assert_eq!(switch2_state(&b, "b", "c", &config), Some("speakers"));
+        assert_eq!(switch2_state(&c, "b", "c", &config), Some("hdmi"));
+        assert_eq!(
+            switch2_transition(&c, &b, "b", "c", &config),
+            Some(("ecran", "enceintes"))
+        );
+        assert_eq!(
+            switch2_transition(&b, &c, "b", "c", &config),
+            Some(("enceintes", "ecran"))
+        );
+
+        // Resting faces and retention
+        let mut key = crate::audio::tests::key();
+        if let crate::model::Step::AudioSwitch { first, second, .. } = &mut key.steps[0] {
+            *first = "a".into();
+            *second = "c".into();
+        }
+        key.audio_icon = Some(config);
+        let ecran_face = present_key(&key, &c);
+        assert!(ecran_face.image.ends_with("rest-ecran.png"));
+        assert!(present_key(&key, &a).image.ends_with("rest-casque.png"));
+        let no_default = Snapshot {
+            devices: c.devices.clone(),
+            confirmed: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            present_key_retaining(&key, &no_default, &ecran_face).image,
+            ecran_face.image
+        );
+    }
+
+    #[test]
+    fn output_switch_transition_selects_expected_gif_for_every_pair() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("res/animated-icons");
+        for (from, to, expected) in [
+            ("hdmi", "headphones", "ecran-vers-casque.gif"),
+            ("headphones", "hdmi", "casque-vers-ecran.gif"),
+            ("headphones", "speakers", "to-speakers.gif"),
+            ("speakers", "headphones", "to-headphones.gif"),
+            ("speakers", "hdmi", "to-hdmi.gif"),
+            ("hdmi", "speakers", "hdmi-to-speakers.gif"),
+        ] {
+            let gif = output_switch_transition_face(&root, from, to, false)
+                .expect("expected transition gif");
+            assert!(gif.is_file());
+            assert!(gif.ends_with(expected), "{from}->{to}: got {gif:?}");
+            assert!(output_switch_transition_face(&root, from, to, true).is_none());
+        }
+        assert!(output_switch_transition_face(&root, "hdmi", "hdmi", false).is_none());
+    }
+
+    #[test]
+    fn switch3_supports_ecran_role_and_transitions() {
+        assert_eq!(switch3_role("Écran HDMI", 0), "ecran");
+        assert_eq!(switch3_role("Moniteur DP", 1), "ecran");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("res/animated-icons");
+        for other in ["casque", "enceintes", "ecouteurs"] {
+            let (rest, gif) = switch3_face(&root, Some("ecran"), other, false).unwrap();
+            assert!(rest.ends_with(format!("rest-{other}.png")));
+            assert!(gif.unwrap().ends_with(format!("ecran-vers-{other}.gif")));
+            let (rest2, gif2) = switch3_face(&root, Some(other), "ecran", false).unwrap();
+            assert!(rest2.ends_with("rest-ecran.png"));
+            assert!(gif2.unwrap().ends_with(format!("{other}-vers-ecran.gif")));
+        }
     }
 }
 
@@ -595,6 +739,13 @@ pub fn switch3_role(label: &str, index: usize) -> &'static str {
     let label = label.to_lowercase();
     if label.contains("écouteur") || label.contains("ecouteur") || label.contains("earbud") {
         "ecouteurs"
+    } else if label.contains("écran")
+        || label.contains("ecran")
+        || label.contains("moniteur")
+        || label.contains("monitor")
+        || label.contains("hdmi")
+    {
+        "ecran"
     } else if label.contains("casque") || label.contains("headphone") {
         "casque"
     } else if label.contains("enceinte") || label.contains("speaker") {
@@ -631,7 +782,8 @@ pub fn switch3_face(
     to: &str,
     reduced: bool,
 ) -> Option<(std::path::PathBuf, Option<std::path::PathBuf>)> {
-    if !["casque", "enceintes", "ecouteurs"].contains(&to) {
+    const ROLES: &[&str] = &["casque", "enceintes", "ecouteurs", "ecran"];
+    if !ROLES.contains(&to) {
         return None;
     }
     let folder = root.join("audio").join("switch-audio");
@@ -642,9 +794,7 @@ pub fn switch3_face(
         .map(|name| folder.join(format!("rest-{name}.png")))
         .find(|path| path.is_file())?;
     let transition = from
-        .filter(|from| {
-            !reduced && *from != to && ["casque", "enceintes", "ecouteurs"].contains(from)
-        })
+        .filter(|from| !reduced && *from != to && ROLES.contains(from))
         .map(|from| folder.join(format!("{from}-vers-{to}.gif")))
         .filter(|path| path.is_file());
     Some((rest, transition))
@@ -915,7 +1065,7 @@ pub fn present_key_retaining(
             && icon.two_state
             && !*input
             && crate::assets::animated::installed_root().is_ok_and(|root| {
-                ["rest-casque.png", "rest-enceintes.png"]
+                ["rest-casque.png", "rest-enceintes.png", "rest-ecran.png"]
                     .iter()
                     .any(|name| {
                         std::path::Path::new(&previous.image)
@@ -1165,6 +1315,18 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
                                 // confirmed missing endpoint, has its own face.
                                 return None;
                             }
+                            let first_is_hdmi = config.first_type == "hdmi"
+                                || (config.first_type.is_empty()
+                                    && (first_label.to_lowercase().contains("écran")
+                                        || first_label.to_lowercase().contains("ecran")
+                                        || first_label.to_lowercase().contains("moniteur")
+                                        || first_label.to_lowercase().contains("hdmi")));
+                            let second_is_hdmi = config.second_type == "hdmi"
+                                || (config.second_type.is_empty()
+                                    && (second_label.to_lowercase().contains("écran")
+                                        || second_label.to_lowercase().contains("ecran")
+                                        || second_label.to_lowercase().contains("moniteur")
+                                        || second_label.to_lowercase().contains("hdmi")));
                             let first_is_speakers = config.first_type == "speakers"
                                 || (config.first_type.is_empty()
                                     && first_label.to_lowercase().contains("enceinte"));
@@ -1173,7 +1335,13 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
                                     && second_label.to_lowercase().contains("casque"));
                             let selected_second = active == second;
                             Some(
-                                if selected_second == (first_is_speakers || second_is_headphones) {
+                                if selected_second && second_is_hdmi
+                                    || !selected_second && first_is_hdmi
+                                {
+                                    "hdmi"
+                                } else if selected_second
+                                    == (first_is_speakers || second_is_headphones)
+                                {
                                     "headphones"
                                 } else {
                                     "speakers"
@@ -1190,13 +1358,7 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
                     "output-switch"
                 };
                 let resolved = two_state
-                    .map(|state| {
-                        if state == "headphones" {
-                            "casque"
-                        } else {
-                            "enceintes"
-                        }
-                    })
+                    .map(|state| switch2_face_name(state).unwrap_or("enceintes"))
                     .or(state)
                     .and_then(|state| {
                         crate::assets::animated::audio_face(

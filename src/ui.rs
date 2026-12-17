@@ -1651,8 +1651,15 @@ impl App {
                     })
                     .flatten();
                 // No other catalog transition may replace a two-state face.
-                let (icon, from, to) = if let Some((a, b)) = pair {
-                    ("switch-audio", a, b)
+                if let Some((a, b)) = pair {
+                    crate::assets::animated::audio_face(
+                        &root,
+                        "switch-audio",
+                        Some(a),
+                        b,
+                        self.preferences.reduce_motion,
+                    )?
+                    .1
                 } else if icon_config.two_state
                     && !*input
                     && (crate::audio::switch2_state(old, first, second, icon_config).is_some()
@@ -1660,25 +1667,23 @@ impl App {
                             .is_some())
                 {
                     return None;
+                } else if *input {
+                    crate::assets::animated::audio_face(
+                        &root,
+                        "input-switch",
+                        Some(from),
+                        to,
+                        self.preferences.reduce_motion,
+                    )?
+                    .1
                 } else {
-                    (
-                        if *input {
-                            "input-switch"
-                        } else {
-                            "output-switch"
-                        },
+                    crate::audio::output_switch_transition_face(
+                        &root,
                         from,
                         to,
+                        self.preferences.reduce_motion,
                     )
-                };
-                crate::assets::animated::audio_face(
-                    &root,
-                    icon,
-                    Some(from),
-                    to,
-                    self.preferences.reduce_motion,
-                )?
-                .1
+                }
             });
             if let Some(gif) = transition.filter(|_| {
                 self.applied.d6_animations && !self.sleep.sleeping && self.folder_overlay.is_none()
