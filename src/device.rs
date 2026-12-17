@@ -18,14 +18,14 @@ use std::{
 };
 
 /// Pure decision: no upload during apply, one frame per turn, fair round-robin.
-fn next_animation_frame(
+fn next_animation_frame<const N: usize>(
     now: Instant,
     applying: bool,
     enabled: bool,
     fps: u8,
-    lengths: &[usize; 15],
-    due: &[Instant; 15],
-    last_per_key: &[Instant; 15],
+    lengths: &[usize; N],
+    due: &[Instant; N],
+    last_per_key: &[Instant; N],
     last_global: Instant,
     cursor: usize,
 ) -> Option<usize> {
@@ -40,7 +40,7 @@ fn next_animation_frame(
         return None;
     }
     let interval = Duration::from_millis(1000 / fps.max(1) as u64);
-    (0..15).map(|n| (cursor + n) % 15).find(|&i| {
+    (0..N).map(|n| (cursor + n) % N).find(|&i| {
         lengths[i] > 1
             && now >= due[i]
             && now.saturating_duration_since(last_per_key[i]) >= interval
@@ -356,14 +356,15 @@ fn worker(
     let mut retry = Instant::now();
     let mut beat = Instant::now();
     let mut last_press = [Instant::now() - Duration::from_secs(1); 32];
+    let mut first_side_press = [false; 3];
     let (animation_tx, animation_rx) =
         mpsc::channel::<(u64, Vec<Vec<crate::key_render::AnimatedFrame>>)>();
     let mut animation_generation = 0u64;
     let mut animations: Vec<Vec<crate::key_render::AnimatedFrame>> = Vec::new();
-    let mut next_frame = [1usize; 15];
-    let mut due = [Instant::now(); 15];
+    let mut next_frame = [1usize; 32];
+    let mut due = [Instant::now(); 32];
     let mut last_frame = Instant::now() - Duration::from_secs(1);
-    let mut last_per_key = [Instant::now() - Duration::from_secs(1); 15];
+    let mut last_per_key = [Instant::now() - Duration::from_secs(1); 32];
     let mut cursor = 0usize;
     let mut key_images: [Option<Vec<u8>>; 32] = std::array::from_fn(|_| None);
     let mut auxiliary_images: Vec<Option<Vec<u8>>> = Vec::new();
@@ -617,6 +618,11 @@ fn worker(
                         r.log(&format!("Ouverture {} OK ; version firmware non disponible via le protocole connu", d.driver.model().name));
                     }
                     let model = d.driver.model();
+                    if model.id == "akp153e_rev2" {
+                        crate::model::extend_for_device(&mut config, 18);
+                        first_side_press = [false; 3];
+                        d.note("Touches latérales AKP153E : S1-S3 actives (expérimental)");
+                    }
                     auxiliary_images = vec![None; model.auxiliary_displays().len()];
                     let _ = tx.send(Event::DeviceModel {
                         name: model.name.to_owned(),
@@ -652,6 +658,9 @@ fn worker(
         }
         if let Some(d) = &deck {
             if update && !test_running {
+                if d.driver.model().id == "akp153e_rev2" && config.keys().len() < 18 {
+                    crate::model::extend_for_device(&mut config, 18);
+                }
                 let pop = take_pop_initialization(&mut initialize_for_pop);
                 match d.apply_with_pop(&config, pop) {
                     Ok((warnings, first_delay, final_faces)) => {
@@ -689,7 +698,8 @@ fn worker(
                         {
                             let generation = animation_generation;
                             let c = config.clone();
-                            let keys = d.driver.model().keys as usize;
+                            let keys = d.driver.model().keys as usize
+                                + d.driver.model().auxiliary_displays().len();
                             let reply = animation_tx.clone();
                             std::thread::spawn(move || {
                                 let rendered = crate::key_render::font()
@@ -729,8 +739,8 @@ fn worker(
             while let Ok((generation, rendered)) = animation_rx.try_recv() {
                 if generation == animation_generation {
                     animations = rendered;
-                    next_frame = [1; 15];
-                    due = [Instant::now(); 15];
+                    next_frame = [1; 32];
+                    due = [Instant::now(); 32];
                 }
             }
             if failed.is_none() && test_running {
@@ -800,11 +810,20 @@ fn worker(
                             match event {
                                 InputEvent::Key(mut k, down)
                                     if k < d.driver.model().keys as usize
+                                        + d.driver.model().auxiliary_displays().len()
                                         && k < config.keys().len() =>
                                 {
                                     if config.flip_input_rows && d.driver.model().id == "fifine_d6"
                                     {
                                         k = display_index(k);
+                                    }
+                                    if down && k >= 15 && !first_side_press[k - 15] {
+                                        first_side_press[k - 15] = true;
+                                        d.note(&format!(
+                                            "Premier appui latéral S{} : tag {}",
+                                            k - 14,
+                                            data.get(9).copied().unwrap_or_default()
+                                        ));
                                     }
                                     if down && test_running {
                                         d.note(&format!(
@@ -931,7 +950,7 @@ fn worker(
                             ));
                         last_per_key[index] = sent;
                         next_frame[index] += 1;
-                        cursor = (index + 1) % 15;
+                        cursor = (index + 1) % 32;
                         last_frame = sent;
                     }
                     Err(e) => failed = Some(e.to_string()),
@@ -1172,6 +1191,7 @@ struct Deck {
     driver: Driver,
     // For non-D6 Mirabox models the same tag can represent alternating edges.
     transitions: Cell<u64>,
+    side_sent: Cell<u8>,
 }
 #[derive(Clone, Copy)]
 enum Driver {
@@ -1301,12 +1321,18 @@ mod akp153_contract_tests {
                 vec![InputEvent::Key(index, false)]
             );
         }
-        assert!(mirabox_key(model, 15).is_err());
-        for unused in [16, 17, 18] {
+        assert!(mirabox_key(model, 18).is_err());
+        for (offset, tag) in [16u8, 17, 18].into_iter().enumerate() {
             let mut input = b"ACK\0\0OK\0\0".to_vec();
-            input.extend_from_slice(&[unused, 1]);
-            assert!(decode_model_input(model, &input, &Cell::new(0)).is_empty());
+            input.extend_from_slice(&[tag, 1]);
+            assert_eq!(
+                decode_model_input(model, &input, &Cell::new(0)),
+                vec![InputEvent::Key(15 + offset, true)]
+            );
         }
+        let mut unknown = b"ACK\0\0OK\0\0".to_vec();
+        unknown.extend_from_slice(&[19, 1]);
+        assert!(decode_model_input(model, &unknown, &Cell::new(0)).is_empty());
         assert_eq!(
             bat_tail(model, 0, 0x1234).unwrap(),
             [b'B', b'A', b'T', 0, 0, 0x12, 0x34, 13]
@@ -1354,12 +1380,18 @@ mod auxiliary_display_tests {
             assert_eq!(surface.side, devices::DisplaySide::Right);
             assert_eq!(surface.row as usize, row);
             assert_eq!((surface.width, surface.height), (82, 82));
-            assert_eq!(surface.touch_tag, None);
-            assert_eq!(surface.address, None);
+            assert_eq!(surface.touch_tag, Some(16 + row as u8));
+            assert_eq!(
+                surface.address,
+                Some(DisplayAddress::MiraboxBat(16 + row as u8))
+            );
             assert_eq!(surface.format, ImageFormat::Jpeg);
             assert_eq!(surface.rotation, 90);
             assert!(surface.mirror_x && surface.mirror_y);
-            assert!(auxiliary_bat_tail(surface, 0x1234).is_err());
+            assert_eq!(
+                auxiliary_bat_tail(surface, 0x1234).unwrap(),
+                [b'B', b'A', b'T', 0, 0, 0x12, 0x34, 16 + row as u8]
+            );
         }
         assert_eq!(model.auxiliary_displays().len(), 3);
         assert!(devices::MODELS
@@ -1395,10 +1427,48 @@ mod auxiliary_display_tests {
         assert_eq!(canonical_image(&jpeg, d6).unwrap(), jpeg);
     }
 }
+#[cfg(test)]
+mod rev2_side_key_tests {
+    use super::*;
+
+    #[test]
+    fn all_eighteen_indices_keep_the_main_grid_and_address_side_keys() {
+        let model = devices::MODELS
+            .iter()
+            .find(|m| m.id == "akp153e_rev2")
+            .unwrap();
+        let tags = [
+            13, 10, 7, 4, 1, 14, 11, 8, 5, 2, 15, 12, 9, 6, 3, 16, 17, 18,
+        ];
+        for (index, tag) in tags.into_iter().enumerate() {
+            assert_eq!(mirabox_key(model, index).unwrap(), tag);
+            let mut input = b"ACK\0\0OK\0\0".to_vec();
+            input.extend_from_slice(&[tag, 1]);
+            assert_eq!(
+                decode_model_input(model, &input, &Cell::new(0)),
+                vec![InputEvent::Key(index, true)]
+            );
+            assert_eq!(bat_tail(model, index, 100).unwrap()[7], tag);
+        }
+        assert!(mirabox_key(model, 18).is_err());
+        for slot in 0..3 {
+            let surface = &model.auxiliary_displays()[slot];
+            assert_eq!((surface.width, surface.height), (82, 82));
+            assert_eq!(surface.touch_tag, Some(16 + slot as u8));
+            assert_eq!(
+                auxiliary_bat_tail(surface, 100).unwrap()[7],
+                16 + slot as u8
+            );
+        }
+        assert_eq!((model.image_w, model.image_h), (95, 95));
+    }
+}
 fn akp153e_rev2_key(index: usize) -> Result<u8> {
     // OpenDeck's 3x6 layout reserves every sixth slot for a touch point.
-    // NovyDeck exposes only the 3x5 physical keys (row-major).
-    const DEVICE_KEYS: [u8; 15] = [12, 9, 6, 3, 0, 13, 10, 7, 4, 1, 14, 11, 8, 5, 2];
+    // NovyDeck preserves the 3x5 main grid (row-major) and appends S1-S3.
+    // Existing 15 indices are preserved for saved NovyDeck profiles. OpenDeck
+    // src/inputs.rs:24-41 maps the extra positions 5/11/17 to tags 16/17/18.
+    const DEVICE_KEYS: [u8; 18] = [12, 9, 6, 3, 0, 13, 10, 7, 4, 1, 14, 11, 8, 5, 2, 15, 16, 17];
     DEVICE_KEYS
         .get(index)
         .copied()
@@ -1609,7 +1679,7 @@ fn decode_model_input(
     }
     let tag = d[9];
     if model.id == "akp153e_rev2" {
-        let index = (0..model.keys as usize)
+        let index = (0..model.keys as usize + model.auxiliary_displays().len())
             .find(|&index| akp153e_rev2_key(index).is_ok_and(|key| key + 1 == tag));
         if let Some(index) = index {
             let mask = 1u64 << index;
@@ -1659,7 +1729,11 @@ fn frame_end() -> FrameEnd {
 impl Deck {
     fn send_frame(&self, idx: usize, jpeg: &[u8], end: FrameEnd) -> Result<()> {
         let started = Instant::now();
-        let data = canonical_image(jpeg, self.driver.model())?;
+        let data = if self.driver.model().id == "akp153e_rev2" && idx >= 15 {
+            auxiliary_image(jpeg, &self.driver.model().auxiliary_displays()[idx - 15])?
+        } else {
+            canonical_image(jpeg, self.driver.model())?
+        };
         if self.driver.model().family == Family::Elgato {
             for page in elgato::image_reports(self.driver.model(), idx, &data)? {
                 self.report(&page)?;
@@ -1682,6 +1756,9 @@ impl Deck {
             self.command(b"ULEND")?;
         }
         let result = self.command(b"STP");
+        if result.is_ok() && idx >= 15 && self.driver.model().id == "akp153e_rev2" {
+            self.note_first_side_send(idx);
+        }
         self.note(&format!(
             "Image touche {} : {} octets en {} ms ; résultat {:?}",
             idx + 1,
@@ -1690,6 +1767,17 @@ impl Deck {
             result.as_ref().err().map(ToString::to_string)
         ));
         result
+    }
+    fn note_first_side_send(&self, idx: usize) {
+        let mask = 1u8 << (idx - 15);
+        if self.side_sent.get() & mask == 0 {
+            self.side_sent.set(self.side_sent.get() | mask);
+            self.note(&format!(
+                "Premier envoi latéral S{} : BAT {}",
+                idx - 14,
+                idx + 1
+            ));
+        }
     }
     fn set_key_image(&self, idx: usize, image: &[u8], end: FrameEnd) -> Result<()> {
         self.send_frame(idx, image, end)
@@ -1914,6 +2002,7 @@ impl Deck {
             inputs: Cell::new(0),
             driver: Driver::Mirabox(model),
             transitions: Cell::new(0),
+            side_sent: Cell::new(0),
         })
     }
     fn note(&self, line: &str) {
@@ -1974,7 +2063,9 @@ impl Deck {
         let rendered = c
             .keys()
             .iter()
-            .take(self.driver.model().keys as usize)
+            .take(
+                self.driver.model().keys as usize + self.driver.model().auxiliary_displays().len(),
+            )
             .map(|k| render_key_or_default(k, c.image_size, &font))
             .collect::<Result<Vec<_>>>()?;
         let (images, warnings): (Vec<_>, Vec<_>) = rendered.into_iter().unzip();
@@ -2000,7 +2091,11 @@ impl Deck {
             self.clear()?;
         }
         for (idx, jpeg) in images.iter().enumerate() {
-            let data = canonical_image(jpeg, self.driver.model())?;
+            let data = if self.driver.model().id == "akp153e_rev2" && idx >= 15 {
+                auxiliary_image(jpeg, &self.driver.model().auxiliary_displays()[idx - 15])?
+            } else {
+                canonical_image(jpeg, self.driver.model())?
+            };
             self.command(&bat_tail(self.driver.model(), idx, data.len())?)?;
             let started = Instant::now();
             for chunk in data.chunks(self.packet) {
@@ -2018,6 +2113,11 @@ impl Deck {
             self.command(b"ULEND")?;
         }
         self.command(b"STP")?;
+        if self.driver.model().id == "akp153e_rev2" {
+            for idx in 15..images.len() {
+                self.note_first_side_send(idx);
+            }
+        }
         let initialized = Instant::now();
         if pop {
             // Dispatch the zero-scale batch before waiting for UI's Applied event.

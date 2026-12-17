@@ -79,16 +79,17 @@ pub struct DeviceModel {
     pub notes: &'static str,
 }
 
-/// The 3×5 key grid is independent of these right-hand preview surfaces.
-/// BAT addresses and touch tags have not been verified on rev. 2 hardware.
+/// The 3×5 main grid keeps its existing profile indices; the three right-hand
+/// slots correspond to OpenDeck's positions 5, 11, 17 (device tags 16, 17, 18).
+/// Source: 4ndv/opendeck-akp153 src/inputs.rs:24-41, src/mappings.rs:113-135.
 const fn akp153_side(row: u8) -> AuxiliaryDisplay {
     AuxiliaryDisplay {
         side: DisplaySide::Right,
         row,
         width: 82,
         height: 82,
-        address: None,
-        touch_tag: None,
+        address: Some(DisplayAddress::MiraboxBat(16 + row)),
+        touch_tag: Some(16 + row),
         format: ImageFormat::Jpeg,
         rotation: 90,
         mirror_x: true,

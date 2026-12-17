@@ -1231,6 +1231,23 @@ impl Profile {
             && pages.iter().zip(o_pages).all(|(a, b)| a.same_as(b))
     }
 }
+#[cfg(test)]
+mod rev2_legacy_profile_tests {
+    use super::*;
+
+    #[test]
+    fn legacy_fifteen_key_profile_loads_without_side_slots() {
+        let mut old = serde_json::to_value(Config::default()).unwrap();
+        old.as_object_mut().unwrap().remove("auxiliary_displays");
+        let mut config: Config = serde_json::from_value(old).unwrap();
+        assert!(config.auxiliary().is_empty());
+        assert_eq!(config.keys().len(), 15);
+        let original = config.keys().clone();
+        extend_for_device(&mut config, 18);
+        assert_eq!(&config.keys()[..15], original.as_slice());
+        assert_eq!(config.keys().len(), 18);
+    }
+}
 /// Les pages gardent leur contenu lors d'un changement de périphérique.
 pub fn extend_for_device(config: &mut Config, count: usize) {
     let count = count.clamp(1, 32);

@@ -1551,14 +1551,12 @@
     "Aperçu seulement": "Preview only",
     "Ce test met temporairement les touches en pause et remplace les images. À la fin du test complet, leur état initial est rétabli ; après une interruption, réactive-les au besoin avec la bascule en haut. Ferme Elgato / Stream Dock / FIFINE Control Deck avant de commencer.": "This test temporarily pauses the keys and replaces the images. When the full test finishes, their initial state is restored; after an interruption, re-enable them if needed with the toggle at the top. Close Elgato / Stream Dock / FIFINE Control Deck before starting.",
     "Fond": "Background",
-    "Non éditable": "Not editable",
     "Retirer l'image": "Remove image",
     "Retour aux touches": "Back to keys",
     "Réactiver les touches": "Re-enable keys",
     "Taille": "Size",
     "Titre ou étiquette…": "Title or label…",
     "Touche reçue — touches en pause : aucune action exécutée.": "Key received — keys paused: no action executed.",
-    "Écran latéral": "Side display",
     "Écran latéral {slot}": "Side display {slot}"
   }
 }
