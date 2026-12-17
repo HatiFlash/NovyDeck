@@ -1002,7 +1002,7 @@ mod auxiliary_layout_tests {
             }
             // Les 3 zones latérales sont alignées avec les 3 rangées de touches et carrées (82×82).
             for (i, slot) in layout.auxiliary.iter().enumerate() {
-                assert!(!slot.addressable);
+                assert!(slot.addressable);
                 assert_eq!(slot.width, 82);
                 assert_eq!(slot.height, 82);
                 assert!(layout.side_bezel.contains_rect(slot.rect));
