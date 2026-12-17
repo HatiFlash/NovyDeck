@@ -43,6 +43,7 @@ jobs:
             THIRD-PARTY-NOTICES.txt
             README.md
             res/animated-icons/
+            res/icon-packs/
             docs/MCP.md
   audit:
     runs-on: ubuntu-latest

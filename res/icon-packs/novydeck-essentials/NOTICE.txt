@@ -1,0 +1,8 @@
+NovyDeck Essentials — Built-in Icon Pack
+Source: Tabler Icons v3.59.0 (https://tabler.io/icons)
+License: MIT License (see LICENSE in this directory)
+Copyright (c) 2020-2026 Paweł Kuna
+
+Icons included: 6520 PNG icons (144x144, white glyph on #000000 background).
+All brand/trademark icons are excluded.
+Regenerate with: python3 tools/build-icon-pack.py --source <path-to-@tabler/icons>

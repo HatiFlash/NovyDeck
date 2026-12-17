@@ -60499,6 +60499,12 @@ DEALINGS IN THE SOFTWARE.
 </body>
 </html>
 
+Built-in icon pack (NovyDeck Essentials, res/icon-packs/novydeck-essentials/):
+Tabler Icons v3.59.0 (https://tabler.io/icons) — MIT License
+Copyright (c) 2020-2026 Paweł Kuna
+Full license text: res/icon-packs/novydeck-essentials/LICENSE
+All brand/trademark icons are excluded.
+
 Protocol references (not linked dependencies; no source files copied):
 https://github.com/fabiosammy/duby/tree/229b23bc9f54dbad8abb2b2785fa959187e8426b
 https://github.com/4ndv/mirajazz/tree/5e3e1a4dd30f7cb2d914b534ae82bef9ab7b1368
