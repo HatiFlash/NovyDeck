@@ -23,6 +23,8 @@ mod toggle_device_tests;
 mod ui_017_tests;
 #[path = "ui_018_tests.rs"]
 mod ui_018_tests;
+#[path = "ui_akp153_tests.rs"]
+mod ui_akp153_tests;
 #[path = "ui_update_tests.rs"]
 mod update_tests;
 #[path = "ui_workshop_cards_tests.rs"]
@@ -6300,4 +6302,26 @@ fn disconnect_button_cleanup_stops_macro_and_clears_held_state() {
         "{:?}",
         h.app.logs
     );
+}
+
+#[test]
+fn completed_rev2_assistant_restores_action_gate_and_stops_hid_test() {
+    let mut h = Harness::new();
+    let (device, commands) = mpsc::channel();
+    h.app.device = device;
+    h.app.hardware_test = Some(crate::devices::test_assistant::Session::new(15, 5));
+    h.app.hardware_test.as_mut().unwrap().next = 15;
+    h.app.hardware_test_prior_enabled = true;
+    h.app.gate.enabled = false;
+    h.app.gate.connected = true;
+    h.app
+        .hold_events
+        .send(Event::HardwareTestStatus(
+            "Luminosité 30 % / 100 % : commandes OK".into(),
+        ))
+        .unwrap();
+    h.app.events();
+    assert!(h.app.gate.enabled);
+    assert!(!h.app.hardware_test.as_ref().unwrap().active);
+    assert!(matches!(commands.try_recv(), Ok(Command::TestStop)));
 }
