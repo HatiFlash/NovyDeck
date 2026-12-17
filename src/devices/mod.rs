@@ -79,24 +79,23 @@ pub struct DeviceModel {
     pub notes: &'static str,
 }
 
-/// The 3×5 key grid is independent of these right-hand touch displays.
-/// OpenDeck registers 3×6 cells and maps its rightmost cells to BAT 16–18.
-const fn akp153_side(row: u8, tag: u8) -> AuxiliaryDisplay {
+/// The 3×5 key grid is independent of these right-hand preview surfaces.
+/// BAT addresses and touch tags have not been verified on rev. 2 hardware.
+const fn akp153_side(row: u8) -> AuxiliaryDisplay {
     AuxiliaryDisplay {
         side: DisplaySide::Right,
         row,
         width: 82,
         height: 82,
-        address: Some(DisplayAddress::MiraboxBat(tag)),
-        touch_tag: Some(tag),
+        address: None,
+        touch_tag: None,
         format: ImageFormat::Jpeg,
         rotation: 90,
         mirror_x: true,
         mirror_y: true,
     }
 }
-const AKP153E_REV2_SIDE: [AuxiliaryDisplay; 3] =
-    [akp153_side(0, 16), akp153_side(1, 17), akp153_side(2, 18)];
+const AKP153E_REV2_SIDE: [AuxiliaryDisplay; 3] = [akp153_side(0), akp153_side(1), akp153_side(2)];
 
 impl DeviceModel {
     /// Side displays, separate from `keys`/`rows`/`cols`. Other decks can provide
