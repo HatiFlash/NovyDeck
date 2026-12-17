@@ -831,7 +831,7 @@ pub fn paint_auxiliary_slot(
         painter.text(
             rect.center(),
             egui::Align2::CENTER_CENTER,
-            empty_label.unwrap_or("Non éditable"),
+            empty_label.unwrap_or("Aperçu"),
             egui::FontId::proportional((16.0 * scale).clamp(7.0, 11.0)),
             p.muted,
         );
@@ -1001,7 +1001,7 @@ mod auxiliary_layout_tests {
             }
             // Les 3 zones latérales sont alignées avec les 3 rangées de touches et carrées (82×82).
             for (i, slot) in layout.auxiliary.iter().enumerate() {
-                assert!(slot.addressable);
+                assert!(!slot.addressable);
                 assert_eq!(slot.width, 82);
                 assert_eq!(slot.height, 82);
                 assert!(layout.side_bezel.contains_rect(slot.rect));

@@ -1344,7 +1344,7 @@ mod auxiliary_display_tests {
     use super::*;
 
     #[test]
-    fn rev2_side_has_three_touch_surfaces_with_distinct_bat_addresses() {
+    fn rev2_side_has_three_preview_surfaces_without_unverified_hardware_addresses() {
         let model = devices::MODELS
             .iter()
             .find(|m| m.id == "akp153e_rev2")
@@ -1354,29 +1354,18 @@ mod auxiliary_display_tests {
             assert_eq!(surface.side, devices::DisplaySide::Right);
             assert_eq!(surface.row as usize, row);
             assert_eq!((surface.width, surface.height), (82, 82));
-            assert_eq!(surface.touch_tag, Some(16 + row as u8));
-            assert_eq!(
-                surface.address,
-                Some(DisplayAddress::MiraboxBat(16 + row as u8))
-            );
+            assert_eq!(surface.touch_tag, None);
+            assert_eq!(surface.address, None);
             assert_eq!(surface.format, ImageFormat::Jpeg);
             assert_eq!(surface.rotation, 90);
             assert!(surface.mirror_x && surface.mirror_y);
-            assert_eq!(
-                auxiliary_bat_tail(surface, 0x1234).unwrap(),
-                [b'B', b'A', b'T', 0, 0, 0x12, 0x34, 16 + row as u8]
-            );
+            assert!(auxiliary_bat_tail(surface, 0x1234).is_err());
         }
         assert_eq!(model.auxiliary_displays().len(), 3);
         assert!(devices::MODELS
             .iter()
             .filter(|m| m.id != "akp153e_rev2")
             .all(|m| m.auxiliary_displays().is_empty()));
-        let no_address = AuxiliaryDisplay {
-            address: None,
-            ..model.auxiliary_displays()[0]
-        };
-        assert!(auxiliary_bat_tail(&no_address, 100).is_err());
         assert!(auxiliary_bat_tail(&model.auxiliary_displays()[0], 65536).is_err());
     }
 
