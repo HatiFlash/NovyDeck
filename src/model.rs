@@ -1319,6 +1319,9 @@ pub struct Config {
     /// Export « sans secrets » : mot de passe OBS et réglages de plugin retirés, à refaire après import.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub secrets_stripped: bool,
+    /// Zones d'écran auxiliaire (latéral ou inférieur), indexées par `"profil::page"`.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub auxiliary_displays: std::collections::BTreeMap<String, Vec<AuxiliarySlot>>,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct ObsSettings {
@@ -1442,6 +1445,7 @@ impl Config {
             page,
             trail,
             secrets_stripped,
+            auxiliary_displays,
         } = self;
         let Config {
             schema: o_schema,
@@ -1460,6 +1464,7 @@ impl Config {
             page: o_page,
             trail: o_trail,
             secrets_stripped: o_secrets_stripped,
+            auxiliary_displays: o_auxiliary_displays,
         } = other;
         schema == o_schema
             && obs == o_obs
@@ -1476,6 +1481,7 @@ impl Config {
             && page == o_page
             && trail == o_trail
             && secrets_stripped == o_secrets_stripped
+            && auxiliary_displays == o_auxiliary_displays
             && profiles.len() == o_profiles.len()
             && profiles.iter().zip(o_profiles).all(|(a, b)| a.same_as(b))
     }
@@ -1551,6 +1557,7 @@ impl Default for Config {
             page: String::new(),
             trail: vec![],
             secrets_stripped: false,
+            auxiliary_displays: std::collections::BTreeMap::new(),
         }
     }
 }
