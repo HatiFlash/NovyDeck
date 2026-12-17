@@ -90,7 +90,7 @@ pub fn explain(step: &Step) -> (String, Vec<Missing>) {
     missing(std::slice::from_ref(step), &[], &mut fields);
     let detail = match step {
         Step::Delay { ms } => format!("Fonction : attend avant le bloc suivant.\nParamètre : durée = {ms} ms.\nExemple : 2000 ms laisse 2 secondes à une application pour s’ouvrir."),
-        Step::Launch { program, args, focus_if_running } => format!("Fonction : lance une application depuis son chemin réel.\nParamètres : programme = « {program} », {} argument(s), réutilisation de la fenêtre = {focus_if_running}.\nExemple : choisir OBS avec le sélecteur de fichier puis ajouter une attente. Aucun exécutable n'est deviné.", args.len()),
+        Step::Launch { program, args, focus_if_running, .. } => format!("Fonction : lance une application depuis son chemin réel.\nParamètres : programme = « {program} », {} argument(s), réutilisation de la fenêtre = {focus_if_running}.\nExemple : choisir OBS avec le sélecteur de fichier puis ajouter une attente. Aucun exécutable n'est deviné.", args.len()),
         Step::Media { command } => format!("Fonction : envoie une commande multimédia Windows.\nParamètre : commande = {command}.\nExemple : lecture/pause pour le lecteur multimédia ; pour cibler uniquement le volume d’une application, utilise Volume applicatif."),
         Step::Text { text } => format!("Fonction : saisit du texte dans la fenêtre cible.\nParamètre : texte de {} caractères.\nExemple : insérer une formule de politesse après avoir placé le curseur dans le champ souhaité.", text.chars().count()),
         Step::Url { url } => format!("Fonction : ouvre une adresse avec l’application associée.\nParamètre : adresse = {url}.\nExemple : ouvrir la page d’accueil d’un site dans le navigateur."),
@@ -125,6 +125,7 @@ mod explanation_tests {
             program: String::new(),
             args: vec![],
             focus_if_running: false,
+            hide_console: false,
         });
         assert!(launch.contains("chemin réel"));
         assert_eq!(missing[0].field, "program");

@@ -2713,6 +2713,7 @@ fn workshop_simple_mode_click_on_nested_block_opens_its_properties() {
             program: "brave.exe".into(),
             args: vec![],
             focus_if_running: false,
+            hide_console: false,
         }],
     }];
     // Fenêtre compacte : bibliothèque de blocs ouverte, puis assistant ouvert.

@@ -498,7 +498,8 @@ mod tests {
             for_key(&key(vec![Step::Launch {
                 program: "x.exe".into(),
                 args: vec![],
-                focus_if_running: false
+                focus_if_running: false,
+                hide_console: false,
             }])),
             Some(Ico::Application)
         );
@@ -620,6 +621,7 @@ mod tests {
                     program: "x.exe".into(),
                     args: vec![],
                     focus_if_running: false,
+                    hide_console: false,
                 }],
             ),
             (

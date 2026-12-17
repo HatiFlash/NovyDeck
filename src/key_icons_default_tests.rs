@@ -87,6 +87,7 @@ fn action_mapping_and_catalog_assets_exist() {
                 program: "a".into(),
                 args: vec![],
                 focus_if_running: false,
+                hide_console: false,
             },
             "system/launch",
         ),

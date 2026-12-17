@@ -80,6 +80,7 @@ pub fn profile(photo: &Path, animation: &Path) -> Profile {
                 program: "notepad.exe".into(),
                 args: vec![],
                 focus_if_running: true,
+                hide_console: false,
             }],
         ),
         key(
@@ -151,6 +152,7 @@ pub fn profile(photo: &Path, animation: &Path) -> Profile {
             program: "calc.exe".into(),
             args: vec![],
             focus_if_running: true,
+            hide_console: false,
         }],
     );
     folder.keys[2] = key(

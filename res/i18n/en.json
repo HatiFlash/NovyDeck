@@ -719,6 +719,8 @@
     "Dépose une application sur la touche {key}": "Drop an application onto key {key}",
     "Icône de l'application appliquée sur la touche {key}.": "Application icon applied on key {key}.",
     "Impossible d'extraire l'icône de {program}.": "Could not extract icon from {program}.",
+    "Lanceur détecté : {launcher} utilisé à la place de {original}.": "Launcher detected: using {launcher} instead of {original}.",
+    "Masquer la fenêtre de console": "Hide console window",
     "Utiliser l'icône de l'application": "Use app icon",
     "Lancer {program}": "Launch {program}",
     "Langue": "Language",

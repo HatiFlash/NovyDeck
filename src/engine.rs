@@ -1627,6 +1627,7 @@ fn run_steps(
                 program,
                 args,
                 focus_if_running,
+                hide_console,
             } => {
                 anyhow::ensure!(
                     !program.trim().is_empty(),
@@ -1690,7 +1691,13 @@ fn run_steps(
                             "Application non lancée : fichier introuvable ({program})"
                         );
                     }
-                    let mut child = std::process::Command::new(target).args(&args).spawn()?;
+                    let mut command = std::process::Command::new(&target);
+                    command.args(&args);
+                    if *hide_console && is_console_exe(&target) {
+                        use std::os::windows::process::CommandExt;
+                        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+                    }
+                    let mut child = command.spawn()?;
                     std::thread::spawn(move || {
                         let _ = child.wait();
                     });
@@ -1999,6 +2006,110 @@ struct WindowSearch {
     explicit_self: bool,
     found: Option<HWND>,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PeSubsystem {
+    Gui,
+    Console,
+    Other(u16),
+}
+
+/// Parse le champ Subsystem du PE Optional Header (2 = GUI, 3 = CONSOLE).
+pub(crate) fn parse_pe_subsystem(bytes: &[u8]) -> Option<PeSubsystem> {
+    if bytes.len() < 0x40 || &bytes[0..2] != b"MZ" {
+        return None;
+    }
+    let pe_offset = u32::from_le_bytes(bytes[0x3C..0x40].try_into().ok()?) as usize;
+    let sig_end = pe_offset.checked_add(4)?;
+    if bytes.get(pe_offset..sig_end)? != b"PE\0\0" {
+        return None;
+    }
+    let opt_size_offset = pe_offset.checked_add(20)?;
+    let opt_size = u16::from_le_bytes(
+        bytes
+            .get(opt_size_offset..opt_size_offset.checked_add(2)?)?
+            .try_into()
+            .ok()?,
+    ) as usize;
+    if opt_size < 70 {
+        return None;
+    }
+    let opt_offset = pe_offset.checked_add(24)?;
+    let magic = u16::from_le_bytes(
+        bytes
+            .get(opt_offset..opt_offset.checked_add(2)?)?
+            .try_into()
+            .ok()?,
+    );
+    if magic != 0x010B && magic != 0x020B {
+        return None;
+    }
+    let sub_offset = opt_offset.checked_add(68)?;
+    let subsystem = u16::from_le_bytes(
+        bytes
+            .get(sub_offset..sub_offset.checked_add(2)?)?
+            .try_into()
+            .ok()?,
+    );
+    Some(match subsystem {
+        2 => PeSubsystem::Gui,
+        3 => PeSubsystem::Console,
+        other => PeSubsystem::Other(other),
+    })
+}
+
+pub(crate) fn pe_subsystem_of_file(path: &std::path::Path) -> Option<PeSubsystem> {
+    use std::io::{Read, Seek, SeekFrom};
+    if !path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
+    {
+        return None;
+    }
+    let mut file = std::fs::File::open(path).ok()?;
+    let mut header = vec![0u8; 4096];
+    let n = file.read(&mut header).ok()?;
+    header.truncate(n);
+    if let Some(sub) = parse_pe_subsystem(&header) {
+        return Some(sub);
+    }
+    if header.len() >= 0x40 && &header[0..2] == b"MZ" {
+        let pe_offset = u32::from_le_bytes(header[0x3C..0x40].try_into().ok()?) as u64;
+        if (4000..16 * 1024 * 1024).contains(&pe_offset) {
+            let mut pe_buf = vec![0u8; 128];
+            file.seek(SeekFrom::Start(pe_offset)).ok()?;
+            let m = file.read(&mut pe_buf).ok()?;
+            pe_buf.truncate(m);
+            if pe_buf.len() >= 94 && &pe_buf[0..4] == b"PE\0\0" {
+                let opt_size = u16::from_le_bytes(pe_buf[20..22].try_into().ok()?) as usize;
+                let magic = u16::from_le_bytes(pe_buf[24..26].try_into().ok()?);
+                if opt_size >= 70 && (magic == 0x010B || magic == 0x020B) {
+                    let subsystem = u16::from_le_bytes(pe_buf[92..94].try_into().ok()?);
+                    return Some(match subsystem {
+                        2 => PeSubsystem::Gui,
+                        3 => PeSubsystem::Console,
+                        other => PeSubsystem::Other(other),
+                    });
+                }
+            }
+        }
+    }
+    None
+}
+
+pub(crate) fn is_console_exe(path: &std::path::Path) -> bool {
+    pe_subsystem_of_file(path) == Some(PeSubsystem::Console)
+}
+
+pub(crate) fn is_console_program(program: &str) -> bool {
+    let trimmed = program.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let target = resolve_program(trimmed);
+    is_console_exe(&target)
+}
+
 /// Programme sans chemin (« brave.exe ») : Windows ne cherche que dans le PATH avec CreateProcess.
 /// Comme l'Exécuter de Windows, on consulte aussi « App Paths » (utilisateur puis machine),
 /// où les navigateurs et la plupart des applications installées s'enregistrent.
@@ -2988,6 +3099,66 @@ mod launch_tests {
             assert!(wordpad.is_file(), "{wordpad:?}");
         }
         eprintln!("APP_PATHS wordpad.exe -> {wordpad:?}");
+    }
+
+    fn synthetic_pe(magic: u16, subsystem: u16) -> Vec<u8> {
+        let mut buf = vec![0u8; 0x100];
+        buf[0..2].copy_from_slice(b"MZ");
+        let pe_offset: u32 = 0x80;
+        buf[0x3C..0x40].copy_from_slice(&pe_offset.to_le_bytes());
+        let p = pe_offset as usize;
+        buf[p..p + 4].copy_from_slice(b"PE\0\0");
+        buf[p + 20..p + 22].copy_from_slice(&96u16.to_le_bytes());
+        buf[p + 24..p + 26].copy_from_slice(&magic.to_le_bytes());
+        buf[p + 24 + 68..p + 24 + 70].copy_from_slice(&subsystem.to_le_bytes());
+        buf
+    }
+
+    #[test]
+    fn pe_subsystem_parses_gui_console_and_invalid() {
+        use super::{parse_pe_subsystem, pe_subsystem_of_file, PeSubsystem};
+        // PE32 GUI (2) and PE32+ Console (3)
+        assert_eq!(
+            parse_pe_subsystem(&synthetic_pe(0x010B, 2)),
+            Some(PeSubsystem::Gui)
+        );
+        assert_eq!(
+            parse_pe_subsystem(&synthetic_pe(0x020B, 3)),
+            Some(PeSubsystem::Console)
+        );
+        assert_eq!(
+            parse_pe_subsystem(&synthetic_pe(0x020B, 2)),
+            Some(PeSubsystem::Gui)
+        );
+        assert_eq!(
+            parse_pe_subsystem(&synthetic_pe(0x010B, 1)),
+            Some(PeSubsystem::Other(1))
+        );
+        // Invalid inputs: empty, truncated, bad DOS magic, bad PE magic, bad optional magic, huge e_lfanew
+        assert_eq!(parse_pe_subsystem(&[]), None);
+        assert_eq!(parse_pe_subsystem(b"not a pe"), None);
+        assert_eq!(parse_pe_subsystem(&synthetic_pe(0x9999, 3)), None);
+        let mut bad_pe = synthetic_pe(0x020B, 3);
+        bad_pe[0x80..0x84].copy_from_slice(b"NE\0\0");
+        assert_eq!(parse_pe_subsystem(&bad_pe), None);
+        let mut bad_offset = synthetic_pe(0x020B, 3);
+        bad_offset[0x3C..0x40].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(parse_pe_subsystem(&bad_offset), None);
+
+        // File-based detection for .exe vs non-.exe
+        let dir = tempfile::tempdir().unwrap();
+        let console_exe = dir.path().join("tool.exe");
+        std::fs::write(&console_exe, synthetic_pe(0x020B, 3)).unwrap();
+        assert_eq!(
+            pe_subsystem_of_file(&console_exe),
+            Some(PeSubsystem::Console)
+        );
+        let gui_exe = dir.path().join("app.exe");
+        std::fs::write(&gui_exe, synthetic_pe(0x020B, 2)).unwrap();
+        assert_eq!(pe_subsystem_of_file(&gui_exe), Some(PeSubsystem::Gui));
+        let not_exe = dir.path().join("script.txt");
+        std::fs::write(&not_exe, synthetic_pe(0x020B, 3)).unwrap();
+        assert_eq!(pe_subsystem_of_file(&not_exe), None);
     }
 }
 
