@@ -1241,8 +1241,81 @@ mod akp153_contract_tests {
             .unwrap();
         assert_eq!(canonical_image(&jpeg, d6).unwrap(), jpeg);
     }
+
+    #[test]
+    fn akp153e_rev2_mapping_and_v3_key_states() {
+        let model = devices::MODELS
+            .iter()
+            .find(|m| m.id == "akp153e_rev2")
+            .unwrap();
+        let expected = [13, 10, 7, 4, 1, 14, 11, 8, 5, 2, 15, 12, 9, 6, 3];
+        for (index, tag) in expected.into_iter().enumerate() {
+            assert_eq!(mirabox_key(model, index).unwrap(), tag);
+            let edges = Cell::new(0);
+            let mut input = b"ACK\0\0OK\0\0".to_vec();
+            input.extend_from_slice(&[tag, 1]);
+            assert_eq!(
+                decode_model_input(model, &input, &edges),
+                vec![InputEvent::Key(index, true)]
+            );
+            assert!(decode_model_input(model, &input, &edges).is_empty());
+            input[10] = 0;
+            assert_eq!(
+                decode_model_input(model, &input, &edges),
+                vec![InputEvent::Key(index, false)]
+            );
+        }
+        assert!(mirabox_key(model, 15).is_err());
+        for unused in [16, 17, 18] {
+            let mut input = b"ACK\0\0OK\0\0".to_vec();
+            input.extend_from_slice(&[unused, 1]);
+            assert!(decode_model_input(model, &input, &Cell::new(0)).is_empty());
+        }
+        assert_eq!(
+            bat_tail(model, 0, 0x1234).unwrap(),
+            [b'B', b'A', b'T', 0, 0, 0x12, 0x34, 13]
+        );
+    }
+
+    #[test]
+    fn akp153e_rev2_jpeg_95_and_1024_byte_report_chunks() {
+        let model = devices::MODELS
+            .iter()
+            .find(|m| m.id == "akp153e_rev2")
+            .unwrap();
+        let source = image::RgbImage::from_pixel(126, 126, image::Rgb([17, 29, 41]));
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+            .encode(&source, 126, 126, image::ExtendedColorType::Rgb8)
+            .unwrap();
+        let result = canonical_image(&jpeg, model).unwrap();
+        assert_eq!(&result[..2], &[0xff, 0xd8]);
+        assert_eq!(
+            image::load_from_memory(&result)
+                .unwrap()
+                .to_rgb8()
+                .dimensions(),
+            (95, 95)
+        );
+        assert_eq!(model.packet_len, 1024);
+        assert!(result
+            .chunks(model.packet_len as usize)
+            .all(|part| part.len() <= 1024));
+    }
+}
+fn akp153e_rev2_key(index: usize) -> Result<u8> {
+    // OpenDeck's 3x6 layout reserves every sixth slot for a touch point.
+    // NovyDeck exposes only the 3x5 physical keys (row-major).
+    const DEVICE_KEYS: [u8; 15] = [12, 9, 6, 3, 0, 13, 10, 7, 4, 1, 14, 11, 8, 5, 2];
+    DEVICE_KEYS
+        .get(index)
+        .copied()
+        .context("Touche AKP153E rev. 2 hors grille")
 }
 fn mirabox_key(model: &DeviceModel, index: usize) -> Result<u8> {
+    if model.id == "akp153e_rev2" {
+        return Ok(akp153e_rev2_key(index)? + 1);
+    }
     anyhow::ensure!(
         index < model.keys as usize && index < 15,
         "Touche hors grille : {index}"
@@ -1345,6 +1418,19 @@ fn decode_model_input(
         return Vec::new();
     }
     let tag = d[9];
+    if model.id == "akp153e_rev2" {
+        let index = (0..model.keys as usize)
+            .find(|&index| akp153e_rev2_key(index).is_ok_and(|key| key + 1 == tag));
+        if let Some(index) = index {
+            let mask = 1u64 << index;
+            let down = d[10] != 0;
+            if (transitions.get() & mask != 0) != down {
+                transitions.set(transitions.get() ^ mask);
+                return vec![InputEvent::Key(index, down)];
+            }
+        }
+        return Vec::new();
+    }
     if (1..=model.keys).contains(&tag) {
         let mask = 1u64 << (tag - 1);
         let down = transitions.get() & mask == 0;
@@ -1448,6 +1534,11 @@ impl Deck {
         decode_model_input(self.driver.model(), data, &self.transitions)
     }
     fn await_ack(&self) -> Result<()> {
+        if self.driver.model().id == "akp153e_rev2" {
+            // mirajazz v3 flushes immediately after the image reports; do not
+            // consume key events while waiting for an image ACK it never expects.
+            return Ok(());
+        }
         if self.driver.model().id == "fifine_d6" {
             return Ok(());
         } // Never change D6 timing.
@@ -1532,7 +1623,8 @@ impl Deck {
         anyhow::ensure!(
             model.family == Family::Elgato
                 || model.family == Family::Mirabox
-                    && matches!(model.protocol, Protocol::MiraboxV1 | Protocol::MiraboxV2),
+                    && (matches!(model.protocol, Protocol::MiraboxV1 | Protocol::MiraboxV2)
+                        || model.id == "akp153e_rev2"),
             "{} reconnu (expérimental) : pilote de ce protocole non disponible",
             model.name
         );
@@ -1691,9 +1783,15 @@ impl Deck {
         let images = initialization_images(images, pop)?;
         self.wake()?;
         self.set_brightness(c.brightness)?;
-        self.note("Commande HAN : 48 41 4E");
-        self.sleep()?;
-        self.clear()?;
+        if self.driver.model().id == "akp153e_rev2" {
+            // v3 initialization follows mirajazz: DIS, LIG, CLE, STP.
+            self.clear()?;
+            self.command(b"STP")?;
+        } else {
+            self.note("Commande HAN : 48 41 4E");
+            self.sleep()?;
+            self.clear()?;
+        }
         for (idx, jpeg) in images.iter().enumerate() {
             let data = canonical_image(jpeg, self.driver.model())?;
             self.command(&bat_tail(self.driver.model(), idx, data.len())?)?;
@@ -1709,7 +1807,9 @@ impl Deck {
                 started.elapsed().as_millis()
             ));
         }
-        self.command(b"ULEND")?;
+        if self.driver.model().id != "akp153e_rev2" {
+            self.command(b"ULEND")?;
+        }
         self.command(b"STP")?;
         let initialized = Instant::now();
         if pop {
