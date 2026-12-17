@@ -346,6 +346,106 @@ fn decode_plugin_image(value: &str) -> anyhow::Result<Option<Vec<u8>>> {
 }
 type DialogEffect = Box<dyn FnOnce(&mut App) + Send>;
 type StepTarget = (usize, String, usize, Vec<usize>);
+fn launch_key_from_file(path: &std::path::Path) -> Option<Key> {
+    let extension = path.extension()?.to_str()?;
+    if !["exe", "com", "lnk", "url"]
+        .iter()
+        .any(|e| extension.eq_ignore_ascii_case(e))
+        || !path.is_file()
+    {
+        return None;
+    }
+    Some(Key {
+        label: path.file_stem()?.to_string_lossy().into_owned(),
+        steps: vec![Step::Launch {
+            program: path.to_string_lossy().into_owned(),
+            args: vec![],
+            focus_if_running: false,
+        }],
+        ..Key::default()
+    })
+}
+fn append_action(current: &mut Key, key: Key) {
+    if current.steps.is_empty() {
+        *current = key;
+    } else if current.steps.len() == 1
+        && matches!(&current.steps[0], Step::Launch { program, .. } if program.trim().is_empty())
+        && matches!(key.steps.as_slice(), [Step::Launch { .. }])
+    {
+        current.steps = key.steps;
+    } else {
+        current.steps.extend(key.steps);
+    }
+}
+fn apply_app_artwork(key: &mut Key, artwork: Option<String>) -> bool {
+    if key.image.is_empty() {
+        if let Some(image) = artwork {
+            key.image = image;
+            return true;
+        }
+    }
+    false
+}
+#[cfg(test)]
+mod launch_drop_tests {
+    use super::*;
+
+    #[test]
+    fn dropped_executable_creates_exactly_one_launch_action() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("FusionLauncher.exe");
+        std::fs::write(&file, b"sample").unwrap();
+        let key = launch_key_from_file(&file).unwrap();
+        assert_eq!(key.label, "FusionLauncher");
+        assert!(
+            matches!(key.steps.as_slice(), [Step::Launch { program, .. }] if program == &file.to_string_lossy())
+        );
+        assert!(launch_key_from_file(dir.path()).is_none());
+        assert!(launch_key_from_file(&dir.path().join("missing.lnk")).is_none());
+    }
+
+    #[test]
+    fn adding_launch_replaces_unconfigured_placeholder_without_second_block() {
+        let empty = Step::Launch {
+            program: String::new(),
+            args: vec![],
+            focus_if_running: false,
+        };
+        let filled = Step::Launch {
+            program: "FusionLauncher.exe".into(),
+            args: vec![],
+            focus_if_running: false,
+        };
+        let mut key = Key {
+            steps: vec![empty],
+            ..Key::default()
+        };
+        append_action(
+            &mut key,
+            Key {
+                steps: vec![filled],
+                ..Key::default()
+            },
+        );
+        assert!(
+            matches!(key.steps.as_slice(), [Step::Launch { program, .. }] if program == "FusionLauncher.exe")
+        );
+    }
+
+    #[test]
+    fn existing_personal_image_is_not_overwritten_and_failed_extraction_is_safe() {
+        let mut key = Key {
+            image: "personal.png".into(),
+            ..Key::default()
+        };
+        assert!(!apply_app_artwork(&mut key, Some("generated.png".into())));
+        assert_eq!(key.image, "personal.png");
+        key.image.clear();
+        assert!(!apply_app_artwork(&mut key, None));
+        assert!(key.image.is_empty());
+        assert!(apply_app_artwork(&mut key, Some("generated.png".into())));
+    }
+}
 fn choose_step_file(tx: Sender<Option<DialogEffect>>, target: StepTarget, executable: bool) {
     std::thread::spawn(move || {
         let path = rfd::FileDialog::new()
@@ -353,17 +453,41 @@ fn choose_step_file(tx: Sender<Option<DialogEffect>>, target: StepTarget, execut
                 if executable {
                     "AutoHotkey"
                 } else {
-                    "Application"
+                    "Application ou raccourci"
                 },
                 if executable {
                     &["exe"][..]
                 } else {
-                    &["exe", "com"][..]
+                    &["exe", "com", "lnk", "url"][..]
                 },
             )
             .pick_file();
+        let icon_tx = tx.clone();
         let _ = tx.send(path.map(|path| {
             Box::new(move |app: &mut App| {
+                let icon_path = path.clone();
+                let expected_program = path.to_string_lossy().into_owned();
+                let icon_target = target.clone();
+                let assets = app.path.parent().unwrap().join("assets/mes-icones");
+                if !executable {
+                    let icon_tx = icon_tx.clone();
+                    std::thread::spawn(move || {
+                        let image = crate::app_icon::import_key_icon(&icon_path, &assets);
+                        if let Some(image) = image {
+                            let _ = icon_tx.send(Some(Box::new(move |app: &mut App| {
+                                let (profile, page, index, step_path) = icon_target;
+                                if let Some(key) = app.config.profiles.get_mut(profile)
+                                    .and_then(|p| p.keys_at_mut(&page))
+                                    .and_then(|keys| keys.get_mut(index)) {
+                                    if key.image.is_empty() && matches!(extras::step_mut(&mut key.steps, &step_path), Some(Step::Launch { program, .. }) if program == &expected_program) {
+                                        key.image = image;
+                                        app.edited();
+                                    }
+                                }
+                            }) as DialogEffect));
+                        }
+                    });
+                }
                 let (profile, page, key, step_path) = target;
                 if let Some(step) = app
                     .config
@@ -5275,11 +5399,7 @@ impl App {
                     self.fail(tr("Une macro contient au maximum 256 étapes.").into());
                     return;
                 }
-                if current.steps.is_empty() {
-                    *current = key;
-                } else {
-                    current.steps.extend(key.steps);
-                }
+                append_action(current, key);
             }
         }
         self.selected = target;
@@ -6483,6 +6603,27 @@ impl App {
                             });
                         }
                         if actions.clear {key.image.clear();changed=true;}
+                        if let Some(Step::Launch { program, .. }) = key.steps.first() {
+                            if !program.trim().is_empty() && ui.button(tr("Utiliser l'icône de l'application")).clicked() {
+                                let path = std::path::PathBuf::from(program);
+                                let expected = program.clone();
+                                let profile = active;
+                                let page = page_id.clone();
+                                let index = selected;
+                                let assets = self.path.parent().unwrap().join("assets/mes-icones");
+                                let tx = self.dialog_tx.clone();
+                                std::thread::spawn(move || {
+                                    let artwork = crate::app_icon::import_key_icon(&path, &assets);
+                                    let _ = tx.send(Some(Box::new(move |app: &mut App| {
+                                        if let Some(key) = app.config.profiles.get_mut(profile).and_then(|p| p.keys_at_mut(&page)).and_then(|keys| keys.get_mut(index)) {
+                                            if matches!(key.steps.first(), Some(Step::Launch { program, .. }) if program == &expected) && apply_app_artwork(key, artwork) {
+                                                app.edited();
+                                            }
+                                        }
+                                    }) as DialogEffect));
+                                });
+                            }
+                        }
 
                         }
                         ui.horizontal(|ui| {
@@ -8305,6 +8446,52 @@ impl App {
         }
         if let Some((item, target)) = &dropped {
             self.assign(item.clone(), *target);
+        }
+        if !modal {
+            let files = ctx.input(|i| i.raw.dropped_files.clone());
+            let pos = ctx.input(|i| i.pointer.latest_pos());
+            if let Some((path, target)) =
+                files
+                    .into_iter()
+                    .filter_map(|file| file.path)
+                    .find_map(|path| {
+                        let target = pos.and_then(|pos| {
+                            self.drop_targets
+                                .iter()
+                                .find(|(rect, _)| rect.contains(pos))
+                                .map(|(_, index)| *index)
+                        })?;
+                        Some((path, target))
+                    })
+            {
+                if let Some(key) = launch_key_from_file(&path) {
+                    let program = path.to_string_lossy().into_owned();
+                    self.assign(DragItem::Bind(key), target);
+                    if matches!(self.config.keys()[target].steps.as_slice(), [Step::Launch { program: current, .. }] if current == &program)
+                    {
+                        let profile = self.config.active;
+                        let page = self.config.page.clone();
+                        let assets = self.path.parent().unwrap().join("assets/mes-icones");
+                        let tx = self.dialog_tx.clone();
+                        std::thread::spawn(move || {
+                            let image = crate::app_icon::import_key_icon(&path, &assets);
+                            if let Some(image) = image {
+                                let _ = tx.send(Some(Box::new(move |app: &mut App| {
+                                    if let Some(key) = app.config.profiles.get_mut(profile).and_then(|p| p.keys_at_mut(&page)).and_then(|keys| keys.get_mut(target)) {
+                                        if matches!(key.steps.as_slice(), [Step::Launch { program: current, .. }] if current == &program) && apply_app_artwork(key, Some(image)) {
+                                            app.edited();
+                                        }
+                                    }
+                                }) as DialogEffect));
+                            }
+                        });
+                    }
+                } else {
+                    self.fail(
+                        tr("Dépose un fichier .exe, .lnk ou .url valide sur une touche.").into(),
+                    );
+                }
+            }
         }
         let enabled = self.animations();
         if !enabled || modal {
