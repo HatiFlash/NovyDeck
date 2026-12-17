@@ -744,6 +744,7 @@ pub fn paint_auxiliary_chassis(
 }
 
 /// Peint une zone individuelle de l'écran auxiliaire (éditable ou non adressable).
+#[allow(dead_code)]
 pub fn paint_auxiliary_slot(
     painter: &egui::Painter,
     slot: &AuxiliarySlotLayout,
