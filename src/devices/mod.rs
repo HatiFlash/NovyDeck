@@ -23,6 +23,36 @@ pub enum Protocol {
     ElgatoMini,
     ElgatoModule,
 }
+/// A display surface beside the mechanical key grid; it is not another key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AuxiliaryDisplay {
+    pub side: DisplaySide,
+    pub width: u16,
+    pub height: u16,
+    /// Zero-based row along the indicated side.
+    pub row: u8,
+    /// BAT image address, if the protocol supports writing this surface.
+    pub address: Option<DisplayAddress>,
+    /// Reported input tag, if this surface has a touch point.
+    pub touch_tag: Option<u8>,
+    pub format: ImageFormat,
+    pub rotation: u16,
+    pub mirror_x: bool,
+    pub mirror_y: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DisplaySide {
+    Left,
+    Right,
+    Below,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DisplayAddress {
+    MiraboxBat(u8),
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeviceModel {
     pub id: &'static str,
@@ -47,6 +77,41 @@ pub struct DeviceModel {
     /// Seul le D6 est valide par captures locales ; autres modeles experimentaux.
     pub verified: bool,
     pub notes: &'static str,
+}
+
+/// The 3×5 key grid is independent of these right-hand touch displays.
+/// OpenDeck registers 3×6 cells and maps its rightmost cells to BAT 16–18.
+const fn akp153_side(row: u8, tag: u8) -> AuxiliaryDisplay {
+    AuxiliaryDisplay {
+        side: DisplaySide::Right,
+        row,
+        width: 82,
+        height: 82,
+        address: Some(DisplayAddress::MiraboxBat(tag)),
+        touch_tag: Some(tag),
+        format: ImageFormat::Jpeg,
+        rotation: 90,
+        mirror_x: true,
+        mirror_y: true,
+    }
+}
+const AKP153E_REV2_SIDE: [AuxiliaryDisplay; 3] =
+    [akp153_side(0, 16), akp153_side(1, 17), akp153_side(2, 18)];
+
+impl DeviceModel {
+    /// Side displays, separate from `keys`/`rows`/`cols`. Other decks can provide
+    /// their own surfaces here without changing the mechanical-key mapping.
+    pub fn auxiliary_displays(&self) -> &'static [AuxiliaryDisplay] {
+        match self.id {
+            "akp153e_rev2" => &AKP153E_REV2_SIDE,
+            _ => &[],
+        }
+    }
+}
+
+/// Retrouve un modèle du catalogue par son nom affiché (ex. depuis `Event::DeviceModel`).
+pub fn by_name(name: &str) -> Option<&'static DeviceModel> {
+    MODELS.iter().find(|model| model.name == name)
 }
 
 pub const MODELS: &[DeviceModel] = &[
