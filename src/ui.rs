@@ -3052,7 +3052,17 @@ impl App {
             .unwrap_or_else(DeviceGrid::default)
     }
     fn device_keys(&self) -> usize {
-        self.grid().keys
+        let grid = self.grid();
+        grid.keys
+            + usize::from(grid.name == "AJAZZ AKP153E rev. 2 (0300:3010)") * grid.auxiliary.len()
+    }
+    fn key_badge(&self, index: usize) -> String {
+        let grid = self.grid();
+        if index >= grid.keys && !grid.auxiliary.is_empty() {
+            format!("S{}", index - grid.keys + 1)
+        } else {
+            format!("{:02}", index + 1)
+        }
     }
     /// Name of the connected model, or a neutral word when nothing is plugged in.
     fn device_name(&self) -> String {
@@ -4124,9 +4134,15 @@ impl App {
                     if let Some(grid) =
                         DeviceGrid::new(name.clone(), keys, rows, cols, experimental)
                     {
-                        crate::model::extend_for_device(&mut self.config, grid.keys);
-                        crate::model::extend_for_device(&mut self.applied, grid.keys);
-                        self.selected = self.selected.min(grid.keys - 1);
+                        let count = grid.keys
+                            + if grid.name == "AJAZZ AKP153E rev. 2 (0300:3010)" {
+                                3
+                            } else {
+                                0
+                            };
+                        crate::model::extend_for_device(&mut self.config, count);
+                        crate::model::extend_for_device(&mut self.applied, count);
+                        self.selected = self.selected.min(count - 1);
                         if self
                             .selected_auxiliary
                             .is_some_and(|idx| idx >= grid.auxiliary.len())
@@ -6845,6 +6861,14 @@ impl App {
         }
     }
     fn push_auxiliary_images(&self) {
+        // Rev.2 side slots are real keys 15..18, rendered in the normal HID apply.
+        if self
+            .device_model
+            .as_ref()
+            .is_some_and(|g| g.name == "AJAZZ AKP153E rev. 2 (0300:3010)")
+        {
+            return;
+        }
         let count = self.device_model.as_ref().map_or(0, |g| g.auxiliary.len());
         for slot in 0..count {
             self.push_auxiliary_image(slot);
@@ -7014,6 +7038,13 @@ impl App {
         }
     }
     fn editor(&mut self, ctx: &egui::Context) {
+        if self
+            .device_model
+            .as_ref()
+            .is_some_and(|g| g.name == "AJAZZ AKP153E rev. 2 (0300:3010)")
+        {
+            self.selected_auxiliary = None;
+        }
         if let Some(aux_idx) = self.selected_auxiliary {
             if let Some(surface) = self
                 .device_model
@@ -7064,7 +7095,7 @@ impl App {
                 let (mini, _) = ui.allocate_exact_size(Vec2::splat(28.0), egui::Sense::hover());
                 ui.painter().rect_filled(mini, 6.0, p.raised);
                 if let Ok(texture) = &header_texture { theme::rounded_image(ui.painter(), texture.id(), mini.shrink(3.0), 4.0); }
-                ui.label(RichText::new(trf("Touche {key}", &[("key", &format!("{:02}", self.selected+1))])).font(theme::strong(15.0)));
+                ui.label(RichText::new(trf("Touche {key}", &[("key", &self.key_badge(self.selected))])).font(theme::strong(15.0)));
                 theme::status_badge(ui, if configured { tr("Action configurée") } else { tr("Touche vide") }, if configured { GREEN } else { p.text_tertiary });
                 if !two_rows {
                     ui.allocate_ui_with_layout(Vec2::new(actions_width, 28.0), egui::Layout::right_to_left(egui::Align::Center), |ui| actions(self, ui, &mut buttons));
@@ -7784,7 +7815,7 @@ impl App {
         ui.painter().text(
             r.right_bottom() + Vec2::new(0.0, chassis.map_or(2.0, |s| s)),
             egui::Align2::RIGHT_TOP,
-            format!("{:02}", i + 1),
+            self.key_badge(i),
             egui::FontId::proportional(chassis.map_or(10.0, |s| (10.0 * s).clamp(3.0, 10.0))),
             if crate::deck_chassis::light(self.preferences.deck_color) && chassis.is_some() {
                 Color32::from_rgb(32, 40, 53)
@@ -7833,7 +7864,7 @@ impl App {
             }
         }
 
-        response.on_hover_text(trf("Touche {key} · {label}\nGlisse depuis la bibliothèque pour affecter un raccourci. Glisse une touche sur une autre pour les échanger.", &[("key", &format!("{:02}", i + 1)), ("label", &key.label)]));
+        response.on_hover_text(trf("Touche {key} · {label}\nGlisse depuis la bibliothèque pour affecter un raccourci. Glisse une touche sur une autre pour les échanger.", &[("key", &self.key_badge(i)), ("label", &key.label)]));
     }
     fn deck(&mut self, ctx: &egui::Context) {
         let p = theme::palette(ctx);
@@ -7863,7 +7894,7 @@ impl App {
                     ) {
                         trf(
                             "Dépose une application sur la touche {key}",
-                            &[("key", &format!("{:02}", target + 1))],
+                            &[("key", &self.key_badge(target))],
                         )
                     } else {
                         tr("Dépose une application (.exe, .lnk, .url, .appref-ms)").into()
@@ -8005,8 +8036,9 @@ impl App {
                         .join("  ›  ");
                     ui.label(RichText::new(path).small().color(p.muted));
                 }
-                if grid.keys < self.config.keys().len() {
-                    ui.label(RichText::new(trf("{keys} touches supplémentaires conservées, masquées sur ce périphérique", &[("keys", &(self.config.keys().len() - grid.keys))])).small().color(p.muted));
+                let active_keys = self.device_keys();
+                if active_keys < self.config.keys().len() {
+                    ui.label(RichText::new(trf("{keys} touches supplémentaires conservées, masquées sur ce périphérique", &[("keys", &(self.config.keys().len() - active_keys))])).small().color(p.muted));
                 }
                 ui.add_space(if ctx.screen_rect().height() < 700.0 { 2.0 } else { 4.0 });
                 let page_index = self.config.profiles[self.config.active].pages.iter()
@@ -8044,70 +8076,22 @@ impl App {
                             );
                             self.deck_key(ctx, ui, i, r, response, width, Some(layout.scale));
                         }
-                        let enabled = self.animations();
                         for slot in &layout.auxiliary {
+                            let index = grid.keys + slot.index;
                             let response = ui.interact(
                                 slot.rect,
-                                ui.id().with(("deck_aux", slot.index)),
-                                egui::Sense::click(),
+                                ui.id().with(("deck_key", index)),
+                                egui::Sense::click_and_drag(),
                             );
-                            let hover = ctx.animate_bool_with_time(
-                                egui::Id::new(("deck_aux_hover", slot.index)),
-                                response.hovered(),
-                                if enabled { 0.12 } else { 0.0 },
+                            self.deck_key(
+                                ctx,
+                                ui,
+                                index,
+                                slot.rect,
+                                response,
+                                slot.rect.width(),
+                                Some(layout.scale),
                             );
-                            let entry = self.config.auxiliary_slot(slot.index);
-                            let texture_id = if slot.addressable && !entry.is_empty() {
-                                let render_key = entry.as_render_key();
-                                self.key_previews
-                                    .texture(
-                                        ctx,
-                                        1000 + slot.index,
-                                        &render_key,
-                                        self.config.image_size,
-                                        None,
-                                    )
-                                    .ok()
-                                    .map(|t| t.id())
-                            } else {
-                                None
-                            };
-                            let empty_label = if slot.addressable {
-                                entry.is_empty().then_some(tr("Écran"))
-                            } else {
-                                Some(tr("Non éditable"))
-                            };
-                            crate::deck_chassis::paint_auxiliary_slot(
-                                ui.painter(),
-                                slot,
-                                layout.scale,
-                                self.selected_auxiliary == Some(slot.index),
-                                hover,
-                                texture_id,
-                                empty_label,
-                            );
-                            if response.clicked() {
-                                self.selected_auxiliary = Some(slot.index);
-                            }
-                            let tip = if slot.addressable {
-                                format!(
-                                    "{} S{} · {}×{}",
-                                    tr("Écran latéral"),
-                                    slot.index + 1,
-                                    slot.width,
-                                    slot.height
-                                )
-                            } else {
-                                format!(
-                                    "{} S{} · {}×{} · {}",
-                                    tr("Écran latéral"),
-                                    slot.index + 1,
-                                    slot.width,
-                                    slot.height,
-                                    tr("Non éditable")
-                                )
-                            };
-                            response.on_hover_text(tip);
                         }
                     }
                 } else if crate::deck_chassis::applies(grid.cols, grid.rows) {
