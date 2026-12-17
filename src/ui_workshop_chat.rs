@@ -1076,6 +1076,7 @@ mod consent_tests {
             program: "C:\\Private\\secret.exe".into(),
             args: vec!["password".into()],
             focus_if_running: false,
+            hide_console: false,
         });
         let request = ConsentRequest::new("ouvre".into(), &config, 0)
             .public()

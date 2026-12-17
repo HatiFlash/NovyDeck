@@ -765,6 +765,7 @@ fn template(index: usize) -> Vec<Step> {
                 program: String::new(),
                 args: vec![],
                 focus_if_running: false,
+                hide_console: false,
             },
             Step::Url { url: String::new() },
         ],

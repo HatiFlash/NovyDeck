@@ -771,6 +771,7 @@ pub fn action(kind: usize, profile: &str) -> Key {
                 program: "explorer.exe".into(),
                 args: vec![],
                 focus_if_running: false,
+                hide_console: false,
             },
             3 => Step::Url {
                 url: "https://example.com".into(),
