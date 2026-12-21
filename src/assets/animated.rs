@@ -116,6 +116,21 @@ pub struct Entry {
 /// The executable directory takes priority for both the installer and portable ZIP.
 /// The checkout is used only when running from a development build (including tests).
 pub fn installed_root() -> Result<PathBuf> {
+    Ok(root_for_style(
+        installed_mono_root()?,
+        crate::base_icons::style(),
+    ))
+}
+
+fn root_for_style(root: PathBuf, style: crate::model::IconStyle) -> PathBuf {
+    if style == crate::model::IconStyle::Ios {
+        root.with_file_name("animated-icons-ios")
+    } else {
+        root
+    }
+}
+
+fn installed_mono_root() -> Result<PathBuf> {
     static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     if let Some(root) = ROOT.get() {
         return Ok(root.clone());
@@ -567,6 +582,73 @@ fn checked_path(root: &Path, relative: &str, extension: &str) -> Result<PathBuf>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn styles_share_files_and_catalog_entries() {
+        fn files(root: &Path) -> std::collections::BTreeSet<PathBuf> {
+            fn visit(root: &Path, dir: &Path, out: &mut std::collections::BTreeSet<PathBuf>) {
+                for item in std::fs::read_dir(dir).unwrap() {
+                    let path = item.unwrap().path();
+                    if path.is_dir() {
+                        visit(root, &path, out);
+                    } else {
+                        out.insert(path.strip_prefix(root).unwrap().to_path_buf());
+                    }
+                }
+            }
+            let mut out = std::collections::BTreeSet::new();
+            visit(root, root, &mut out);
+            out
+        }
+        let mono = Path::new(env!("CARGO_MANIFEST_DIR")).join("res/animated-icons");
+        let ios = root_for_style(mono.clone(), crate::model::IconStyle::Ios);
+        assert_eq!(files(&mono), files(&ios));
+        assert_eq!(files(&mono).len(), 640);
+        let mono_catalog: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(mono.join("catalog.json")).unwrap()).unwrap();
+        let ios_catalog: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(ios.join("catalog.json")).unwrap()).unwrap();
+        assert_eq!(mono_catalog, ios_catalog);
+        for root in [&mono, &ios] {
+            assert_eq!(mono_catalog["schema_version"], 1);
+            let entries = load(root, false).unwrap();
+            assert!(!entries.is_empty());
+            for entry in entries {
+                assert!(entry.path.is_file());
+                assert!(entry.preview.is_file());
+            }
+        }
+    }
+
+    #[test]
+    fn style_selects_animation_root_and_defaults_to_mono() {
+        let mono = Path::new(env!("CARGO_MANIFEST_DIR")).join("res/animated-icons");
+        assert_eq!(
+            crate::model::IconStyle::default(),
+            crate::model::IconStyle::Monochrome
+        );
+        assert_eq!(
+            root_for_style(mono.clone(), crate::model::IconStyle::default()),
+            mono
+        );
+        let ios = root_for_style(mono.clone(), crate::model::IconStyle::Ios);
+        assert_eq!(ios, mono.with_file_name("animated-icons-ios"));
+        let mono_rest = audio_face(&mono, "switch-audio", None, "ecran", true)
+            .unwrap()
+            .0;
+        let ios_rest = audio_face(&ios, "switch-audio", None, "ecran", true)
+            .unwrap()
+            .0;
+        assert!(mono_rest.starts_with(mono));
+        assert!(ios_rest.starts_with(ios));
+        assert_ne!(mono_rest, ios_rest);
+        let previous = crate::base_icons::style();
+        crate::base_icons::set_style(crate::model::IconStyle::Ios);
+        assert_eq!(installed_root().unwrap(), ios);
+        crate::base_icons::set_style(crate::model::IconStyle::Monochrome);
+        assert_eq!(installed_root().unwrap(), mono);
+        crate::base_icons::set_style(previous);
+    }
 
     #[test]
     fn reparse_decision_rejects_only_links() {
