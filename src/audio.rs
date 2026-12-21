@@ -471,7 +471,7 @@ mod switch_ecran_tests {
             assert!(gif.starts_with(root.join("audio/output-switch")));
             let output = if to == "hdmi" { "c" } else { "a" };
             let final_face = present_key(&key, &snapshot(output));
-            assert!(final_face.image.ends_with(format!("rest-{to}.png")));
+            assert!(final_face.image.ends_with(&format!("rest-{to}.png")));
             assert_eq!(final_face.label, expected_title);
             assert!(final_face.display_kind.is_none());
         }
