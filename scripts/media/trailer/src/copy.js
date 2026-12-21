@@ -1,0 +1,11 @@
+export const COPY={
+fr:{shot:'fr',a1:'Une touche.',a2:'Le logiciel libre qui réveille ton stream deck.',
+ c:[['Stream.','OBS : scènes, live, enregistrement'],['Joue.','Un profil pour chaque jeu'],['Mixe.','Le volume de chaque application'],['Code.','Raccourcis et macros'],['Éclaire.','Plugin Home Assistant']],burst:'Tout.',burst2:'En un appui.',
+ d1:'Des macros.',d2:'En blocs.',d3:'Glisse. Enchaîne. Zéro script.',blocks:[['Lancer une application','Lancer obs64.exe'],['Attendre','Attendre 2000 ms'],['Scène OBS','Passer à la scène Gaming'],['Volume','Régler le volume à 40 %'],['Notification','« Mode jeu prêt »']],
+ e1:'Ou décris-la.',e2:'Vérifie. Ajoute.',send:'Envoyer',prompt:'ouvre Brave, et s’il est déjà ouvert, un nouvel onglet',tree:[['Si… sinon','Si brave.exe est ouvert'],['Raccourci','Appuyer sur CTRL + T'],['Lancer une application','Lancer brave.exe']],br:['ALORS','SINON'],add:'Ajouter',added:'Ajouté',
+ f1:'À ton image.',f2:'Tes plugins, aussi.',f3:'',note:'Compatible avec les plugins Stream Deck non chiffrés.',g:['Gratuit.','Open source.','À toi.'],h1:'Ton deck. Tes règles.',url:'github.com/HatiFlash/NovyDeck  ·  Windows 10 / 11'},
+en:{shot:'en',a1:'One key.',a2:'The open-source app that wakes up your stream deck.',
+ c:[['Stream.','OBS: scenes, live, recording'],['Play.','A profile for every game'],['Mix.','Volume for every app'],['Code.','Shortcuts and macros'],['Glow.','Home Assistant plugin']],burst:'Everything.',burst2:'One press.',
+ d1:'Macros.',d2:'In blocks.',d3:'Drag. Chain. Zero scripting.',blocks:[['Launch an app','Launch obs64.exe'],['Wait','Wait 2000 ms'],['OBS scene','Switch to Gaming scene'],['Volume','Set volume to 40%'],['Notification','“Game mode ready”']],
+ e1:'Or just describe it.',e2:'Review. Add.',send:'Send',prompt:'open Brave, and if it’s already open, a new tab',tree:[['If… else','If brave.exe is running'],['Shortcut','Press CTRL + T'],['Launch an app','Launch brave.exe']],br:['THEN','ELSE'],add:'Add',added:'Added',
+ f1:'Make it yours.',f2:'Your plugins, too.',f3:'',note:'Works with unencrypted Stream Deck plugins.',g:['Free.','Open source.','Yours.'],h1:'Your deck. Your rules.',url:'github.com/HatiFlash/NovyDeck  ·  Windows 10 / 11'}};

@@ -1,0 +1,29 @@
+<!doctype html><meta charset=utf8><title>NovyDeck trailer</title>
+<style>
+@font-face{font-family:InterD;font-weight:700;src:url(/scripts/media/promo/fonts/InterDisplay-Bold.otf)}
+@font-face{font-family:InterD;font-weight:600;src:url(/scripts/media/promo/fonts/InterDisplay-SemiBold.otf)}
+@font-face{font-family:Inter;font-weight:400;src:url(/scripts/media/promo/fonts/Inter-Regular.otf)}
+@font-face{font-family:Inter;font-weight:500;src:url(/scripts/media/promo/fonts/Inter-Medium.otf)}
+@font-face{font-family:Inter;font-weight:600;src:url(/scripts/media/promo/fonts/Inter-SemiBold.otf)}
+*{box-sizing:border-box;margin:0}body{background:#000;overflow:hidden}
+#stage{position:relative;width:1920px;height:1080px;overflow:hidden;background:#05070b;color:#fff;font-family:Inter}
+#stage>*{position:absolute}.full{inset:0;width:1920px;height:1080px}
+.k{font-family:InterD;font-weight:700;letter-spacing:-.045em;line-height:1;white-space:nowrap;position:absolute}
+.k .m{display:inline-block;overflow:hidden;padding:.12em .07em .2em .04em;margin:-.12em -.07em -.2em -.04em;vertical-align:top}.k .c{display:inline-block;will-change:transform}
+.p3{perspective:2200px;transform-style:preserve-3d}
+.card{position:absolute;left:0;width:940px;height:124px;border-radius:16px;background:linear-gradient(100deg,#1a2333,#121926);border:1.5px solid #2c3850;overflow:hidden;display:flex;align-items:center}
+.card .bar{width:9px;height:100%;flex:none}.card .grip{display:grid;grid-template-columns:7px 7px;gap:7px;margin:0 24px 0 26px}.grip i{width:6px;height:6px;border-radius:3px;background:#8b98ad}
+.card .tile{width:74px;height:74px;border-radius:15px;display:grid;place-items:center;margin-right:26px}.tile svg{width:46px;height:46px}
+.card b{font:600 32px Inter;letter-spacing:-.015em}.card b em{font-style:normal;color:#8b98ad;font-weight:500;margin-right:13px}.card small{display:block;font:400 24px Inter;color:#a9b4c5;margin-top:7px}
+.card .fl{position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(110,170,255,.55),transparent)}
+.wire{position:absolute;width:4px;border-radius:2px;background:#3478f6}
+</style>
+<div id=stage>
+ <div id=bg class=full></div><div id=bgw class=full></div>
+ <div id=words class=full></div>
+ <canvas id=gl class=full width=1920 height=1080></canvas>
+ <div id=ov class=full></div>
+ <div id=blocks class=full></div><div id=ask class=full></div><div id=app class=full></div><div id=facts class=full></div><div id=logo class=full></div>
+ <canvas id=grain class=full width=1920 height=1080 style="mix-blend-mode:overlay;opacity:.10"></canvas>
+ <div id=black class=full style="background:#000"></div>
+</div><script src="out/bundle.js"></script>

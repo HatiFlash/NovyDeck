@@ -1,0 +1,93 @@
+import * as T from 'three';
+import {drawFace} from './faces.js';
+import {P,eo,ei,io,oc,lerp,clamp,spring,back} from './util.js';
+const Wd=1920,Hd=1080;
+let R,cam,accA,smp,quadS,quadC,mAdd,mFin,mBlur,b1,b2,b3,b4,deckS,keyS,desk,env;
+const V=(x,y,z)=>new T.Vector3(x,y,z);
+function rrShape(w,h,r){const p=[],n=14;[[1,-1,-.5],[1,1,0],[-1,1,.5],[-1,-1,1]].forEach(([sx,sy,a])=>{for(let i=0;i<=n;i++){const t=(a+i/n*.5)*Math.PI;p.push(new T.Vector2(sx*(w/2-r)+r*Math.cos(t),sy*(h/2-r)+r*Math.sin(t)))}});return new T.Shape(p)}
+// boîte arrondie biseautée dont la face avant est à z=0
+function box(w,h,r,d,bv,seg=6){const g=new T.ExtrudeGeometry(rrShape(w-2*bv,h-2*bv,Math.max(.01,r-bv)),{depth:d-2*bv,bevelSize:bv,bevelThickness:bv,bevelSegments:seg,curveSegments:14});g.translate(0,0,-d+bv);return g}
+function lcdGeo(w,r){const g=new T.ShapeGeometry(rrShape(w,w,r),14),p=g.attributes.position,u=g.attributes.uv;for(let i=0;i<p.count;i++)u.setXY(i,p.getX(i)/w+.5,p.getY(i)/w+.5);return g}
+function face(px){const c=document.createElement('canvas');c.width=c.height=px;const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter;
+ return{c,t,m:new T.MeshPhysicalMaterial({color:0x020304,roughness:.22,metalness:0,emissive:0xffffff,emissiveMap:t,emissiveIntensity:1,envMapIntensity:.55})}}
+function studio(){const s=new T.Scene();s.background=new T.Color(0x05070c);const L=(w,h,x,y,z,c,i)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:new T.Color(c).multiplyScalar(i),side:T.DoubleSide}));m.position.set(x,y,z);m.lookAt(0,0,0);s.add(m)};
+ L(7,2.2,0,6,5,0xffffff,7);L(1.2,8,-8,1,2.5,0x4f8dff,11);L(1.2,8,8,0,2,0xbfd6ff,6);L(8,.7,0,-7,3,0x2f6bff,5);L(2,2,3,3,9,0xffffff,1.2);
+ return new T.PMREMGenerator(R).fromScene(s,.015).texture}
+export const NAMES=['live','cam','next','volume','mic','pad','rec','play','photo','eq','bulb','thermo','code','timer','cpu'];
+const PX=1.13;
+function buildDeck(){const s=new T.Scene();s.environment=env;const g=new T.Group();s.add(g);
+ const dark=new T.MeshPhysicalMaterial({color:0x1b2230,metalness:.75,roughness:.34,clearcoat:.4,clearcoatRoughness:.3});
+ const inner=new T.MeshStandardMaterial({color:0x04060a,metalness:.2,roughness:.6});
+ const W=5*PX+.5,H=3*PX+.5;
+ // châssis = cadre percé + fond
+ const sh=rrShape(W-.12,H-.12,.46);sh.holes.push(rrShape(5*PX+.1,3*PX+.1,.26));
+ const fg=new T.ExtrudeGeometry(sh,{depth:.5,bevelSize:.06,bevelThickness:.06,bevelSegments:6,curveSegments:20});fg.translate(0,0,-.56);g.add(new T.Mesh(fg,dark));
+ const bk=new T.Mesh(box(W-.1,H-.1,.45,.2,.05),inner);bk.position.z=-.3;g.add(bk);
+ const capG=box(1,1,.2,.42,.06,8),lcd=lcdGeo(.86,.13),rimG=new T.ShapeGeometry(rrShape(PX-.01,PX-.01,.24),12);
+ const keys=NAMES.map((n,i)=>{const k=new T.Group(),f=face(384),x=(i%5-2)*PX,y=(1-Math.floor(i/5))*PX;k.position.set(x,y,0);
+  const cap=new T.Mesh(capG,new T.MeshPhysicalMaterial({color:0x10151f,metalness:.1,roughness:.3,clearcoat:1,clearcoatRoughness:.12}));const l=new T.Mesh(lcd,f.m);l.position.z=.0015;k.add(cap,l);g.add(k);
+  const rm=new T.Mesh(rimG,new T.MeshBasicMaterial({color:0x000000}));rm.position.set(x,y,-.295);g.add(rm);return{k,f,rm,n,x,y,d:Math.hypot(i%5-2,Math.floor(i/5)-1)}});
+ const pl=new T.PointLight(0x4f9bff,0,9,1.4);pl.position.set(0,0,1.1);g.add(pl);
+ deckS={s,g,keys,pl}}
+function buildKey(){const s=new T.Scene();s.environment=env;const g=new T.Group();s.add(g);
+ const sh=rrShape(1.34,1.34,.32);sh.holes.push(rrShape(1.06,1.06,.23));const fg=new T.ExtrudeGeometry(sh,{depth:.34,bevelSize:.035,bevelThickness:.035,bevelSegments:6,curveSegments:20});fg.translate(0,0,-.40);
+ g.add(new T.Mesh(fg,new T.MeshPhysicalMaterial({color:0x1b2230,metalness:.7,roughness:.32,clearcoat:.6})));
+ const bk=new T.Mesh(box(1.2,1.2,.26,.05,.01),new T.MeshStandardMaterial({color:0x05070b,roughness:.7}));bk.position.z=-.36;g.add(bk);
+ const f=face(1024),k=new T.Group();k.add(new T.Mesh(box(1,1,.2,.42,.06,10),new T.MeshPhysicalMaterial({color:0x10151f,roughness:.28,clearcoat:1,clearcoatRoughness:.1})));const l=new T.Mesh(lcdGeo(.86,.13),f.m);l.position.z=.0015;k.add(l);k.position.z=.1;g.add(k);keyS={s,g,k,f}}
+export function init(canvas){R=new T.WebGLRenderer({canvas,alpha:true,antialias:false,preserveDrawingBuffer:true,premultipliedAlpha:true});R.setSize(Wd,Hd,false);R.setClearColor(0,0);R.autoClear=false;env=studio();
+ cam=new T.PerspectiveCamera(30,Wd/Hd,.05,60);
+ const rt=(w,h,d)=>new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,depthBuffer:!!d});smp=rt(Wd,Hd,1);accA=rt(Wd,Hd);b1=rt(480,270);b2=rt(480,270);b3=rt(120,68);b4=rt(120,68);
+ const vs='varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}';const fs=(u,f,o={})=>new T.ShaderMaterial({uniforms:u,vertexShader:vs,fragmentShader:'varying vec2 v;'+f,depthTest:false,depthWrite:false,...o});
+ mAdd=fs({a:{value:null},w:{value:1}},'uniform sampler2D a;uniform float w;void main(){gl_FragColor=min(texture2D(a,v),vec4(14.))*w;}',{blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,transparent:true});
+ mBlur=fs({a:{value:null},d:{value:new T.Vector2()},th:{value:0}},'uniform sampler2D a;uniform vec2 d;uniform float th;void main(){vec4 s=vec4(0.);float W=0.;for(int i=-8;i<=8;i++){float w=exp(-float(i*i)/22.);s+=texture2D(a,v+d*float(i))*w;W+=w;}s/=W;gl_FragColor=vec4(max(s.rgb-th,0.),1.);}');
+ mFin=fs({a:{value:null},b:{value:null},c:{value:null},bl:{value:1},fade:{value:1}},`uniform sampler2D a,b,c;uniform float bl,fade;
+ vec3 tm(vec3 x){vec3 k=max(x-.75,0.);return min(x,.75)+.25*(1.-exp(-k*2.2));}
+ vec3 s(vec3 x){return mix(x*12.92,1.055*pow(max(x,1e-5),vec3(1./2.4))-.055,step(.0031308,x));}
+ void main(){vec4 q=texture2D(a,v);float al=clamp(q.a,0.,1.);vec3 g=(texture2D(b,v).rgb*.5+texture2D(c,v).rgb*.8)*bl;vec3 col=al>.001?s(tm(q.rgb/al+g))*al:vec3(0.);vec3 h=s(tm(g))*(1.-al);float ga=max(h.r,max(h.g,h.b));gl_FragColor=vec4(col+h,al+ga*.9*(1.-al))*fade;}`,{blending:T.NoBlending});
+ quadS=new T.Scene();quadC=new T.OrthographicCamera(-1,1,1,-1,0,1);quadS.add(new T.Mesh(new T.PlaneGeometry(2,2),mAdd));quadS.children[0].frustumCulled=false;
+ buildDeck();buildKey()}
+const pass=(m,to)=>{quadS.children[0].material=m;R.setRenderTarget(to);R.render(quadS,quadC)};
+const rad=(b,i)=>{let f=1/b,r=0;while(i){r+=f*(i%b);i=Math.floor(i/b);f/=b}return r};
+// Accumulation : flou de mouvement + profondeur de champ + anticrénelage réels.
+function accumulate(scene,upd,t,N,ap,bl){R.setRenderTarget(accA);R.clear();
+ for(let i=0;i<N;i++){const u=rad(2,i+1),v=rad(3,i+1),q=(i+.5)/N;const o=upd(t+(q-.5)*.5/60);
+  cam.fov=o.fov;cam.aspect=Wd/Hd;cam.position.copy(o.pos);cam.up.set(0,1,0);if(o.up)cam.up.copy(o.up);cam.lookAt(o.tgt);if(o.roll)cam.rotateZ(o.roll);
+  cam.clearViewOffset();cam.updateProjectionMatrix();cam.updateMatrixWorld();
+  const a=Math.sqrt(u)*ap,th=v*Math.PI*2,dx=Math.cos(th)*a,dy=Math.sin(th)*a,fd=o.focus;
+  // décalage de lentille, plan net à la distance fd
+  cam.translateX(dx);cam.translateY(dy);cam.updateMatrixWorld();
+  const e=cam.projectionMatrix.elements;const jx=(rad(5,i+1)-.5)*2/Wd,jy=(rad(7,i+1)-.5)*2/Hd;
+  e[8]+=-e[0]*dx/fd*1+jx+(o.sx||0);e[9]+=-e[5]*dy/fd*1+jy+(o.sy||0);cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+  R.setRenderTarget(smp);R.clear();R.render(scene,cam);mAdd.uniforms.a.value=smp.texture;mAdd.uniforms.w.value=1/N;pass(mAdd,accA)}
+ const B=(src,dst,x,y,th)=>{mBlur.uniforms.a.value=src.texture;mBlur.uniforms.d.value.set(x,y);mBlur.uniforms.th.value=th;pass(mBlur,dst)};
+ B(accA,b1,1.6/480,0,.35);B(b1,b2,0,1.6/270,0);B(b2,b3,1.3/120,0,0);B(b3,b4,0,1.3/68,0);
+ mFin.uniforms.a.value=accA.texture;mFin.uniforms.b.value=b2.texture;mFin.uniforms.c.value=b4.texture;mFin.uniforms.bl.value=bl}
+const press=(t,a)=>{const x=t-a;return x<-.07?0:x<0?io((x+.07)/.07):x<.09?1:1-spring(x-.09,4.5,11)};
+export function deck(t,N){if(t>3.95&&t<4.6||t>7.5)N=Math.round(N*2.4);const D=deckS;
+ D.keys.forEach((k,i)=>{const at=4+k.d*.1;k.lit=clamp((t-at)/.3);if(k.lit>0||!k.done){drawFace(k.f.c,k.n,t,k.n==='bulb'?.5+.5*Math.sin(t*1.6):k.n==='volume'?.5+.5*Math.sin(t*1.9):(t%2>1?1:0),k.lit);k.f.t.needsUpdate=true;k.done=k.lit<=0}});
+ const seq=[[5,7],[5.5,0],[6,9],[6.5,5],[6.75,12],[7,3],[7.25,14],[7.5,7]];
+ const upd=t=>{const x=t-4;
+  D.keys.forEach((k,i)=>{let p=i===7?Math.max(press(t,3)*.35,press(t,4)):0;for(const[a,j]of seq)if(j===i)p=Math.max(p,press(t,a)*.8);
+   const w=x-k.d*.1;const bounce=w>0?.2*Math.exp(-5*w)*Math.sin(w*16):0;k.k.position.z=-.16*p+bounce*(i===7?0:1);
+   const ph=i===7?.05+.05*Math.sin(t*3)+.5*ei(P(t,2.6,1.4)):0;const gl=ph+(w>0?2.6*Math.exp(-3*w)+.22:0)+p*(t>4.3?1.6:.0);k.rm.material.color.setRGB(.10*gl,.36*gl,1.1*gl)});
+  D.pl.intensity=x>0?26*Math.exp(-3.2*x):0;
+  D.s.environmentRotation.set(0,0,0);
+  if(x<0){D.s.environmentIntensity=lerp(.05,.62,io(P(t,.1,2.4)));D.s.environmentRotation.set(lerp(-1.1,.28,P(t,0,4)),lerp(1.3,-.5,P(t,0,4)),0);D.g.rotation.set(0,0,0);D.g.position.set(0,0,0);
+   const k=t/4,z=io(P(t,2.6,1.4));return{pos:V(lerp(.75,.12,k),lerp(-2.5,-1.75,k)*(1-.12*z),lerp(1.5,2.25,k)*(1-.12*z)),tgt:V(lerp(-.62,-.38,k),.12,0),fov:33,focus:lerp(2.95,2.86,k)*(1-.12*z),roll:lerp(-.16,-.05,k)}}
+  const o=eo(P(t,4,1.5)),dv=ei(P(t,7.35,.65));D.s.environmentIntensity=1.25;
+  D.s.environmentRotation.set(.55-.1*x,-.5+.32*x,0);
+  D.g.rotation.set(lerp(0,-.86+.03*x,o)+.86*dv*.6,0,lerp(0,.30-.13*x,o));D.g.position.set(0,lerp(0,-.86,o)+.1*Math.sin(x*1.3)*o,0);
+  return{pos:V(lerp(.12,0,o),lerp(-1.54,0,o),lerp(1.98,13.2,o)-10.6*dv),tgt:V(lerp(-.38,0,o),lerp(.12,0,o)-.85*dv,0),fov:33,focus:lerp(2.52,13,o)-10.4*dv,roll:lerp(-.05,0,o)}};
+ accumulate(D.s,upd,t,N,t<4?.034:lerp(.03,.06,P(t,4,1)),t<4?.6:.7);mFin.uniforms.fade.value=P(t,0,.8);pass(mFin,null)}
+export const CK=[['live',8],['pad',9],['volume',10],['code',11],['bulb',12]];
+const BURST=['rec','chat','eq','lock','cam','thermo','photo','play'];
+export function key(t,N){const q=t%1;if(t<12.9&&t>8.5&&(q>.8||q<.24))N=Math.round(N*2.8);else if(t<8.35||t>13.7)N=Math.round(N*1.8);const K=keyS;let name,on=0;
+ if(t<12.98){let i=0;CK.forEach(([n,s],j)=>{if(t>=s+.02)i=j});name=CK[i][0];on=eo(P(t,CK[i][1]+.5,.35))}else{name=BURST[clamp(Math.floor((t-13+1e-4)/.125),0,7)];on=1}
+ drawFace(K.f.c,name,t,on,1);K.f.t.needsUpdate=true;
+ const upd=t=>{let a=0,p=0;CK.forEach(([n,s],j)=>{if(j)a+=Math.PI*2*io(P(t,s-.17,.38));p=Math.max(p,press(t,s+.5))});
+  let sc=1;if(t>=13){const q=((t-13)%.125)/.125;sc=1+.07*Math.exp(-5*q);p=.4*Math.exp(-6*q)}
+  const inn=eo(P(t,8,.5)),out=ei(P(t,13.72,.28));K.k.position.z=.1-.15*p;K.g.scale.setScalar(sc*lerp(1.7,1,inn)*(1+9*out));
+  const w=(t-8);K.g.rotation.set(-.42+.06*Math.sin(w*1.4)+.05*p,-.5+.09*Math.sin(w*1.1)+a+(1-inn)*1.2,.12+.03*Math.sin(w));
+  K.s.environmentRotation.set(.4,.2*w,0);K.s.environmentIntensity=1.15;
+  const c=io(P(t,12.82,.3));return{pos:V(0,0,5.2),tgt:V(0,0,0),fov:33,focus:5,sx:-lerp(.52,0,c),sy:lerp(.03,0,c)}};
+ accumulate(K.s,upd,t,N,.02,.0);mFin.uniforms.fade.value=1;pass(mFin,null)}
