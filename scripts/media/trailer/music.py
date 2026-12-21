@@ -1,6 +1,6 @@
 """Bande-son originale du trailer (120 BPM, fa mineur), synthétisée avec numpy. python3 music.py out/music.wav"""
 import sys, wave, numpy as np
-SR=48000; DUR=36.0; N=int(SR*DUR); rng=np.random.default_rng(4)
+SR=48000; DUR=52.0; N=int(SR*DUR); rng=np.random.default_rng(4)
 bus={k:np.zeros((2,N+SR*4)) for k in('drum','bass','mus','fx')}; send=np.zeros((2,N+SR*4))
 f=lambda m:440*2**((m-69)/12)
 T=lambda d:np.arange(int(SR*d))/SR
@@ -8,8 +8,9 @@ def filt(x,lo=0,hi=1e9,o=4):
     n=len(x);X=np.fft.rfft(x,n+4096);q=np.fft.rfftfreq(n+4096,1/SR);H=1/np.sqrt(1+(q/hi)**(2*o))
     if lo: H=H*(1/np.sqrt(1+(lo/np.maximum(q,1e-3))**(2*o)))
     return np.fft.irfft(X*H,n+4096)[:n]
+OFF=0.0 # décalage de la section en cours (voir EDL dans src/main.js)
 def put(b,t,x,g=1,pan=0,rev=0):
-    i=int(t*SR); x=np.atleast_2d(x); 
+    i=int(round((t+OFF)*SR)); x=np.atleast_2d(x); 
     if x.shape[0]==1: x=np.vstack([x*np.cos((pan+1)*np.pi/4),x*np.sin((pan+1)*np.pi/4)])*1.2
     j=max(0,-i); i=max(0,i); n=min(x.shape[1]-j,bus[b].shape[1]-i); bus[b][:,i:i+n]+=x[:,j:j+n]*g
     if rev: send[:,i:i+n]+=x[:,j:j+n]*g*rev
@@ -57,7 +58,7 @@ def bassn(m,l,cut=700):
 prog=[(29,[56,60,65,68]),(25,[56,61,65,68]),(32,[56,60,63,68]),(27,[55,58,63,70])]
 ch=lambda t:prog[int((t-4)//2)%4]
 kicks=[]
-def K(t,g=1): kicks.append((t,g));put('drum',t,kick(),.62*g)
+def K(t,g=1): kicks.append((t+OFF,g));put('drum',t,kick(),.62*g)
 # 0-4 tension
 t=T(4);dr=(np.sin(2*np.pi*f(29)*t)+.4*np.sin(2*np.pi*f(41)*t+np.sin(2*np.pi*.4*t)))*np.linspace(0,1,len(t))**1.3
 put('bass',0,fade(dr,.5,.06),.17); put('mus',0,pad([53,60,63,67],3.92,700,1.6,.04),.26,rev=.4)
@@ -66,7 +67,6 @@ put('fx',2.93,thock(-3),.32,rev=.3); r=sweep(1.92,True,250,10000);put('fx',2,r*n
 # impacts
 def hit(t,g=1): put('drum',t,boom(),.6*g);put('fx',t,crash(),.6*g,rev=.25)
 hit(4);put('fx',3.93,thock(0),1.0,rev=.35)
-for t0 in(8,14,24):hit(t0,.62)
 # 4-8 demi-temps
 for t0 in(4,5.75,6,7.75):K(t0,.9)
 for t0 in(5,7):put('drum',t0,clap(),.5,rev=.35)
@@ -80,11 +80,10 @@ def groove(a,b,claps=True,full=True):
         put('drum',t0+.25,hat(.075),.34,.15)
         if full:
             for k in(.125,.375):put('drum',t0+k,hat(.022),.17,-.35)
-groove(8,13);groove(14,19,full=False);groove(24,28)
 def harm(a,b,cut,g,ar=True,bs=True):
     t0=a
     while t0<b-.01:
-        root,c=ch(t0)if a<30 else prog[0];l=min(2,b-t0);put('mus',t0,pad(c,l+.05,cut,.02,.08),g,rev=.25)
+        root,c=ch(t0);l=min(2,b-t0);put('mus',t0,pad(c,l+.05,cut,.02,.08),g,rev=.25)
         if bs:
             for i in range(int(l*4)):put('bass',t0+i*.25,bassn(root+(12 if i%4==3 else 0),.23),.42)
         if ar:
@@ -93,8 +92,24 @@ def harm(a,b,cut,g,ar=True,bs=True):
                 if i%8 in(0,2,3,5,6):put('mus',t0+i*.125,pluck(c[pat[i%8]]+12,.45,1.6),.20,np.sin(i*1.7)*.6,rev=.35)
         t0+=2
 harm(4,8,1500,.40,True,False)
+# 8-14 tous les decks : une marque par seconde, puis le groupe
+def kitlight(a,b):
+    for i in range(int(round((b-a)*2))):
+        t0=a+i*.5;K(t0,.95)
+        if i%2:put('drum',t0,clap(),.42,rev=.25)
+        for k in(.125,.25,.375):put('drum',t0+k,hat(.03),.2 if k==.25 else .1,.3)
+hit(8,.55);kitlight(8,13.5);harm(8,14,2000,.38)
+for i in range(4):
+    t0=8+i;put('mus',t0,stab([m+12 for m in ch(t0)[1]],.6),.5,rev=.45)
+    if i:put('fx',t0-.27,whoosh(),.6)
+    for j in range(4):put('fx',t0+.12+j*.07,thock(j*2+i),.26,(j-1.5)*.4,rev=.2)
+hit(12,.5);put('fx',11.75,whoosh(.4),.7)
+for i in range(4):put('fx',12.5+i*.125,thock(i*2-2),.45,-.6+.4*i,rev=.25);put('mus',12.5+i*.125,bell([65,68,72,77][i]+12,1.2),.26,-.6+.4*i,rev=.7)
+r=sweep(.95,True,300,9000);put('fx',13,r*np.linspace(0,1,len(r))**2.2,.45)
 for i in range(2):put('bass',4+i*2,bassn(prog[i][0],1.9,420),.36)
-harm(8,13,2600,.40);harm(14,19,1500,.32);harm(24,28,3200,.44)
+OFF=6
+hit(8,.62);groove(8,13);harm(8,13,2600,.40)
+hit(14,.62);groove(14,19,full=False);harm(14,19,1500,.32)
 for i in range(6):
     t0=8+i
     if i:put('fx',t0-.27,whoosh(),.55)
@@ -119,8 +134,31 @@ put('fx',22.72,thock(5),.7,rev=.2)
 for i,m in enumerate([77,84]):put('mus',22.77+i*.09,bell(m,1.3),.3,.2,rev=.7)
 r=sweep(1.08,True,250,10000);put('fx',22.88,r*np.linspace(0,1,len(r))**2.2,.6)
 for i in range(6):put('drum',23.25+i*.125,clap()[:int(.1*SR)],.08+.05*i)
+OFF=0
+# 30-36 ON/OFF, profils, médias
+hit(30,.62);groove(30,36);harm(30,36,3000,.42)
+for t0,p,m in((30.5,3,80),(31,-4,72),(31.5,3,84)):
+    put('fx',t0-.07,thock(p),1.0,.4,rev=.25);put('mus',t0,bell(m,1.1),.34,.3,rev=.6);put('mus',t0,stab([q+(12 if p>0 else 0) for q in ch(t0)[1]],.4),.34,rev=.4)
+for i in range(4):
+    t0=32+i*.5
+    if i:put('fx',t0-.2,whoosh(.3),.4)
+    for j in range(5):put('fx',t0+j*.035,thock(j*2),.2,(j-2)*.3,rev=.2)
+    put('mus',t0,bell([77,80,84,87][i],1),.3,rev=.6)
+put('fx',33.72,whoosh(.4),.7)
+put('fx',34.35,whoosh(.5),.4,rev=.2);put('fx',34.83,thock(0),.9,.4,rev=.25);put('fx',35.05,whoosh(.45),.35);put('fx',35.48,thock(4),.9,.4,rev=.25);put('mus',35.55,bell(84,1),.3,rev=.6);put('fx',35.7,whoosh(.4),.7)
+OFF=12
+hit(24,.6);groove(24,28);harm(24,28,3200,.44)
 put('fx',24.93,whoosh(.5),.75);put('fx',25.55,whoosh(.5),.85);hit(26,.4);put('fx',27.65,whoosh(.36),.7)
 for i in range(6):put('fx',26.25+i*.125,thock(i-2),.3,(i%3-1)*.5)
+OFF=0
+# 40-44 mur de fonctionnalités : une tuile par double croche
+hit(40,.62);groove(40,43.5);harm(40,44,3400,.44)
+sc_=[65,68,70,72,75,77,80,82,84,82,80,84,87,84,87,89]
+for i in range(16):put('fx',40+i*.125-.005,thock(i*.6-4),.55,(i%4-1.5)*.45,rev=.2);put('mus',40+i*.125,pluck(sc_[i],.5,2),.32,(i%4-1.5)*.45,rev=.4)
+for i in range(7):put('mus',42.2+i*.13,bell([77,80,84,87,89,92,96][i],1.1),.2,-.6+.2*i,rev=.8)
+r=sweep(1.5,True,300,10000);put('fx',42.5,r*np.linspace(0,1,len(r))**2.2,.5)
+for i in range(4):put('drum',43.5+i*.125,clap()[:int(.11*SR)],.2+.08*i,rev=.1)
+OFF=16
 # faits
 for t0,c in((28,[53,60,65,68]),(28.5,[49,56,61,65]),(29,[56,60,63,72])):
     put('mus',t0,stab([m+k for m in c for k in(0,12)],.5 if t0<29 else .9),.75,rev=.45);K(t0,1.05);put('drum',t0,clap(),.6,rev=.3);put('bass',t0,bassn(c[0]-24 if c[0]>50 else c[0]-12,.42),.6)
@@ -130,6 +168,7 @@ r=sweep(1.95,True,200,9000);put('fx',30,r*np.linspace(0,1,len(r))**2.6,.6);put('
 hit(32,1.05);put('drum',32,kick(),.7);put('fx',31.93,thock(0),.6)
 put('mus',32,pad([44,56,60,63,67,72],4,2600,.004,2.6),1.0,rev=.6);put('bass',32,bassn(32,3.6,300)*np.exp(-T(3.6)*.9),.75)
 for i,m in enumerate([72,75,80,84,87]):put('mus',32.02+i*.125,bell(m,2.4),.26,-.6+.3*i,rev=.9)
+OFF=0
 # mix
 n=N+SR*4;sc=np.ones(n)
 for t0,g in kicks:
@@ -142,7 +181,7 @@ wet=np.array(wet)*(.4+.6*sc)
 mix=bus['drum']*.95+bus['bass']*.62+bus['mus']*.95+bus['fx']*.8+wet*.55
 # silence juste avant l'impact
 g=np.ones(n)
-for a,b in((3.86,3.925),(31.86,31.925)):g[int(a*SR):int(b*SR)]*=.12
+for a,b in((3.86,3.925),(47.86,47.925)):g[int(a*SR):int(b*SR)]*=.12
 g=np.convolve(g,np.ones(400)/400,'same');mix=(mix*g)[:,:N]
 mix=np.tanh(mix/np.percentile(abs(mix),99.9)*1.05);k=int(1.0*SR);mix[:,-k:]*=np.linspace(1,0,k)**1.5
 mix*=.92/abs(mix).max()

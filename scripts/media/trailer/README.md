@@ -1,6 +1,6 @@
 # Trailer NovyDeck
 
-Film de 36 s en 1920 × 1080 à 60 i/s, calé sur une musique à 120 BPM. Rendu image par image avec three.js et Chromium (Playwright), sans GPU.
+Film de 52 s en 1920 × 1080 à 60 i/s, calé sur une musique à 120 BPM. Rendu image par image avec three.js et Chromium (Playwright), sans GPU.
 
     npm ci && ./build.sh fr     # ou en
 

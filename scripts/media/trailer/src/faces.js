@@ -9,6 +9,7 @@ const txt=(c,s,x,y,z,col=W,wt=700)=>{c.fillStyle=col;c.font=`${wt} ${z}px InterD
 const mix=(a,b,k)=>`rgb(${a.map((v,i)=>Math.round(lerp(v,b[i],k))).join(',')})`;
 const ring=(c,v,col=B,r=40,w=5)=>{const a=Math.PI*.75,s=Math.PI*1.5;arc(c,50,50,r,a,a+s,G,w);if(v>.004)arc(c,50,50,r,a,a+s*v,col,w)};
 export const faces={
+ mute(c,t,on){const m=mix([120,126,138],[255,255,255],on);rr(c,40,18,20,37,10,on>.5?B:m);arc(c,50,46,20,.15,Math.PI-.15,m,5);line(c,[[50,66],[50,78]],m,5);line(c,[[37,79],[63,79]],m,5);if(on<1){const k=1-on;line(c,[[22,20],[22+56*k,20+62*k]],R,6)}else{const k=.5+.5*Math.sin(t*9);c.globalAlpha=k;arc(c,50,40,33,-.6,.6,B,4);arc(c,50,40,33,Math.PI-.6,Math.PI+.6,B,4);c.globalAlpha=1}},
  live(c,t,on){const g=mix([120,126,138],[229,56,59],on);for(const k of[0,1]){c.globalAlpha=on>.5?.35+.65*Math.max(0,Math.sin(t*9-k*1.3)):1;const r=15+k*10;arc(c,50,38,r,-.75,.75,g,5);arc(c,50,38,r,Math.PI-.75,Math.PI+.75,g,5)}c.globalAlpha=1;c.fillStyle=g;c.beginPath();c.arc(50,38,7,0,7);c.fill();rr(c,22,68,56,20,10,on>.5?R:null,g,4);txt(c,'LIVE',50,78.8,13.5,on>.5?W:g)},
  rec(c,t){c.globalAlpha=1;arc(c,50,42,24,0,7,W,5);c.globalAlpha=.55+.45*Math.sin(t*6);c.fillStyle=R;c.beginPath();c.arc(50,42,15,0,7);c.fill();c.globalAlpha=1;txt(c,'REC',50,82,14)},
  play(c,t,on){ring(c,(t*.13)%1);c.fillStyle=W;if(on>.5){c.fillRect(38,35,8,30);c.fillRect(54,35,8,30)}else{c.beginPath();c.moveTo(41,34);c.lineTo(67,50);c.lineTo(41,66);c.fill();st(c,W,3);c.closePath();c.stroke()}},

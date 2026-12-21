@@ -2,7 +2,7 @@ import * as T from 'three';
 import {drawFace} from './faces.js';
 import {P,eo,ei,io,oc,lerp,clamp,spring,back} from './util.js';
 const Wd=1920,Hd=1080;
-let R,cam,accA,smp,quadS,quadC,mAdd,mFin,mBlur,b1,b2,b3,b4,deckS,keyS,desk,env;
+let lineS,R,cam,accA,smp,quadS,quadC,mAdd,mFin,mBlur,b1,b2,b3,b4,deckS,keyS,desk,env;
 const V=(x,y,z)=>new T.Vector3(x,y,z);
 function rrShape(w,h,r){const p=[],n=14;[[1,-1,-.5],[1,1,0],[-1,1,.5],[-1,-1,1]].forEach(([sx,sy,a])=>{for(let i=0;i<=n;i++){const t=(a+i/n*.5)*Math.PI;p.push(new T.Vector2(sx*(w/2-r)+r*Math.cos(t),sy*(h/2-r)+r*Math.sin(t)))}});return new T.Shape(p)}
 // boîte arrondie biseautée dont la face avant est à z=0
@@ -45,7 +45,7 @@ export function init(canvas){R=new T.WebGLRenderer({canvas,alpha:true,antialias:
  vec3 s(vec3 x){return mix(x*12.92,1.055*pow(max(x,1e-5),vec3(1./2.4))-.055,step(.0031308,x));}
  void main(){vec4 q=texture2D(a,v);float al=clamp(q.a,0.,1.);vec3 g=(texture2D(b,v).rgb*.5+texture2D(c,v).rgb*.8)*bl;vec3 col=al>.001?s(tm(q.rgb/al+g))*al:vec3(0.);vec3 h=s(tm(g))*(1.-al);float ga=max(h.r,max(h.g,h.b));gl_FragColor=vec4(col+h,al+ga*.9*(1.-al))*fade;}`,{blending:T.NoBlending});
  quadS=new T.Scene();quadC=new T.OrthographicCamera(-1,1,1,-1,0,1);quadS.add(new T.Mesh(new T.PlaneGeometry(2,2),mAdd));quadS.children[0].frustumCulled=false;
- buildDeck();buildKey()}
+ buildDeck();buildKey();buildLine()}
 const pass=(m,to)=>{quadS.children[0].material=m;R.setRenderTarget(to);R.render(quadS,quadC)};
 const rad=(b,i)=>{let f=1/b,r=0;while(i){r+=f*(i%b);i=Math.floor(i/b);f/=b}return r};
 // Accumulation : flou de mouvement + profondeur de champ + anticrénelage réels.
@@ -91,3 +91,43 @@ export function key(t,N){const q=t%1;if(t<12.9&&t>8.5&&(q>.8||q<.24))N=Math.roun
   K.s.environmentRotation.set(.4,.2*w,0);K.s.environmentIntensity=1.15;
   const c=io(P(t,12.82,.3));return{pos:V(0,0,5.2),tgt:V(0,0,0),fov:33,focus:5,sx:-lerp(.52,0,c),sy:lerp(.03,0,c)}};
  accumulate(K.s,upd,t,N,.02,.0);mFin.uniforms.fade.value=1;pass(mFin,null)}
+
+// ---- Tous les decks : formats réels (src/devices/mod.rs), châssis génériques sans logo.
+const LN=[...NAMES,'lock','chat','folder'];
+function mini(cols,rows,color,metal,mats,off){const g=new T.Group(),W=cols*PX+.5,H=rows*PX+.5;
+ const sh=rrShape(W-.12,H-.12,.46);sh.holes.push(rrShape(cols*PX+.1,rows*PX+.1,.26));
+ const fg=new T.ExtrudeGeometry(sh,{depth:.5,bevelSize:.06,bevelThickness:.06,bevelSegments:6,curveSegments:20});fg.translate(0,0,-.56);
+ g.add(new T.Mesh(fg,new T.MeshPhysicalMaterial({color,metalness:metal,roughness:.36,clearcoat:.5,clearcoatRoughness:.3})));
+ const bk=new T.Mesh(box(W-.1,H-.1,.45,.2,.05),new T.MeshStandardMaterial({color:0x04060a,roughness:.6}));bk.position.z=-.3;g.add(bk);
+ const cg=box(1,1,.2,.42,.06,5),lg=lcdGeo(.86,.13),cm=new T.MeshPhysicalMaterial({color:0x10151f,metalness:.1,roughness:.3,clearcoat:1,clearcoatRoughness:.12});const keys=[];
+ for(let i=0;i<cols*rows;i++){const c=i%cols,r=Math.floor(i/cols),k=new T.Group();k.position.set((c-(cols-1)/2)*PX,((rows-1)/2-r)*PX,0);const l=new T.Mesh(lg,mats[(i*7+off)%mats.length]);l.position.z=.0015;k.add(new T.Mesh(cg,cm),l);g.add(k);keys.push({k,d:Math.hypot(c-(cols-1)/2,r-(rows-1)/2)})}
+ return{g,keys}}
+function buildLine(){const s=new T.Scene();s.environment=env;const f=LN.map(()=>face(256)),m=f.map(x=>x.m);
+ const D=[mini(5,3,0x1b2230,.75,m,0),mini(8,4,0x34383f,.6,m,3),mini(3,2,0xe4e8ee,.05,m,5),mini(5,3,0x2b5596,.55,m,9)];D.forEach(d=>s.add(d.g));lineS={s,f,D}}
+export const LT=[8,9,10,11,12];
+const SOLO=[1,.72,1.32,1],GRP=[[-6.1,-2.35,.5,.86],[0,2.05,-1,.86],[0,-2.35,.9,.86],[6.1,-2.35,.5,.86]];
+export function line(t,N){const L=lineS;if(LT.some(s=>t>s-.2&&t<s+.35))N=Math.round(N*2.2);
+ LN.forEach((n,i)=>{drawFace(L.f[i].c,n,t,(t+i*.3)%2>1?1:0,1);L.f[i].t.needsUpdate=true});
+ const upd=t=>{const g=eo(P(t,12,1));L.D.forEach((d,i)=>{const s=LT[i],a=eo(P(t,s-.06,.75)),b=ei(P(t,s+.78,.22));const x=t-s;
+   if(t<11.98){d.g.visible=t>=s-.06&&t<s+1;d.g.position.set((1-a)*13-b*14,-.95+.05*Math.sin(x*3),0);d.g.scale.setScalar(SOLO[i]);d.g.rotation.set(-.84+.08*x,(1-a)*.7-b*.5,(i%2?-1:1)*(.24-.12*x))}
+   else{d.g.visible=true;const q=eo(P(t,12+i*.06,.9)),[X,Y,Z,S]=GRP[i];d.g.position.set(X*lerp(2.2,1,q),lerp(Y-9,Y,q)-.72,Z);d.g.scale.setScalar(S);d.g.rotation.set(-.5+.04*(t-12),-.045*X*.6,-.012*X)}
+   const w0=t<11.98?s+.06:12.5+i*.125;d.keys.forEach(k=>{const w=t-w0-k.d*.05;k.k.position.z=w>0?.16*Math.exp(-6*w)*Math.sin(w*18):0})});
+  L.s.environmentRotation.set(.5,-.5+.28*(t-8),0);L.s.environmentIntensity=1.35;
+  const z=t<11.98?13.2:lerp(19.4,18.6,P(t,12,2))-ei(P(t,13.7,.3))*9;return{pos:V(0,0,z),tgt:V(0,0,0),fov:33,focus:z}};
+ accumulate(L.s,upd,t,N,.05,.25);mFin.uniforms.fade.value=1;pass(mFin,null)}
+// ---- Touche seule pilotée de l'extérieur (ON/OFF, recadrage)
+export function solo(t,N,o){const K=keyS;if(o.src){const c=K.f.c.getContext('2d');c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;o.src(c,K.f.c.width)}else drawFace(K.f.c,o.face,t,o.on,1);K.f.t.needsUpdate=true;
+ if(t<o.t0+.3)N=Math.round(N*2);
+ const upd=t=>{let p=0;o.press.forEach(a=>p=Math.max(p,press(t,a)));const i=eo(P(t,o.t0,.6)),w=t-o.t0;K.k.position.z=.1-.15*p;K.g.scale.setScalar(o.scale||1.12);
+  K.g.rotation.set(-.38+.05*Math.sin(w*2)+.05*p,-.42+.1*w*(o.spin||1)+(1-i)*2.4,.1);K.s.environmentRotation.set(.4,.3*w,0);K.s.environmentIntensity=1.2;return{pos:V(0,0,5.2),tgt:V(0,0,0),fov:33,focus:5,sx:-(o.x??.5),sy:o.y??0}};
+ accumulate(K.s,upd,t,N,.02,0);mFin.uniforms.fade.value=1;pass(mFin,null)}
+// ---- Profils automatiques sur le deck 5 × 3
+const PR=[['pad','mic','chat','volume','rec','live','cpu','play','lock','timer','cam','photo','eq','folder','next'],['live','cam','rec','mic','volume','chat','photo','live','eq','cam','timer','bulb','play','folder','next'],['code','folder','cpu','lock','timer','code','play','code','cam','volume','thermo','bulb','chat','folder','next'],['play','eq','volume','next','photo','eq','volume','play','eq','mic','bulb','thermo','timer','folder','next']];
+const PC=[[.5,.24,1.1],[1.1,.16,.2],[.1,.36,1.1],[.05,.8,.6]];
+export const PT=[32,32.5,33,33.5];
+export function profiles(t,N){const D=deckS;let j=0;PT.forEach((s,i)=>{if(t>=s)j=i});if(t<32.35)N=Math.round(N*1.8);
+ D.keys.forEach(k=>{const w=t-PT[j]-k.d*.035,cur=w>=0||j===0?j:j-1,q=cur===j?clamp(w/.22):1;k.done=false;drawFace(k.f.c,PR[cur][D.keys.indexOf(k)],t,1,j===0?1:Math.max(.02,q));k.f.t.needsUpdate=true});
+ const upd=t=>{const x=t-32,a=eo(P(t,32,.8)),e=ei(P(t,33.75,.25));D.keys.forEach(k=>{const w=t-PT[j]-k.d*.035;k.k.position.z=w>0?.2*Math.exp(-7*w)*Math.sin(w*20):0;const gl=.25+(w>0?1.5*Math.exp(-5*w):0);k.rm.material.color.setRGB(...PC[j].map(v=>v*gl))});
+  D.pl.intensity=0;D.s.environmentIntensity=1.25;D.s.environmentRotation.set(.5,-.4+.3*x,0);D.g.position.set(0,0,0);D.g.rotation.set(lerp(-1.3,-.5+.06*x,a),lerp(.9,-.34+.1*x,a),lerp(.3,.05,a));
+  return{pos:V(0,0,lerp(18,12.6,a)-e*7),tgt:V(0,0,0),fov:33,focus:12.6,sx:-.4*(1-e),sy:0}};
+ accumulate(D.s,upd,t,N,.05,.5);mFin.uniforms.fade.value=1;pass(mFin,null)}
