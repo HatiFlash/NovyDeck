@@ -6229,16 +6229,15 @@ impl App {
                                     };
                                     // The library shows the artwork that a dropped key receives.
                                     let logical = match &item {
-                                        DragItem::Action(key) => crate::key_icons::for_key(key)
-                                            .and_then(crate::base_icons::name),
+                                        DragItem::Action(key) => crate::key_icons::logical_for_key(key),
                                         _ => crate::base_icons::name(Ico::Folder),
                                     };
                                     let artwork = match &item {
                                         DragItem::Action(key) => crate::key_icons::animated_default(key)
                                             .and_then(|icon| icon.path(icon.rest(key.runtime_animated_on)))
-                                            .and_then(|path| path.to_str().and_then(|path| crate::ui_icons::texture(ui.ctx(), path)))
-                                            .or_else(|| logical.and_then(|name| crate::ui_icons::texture(ui.ctx(), &format!("base:{name}")))),
-                                        _ => logical.and_then(|name| crate::ui_icons::texture(ui.ctx(), &format!("base:{name}"))),
+                                            .and_then(|path| path.to_str().and_then(|path| icon_ui::texture(ui.ctx(), path)))
+                                            .or_else(|| logical.and_then(|name| icon_ui::texture(ui.ctx(), &format!("base:{name}")))),
+                                        _ => logical.and_then(|name| icon_ui::texture(ui.ctx(), &format!("base:{name}"))),
                                     };
                                     if let Some(texture) = artwork {
                                         ui.painter().image(texture.id(), badge, egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)), Color32::WHITE);

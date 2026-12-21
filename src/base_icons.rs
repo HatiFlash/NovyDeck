@@ -312,6 +312,31 @@ mod tests {
     }
 
     #[test]
+    fn default_bureau_library_and_lcd_share_renderable_artwork() {
+        let config = crate::model::Config::default();
+        let keys: Vec<_> = config.profiles[0]
+            .keys
+            .iter()
+            .filter(|key| !key.steps.is_empty())
+            .collect();
+        assert_eq!(keys.len(), 5);
+        for selected in [IconStyle::Monochrome, IconStyle::Ios] {
+            for key in &keys {
+                let logical = crate::key_icons::logical_for_key(key).expect("catalog icon");
+                let image = path(logical, selected).expect("base icon path");
+                image::open(&image).unwrap_or_else(|e| {
+                    panic!("{} ({selected:?}): {}: {e}", key.label, image.display())
+                });
+                // The library calls texture with the very same base reference.
+                assert_eq!(
+                    image_path(&format!("base:{logical}"), selected),
+                    Some(image)
+                );
+            }
+        }
+    }
+
+    #[test]
     fn default_style_is_monochrome() {
         let config: crate::model::Config = serde_json::from_value(
             serde_json::to_value(crate::model::Config::default())
