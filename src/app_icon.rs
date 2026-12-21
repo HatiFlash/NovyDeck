@@ -127,7 +127,7 @@ pub fn import_key_icon(path: &std::path::Path, assets: &std::path::Path) -> Opti
     {
         let resized =
             image::imageops::resize(&source, 144, 144, image::imageops::FilterType::Lanczos3);
-        let mut canvas = RgbaImage::from_pixel(144, 144, image::Rgba([0, 0, 0, 255]));
+        let mut canvas = RgbaImage::new(144, 144);
         image::imageops::overlay(&mut canvas, &resized, 0, 0);
         std::fs::create_dir_all(assets).ok()?;
         use sha2::{Digest, Sha256};
@@ -166,17 +166,300 @@ fn resolve(_: &str, _: bool) -> Option<std::path::PathBuf> {
     None
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum IconSource {
+    Resource(String, i32),
+    Shell(String),
+}
+
+// Keep source selection independent of COM so shortcuts and Internet shortcuts are testable.
+fn icon_sources(
+    extension: &str,
+    shortcut_icon: Option<(String, i32)>,
+    target: Option<String>,
+    shell_id: Option<String>,
+    original: &str,
+) -> Vec<IconSource> {
+    let mut sources = Vec::new();
+    if let Some((file, index)) = shortcut_icon.filter(|(file, _)| !file.trim().is_empty()) {
+        sources.push(IconSource::Resource(file, index));
+    }
+    if extension.eq_ignore_ascii_case("lnk") {
+        if let Some(target) = target.filter(|target| !target.trim().is_empty()) {
+            sources.push(IconSource::Resource(target.clone(), 0));
+            sources.push(IconSource::Shell(target));
+        }
+        if let Some(id) = shell_id.filter(|id| !id.trim().is_empty()) {
+            sources.push(IconSource::Shell(id));
+        }
+        sources.push(IconSource::Shell(original.to_owned()));
+    } else if extension.eq_ignore_ascii_case("url") || extension.eq_ignore_ascii_case("appref-ms") {
+        sources.push(IconSource::Shell(original.to_owned()));
+    } else {
+        sources.push(IconSource::Resource(original.to_owned(), 0));
+        sources.push(IconSource::Shell(original.to_owned()));
+    }
+    sources
+}
+
+fn expand_icon_environment(input: &str, lookup: impl Fn(&str) -> Option<String>) -> String {
+    let mut result = String::new();
+    let mut remaining = input;
+    while let Some(start) = remaining.find('%') {
+        result.push_str(&remaining[..start]);
+        let rest = &remaining[start + 1..];
+        if let Some(end) = rest.find('%') {
+            let name = &rest[..end];
+            if !name.is_empty() {
+                if let Some(value) = lookup(name) {
+                    result.push_str(&value);
+                    remaining = &rest[end + 1..];
+                    continue;
+                }
+            }
+        }
+        result.push('%');
+        remaining = rest;
+    }
+    result.push_str(remaining);
+    result
+}
+
+fn parse_url_icon(contents: &str) -> Option<(String, i32)> {
+    let mut section = false;
+    let mut file = None;
+    let mut index = 0;
+    for line in contents.trim_start_matches('\u{feff}').lines() {
+        let line = line.trim();
+        if line.starts_with('[') && line.ends_with(']') {
+            section = line.eq_ignore_ascii_case("[InternetShortcut]");
+        } else if section {
+            if let Some((key, value)) = line.split_once('=') {
+                if key.trim().eq_ignore_ascii_case("IconFile") {
+                    file = Some(value.trim().trim_matches('"').to_owned());
+                } else if key.trim().eq_ignore_ascii_case("IconIndex") {
+                    index = value.trim().parse().unwrap_or(0);
+                }
+            }
+        }
+    }
+    file.filter(|file| !file.is_empty())
+        .map(|file| (file, index))
+}
+
 #[cfg(windows)]
 fn extract(path: &std::path::Path) -> Option<RgbaImage> {
+    use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
+    let status = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+    // RPC_E_CHANGED_MODE means this thread already belongs to a different apartment.
+    let initialized = status.is_ok();
+    if !initialized && status.0 != 0x80010106u32 as i32 {
+        eprintln!(
+            "app icon: COM unavailable for {} ({status:?})",
+            path.display()
+        );
+        return None;
+    }
+    let extension = path.extension().and_then(|ext| ext.to_str()).unwrap_or("");
+    let (shortcut_icon, target, shell_id) = if extension.eq_ignore_ascii_case("lnk") {
+        shortcut_details(path).unwrap_or_default()
+    } else if extension.eq_ignore_ascii_case("url") {
+        (
+            std::fs::read_to_string(path)
+                .ok()
+                .and_then(|text| parse_url_icon(&text)),
+            None,
+            None,
+        )
+    } else {
+        (None, None, None)
+    };
+    let original = path.to_string_lossy();
+    let sources = icon_sources(extension, shortcut_icon, target, shell_id, &original);
+    let image = sources.into_iter().find_map(|source| match source {
+        IconSource::Resource(file, index) => {
+            let file = expand_icon_environment(&file, |key| std::env::var(key).ok());
+            extract_resource(&file, index)
+        }
+        IconSource::Shell(name) => {
+            let name = expand_icon_environment(&name, |key| std::env::var(key).ok());
+            shell_image(&name)
+        }
+    });
+    if initialized {
+        unsafe { CoUninitialize() };
+    }
+    if image.is_none() {
+        eprintln!(
+            "app icon: no usable icon for {} ({}); keeping current artwork",
+            path.display(),
+            extension
+        );
+    }
+    image
+}
+
+#[cfg(windows)]
+fn shortcut_details(
+    path: &std::path::Path,
+) -> Option<(Option<(String, i32)>, Option<String>, Option<String>)> {
+    use std::ptr;
+    use windows::{
+        core::HSTRING,
+        Win32::{
+            System::Com::{
+                CoCreateInstance, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER, STGM_READ,
+            },
+            UI::Shell::{
+                IShellLinkW, SHGetNameFromIDList, ShellLink, SIGDN_DESKTOPABSOLUTEPARSING,
+            },
+        },
+    };
+    unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+        let persist: IPersistFile = windows::core::Interface::cast(&link).ok()?;
+        persist
+            .Load(&HSTRING::from(path.to_string_lossy().as_ref()), STGM_READ)
+            .ok()?;
+        let mut icon_path = [0u16; 32768];
+        let mut index = 0;
+        let icon = link
+            .GetIconLocation(&mut icon_path, &mut index)
+            .ok()
+            .and_then(|_| {
+                let file = String::from_utf16_lossy(
+                    &icon_path[..icon_path
+                        .iter()
+                        .position(|&x| x == 0)
+                        .unwrap_or(icon_path.len())],
+                );
+                (!file.is_empty()).then_some((file, index))
+            });
+        let mut target_path = [0u16; 32768];
+        let target = link
+            .GetPath(&mut target_path, ptr::null_mut(), 0)
+            .ok()
+            .and_then(|_| {
+                let file = String::from_utf16_lossy(
+                    &target_path[..target_path
+                        .iter()
+                        .position(|&x| x == 0)
+                        .unwrap_or(target_path.len())],
+                );
+                (!file.is_empty()).then_some(file)
+            });
+        let shell_id = link.GetIDList().ok().and_then(|pidl| {
+            if pidl.is_null() {
+                return None;
+            }
+            let name = SHGetNameFromIDList(pidl, SIGDN_DESKTOPABSOLUTEPARSING)
+                .ok()
+                .map(|wide| {
+                    let mut len = 0;
+                    while *wide.0.add(len) != 0 {
+                        len += 1;
+                    }
+                    let result = String::from_utf16_lossy(std::slice::from_raw_parts(wide.0, len));
+                    CoTaskMemFree(Some(wide.0 as *const _));
+                    result
+                });
+            CoTaskMemFree(Some(pidl as *const _));
+            name
+        });
+        Some((icon, target, shell_id))
+    }
+}
+
+#[cfg(windows)]
+fn shell_image(name: &str) -> Option<RgbaImage> {
+    use windows::{
+        core::HSTRING,
+        Win32::{
+            Foundation::SIZE,
+            UI::Shell::{
+                IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF, SIIGBF_BIGGERSIZEOK,
+                SIIGBF_ICONONLY,
+            },
+        },
+    };
+    use windows_sys::Win32::Graphics::Gdi::*;
+    unsafe {
+        let item: IShellItemImageFactory =
+            SHCreateItemFromParsingName(&HSTRING::from(name), None).ok()?;
+        let bitmap = item
+            .GetImage(
+                SIZE { cx: 256, cy: 256 },
+                SIIGBF(SIIGBF_ICONONLY.0 | SIIGBF_BIGGERSIZEOK.0),
+            )
+            .ok()?;
+        if bitmap.0.is_null() {
+            return None;
+        }
+        let dc = CreateCompatibleDC(std::ptr::null_mut());
+        let image = if dc.is_null() {
+            None
+        } else {
+            let mut object: BITMAP = std::mem::zeroed();
+            let size = GetObjectW(
+                bitmap.0,
+                std::mem::size_of::<BITMAP>() as i32,
+                &mut object as *mut _ as *mut _,
+            );
+            let width = object.bmWidth;
+            let height = object.bmHeight;
+            if size == 0 || width <= 0 || height <= 0 || width > 1024 || height > 1024 {
+                None
+            } else {
+                let mut info: BITMAPINFO = std::mem::zeroed();
+                info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+                info.bmiHeader.biWidth = width;
+                info.bmiHeader.biHeight = -height; // top-down 32-bpp BGRA
+                info.bmiHeader.biPlanes = 1;
+                info.bmiHeader.biBitCount = 32;
+                info.bmiHeader.biCompression = BI_RGB;
+                let mut pixels = vec![0u8; width as usize * height as usize * 4];
+                let lines = GetDIBits(
+                    dc,
+                    bitmap.0,
+                    0,
+                    height as u32,
+                    pixels.as_mut_ptr() as *mut _,
+                    &mut info,
+                    DIB_RGB_COLORS,
+                );
+                if lines == height {
+                    for pixel in pixels.chunks_exact_mut(4) {
+                        pixel.swap(0, 2);
+                    }
+                    normalize_draw_icon_pixels(&mut pixels);
+                    RgbaImage::from_raw(width as u32, height as u32, pixels)
+                } else {
+                    None
+                }
+            }
+        };
+        if !dc.is_null() {
+            DeleteDC(dc);
+        }
+        DeleteObject(bitmap.0);
+        image
+    }
+}
+
+#[cfg(windows)]
+fn extract_resource(file: &str, index: i32) -> Option<RgbaImage> {
     use std::{os::windows::ffi::OsStrExt, ptr};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
-    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    let wide: Vec<u16> = std::ffi::OsStr::new(file)
+        .encode_wide()
+        .chain(Some(0))
+        .collect();
     unsafe {
         for side in [256i32, 128, 64, 32] {
             let mut handle = ptr::null_mut();
             let count = PrivateExtractIconsW(
                 wide.as_ptr(),
-                0,
+                index,
                 side,
                 side,
                 &mut handle,
@@ -192,22 +475,6 @@ fn extract(path: &std::path::Path) -> Option<RgbaImage> {
                 return Some(image);
             }
             DestroyIcon(handle);
-        }
-        use windows_sys::Win32::UI::Shell::{
-            SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON,
-        };
-        let mut info: SHFILEINFOW = std::mem::zeroed();
-        let ok = SHGetFileInfoW(
-            wide.as_ptr(),
-            0,
-            &mut info,
-            std::mem::size_of::<SHFILEINFOW>() as u32,
-            SHGFI_ICON | SHGFI_LARGEICON,
-        );
-        if ok != 0 && !info.hIcon.is_null() {
-            let image = draw_icon(info.hIcon, 48);
-            DestroyIcon(info.hIcon);
-            return image;
         }
     }
     None
@@ -278,6 +545,77 @@ fn normalize_draw_icon_pixels(rgba: &mut [u8]) {
                 *channel = ((u32::from(*channel) * 255 + alpha / 2) / alpha).min(255) as u8;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod icon_source_tests {
+    use super::{expand_icon_environment, icon_sources, parse_url_icon, IconSource};
+
+    #[test]
+    fn shortcut_prefers_explicit_icon_and_target_before_shell_item() {
+        assert_eq!(
+            icon_sources(
+                "LNK",
+                Some(("%WINDIR%\\icons.dll".into(), -3)),
+                Some("C:\\app.exe".into()),
+                None,
+                "C:\\app.lnk"
+            ),
+            vec![
+                IconSource::Resource("%WINDIR%\\icons.dll".into(), -3),
+                IconSource::Resource("C:\\app.exe".into(), 0),
+                IconSource::Shell("C:\\app.exe".into()),
+                IconSource::Shell("C:\\app.lnk".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn store_shortcut_without_target_uses_shell_id_before_shortcut() {
+        assert_eq!(
+            icon_sources(
+                "lnk",
+                None,
+                Some(String::new()),
+                Some("shell:AppsFolder\\Vendor.App_123!App".into()),
+                "store.lnk"
+            ),
+            vec![
+                IconSource::Shell("shell:AppsFolder\\Vendor.App_123!App".into()),
+                IconSource::Shell("store.lnk".into()),
+            ]
+        );
+        assert_eq!(
+            icon_sources("appref-ms", None, None, None, "click.appref-ms"),
+            vec![IconSource::Shell("click.appref-ms".into())]
+        );
+        assert_eq!(
+            icon_sources("exe", None, None, None, "app.exe"),
+            vec![
+                IconSource::Resource("app.exe".into(), 0),
+                IconSource::Shell("app.exe".into())
+            ]
+        );
+    }
+
+    #[test]
+    fn environment_expansion_preserves_unknown_and_unclosed_tokens() {
+        assert_eq!(
+            expand_icon_environment("%ProgramFiles%\\App\\%UNKNOWN%\\%open", |key| key
+                .eq_ignore_ascii_case("ProgramFiles")
+                .then(|| "C:\\Program Files".into())),
+            "C:\\Program Files\\App\\%UNKNOWN%\\%open"
+        );
+    }
+
+    #[test]
+    fn url_icon_fields_are_confined_to_internet_shortcut_section() {
+        assert_eq!(parse_url_icon("\u{feff}[Other]\nIconFile=bad.ico\n[InternetShortcut]\r\nURL=https://example.com\r\nIconIndex=-2\r\nIconFile=\"%SystemRoot%\\app.dll\"\r\n"), Some(("%SystemRoot%\\app.dll".into(), -2)));
+        assert_eq!(
+            parse_url_icon("[InternetShortcut]\nURL=https://example.com\n"),
+            None
+        );
     }
 }
 
