@@ -7309,7 +7309,7 @@ impl App {
             && resolve_file_drop_target(
                 ctx.input(|i| i.pointer.hover_pos()),
                 &self.drop_targets,
-                self.selected_auxiliary.is_none().then_some(self.selected),
+                Some(self.selected),
                 self.config.keys(),
             ) == Some(i);
         if magnetic > 0.0 || file_drop_hovered {
@@ -7484,7 +7484,7 @@ impl App {
                     let banner = if let Some(target) = resolve_file_drop_target(
                         ctx.input(|i| i.pointer.hover_pos()),
                         &self.drop_targets,
-                        self.selected_auxiliary.is_none().then_some(self.selected),
+                        Some(self.selected),
                         self.config.keys(),
                     ) {
                         trf(
@@ -8890,7 +8890,7 @@ impl App {
                 let target = resolve_file_drop_target(
                     pos,
                     &self.drop_targets,
-                    self.selected_auxiliary.is_none().then_some(self.selected),
+                    Some(self.selected),
                     self.config.keys(),
                 );
                 let paths: Vec<PathBuf> = dropped_files
