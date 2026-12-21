@@ -1,16 +1,46 @@
-# Site NovyDeck 0.19.5
+# Site NovyDeck 0.23.4 — aperçu local
 
-Site vitrine Next.js dans `website/launch/`, exporté statiquement pour GitHub Pages. Le code de l’application Rust n’est pas modifié.
+Site vitrine Next.js dans `website/launch/`, exporté statiquement pour GitHub Pages. La branche `site/0234` est un **aperçu non publié**. Aucune fusion dans `main` ni modification de `gh-pages` sans accord de Hatim. Le code de l’application Rust n’est pas modifié.
+
+## Nouveautés montrées dans l’aperçu
+
+La section `#new` (`src/components/ReleaseShowcase.tsx`) contient quatre onglets FR/EN. Tous les chemins sont dans `src/components/releaseShots.ts`.
+
+| Onglet | Contenu | Origine |
+| --- | --- | --- |
+| Styles d’icônes | Grille de 15 touches, bascule Monochrome/iOS | `res/icons/base/{mono,ios}/png/` |
+| Icônes animées | 8 touches qui jouent leur transition à l’appui, planche audio en boucle | `res/animated-icons{,-ios}/`, `docs/media/clips/v0234-audio-animation-preview-*.gif` convertis en WebM/MP4 |
+| Glisser-déposer | Démonstration propre au site, fichiers fictifs | comportement relu dans `src/ui.rs` (`plan_file_drop`) |
+| Plugin Météo | 6 touches rendues par le code du plugin, données de test | `first-party/previews/` de la branche `feat/weather-plugin` (`a7d59a6`) de `novydeck-plugins` |
+
+Aucune capture de l’interface 0.23.4 n’existait au moment de ce travail. Pour en ajouter une, déposer les fichiers dans `public/assets/v0234/` et renseigner l’onglet voulu dans `RELEASE_CAPTURES` : la capture (ou le clip) remplace alors la démonstration. Les huit vues de `#app` restent celles des versions antérieures, et la vidéo du héros est inchangée.
+
+Tant que la release 0.23.4 n’existe pas, tous les boutons de téléchargement pointent vers `releases/latest`.
+
+## Micro-animations
+
+Le CSS des transitions et de l’attente à trois points (`release-enter`, `release-land`, `release-wait`) est écrit pour ce site. Tout est coupé avec `prefers-reduced-motion: reduce`. Les dépôts suivants ont servi de références ; **aucun code n’en est repris**. Licences vérifiées le 21 décembre 2026 :
+
+| Dépôt | Licence |
+| --- | --- |
+| [tobiasahlin/SpinKit](https://github.com/tobiasahlin/SpinKit) | MIT |
+| [ConnorAtherton/loaders.css](https://github.com/ConnorAtherton/loaders.css) | MIT (README et `package.json`, pas de fichier LICENSE) |
+| [lukehaas/css-loaders](https://github.com/lukehaas/css-loaders) | MIT |
+| [n3r4zzurr0/svg-spinners](https://github.com/n3r4zzurr0/svg-spinners) | MIT |
+| [SamHerbert/SVG-Loaders](https://github.com/SamHerbert/SVG-Loaders) | MIT |
+| [GriffinJohnston/ldrs](https://github.com/GriffinJohnston/ldrs) | MIT |
+| [davidhu2000/react-spinners](https://github.com/davidhu2000/react-spinners) | MIT |
+| [dvtng/react-loading-skeleton](https://github.com/dvtng/react-loading-skeleton) | MIT |
 
 ## Architecture et direction visuelle
 
 Le site applique la direction **Bleu nuit** issue de `docs/DESIGN.md` et la spécification validée `docs/superpowers/specs/2026-11-28-site-redesign.md` :
 
-1. **Hero compact (`<= 100svh`)** : titre factuel, contexte personnel, CTA direct `Télécharger 0.19.5` + lien notes de version, scène 3D simplifiée du D6 (`DeckScene.tsx`) sur bureau (`>= 900px`, `aria-label` sans légende visible) et fallback statique CSS sur mobile/tablette ou sans WebGL.
-2. **L’application** : présentation pas-à-pas en huit vues (`Touches et profils`, `Atelier de blocs`, `Touches ON/OFF`, `Plugins et magasin`, `Plugins en bloc`, `Assistant et journal`, `Thèmes et couleur`, `Médias et audio`) avec boutons Précédent / Suivant, onglets `role=tablist`, points cliquables, flèches clavier, swipe mobile, transitions directionnelles sobres, hauteur stable, agrandissement modal, support optionnel `clip` vidéo (`ClipPlayer.tsx`) et repli `<noscript>` complet.
-3. **Compatibilité et limites** : un tableau unique distinguant ce qui est testé (FIFINE AmpliGame D6, Elgato Stream Deck, Windows 10/11 64 bits), non testé (autres decks Mirabox ; build 0.19.5 non encore testé sur deck physique) et non pris en charge pour l’instant (macOS et Linux).
-4. **FAQ** : éléments `<details>` natifs.
-5. **Téléchargement et pied de page** : installateur Windows `v0.19.5`, ZIP portable et autres fichiers (`releases/latest`), notes de version, GitHub et licence MIT.
+1. **Hero compact (`<= 100svh`)** : titre factuel, contexte personnel, lien vers la dernière release publiée et vidéo hero actuelle inchangée.
+2. **Nouveautés 0.23.4** : quatre onglets bilingues, provenance indiquée sous chaque texte.
+3. **L’application** : présentation pas-à-pas des huit vues historiques (`Touches et profils`, `Atelier de blocs`, `Touches ON/OFF`, `Plugins et magasin`, `Plugins en bloc`, `Assistant et journal`, `Thèmes et couleur`, `Médias et audio`) avec navigation clavier et tactile.
+4. **Compatibilité et limites** : tableau conservé, distinguant le matériel testé de celui non testé ; pas d’annonce de validation matérielle du build 0.23.4.
+5. **FAQ et téléchargement** : lien `releases/latest`, pas d’asset 0.23.4 imaginaire.
 
 ## Captures centralisées
 
@@ -24,4 +54,4 @@ Les chemins, dimensions et textes alternatifs FR/EN des huit vues de l’applica
 - Export racine + tests E2E Playwright (avec audit axe WCAG 2.1 AA) : `NEXT_PUBLIC_SITE_BASE_PATH= npx next build --webpack && npm run test:e2e`.
 - Publication `gh-pages` : copier uniquement le contenu de `out/` dans la branche `gh-pages` avec un fichier `.nojekyll` à la racine.
 
-Lien direct de l’installateur : `https://github.com/HatiFlash/NovyDeck/releases/download/v0.19.5/NovyDeck-0.19.5-Setup.exe` ; notes de version : `https://github.com/HatiFlash/NovyDeck/releases/tag/v0.19.5` ; autres fichiers : `https://github.com/HatiFlash/NovyDeck/releases/latest`.
+Lien actuel des boutons : `https://github.com/HatiFlash/NovyDeck/releases/latest`. Le lien d’installateur 0.23.4 sera ajouté seulement après publication et vérification de son asset.

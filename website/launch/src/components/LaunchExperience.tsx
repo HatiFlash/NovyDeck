@@ -22,14 +22,15 @@ import ClipPlayer from "./ClipPlayer";
 import type { StoryStepIndex } from "./DeckScene";
 import GitHubStars, { useGitHubStars } from "./GitHubStars";
 import HeroWindowPlayer from "./HeroWindowPlayer";
+import ReleaseShowcase from "./ReleaseShowcase";
 import StoryMedia from "./StoryMedia";
 import { computeStoryLayers, computeStoryProgress } from "./storyTransition";
 import { LOGO_SHOT, SHOTS, type Locale, type ShotId } from "./shots";
 
-const INSTALLER_URL =
-  "https://github.com/HatiFlash/NovyDeck/releases/download/v0.19.5/NovyDeck-0.19.5-Setup.exe";
-const RELEASE_URL = "https://github.com/HatiFlash/NovyDeck/releases/tag/v0.19.5";
+// Until the 0.23.4 release asset exists, both download CTAs lead to the latest published release.
 const LATEST_URL = "https://github.com/HatiFlash/NovyDeck/releases/latest";
+const INSTALLER_URL = LATEST_URL;
+const RELEASE_URL = LATEST_URL;
 const REPO_URL = "https://github.com/HatiFlash/NovyDeck";
 const LICENSE_URL = "https://github.com/HatiFlash/NovyDeck/blob/main/LICENSE";
 
@@ -100,6 +101,7 @@ interface LocaleContent {
   heroIntro: string;
   heroCta: string;
   heroGithub: string;
+  releasePreview: string;
   storyTitle: string;
   storyLead: string;
   storySteps: StoryStepCopy[];
@@ -149,19 +151,21 @@ const CONTENT: Record<Locale, LocaleContent> = {
     menuOpen: "Ouvrir le menu",
     menuClose: "Fermer le menu",
     nav: [
+      { href: "#new", label: "Nouveautés 0.23.4" },
       { href: "#app", label: "L’application" },
       { href: "#compatibility", label: "Compatibilité" },
       { href: "#faq", label: "Questions" },
       { href: "#download", label: "Télécharger" },
     ],
-    headerCta: "Télécharger 0.19.5",
+    headerCta: "Télécharger",
     heroBadges: ["Open source · MIT", "Windows 10/11", "Écrit en Rust", "FIFINE D6"],
     heroTitleLine1: "Piloter un stream deck sur Windows,",
     heroTitleLine2: "sans le logiciel officiel.",
     heroIntro:
       "Je suis Hatim. J’ai écrit NovyDeck pour mon FIFINE AmpliGame D6 : touches personnalisées, atelier de macros en blocs et plugins locaux — testé aussi sur Elgato Stream Deck.",
-    heroCta: "Télécharger 0.19.5",
+    heroCta: "Télécharger pour Windows",
     heroGithub: "Voir sur GitHub",
+    releasePreview: "La 0.23.4 est en préparation. Le bouton ouvre la dernière version publiée.",
     storyTitle: "Votre deck réagit à chaque geste",
     storyLead:
       "Quatre choses que NovyDeck fait sur le FIFINE D6, directement depuis Windows et hors ligne.",
@@ -363,13 +367,13 @@ const CONTENT: Record<Locale, LocaleContent> = {
         a: "Je voulais un outil léger sur Windows, sans compte, avec un atelier de macros en blocs, des journaux lisibles et un code que je peux inspecter et corriger.",
       },
     ],
-    downloadBadge: "Version 0.19.5 · Windows 10 & 11 (64 bits)",
-    downloadTitle: "Télécharger NovyDeck 0.19.5",
+    downloadBadge: "0.23.4 en préparation · Windows 10 & 11 (64 bits)",
+    downloadTitle: "Télécharger NovyDeck",
     downloadLead:
-      "La version 0.19.5 corrige le blocage de sauvegarde automatique dans l’Atelier, supprime le clignotement des autres touches au changement de sortie audio et ajoute un journal persistant dans logs/novydeck.log.",
-    installerCta: "Télécharger 0.19.5 (Installateur Windows)",
-    portableLink: "ZIP portable et autres fichiers (releases/latest)",
-    releaseLink: "Notes de version v0.19.5",
+      "La 0.23.4 n’est pas encore publiée : en attendant, vous téléchargez la dernière version disponible sur GitHub. Les nouveautés présentées plus haut arriveront avec elle.",
+    installerCta: "Télécharger la dernière version",
+    portableLink: "ZIP portable et autres fichiers",
+    releaseLink: "Notes de version",
     repoLink: "Code source sur GitHub",
     licenseLink: "Licence MIT",
     footerNote: "NovyDeck — développé par Hatim pour Windows. Logiciel libre sous licence MIT.",
@@ -384,19 +388,21 @@ const CONTENT: Record<Locale, LocaleContent> = {
     menuOpen: "Open menu",
     menuClose: "Close menu",
     nav: [
+      { href: "#new", label: "New in 0.23.4" },
       { href: "#app", label: "The app" },
       { href: "#compatibility", label: "Compatibility" },
       { href: "#faq", label: "FAQ" },
       { href: "#download", label: "Download" },
     ],
-    headerCta: "Download 0.19.5",
+    headerCta: "Download",
     heroBadges: ["Open source · MIT", "Windows 10/11", "Written in Rust", "FIFINE D6"],
     heroTitleLine1: "Control a stream deck on Windows,",
     heroTitleLine2: "without the official software.",
     heroIntro:
       "I’m Hatim. I wrote NovyDeck for my FIFINE AmpliGame D6: custom keys, a block-based macro workshop and local plugins — also tested on Elgato Stream Deck.",
-    heroCta: "Download 0.19.5",
+    heroCta: "Download for Windows",
     heroGithub: "View on GitHub",
+    releasePreview: "0.23.4 is on its way. The button opens the latest published release.",
     storyTitle: "Your deck reacts to every press",
     storyLead:
       "Four things NovyDeck does on the FIFINE D6, running directly on Windows and offline.",
@@ -598,13 +604,13 @@ const CONTENT: Record<Locale, LocaleContent> = {
         a: "I wanted a lightweight Windows tool with no account, a block-based macro workshop, readable local logs and code I can inspect and fix myself.",
       },
     ],
-    downloadBadge: "Version 0.19.5 · Windows 10 & 11 (64-bit)",
-    downloadTitle: "Download NovyDeck 0.19.5",
+    downloadBadge: "0.23.4 in preparation · Windows 10 & 11 (64-bit)",
+    downloadTitle: "Download NovyDeck",
     downloadLead:
-      "Version 0.19.5 fixes Workshop autosave stalls, stops other plugin keys from flashing when switching audio output, and writes a persistent journal to logs/novydeck.log.",
-    installerCta: "Download 0.19.5 (Windows Installer)",
-    portableLink: "Portable ZIP & other files (releases/latest)",
-    releaseLink: "v0.19.5 release notes",
+      "0.23.4 is not out yet, so for now you get the latest version available on GitHub. The additions shown above will arrive with it.",
+    installerCta: "Download the latest version",
+    portableLink: "Portable ZIP and other files",
+    releaseLink: "Release notes",
     repoLink: "Source code on GitHub",
     licenseLink: "MIT License",
     footerNote: "NovyDeck — built by Hatim for Windows. Open-source software under the MIT license.",
@@ -1048,6 +1054,7 @@ export default function LaunchExperience({ initialStars = null }: { initialStars
                 label={t.heroGithub}
               />
             </div>
+            <p className="release-preview-note">{t.releasePreview}</p>
 
             <HeroWindowPlayer
               locale={lang}
@@ -1190,6 +1197,8 @@ export default function LaunchExperience({ initialStars = null }: { initialStars
             </div>
           </div>
         </section>
+
+        <ReleaseShowcase lang={lang} playLabel={t.playClip} pauseLabel={t.pauseClip} />
 
         <section id="features" className="features-section" aria-labelledby="features-title">
           <div className="frame">
@@ -1570,7 +1579,7 @@ export default function LaunchExperience({ initialStars = null }: { initialStars
               GitHub
             </a>
             <a href={RELEASE_URL} target="_blank" rel="noopener noreferrer">
-              v0.19.5
+              {t.releaseLink}
             </a>
             <a href={LICENSE_URL} target="_blank" rel="noopener noreferrer">
               {t.licenseLink}
