@@ -639,8 +639,8 @@ mod tests {
         let ios_rest = audio_face(&ios, "switch-audio", None, "ecran", true)
             .unwrap()
             .0;
-        assert!(mono_rest.starts_with(mono));
-        assert!(ios_rest.starts_with(ios));
+        assert!(mono_rest.starts_with(&mono));
+        assert!(ios_rest.starts_with(&ios));
         assert_ne!(mono_rest, ios_rest);
         let previous = crate::base_icons::style();
         crate::base_icons::set_style(crate::model::IconStyle::Ios);
