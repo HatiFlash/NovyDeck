@@ -5626,6 +5626,22 @@
               "frames": 9
             },
             {
+              "id": "hdmi-to-headphones",
+              "from": "hdmi",
+              "to": "headphones",
+              "file": "audio/output-switch/hdmi-to-headphones.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
+              "id": "headphones-to-hdmi",
+              "from": "headphones",
+              "to": "hdmi",
+              "file": "audio/output-switch/headphones-to-hdmi.gif",
+              "duration_ms": 360,
+              "frames": 9
+            },
+            {
               "id": "to-bluetooth",
               "from": "headphones",
               "to": "bluetooth",
