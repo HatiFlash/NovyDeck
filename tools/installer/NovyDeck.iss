@@ -74,6 +74,7 @@ Source: "{#RepoDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#RepoDir}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#RepoDir}\res\animated-icons\*"; DestDir: "{app}\res\animated-icons"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RepoDir}\res\icon-packs\*"; DestDir: "{app}\res\icon-packs"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#RepoDir}\res\icons\base\*"; DestDir: "{app}\res\icons\base"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RepoDir}\docs\*.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "{#RepoDir}\docs\*.png"; DestDir: "{app}\docs"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#RepoDir}\docs\images\*.png"; DestDir: "{app}\docs\images"; Flags: ignoreversion skipifsourcedoesntexist

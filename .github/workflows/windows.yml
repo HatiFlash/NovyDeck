@@ -42,6 +42,7 @@ jobs:
             README.md
             res/animated-icons/
             res/icon-packs/
+            res/icons/
             docs/MCP.md
   audit:
     runs-on: ubuntu-latest

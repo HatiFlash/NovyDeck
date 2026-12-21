@@ -53,7 +53,6 @@ macro_rules! icons {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
         pub enum Ico { $($variant),* }
         impl Ico {
-            #[cfg(test)]
             pub const ALL: &'static [Ico] = &[$(Ico::$variant),*];
             /// Nom officiel IconPark.
             pub fn name(self) -> &'static str { match self { $(Ico::$variant => $file),* } }

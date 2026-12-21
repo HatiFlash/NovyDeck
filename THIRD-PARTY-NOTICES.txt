@@ -3,6 +3,13 @@ NovyDeck 0.4.3 — third-party notices
 Application code: MIT, see LICENSE.
 The following notices include the dependencies selected for Windows, including build dependencies.
 
+Curated NovyDeck base icon packs (monochrome and iOS): res/icons/base/NOTICE.md.
+Phosphor Icons Bold v2.0.8: MIT (copyright 2023 Phosphor Icons); the complete
+MIT license text is reproduced in res/icons/base/NOTICE.md, shipped with both
+Windows distributions. Simple Icons 16.41.0: CC0 1.0 Universal.
+OBS Studio, Steam, Home Assistant, Discord, Spotify and Twitch are trademarks
+of their respective owners; inclusion does not imply affiliation or endorsement.
+
 
 ======================================================================
 IconPark (ByteDance) — interface icons, embedded assets

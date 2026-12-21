@@ -1412,6 +1412,7 @@ impl App {
         } else {
             Config::fresh()
         };
+        crate::base_icons::set_style(config.icon_style);
         if !configure_variables {
         } else if let Err(e) =
             crate::persistent_variables::configure(&path.with_file_name("variables.json"))
@@ -8545,6 +8546,21 @@ impl App {
                                 ui.end_row();
                             });
                             ui.horizontal(|ui| {
+                                ui.label(tr("Style d'icônes"));
+                                let previous_style = self.config.icon_style;
+                                egui::ComboBox::from_id_salt("base_icon_style")
+                                    .selected_text(if self.config.icon_style == crate::model::IconStyle::Ios { tr("iOS") } else { tr("Monochrome") })
+                                    .show_ui(ui, |ui| {
+                                        ui.selectable_value(&mut self.config.icon_style, crate::model::IconStyle::Monochrome, tr("Monochrome"));
+                                        ui.selectable_value(&mut self.config.icon_style, crate::model::IconStyle::Ios, tr("iOS"));
+                                    });
+                                crate::base_icons::set_style(self.config.icon_style);
+                                if previous_style != self.config.icon_style {
+                                    self.reload_icons();
+                                    self.edited();
+                                }
+                            });
+                            ui.horizontal(|ui| {
                                 ui.label(RichText::new(tr("Animations")).strong());
                                 if theme::checkbox(ui, &mut self.preferences.interface_animations, tr("Animations de l'interface")).changed() {
                                     self.save_preferences();
@@ -9150,6 +9166,7 @@ impl eframe::App for App {
         clear_background(self.preferences.dark)
     }
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        crate::base_icons::set_style(self.config.icon_style);
         if ctx.input(|i| i.viewport().close_requested())
             && self.preferences.close_to_tray
             && self.desktop.is_some()

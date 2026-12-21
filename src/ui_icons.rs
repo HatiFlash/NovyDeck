@@ -190,18 +190,23 @@ pub(super) fn texture(ctx: &egui::Context, path: &str) -> Option<egui::TextureHa
     if path.is_empty() || crate::audio::builtin_kind(path).is_some() {
         return None;
     }
-    let id = egui::Id::new(("icon-preview", path));
+    let resolved = crate::base_icons::image_path(path, crate::base_icons::style());
+    let source = resolved
+        .as_ref()
+        .and_then(|path| path.to_str())
+        .unwrap_or(path);
+    let id = egui::Id::new(("icon-preview", source));
     if let Some(cached) = ctx.data_mut(|d| d.get_temp::<Option<egui::TextureHandle>>(id)) {
         return cached;
     }
     let loaded = (|| {
-        if std::fs::metadata(path).ok()?.len() > 8_000_000 {
+        if std::fs::metadata(source).ok()?.len() > 8_000_000 {
             return None;
         }
-        let bytes = std::fs::read(path).ok()?;
+        let bytes = std::fs::read(source).ok()?;
         let image = crate::assets::decode_image(&bytes, 64).ok()?.into_rgba8();
         Some(ctx.load_texture(
-            path,
+            source,
             egui::ColorImage::from_rgba_unmultiplied(
                 [image.width() as usize, image.height() as usize],
                 &image,
@@ -604,7 +609,11 @@ impl App {
             .ok_or(crate::i18n::tr("Sélectionne d’abord une touche."))?;
         // Check the destination before copying. No assignment can silently target another key.
         target.image(&self.config)?;
-        let assigned = if crate::audio::builtin_kind(path).is_some() {
+        let assigned = if path.starts_with(&crate::base_icons::root().to_string_lossy().to_string())
+            && crate::base_icons::canonical(name).is_some()
+        {
+            format!("base:{}", crate::base_icons::canonical(name).unwrap())
+        } else if crate::audio::builtin_kind(path).is_some() {
             if matches!(target.destination, Destination::Key) {
                 return Err(crate::i18n::tr(
                     "Les icônes d’état se choisissent depuis le bloc audio.",

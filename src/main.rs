@@ -7,6 +7,7 @@ mod assets;
 mod assistant;
 mod audio;
 mod automation;
+mod base_icons;
 mod boot_anim;
 mod catalog;
 mod community_plugins;
