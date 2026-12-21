@@ -318,28 +318,24 @@ fn mix(a: u8, b: u8, t: f32) -> u8 {
 
 /// RVBA prémultiplié d'une icône de `px` pixels, rastérisée une seule fois par taille.
 fn raster(ico: Ico, px: u32) -> Option<Arc<Vec<u8>>> {
-    static CACHE: OnceLock<Mutex<HashMap<(Ico, u32), Option<Arc<Vec<u8>>>>>> = OnceLock::new();
+    static CACHE: OnceLock<
+        Mutex<HashMap<(Ico, u32, crate::model::IconStyle), Option<Arc<Vec<u8>>>>>,
+    > = OnceLock::new();
     let cache = CACHE.get_or_init(Default::default);
-    if let Some(found) = cache.lock().ok()?.get(&(ico, px)) {
+    let style = crate::base_icons::style();
+    if let Some(found) = cache.lock().ok()?.get(&(ico, px, style)) {
         return found.clone();
     }
-    let colors = palette(ico.family())
-        .1
-        .map(|[r, g, b]| eframe::egui::Color32::from_rgb(r, g, b));
-    let pixels = crate::iconset::rasterize(ico, colors, px).map(|image| {
-        Arc::new(
-            image
-                .pixels
-                .iter()
-                .flat_map(|c| c.to_array())
-                .collect::<Vec<u8>>(),
-        )
-    });
+    let logical = crate::base_icons::name(ico)?;
+    let path = crate::base_icons::path(logical, crate::base_icons::style())?;
+    let decoded = image::open(path).ok()?.to_rgba8();
+    let resized = image::imageops::resize(&decoded, px, px, image::imageops::FilterType::Lanczos3);
+    let pixels = Some(Arc::new(resized.into_raw()));
     let mut guard = cache.lock().ok()?;
     if guard.len() > 256 {
         guard.clear();
     }
-    guard.insert((ico, px), pixels.clone());
+    guard.insert((ico, px, style), pixels.clone());
     pixels
 }
 
@@ -363,29 +359,7 @@ fn blend(image: &mut RgbImage, x: i64, y: i64, rgba: [u8; 4], premultiplied: boo
 /// `tile` : pastille seulement sur fond noir (sans fond choisi), pour ne pas lutter avec la couleur de l'utilisateur.
 pub fn draw(image: &mut RgbImage, ico: Ico, center: (f32, f32), side: u32, tile: bool) {
     let side = side.clamp(12, 256);
-    if tile {
-        let (fill, _) = palette(ico.family());
-        let half = side as f32 * 0.66;
-        let radius = half * 0.42;
-        let (cx, cy) = center;
-        for y in (cy - half).floor() as i64..=(cy + half).ceil() as i64 {
-            for x in (cx - half).floor() as i64..=(cx + half).ceil() as i64 {
-                // Distance à un carré arrondi, avec 1 px d'anticrénelage.
-                let dx = ((x as f32 + 0.5 - cx).abs() - (half - radius)).max(0.0);
-                let dy = ((y as f32 + 0.5 - cy).abs() - (half - radius)).max(0.0);
-                let coverage = (radius - (dx * dx + dy * dy).sqrt() + 0.5).clamp(0.0, 1.0);
-                if coverage > 0.0 {
-                    blend(
-                        image,
-                        x,
-                        y,
-                        [fill[0], fill[1], fill[2], (coverage * 0.30 * 255.0) as u8],
-                        false,
-                    );
-                }
-            }
-        }
-    }
+    let _ = tile; // Both curated PNG variants already contain their designed background.
     let Some(pixels) = raster(ico, side) else {
         return;
     };
@@ -399,7 +373,7 @@ pub fn draw(image: &mut RgbImage, ico: Ico, center: (f32, f32), side: u32, tile:
                 x0 + x as i64,
                 y0 + y as i64,
                 [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]],
-                true,
+                false,
             );
         }
     }
@@ -488,42 +462,51 @@ mod tests {
 
     #[test]
     fn default_icons_cover_native_actions_and_never_replace_user_choices() {
-        let media = |c: &str| for_key(&key(vec![Step::Media { command: c.into() }]));
-        assert_eq!(media("play_pause"), Some(Ico::Play));
-        assert_eq!(media("stop"), Some(Ico::Stop));
-        assert_eq!(media("volume_up"), Some(Ico::VolumeUp));
-        assert_eq!(media("volume_down"), Some(Ico::VolumeDown));
-        assert_eq!(media("mute"), Some(Ico::Mute));
+        let media = |c: &str| {
+            for_key(&key(vec![Step::Media { command: c.into() }])).and_then(crate::base_icons::name)
+        };
+        assert_eq!(media("play_pause"), Some("play-pause"));
+        assert_eq!(media("stop"), Some("stop"));
+        assert_eq!(media("volume_up"), Some("volume-up"));
+        assert_eq!(media("volume_down"), Some("volume-down"));
+        assert_eq!(media("mute"), Some("volume-mute"));
         assert_eq!(
             for_key(&key(vec![Step::Launch {
                 program: "x.exe".into(),
                 args: vec![],
                 focus_if_running: false,
                 hide_console: false,
-            }])),
-            Some(Ico::Application)
+            }]))
+            .and_then(crate::base_icons::name),
+            Some("launch-app")
         );
         assert_eq!(
             for_key(&key(vec![Step::Hotkey {
                 keys: "CTRL+C".into()
-            }])),
-            Some(Ico::Keyboard)
+            }]))
+            .and_then(crate::base_icons::name),
+            Some("keyboard-text")
         );
-        assert_eq!(for_key(&key(vec![Step::PageNext])), Some(Ico::PageNext));
         assert_eq!(
-            for_key(&key(vec![Step::PagePrevious])),
-            Some(Ico::PagePrevious)
+            for_key(&key(vec![Step::PageNext])).and_then(crate::base_icons::name),
+            Some("page-next")
+        );
+        assert_eq!(
+            for_key(&key(vec![Step::PagePrevious])).and_then(crate::base_icons::name),
+            Some("page-prev")
         );
         assert_eq!(
             for_key(&key(vec![Step::Notify {
                 title: String::new(),
                 message: "x".into()
-            }])),
-            Some(Ico::Notify)
+            }]))
+            .and_then(crate::base_icons::name),
+            Some("notify")
         );
         assert_eq!(
-            for_key(&key(vec![Step::Delay { ms: 1 }, Step::CloseWindow])),
-            Some(Ico::MultiAction)
+            for_key(&key(vec![Step::Delay { ms: 1 }, Step::CloseWindow]))
+                .and_then(crate::base_icons::name),
+            Some("macro")
         );
         let mut custom = key(vec![Step::Media {
             command: "mute".into(),

@@ -1243,9 +1243,19 @@ impl Profile {
         }
     }
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IconStyle {
+    #[default]
+    Monochrome,
+    Ios,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Config {
     pub schema: u32,
+    #[serde(default)]
+    pub icon_style: IconStyle,
     #[serde(default)]
     pub obs: ObsSettings,
     pub brightness: u8,
@@ -1381,6 +1391,7 @@ impl Config {
     pub fn same_as(&self, other: &Config) -> bool {
         let Config {
             schema,
+            icon_style,
             obs,
             brightness,
             auto_profile,
@@ -1399,6 +1410,7 @@ impl Config {
         } = self;
         let Config {
             schema: o_schema,
+            icon_style: o_icon_style,
             obs: o_obs,
             brightness: o_brightness,
             auto_profile: o_auto_profile,
@@ -1416,6 +1428,7 @@ impl Config {
             secrets_stripped: o_secrets_stripped,
         } = other;
         schema == o_schema
+            && icon_style == o_icon_style
             && obs == o_obs
             && brightness == o_brightness
             && auto_profile == o_auto_profile
@@ -1490,6 +1503,7 @@ impl Default for Config {
         };
         Self {
             schema: 2,
+            icon_style: IconStyle::default(),
             obs: ObsSettings::default(),
             brightness: 70,
             auto_profile: false,

@@ -134,6 +134,14 @@ pub fn scan(extra: &[PathBuf]) -> Vec<Icon> {
             break;
         }
     }
+    icons.extend(crate::base_icons::ALL.iter().filter_map(|name| {
+        let path = crate::base_icons::path(name, crate::base_icons::style())?;
+        Some(Icon {
+            pack: "NovyDeck Base".into(),
+            name: (*name).into(),
+            path,
+        })
+    }));
     icons.extend(builtin_pack::load_installed_icons(
         crate::i18n::current() == "en",
     ));
