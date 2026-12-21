@@ -1446,7 +1446,14 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
                         )
                     });
                 if let Some((rest, _)) = resolved {
-                    shown.image = rest.to_string_lossy().into_owned();
+                    // Keep the embedded-title face's path stable on Windows as well:
+                    // the image loader accepts forward slashes, while PathBuf renders
+                    // platform separators (backslashes on Windows).
+                    shown.image = if two_state.is_some() {
+                        rest.to_string_lossy().replace('\\', "/")
+                    } else {
+                        rest.to_string_lossy().into_owned()
+                    };
                     shown.display_kind = None;
                     // The two-state artwork already contains its state name.
                     if hide_two_state_artwork_title(&mut shown, two_state.as_deref()) {
