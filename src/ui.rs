@@ -384,8 +384,8 @@ fn launch_key_from_file(path: &std::path::Path) -> Option<Key> {
         return None;
     }
     let effective = resolve_launcher_sibling(path).unwrap_or_else(|| path.to_path_buf());
-    // Ne jamais masquer automatiquement : conserver le comportement d'un double-clic.
-    let hide_console = false;
+    // Un exécutable console sans lanceur GUI ne doit pas ouvrir une fenêtre parasite.
+    let hide_console = effective == path && crate::engine::is_console_exe(path);
     Some(Key {
         label: path.file_stem()?.to_string_lossy().into_owned(),
         steps: vec![Step::Launch {
@@ -12015,6 +12015,9 @@ fn edit_step(
             .changed();
             if is_console_program_cached(program) {
                 changed |= theme::checkbox(ui, hide_console, tr("Masquer la fenêtre de console"))
+                    .on_hover_text(tr(
+                        "Activé par défaut pour un .exe console déposé sans lanceur graphique ; décochez pour afficher la console. Pour les scripts, activez cette option si nécessaire.",
+                    ))
                     .changed();
             }
             ui.label(
