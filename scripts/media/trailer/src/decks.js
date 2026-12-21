@@ -22,18 +22,20 @@ export const SPEC={
  // cotes relevées sur la notice officielle AJAZZ AKP03 : 6 touches, 3 boutons, 3 molettes
  akp03:{c:3,r:2,w:6.92,h:4.25,x0:1.21,y0:1.095,rad:.3,color:0xf1eee8,metal:0,rough:.42,cap:.86,rim:.9,rimH:.015,up:.12,chamfer:.08,depth:.42,under:1,
   knobs:[[5.15,1.59,.69,.55,.62],[4.53,3.36,.35,.25,.52],[5.85,3.36,.35,.25,.52]],btns:[[1.21,3.46],[2.22,3.46],[3.23,3.46]]}};
-export function real(id,mats,off){const S=SPEC[id],g=new T.Group(),X=x=>x-S.w/2,Y=y=>S.h/2-y,add=(m,x,y,z)=>{m.position.set(x,y,z);g.add(m);return m};
+// o.own(i) : écran propre à chaque touche ; dans ce cas la façade est réellement percée et les touches s'enfoncent
+export function real(id,mats,off,o={}){const S=SPEC[id],g=new T.Group(),X=x=>x-S.w/2,Y=y=>S.h/2-y,add=(m,x,y,z)=>{m.position.set(x,y,z);g.add(m);return m};
  const shell=new T.MeshPhysicalMaterial({color:S.color,metalness:S.metal,roughness:S.rough,clearcoat:.12,clearcoatRoughness:.5});
  const bv=S.chamfer,bw=S.w-2*bv,bh=S.h-2*bv,bg=new T.ExtrudeGeometry(rrShape(bw,bh,Math.max(.12,S.rad-bv*.6)),{depth:S.depth-bv,bevelSize:bv,bevelThickness:bv,bevelSegments:bv>.2?1:5,curveSegments:14});bg.translate(0,0,-S.depth);
  // le biseau n'existe qu'à l'avant : on aplatit l'arrière
- const bp=bg.attributes.position;for(let i=0;i<bp.count;i++)if(bp.getZ(i)<-S.depth)bp.setZ(i,-S.depth);bg.computeVertexNormals();g.add(new T.Mesh(bg,shell));
+ const bp=bg.attributes.position;for(let i=0;i<bp.count;i++)if(bp.getZ(i)<-S.depth)bp.setZ(i,-S.depth);bg.computeVertexNormals();const own=o.own;g.add(new T.Mesh(bg,own?[new T.MeshBasicMaterial({visible:false}),shell]:shell));
+ if(own){const f=rrShape(bw,bh,Math.max(.12,S.rad-bv*.6));for(let i=0;i<S.c*S.r;i++){const x=X(S.x0+i%S.c),y=Y(S.y0+Math.floor(i/S.c));f.holes.push(new T.Path(rrShape(S.rim-.02,S.rim-.02,.18).getPoints().map(p=>new T.Vector2(p.x+x,p.y+y))))}g.add(new T.Mesh(new T.ShapeGeometry(f,14),shell))}
  let glow=null;if(S.rgb){const e=new T.ExtrudeGeometry(rrShape(S.w+.05,S.h+.05,S.rad+.1),{depth:.09,bevelSize:.02,bevelThickness:.02,bevelSegments:3,curveSegments:14});e.translate(0,0,-S.depth-.1);const n=e.attributes.position.count;e.setAttribute('color',new T.BufferAttribute(new Float32Array(n*3),3));g.add(new T.Mesh(e,new T.MeshBasicMaterial({vertexColors:true})));glow=e;
   g.add(new T.Mesh(box(S.w-.1,S.h-.1,S.rad,.2,.04),shell));g.children.at(-1).position.z=-S.depth-.1}
  const gloss=new T.MeshPhysicalMaterial({color:0x050608,roughness:.16,clearcoat:1,clearcoatRoughness:.08});
- const ring=rrShape(S.rim,S.rim,.19);ring.holes.push(rrShape(S.cap+.015,S.cap+.015,.155));const rg=new T.ExtrudeGeometry(ring,{depth:S.rimH,bevelSize:.012,bevelThickness:.012,bevelSegments:3,curveSegments:10});
- const fl=new T.ShapeGeometry(rrShape(S.cap+.03,S.cap+.03,.16),8),flm=new T.MeshBasicMaterial({color:0}),up=S.up||.035,cg=box(S.cap,S.cap,.15,up+.065,S.dome?.045:.035,6),lg=lcdGeo(S.cap-.09,.1),keys=[];
- for(let i=0;i<S.c*S.r;i++){const c=i%S.c,r=Math.floor(i/S.c),x=X(S.x0+c),y=Y(S.y0+r),k=new T.Group();add(new T.Mesh(rg,gloss),x,y,0);add(new T.Mesh(fl,flm),x,y,.003);k.position.set(x,y,0);
-  const cap=new T.Mesh(cg,gloss),l=new T.Mesh(lg,mats[(i*7+off)%mats.length]);cap.position.z=S.rimH+up;l.position.z=S.rimH+up+.0015;k.add(cap,l);g.add(k);keys.push({k,d:Math.hypot(c-(S.c-1)/2,r-(S.r-1)/2)})}
+ const ring=rrShape(S.rim,S.rim,.19);const gap=own?.045:.015;ring.holes.push(rrShape(S.cap+gap,S.cap+gap,.155));const rg=new T.ExtrudeGeometry(ring,{depth:S.rimH+(own?.4:0),bevelSize:.012,bevelThickness:.012,bevelSegments:3,curveSegments:10});
+ if(own)rg.translate(0,0,-.4);const fl=new T.ShapeGeometry(rrShape(S.cap+.03,S.cap+.03,.16),8),flm=new T.MeshBasicMaterial({color:0}),up=S.up||.035,cg=box(S.cap,S.cap,.15,up+(own?.34:.065),S.dome?.045:.035,6),lg=lcdGeo(S.cap-.09,.1),keys=[];
+ for(let i=0;i<S.c*S.r;i++){const c=i%S.c,r=Math.floor(i/S.c),x=X(S.x0+c),y=Y(S.y0+r),k=new T.Group();add(new T.Mesh(rg,gloss),x,y,0);const rm=add(new T.Mesh(fl,own?new T.MeshBasicMaterial({color:0}):flm),x,y,own?-.3:.003);k.position.set(x,y,0);
+  const cap=new T.Mesh(cg,gloss),l=new T.Mesh(lg,own?own(i):mats[(i*7+off)%mats.length]);cap.position.z=S.rimH+up;l.position.z=S.rimH+up+.0015;k.add(cap,l);g.add(k);keys.push({k,rm,x,y,d:Math.hypot(c-(S.c-1)/2,r-(S.r-1)/2)})}
  if(S.logo){const[w,h,d,y]=S.logo;add(plane(w,h,220,d),S.logoX?X(S.logoX):0,Y(y),.004)}
  if(S.side){const[x,y,w,h,d]=S.side;add(new T.Mesh(box(w+.06,h+.06,.06,.03,.01),gloss),X(x),Y(y),.012);add(plane(w,h,260,d,{lit:1}),X(x),Y(y),.0135)}
  const turn=[];
@@ -42,4 +44,4 @@ export function real(id,mats,off){const S=SPEC[id],g=new T.Group(),X=x=>x-S.w/2,
  (S.knobs||[]).forEach(([x,y,R,r,h],i)=>{const k=new T.Group();add(k,X(x),Y(y),0);k.add(new T.Mesh(cyl([[R,0],[R,.06],[R-.02,.09],[R-.09,.1],[R-.1,.15],[r+.03,.16],[r,.16]]),shell));
   const kb=new T.Group();kb.add(new T.Mesh(cyl([[r-.02,.12],[r,.16],[r,h-.05],[r-.012,h-.02],[r-.045,h],[0,h]]),shell));k.add(kb);turn.push([kb,i?1.6:-1.1])});
  (S.btns||[]).forEach(([x,y])=>{add(new T.Mesh(cyl([[.34,.0],[.34,.006],[.3,.012],[.27,-.01],[.25,-.01]]),shell),X(x),Y(y),.002);add(new T.Mesh(cyl([[.25,0],[.25,.07],[.235,.09],[.2,.1],[.2,.12],[.18,.135],[0,.135]]),shell),X(x),Y(y),0)});
- return{g,keys,tick(t){turn.forEach(([k,v])=>k.rotation.z=v*Math.sin(t*2.2)*.8);if(!glow)return;const p=glow.attributes.position,c=glow.attributes.color,C=new T.Color();for(let i=0;i<p.count;i++){const a=Math.atan2(p.getY(i),p.getX(i))/Math.PI/2;C.setHSL((((.72+a*1.0+t*.18)%1)+1)%1,1,.56);c.setXYZ(i,C.r*1.7,C.g*1.7,C.b*1.7)}c.needsUpdate=true}}}
+ return{g,keys,tick(t,e=1){turn.forEach(([k,v])=>k.rotation.z=v*Math.sin(t*2.2)*.8);if(!glow)return;const p=glow.attributes.position,c=glow.attributes.color,C=new T.Color();for(let i=0;i<p.count;i++){const a=Math.atan2(p.getY(i),p.getX(i))/Math.PI/2;C.setHSL((((.72+a*1.0+t*.18)%1)+1)%1,1,.56);c.setXYZ(i,C.r*1.7*e,C.g*1.7*e,C.b*1.7*e)}c.needsUpdate=true}}}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Trailer NovyDeck, 52 s, 1920x1080, 60 i/s. Usage : ./build.sh [fr|en] [processus]
+# Trailer NovyDeck, 52 s, 60 i/s, 1920x1080 ou vertical 1080x1920 (-v). Usage : ./build.sh [fr|en|fr-v|en-v] [processus]
 set -euo pipefail; cd "$(dirname "$0")"; L=${1:-fr}; mkdir -p out
 [ -d node_modules ] || npm ci
 node render.mjs video "$L" "${2:-4}"
