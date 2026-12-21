@@ -72,13 +72,13 @@ export function deck(t,N){if(t>3.95&&t<4.6||t>7.5)N=Math.round(N*2.4);const D=de
    const ph=i===7?.05+.05*Math.sin(t*3)+.5*ei(P(t,2.6,1.4)):0;const gl=ph+(w>0?2.6*Math.exp(-3*w)+.22:0)+p*(t>4.3?1.6:.0);k.rm.material.color.setRGB(.10*gl,.36*gl,1.1*gl)});
   D.pl.intensity=x>0?26*Math.exp(-3.2*x):0;
   D.s.environmentRotation.set(0,0,0);
-  if(x<0){D.s.environmentIntensity=lerp(.05,.62,io(P(t,.1,2.4)));D.s.environmentRotation.set(lerp(-1.1,.28,P(t,0,4)),lerp(1.3,-.5,P(t,0,4)),0);D.g.rotation.set(0,0,0);D.g.position.set(0,0,0);
+  if(x<0){D.s.environmentIntensity=lerp(.34,.62,io(P(t,.1,2.4)));D.s.environmentRotation.set(lerp(-1.1,.28,P(t,0,4)),lerp(1.3,-.5,P(t,0,4)),0);D.g.rotation.set(0,0,0);D.g.position.set(0,0,0);
    const k=t/4,z=io(P(t,2.6,1.4));return{pos:V(lerp(.75,.12,k),lerp(-2.5,-1.75,k)*(1-.12*z),lerp(1.5,2.25,k)*(1-.12*z)),tgt:V(lerp(-.62,-.38,k),.12,0),fov:33,focus:lerp(2.95,2.86,k)*(1-.12*z),roll:lerp(-.16,-.05,k)}}
   const o=eo(P(t,4,1.5)),dv=ei(P(t,7.35,.65));D.s.environmentIntensity=1.25;
   D.s.environmentRotation.set(.55-.1*x,-.5+.32*x,0);
   D.g.rotation.set(lerp(0,-.86+.03*x,o)+.86*dv*.6,0,lerp(0,.30-.13*x,o));D.g.position.set(0,lerp(0,-.86,o)+.1*Math.sin(x*1.3)*o,0);
   return{pos:V(lerp(.12,0,o),lerp(-1.54,0,o),lerp(1.98,13.2,o)-10.6*dv),tgt:V(lerp(-.38,0,o),lerp(.12,0,o)-.85*dv,0),fov:33,focus:lerp(2.52,13,o)-10.4*dv,roll:lerp(-.05,0,o)}};
- accumulate(D.s,upd,t,N,t<4?.034:lerp(.03,.06,P(t,4,1)),t<4?.6:.7);mFin.uniforms.fade.value=P(t,0,.8);pass(mFin,null)}
+ accumulate(D.s,upd,t,N,t<4?.034:lerp(.03,.06,P(t,4,1)),t<4?.6:.7);mFin.uniforms.fade.value=P(t,0,.35);pass(mFin,null)}
 export const CK=[['live',8],['pad',9],['volume',10],['code',11],['bulb',12]];
 const BURST=['rec','chat','eq','lock','cam','thermo','photo','play'];
 export function key(t,N){const q=t%1;if(t<12.9&&t>8.5&&(q>.8||q<.24))N=Math.round(N*2.8);else if(t<8.35||t>13.7)N=Math.round(N*1.8);const K=keyS;let name,on=0;
