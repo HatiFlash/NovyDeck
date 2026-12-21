@@ -10,12 +10,14 @@ La section `#new` (`src/components/ReleaseShowcase.tsx`) contient quatre onglets
 | --- | --- | --- |
 | Styles d’icônes | Grille de 15 touches, bascule Monochrome/iOS | `res/icons/base/{mono,ios}/png/` |
 | Icônes animées | 8 touches qui jouent leur transition à l’appui, planche audio en boucle | `res/animated-icons{,-ios}/`, `docs/media/clips/v0234-audio-animation-preview-*.gif` convertis en WebM/MP4 |
-| Glisser-déposer | Démonstration propre au site, fichiers fictifs | comportement relu dans `src/ui.rs` (`plan_file_drop`) |
+| Glisser-déposer | Démonstration propre au site, fichiers fictifs | comportement relu dans `src/ui.rs` (`plan_file_drop`, puis `DragItem::Bind` : la touche visée est remplacée) |
 | Plugin Météo | 6 touches rendues par le code du plugin, données de test | `first-party/previews/` de la branche `feat/weather-plugin` (`a7d59a6`) de `novydeck-plugins` |
 
 Aucune capture de l’interface 0.23.4 n’existait au moment de ce travail. Pour en ajouter une, déposer les fichiers dans `public/assets/v0234/` et renseigner l’onglet voulu dans `RELEASE_CAPTURES` : la capture (ou le clip) remplace alors la démonstration. Les huit vues de `#app` restent celles des versions antérieures, et la vidéo du héros est inchangée.
 
 Tant que la release 0.23.4 n’existe pas, tous les boutons de téléchargement pointent vers `releases/latest`.
+
+Chiffres affichés et source : 81 icônes de base (`res/icons/base/{mono,ios}/png/*.png`), 127 icônes animées (somme de `lots[].icons` dans `res/animated-icons/catalog.json`, identique pour iOS), 15 conditions (liste `variants` du sélecteur dans `src/ui.rs`).
 
 ## Micro-animations
 
@@ -50,6 +52,8 @@ Les chemins, dimensions et textes alternatifs FR/EN des huit vues de l’applica
 
 - Typecheck : `npm run typecheck`
 - Export GitHub Pages (`/NovyDeck`) : `NEXT_PUBLIC_SITE_BASE_PATH=/NovyDeck npx next build --webpack`, copier `out/` sous `<dir>/NovyDeck/`, servir sur un port libre puis exécuter `node tests/pages-smoke.mjs http://127.0.0.1:<port>/NovyDeck/`.
+- Mise en page de la section `#new` (chevauchements, étiquettes coupées, empilement mobile, lien d’évitement) : `node tests/release-layout.mjs URL`, de 320 à 1440 px en FR et EN.
+- Captures de revue : `node tests/release-shots.mjs URL dossier`. La fenêtre est agrandie à la hauteur de la section ; une capture d’élément plus haute que la fenêtre imprimerait l’en-tête fixe au milieu du contenu.
 - Compteur d’étoiles GitHub : la valeur initiale est récupérée au build via `https://api.github.com/repos/HatiFlash/NovyDeck` (timeout 5 s), puis rafraîchie côté client avec un cache `sessionStorage` d’une heure (silencieux en cas d’erreur ou de limite 403). En CI ou si le quota anonyme est atteint, définir `GITHUB_TOKEN` dans l’environnement de build pour authentifier l’appel (aucune modification du workflow `.github/` requise).
 - Export racine + tests E2E Playwright (avec audit axe WCAG 2.1 AA) : `NEXT_PUBLIC_SITE_BASE_PATH= npx next build --webpack && npm run test:e2e`.
 - Publication `gh-pages` : copier uniquement le contenu de `out/` dans la branche `gh-pages` avec un fichier `.nojekyll` à la racine.

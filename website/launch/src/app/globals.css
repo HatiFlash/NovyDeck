@@ -141,16 +141,21 @@ h3 {
   position: fixed;
   z-index: 100;
   left: var(--space-4);
-  top: -80px;
+  top: var(--space-4);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-sm);
   background-color: var(--accent-fill);
   color: var(--on-accent);
   font-weight: 600;
+  opacity: 0;
+  clip-path: inset(50%);
+  pointer-events: none;
 }
 
-.skip-link:focus {
-  top: var(--space-4);
+.skip-link:focus-visible {
+  opacity: 1;
+  clip-path: none;
+  pointer-events: auto;
 }
 
 /* Progressive scroll reveals (never hidden without JS or under reduced-motion) */
@@ -1103,6 +1108,12 @@ html.js-reveal-ready [data-reveal].is-revealed {
   object-fit: contain;
 }
 
+.release-key-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
 .release-key-label {
   color: var(--text-primary);
   font-size: 13px;
@@ -1210,7 +1221,7 @@ html.js-reveal-ready [data-reveal].is-revealed {
 .release-anim-keys {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: var(--space-4);
+  gap: var(--space-4) clamp(8px, 1.4vw, 16px);
   width: 100%;
 }
 
@@ -1444,8 +1455,23 @@ html.js-reveal-ready [data-reveal].is-revealed {
     border-radius: 18px;
   }
 
+  /* Icon beside its label: four columns would break labels word by word. */
   .release-anim-keys {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-4) var(--space-2);
+  }
+
+  .release-anim-key {
+    grid-template-columns: 52px minmax(0, 1fr);
+    align-items: center;
+    justify-items: start;
+    gap: var(--space-2);
+    text-align: left;
+  }
+
+  .release-anim-key .release-key {
+    width: 52px;
+    margin-bottom: 0;
   }
 
   .release-file svg {
@@ -1453,8 +1479,19 @@ html.js-reveal-ready [data-reveal].is-revealed {
   }
 }
 
+@media (max-width: 374px) {
+  .release-anim-key {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
+  }
+
+  .release-anim-key .release-key {
+    width: 72px;
+  }
+}
+
 @media (max-width: 359px) {
-  .release-anim-keys,
   .release-weather {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

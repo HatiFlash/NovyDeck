@@ -629,7 +629,7 @@ test("0.23.4 showcase: keyboard tabs, style switch, real transitions, drop demo,
   await page.waitForTimeout(400);
   await audit();
 
-  // Drop demo: real drag, then click, then a key that already has actions
+  // Drop demo: real drag, then click, then a key that is already set up (replaced, as in src/ui.rs)
   await page.keyboard.press("Tab");
   await page.locator("#release-tab-drop").click();
   await page.locator(".release-drop-status").scrollIntoViewIfNeeded();
@@ -641,7 +641,8 @@ test("0.23.4 showcase: keyboard tabs, style switch, real transitions, drop demo,
   await page.getByRole("button", { name: "Jeu.url" }).click();
   await expect(keys.nth(1).getByRole("img", { name: "Jeu.url" })).toBeVisible();
   await page.getByRole("button", { name: "Outil.exe" }).dragTo(keys.nth(0));
-  await expect(page.locator(".release-drop [role='status']")).toContainText("après les actions de la touche 1");
+  await expect(page.locator(".release-drop [role='status']")).toContainText("a remplacé le contenu de la touche 1");
+  await expect(keys.nth(0).getByRole("img", { name: "Outil.exe" })).toBeVisible();
   await page.waitForTimeout(400);
   await audit();
   await page.getByRole("button", { name: "Recommencer" }).click();

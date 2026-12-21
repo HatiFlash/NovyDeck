@@ -229,7 +229,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
         title: "Macros visuelles en mode bloc",
         body: "J’ai voulu éviter d’écrire des scripts pour des automatisations simples. Dans l’Atelier, vous glissez des blocs pour enchaîner raccourcis, délais, conditions Si/Sinon, boucles et commandes OBS ou fenêtres. En 0.19.5, la sauvegarde automatique ignore les réglages identiques renvoyés par un plugin et ne reste plus bloquée.",
         points: [
-          "14 conditions en temps réel (fenêtre active, audio en cours, micro muet, casque, variables)",
+          "15 conditions, ET, OU et NON compris (fenêtre active, audio en cours, micro muet, casque, variables)",
           "Recherche instantanée dans la bibliothèque de blocs et favoris épinglés",
           "Simulation de macro sans effet de bord système avant l’exécution réelle",
         ],
@@ -370,7 +370,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
     downloadBadge: "0.23.4 en préparation · Windows 10 & 11 (64 bits)",
     downloadTitle: "Télécharger NovyDeck",
     downloadLead:
-      "La 0.23.4 n’est pas encore publiée : en attendant, vous téléchargez la dernière version disponible sur GitHub. Les nouveautés présentées plus haut arriveront avec elle.",
+      "La 0.23.4 n’est pas encore publiée : en attendant, vous téléchargez la dernière version disponible sur GitHub. Les icônes et le glisser-déposer présentés plus haut arriveront avec elle ; le plugin Météo est séparé.",
     installerCta: "Télécharger la dernière version",
     portableLink: "ZIP portable et autres fichiers",
     releaseLink: "Notes de version",
@@ -466,7 +466,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
         title: "Visual macros in block mode",
         body: "I wanted to avoid writing scripts for everyday automations. In the Workshop, drag blocks to chain shortcuts, delays, If/Else conditions, loops and OBS or window controls. In 0.19.5, autosave ignores identical plugin settings and no longer stalls.",
         points: [
-          "14 real-time conditions (active window, playing audio, muted mic, headset, variables)",
+          "15 conditions, including AND, OR and NOT (active window, playing audio, muted mic, headset, variables)",
           "Instant search across the block library and pinned favorites",
           "Macro simulation with no unsolicited system side effects",
         ],
@@ -607,7 +607,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
     downloadBadge: "0.23.4 in preparation · Windows 10 & 11 (64-bit)",
     downloadTitle: "Download NovyDeck",
     downloadLead:
-      "0.23.4 is not out yet, so for now you get the latest version available on GitHub. The additions shown above will arrive with it.",
+      "0.23.4 is not out yet, so for now you get the latest version available on GitHub. The icons and drag and drop shown above will arrive with it; the Weather plugin is separate.",
     installerCta: "Download the latest version",
     portableLink: "Portable ZIP and other files",
     releaseLink: "Release notes",
