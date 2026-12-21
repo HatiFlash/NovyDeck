@@ -17,7 +17,7 @@ function buildNeo(){const B=$('neob'),X=$('neot'),mid='left:0;width:1920px;text-
  // Compatibilité
  const cb=L.brands.map((b,i)=>el(B,`position:absolute;inset:0;background:${['radial-gradient(1400px 900px at 50% 60%,#1a4bb0,#070b14 78%)','#f4f6fa','#3478f6','radial-gradient(1400px 900px at 50% 60%,#5a2fd0,#0d0820 78%)'][i]}`)),cg=el(B,'position:absolute;inset:0;background:radial-gradient(1500px 900px at 50% 62%,#1c4fb8,#070b14 80%)');
  const cw=L.brands.map((b,i)=>kin(B,b[0],430,0,20,{css:mid,fit:0,col:i===1?'#0b0f17':'#fff'})),cs=L.brands.map((b,i)=>kin(X,b[1],46,0,985,{css:mid+'font-weight:600;letter-spacing:-.02em;',col:i===1?'#434a55':'#dbe6ff'}));cw[3].d.style.fontSize='385px';
- const c1=kin(X,L.compat,138,0,34,{css:mid}),c2=el(X,'position:absolute;left:0;width:1920px;top:1012px;text-align:center;font:500 31px Inter;color:#dbe6ff',L.compatNote);
+ const c1=kin(X,L.compat,138,0,34,{css:mid}),c2=el(X,'position:absolute;left:0;width:1920px;top:1030px;text-align:center;font:500 22px Inter;color:#c3d2f0',L.compatNote);
  // ON/OFF
  const o0=el(B,'position:absolute;inset:0;background:#10141d'),o1=el(B,'position:absolute;inset:0;background:#12a877');const ow=[0,1,2,3].map(i=>kin(B,i%2?'ON':'OFF',520,110,190)),os=kin(X,L.onoff,64,122,790,{css:'font-weight:600;letter-spacing:-.025em;'});
  // Profils
