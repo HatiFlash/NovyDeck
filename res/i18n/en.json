@@ -1,6 +1,7 @@
 {
   "language": "English",
   "strings": {
+    "Activé par défaut pour un .exe console déposé sans lanceur graphique ; décochez pour afficher la console. Pour les scripts, activez cette option si nécessaire.": "On by default for a console .exe dropped without a graphical launcher; untick to show the console. For scripts, turn this option on if needed.",
     "Style d'icônes": "Icon style",
     "Monochrome": "Monochrome",
     "iOS": "iOS",
