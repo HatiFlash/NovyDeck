@@ -3,6 +3,9 @@ use crate::iconset::Ico;
 use crate::model::IconStyle;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::{Mutex, OnceLock};
+
+static MISSING: OnceLock<Mutex<std::collections::HashSet<String>>> = OnceLock::new();
 
 static STYLE: AtomicU8 = AtomicU8::new(0);
 
@@ -169,25 +172,55 @@ pub const ALL: &[&str] = &[
 ];
 
 pub fn root() -> PathBuf {
-    let beside = std::env::current_exe()
-        .unwrap_or_default()
-        .with_file_name("res")
-        .join("icons/base");
-    if beside.is_dir() {
-        beside
-    } else {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("res/icons/base")
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(root) = root_for_exe(&exe) {
+            return root;
+        }
     }
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("res/icons/base")
+}
+
+fn root_for_exe(exe: &Path) -> Option<PathBuf> {
+    // Both the flat installer and the CI zip (target/release/novydeck.exe).
+    exe.ancestors()
+        .skip(1)
+        .take(3)
+        .map(|dir| dir.join("res/icons/base"))
+        .find(|candidate| candidate.is_dir())
 }
 
 pub fn path(logical: &str, selected: IconStyle) -> Option<PathBuf> {
-    let name = canonical(logical)?;
     let variant = if selected == IconStyle::Ios {
         "ios"
     } else {
         "mono"
     };
-    Some(root().join(variant).join("png").join(format!("{name}.png")))
+    let root = root().join(variant).join("png");
+    let name = match canonical(logical) {
+        Some(name) => name,
+        None => {
+            log_missing(logical, &root.join(format!("{logical}.png")));
+            return None;
+        }
+    };
+    let file = root.join(format!("{name}.png"));
+    if !file.is_file() {
+        log_missing(logical, &file);
+    }
+    Some(file)
+}
+
+fn log_missing(name: &str, file: &Path) {
+    let seen = MISSING.get_or_init(Default::default);
+    if seen
+        .lock()
+        .is_ok_and(|mut seen| seen.insert(name.to_owned()))
+    {
+        eprintln!(
+            "Icône base non résolue : nom={name}, chemin={}",
+            file.display()
+        );
+    }
 }
 
 /// Only explicit base references are remapped; arbitrary paths remain user-owned.
@@ -235,6 +268,49 @@ mod tests {
             .unwrap()
             .ends_with("ios/png/page-next.png"));
     }
+    #[test]
+    fn zip_layout_finds_res_above_target_release() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("res/icons/base");
+        std::fs::create_dir_all(&root).unwrap();
+        let exe = dir.path().join("target/release/novydeck.exe");
+        assert_eq!(root_for_exe(&exe).as_deref(), Some(root.as_path()));
+    }
+
+    #[test]
+    fn default_bureau_keys_have_renderable_previews_in_both_styles() {
+        let config = crate::model::Config::default();
+        let keys = &config.profiles[0].keys;
+        let font = crate::key_render::font().unwrap();
+        for selected in [IconStyle::Monochrome, IconStyle::Ios] {
+            set_style(selected);
+            for (index, key) in keys
+                .iter()
+                .enumerate()
+                .filter(|(_, key)| !key.steps.is_empty())
+            {
+                // Resolve the exact default chosen by the device/editor renderer.
+                let automatic = crate::key_icons::animated_default(key)
+                    .and_then(|icon| icon.path(icon.rest(key.runtime_animated_on)));
+                let curated = if automatic.is_none() {
+                    crate::key_icons::for_key(key)
+                        .and_then(name)
+                        .and_then(|logical| path(logical, selected))
+                } else {
+                    None
+                };
+                let source = automatic.or(curated).expect("default artwork");
+                image::open(&source).unwrap_or_else(|e| {
+                    panic!("touche {index}, {selected:?}, {} : {e}", source.display())
+                });
+                let (jpeg, _) = crate::key_render::for_device(key, config.image_size, &font)
+                    .unwrap_or_else(|e| panic!("aperçu touche {index}, {selected:?} : {e}"));
+                image::load_from_memory(&jpeg).unwrap();
+            }
+        }
+        set_style(IconStyle::Monochrome);
+    }
+
     #[test]
     fn default_style_is_monochrome() {
         let config: crate::model::Config = serde_json::from_value(

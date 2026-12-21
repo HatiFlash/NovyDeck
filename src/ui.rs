@@ -6227,9 +6227,25 @@ impl App {
                                         DragItem::Action(key) => (iconset::for_steps(&key.steps), crate::icons::kind(key)),
                                         _ => (Ico::Folder, 15),
                                     };
-                                    ui.painter()
-                                        .rect_filled(badge, 8.0, iconset::family_color(ui.ctx(), ico).gamma_multiply(0.18));
-                                    iconset::paint(ui.painter(), badge.center(), 22.0, ico, ico.family(), 1.0, kind);
+                                    // The library shows the artwork that a dropped key receives.
+                                    let logical = match &item {
+                                        DragItem::Action(key) => crate::key_icons::for_key(key)
+                                            .and_then(crate::base_icons::name),
+                                        _ => crate::base_icons::name(Ico::Folder),
+                                    };
+                                    let artwork = match &item {
+                                        DragItem::Action(key) => crate::key_icons::animated_default(key)
+                                            .and_then(|icon| icon.path(icon.rest(key.runtime_animated_on)))
+                                            .and_then(|path| path.to_str().and_then(|path| crate::ui_icons::texture(ui.ctx(), path)))
+                                            .or_else(|| logical.and_then(|name| crate::ui_icons::texture(ui.ctx(), &format!("base:{name}")))),
+                                        _ => logical.and_then(|name| crate::ui_icons::texture(ui.ctx(), &format!("base:{name}"))),
+                                    };
+                                    if let Some(texture) = artwork {
+                                        ui.painter().image(texture.id(), badge, egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)), Color32::WHITE);
+                                    } else {
+                                        ui.painter().rect_filled(badge, 8.0, iconset::family_color(ui.ctx(), ico).gamma_multiply(0.18));
+                                        iconset::paint(ui.painter(), badge.center(), 22.0, ico, ico.family(), 1.0, kind);
+                                    }
                                     ui.painter().text(
                                         r.min + Vec2::new(47.0, 9.0),
                                         egui::Align2::LEFT_TOP,
