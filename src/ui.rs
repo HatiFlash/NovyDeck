@@ -346,26 +346,10 @@ fn decode_plugin_image(value: &str) -> anyhow::Result<Option<Vec<u8>>> {
 }
 type DialogEffect = Box<dyn FnOnce(&mut App) + Send>;
 type StepTarget = (usize, String, usize, Vec<usize>);
-const SUPPORTED_APP_EXTENSIONS: &[&str] = &["exe", "com", "lnk", "url", "appref-ms"];
+const SUPPORTED_APP_EXTENSIONS: &[&str] =
+    &["exe", "com", "lnk", "url", "appref-ms", "bat", "cmd", "ps1"];
 fn resolve_launcher_sibling(path: &std::path::Path) -> Option<PathBuf> {
-    let extension = path.extension()?.to_str()?;
-    if !extension.eq_ignore_ascii_case("exe") {
-        return None;
-    }
-    let stem = path.file_stem()?.to_str()?;
-    if stem.to_ascii_lowercase().ends_with("-launcher") {
-        return None;
-    }
-    let parent = path.parent()?;
-    let exact = parent.join(format!("{stem}-launcher.exe"));
-    if exact.is_file() {
-        return Some(exact);
-    }
-    let lower = parent.join(format!("{}-launcher.exe", stem.to_ascii_lowercase()));
-    if lower != exact && lower.is_file() {
-        return Some(lower);
-    }
-    None
+    crate::engine::gui_launcher_sibling(path)
 }
 fn is_console_program_cached(program: &str) -> bool {
     use std::collections::HashMap;
@@ -400,7 +384,8 @@ fn launch_key_from_file(path: &std::path::Path) -> Option<Key> {
         return None;
     }
     let effective = resolve_launcher_sibling(path).unwrap_or_else(|| path.to_path_buf());
-    let hide_console = crate::engine::is_console_exe(&effective);
+    // Ne jamais masquer automatiquement : conserver le comportement d'un double-clic.
+    let hide_console = false;
     Some(Key {
         label: path.file_stem()?.to_string_lossy().into_owned(),
         steps: vec![Step::Launch {
@@ -827,8 +812,7 @@ fn choose_step_file(tx: Sender<Option<DialogEffect>>, target: StepTarget, execut
                 let fallback_icon = original_path.clone();
                 let expected_program = chosen_path.to_string_lossy().into_owned();
                 let expected_program_for_icon = expected_program.clone();
-                let hide_console_default =
-                    !executable && crate::engine::is_console_exe(&chosen_path);
+                let hide_console_default = false;
                 let icon_target = target.clone();
                 let assets = app.path.parent().unwrap().join("assets/mes-icones");
                 if !executable {

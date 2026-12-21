@@ -1651,57 +1651,39 @@ fn run_steps(
                     .map(|arg| interpolate_runtime(arg, variables, cancel))
                     .collect::<Result<Vec<_>>>()?;
                 let target = resolve_program(program);
-                let extension = target.extension().and_then(|e| e.to_str()).unwrap_or("");
-                if extension.eq_ignore_ascii_case("lnk")
-                    || extension.eq_ignore_ascii_case("url")
-                    || extension.eq_ignore_ascii_case("appref-ms")
-                {
-                    anyhow::ensure!(
-                        target.is_file(),
-                        "Application non lancée : raccourci introuvable ({program})"
-                    );
-                    use std::os::windows::ffi::OsStrExt;
-                    use windows_sys::Win32::UI::Shell::ShellExecuteW;
-                    let wide: Vec<u16> = target.as_os_str().encode_wide().chain(Some(0)).collect();
-                    let parameters = args.join(" ");
-                    let parameters: Vec<u16> = parameters.encode_utf16().chain(Some(0)).collect();
-                    let result = unsafe {
-                        ShellExecuteW(
-                            std::ptr::null_mut(),
-                            std::ptr::null(),
-                            wide.as_ptr(),
-                            if args.is_empty() {
-                                std::ptr::null()
-                            } else {
-                                parameters.as_ptr()
-                            },
-                            std::ptr::null(),
-                            windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL,
-                        )
-                    };
-                    anyhow::ensure!(
-                        result as isize > 32,
-                        "Application non lancée : raccourci inaccessible ({program}, code {})",
-                        result as isize
-                    );
+                let sibling = gui_launcher_sibling(&target);
+                let plan = launch_plan(
+                    program,
+                    pe_subsystem_of_file(&target),
+                    sibling.is_some(),
+                    *hide_console,
+                );
+                let effective = if plan.use_sibling {
+                    sibling.as_deref().unwrap_or(&target)
                 } else {
-                    if program.contains(['\\', '/', ':']) {
-                        anyhow::ensure!(
-                            target.is_file(),
-                            "Application non lancée : fichier introuvable ({program})"
-                        );
-                    }
-                    let mut command = std::process::Command::new(&target);
-                    command.args(&args);
-                    if *hide_console && is_console_exe(&target) {
-                        use std::os::windows::process::CommandExt;
-                        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-                    }
-                    let mut child = command.spawn()?;
-                    std::thread::spawn(move || {
-                        let _ = child.wait();
-                    });
+                    &target
+                };
+                if !plan.apps_folder && program.contains(['\\', '/', ':']) {
+                    anyhow::ensure!(
+                        effective.is_file(),
+                        "Application non lancée : fichier introuvable ({program})"
+                    );
                 }
+                let result = match plan.method {
+                    LaunchMethod::Shell => shell_launch(effective, &args, plan.apps_folder),
+                    LaunchMethod::Command => command_launch(effective, &args, plan.hide_console),
+                    LaunchMethod::PowerShell => {
+                        powershell_launch(effective, &args, plan.hide_console)
+                    }
+                };
+                result.map_err(|error| {
+                    let code = error.raw_os_error().unwrap_or_default();
+                    anyhow::anyhow!(
+                        "Application non lancée : {} (méthode {:?}, code Windows {code}{}): {error}",
+                        effective.display(), plan.method,
+                        if code == 1223 { ", UAC annulé" } else { "" }
+                    )
+                })?;
             }
             Step::Url { url } => {
                 let url = interpolate_runtime(url, variables, cancel)?;
@@ -2095,6 +2077,260 @@ pub(crate) fn pe_subsystem_of_file(path: &std::path::Path) -> Option<PeSubsystem
         }
     }
     None
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LaunchMethod {
+    Shell,
+    Command,
+    PowerShell,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct LaunchPlan {
+    method: LaunchMethod,
+    apps_folder: bool,
+    use_sibling: bool,
+    hide_console: bool,
+}
+
+fn launch_plan(
+    program: &str,
+    subsystem: Option<PeSubsystem>,
+    sibling: bool,
+    hide: bool,
+) -> LaunchPlan {
+    let lower = program.to_ascii_lowercase();
+    let ext = std::path::Path::new(program)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("");
+    let apps_folder = lower.starts_with("shell:appsfolder\\");
+    let use_sibling =
+        ext.eq_ignore_ascii_case("exe") && subsystem == Some(PeSubsystem::Console) && sibling;
+    let script = ["bat", "cmd", "ps1"]
+        .iter()
+        .any(|e| ext.eq_ignore_ascii_case(e));
+    let method = if ext.eq_ignore_ascii_case("ps1") && hide {
+        LaunchMethod::PowerShell
+    } else if (script && hide)
+        || (ext.eq_ignore_ascii_case("exe")
+            && subsystem == Some(PeSubsystem::Console)
+            && hide
+            && !use_sibling)
+    {
+        LaunchMethod::Command
+    } else {
+        LaunchMethod::Shell
+    };
+    LaunchPlan {
+        method,
+        apps_folder,
+        use_sibling,
+        hide_console: hide,
+    }
+}
+
+pub(crate) fn gui_launcher_sibling(path: &std::path::Path) -> Option<std::path::PathBuf> {
+    if pe_subsystem_of_file(path) != Some(PeSubsystem::Console) {
+        return None;
+    }
+    let stem = path.file_stem()?.to_str()?;
+    let parent = path.parent()?;
+    let candidates = [format!("{stem}-launcher.exe"), format!("{stem}w.exe")];
+    candidates
+        .into_iter()
+        .map(|name| parent.join(name))
+        .find(|candidate| {
+            candidate != path && pe_subsystem_of_file(candidate) == Some(PeSubsystem::Gui)
+        })
+}
+
+fn working_directory(target: &std::path::Path) -> Option<&std::path::Path> {
+    target
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+}
+
+fn shell_launch(
+    target: &std::path::Path,
+    args: &[String],
+    apps_folder: bool,
+) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SHELLEXECUTEINFOW};
+    let wide: Vec<u16> = target.as_os_str().encode_wide().chain(Some(0)).collect();
+    let parameters = args
+        .iter()
+        .map(|arg| quote_windows_arg(arg))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let parameters: Vec<u16> = parameters.encode_utf16().chain(Some(0)).collect();
+    let is_shortcut = target
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("lnk"));
+    let directory: Option<Vec<u16>> = if apps_folder || is_shortcut {
+        None
+    } else {
+        working_directory(target).map(|p| p.as_os_str().encode_wide().chain(Some(0)).collect())
+    };
+    let mut info: SHELLEXECUTEINFOW = unsafe { std::mem::zeroed() };
+    info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
+    info.lpFile = wide.as_ptr();
+    info.lpParameters = if args.is_empty() {
+        std::ptr::null()
+    } else {
+        parameters.as_ptr()
+    };
+    info.lpDirectory = directory.as_ref().map_or(std::ptr::null(), |d| d.as_ptr());
+    info.nShow = windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    if unsafe { ShellExecuteExW(&mut info) } == 0 {
+        Err(std::io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+fn quote_windows_arg(arg: &str) -> String {
+    // CommandLineToArgvW convention: protect spaces, quotes and trailing backslashes.
+    if !arg.is_empty() && !arg.chars().any(|c| c.is_whitespace() || c == '"') {
+        return arg.to_owned();
+    }
+    let mut result = String::from("\"");
+    let mut slashes = 0;
+    for c in arg.chars() {
+        if c == '\\' {
+            slashes += 1;
+            continue;
+        }
+        if c == '"' {
+            result.push_str(&"\\".repeat(slashes * 2 + 1));
+        } else {
+            result.push_str(&"\\".repeat(slashes));
+        }
+        slashes = 0;
+        result.push(c);
+    }
+    result.push_str(&"\\".repeat(slashes * 2));
+    result.push('"');
+    result
+}
+
+fn command_launch(target: &std::path::Path, args: &[String], hide: bool) -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    let mut command = std::process::Command::new(target);
+    command.args(args);
+    if let Some(dir) = working_directory(target) {
+        command.current_dir(dir);
+    }
+    if hide {
+        command.creation_flags(0x0800_0000);
+    }
+    let mut child = command.spawn()?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+fn powershell_launch(target: &std::path::Path, args: &[String], hide: bool) -> std::io::Result<()> {
+    use std::os::windows::process::CommandExt;
+    let mut command = std::process::Command::new("powershell.exe");
+    command
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(target)
+        .args(args);
+    if let Some(dir) = working_directory(target) {
+        command.current_dir(dir);
+    }
+    if hide {
+        command.creation_flags(0x0800_0000);
+    }
+    let mut child = command.spawn()?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+#[cfg(test)]
+mod launch_routing_tests {
+    use super::*;
+
+    fn pe(subsystem: u16) -> Vec<u8> {
+        let mut bytes = vec![0; 256];
+        bytes[..2].copy_from_slice(b"MZ");
+        bytes[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+        bytes[0x80..0x84].copy_from_slice(b"PE\0\0");
+        bytes[0x94..0x96].copy_from_slice(&70u16.to_le_bytes());
+        bytes[0x98..0x9a].copy_from_slice(&0x20bu16.to_le_bytes());
+        bytes[0xdc..0xde].copy_from_slice(&subsystem.to_le_bytes());
+        bytes
+    }
+
+    #[test]
+    fn pe_header_and_launch_selection() {
+        assert_eq!(parse_pe_subsystem(&pe(2)), Some(PeSubsystem::Gui));
+        assert_eq!(parse_pe_subsystem(&pe(3)), Some(PeSubsystem::Console));
+        assert_eq!(parse_pe_subsystem(&pe(99)), Some(PeSubsystem::Other(99)));
+        assert_eq!(parse_pe_subsystem(&[]), None);
+        for extension in ["lnk", "url", "appref-ms"] {
+            assert_eq!(
+                launch_plan(&format!("C:\\Apps\\app.{extension}"), None, false, false).method,
+                LaunchMethod::Shell
+            );
+        }
+        assert_eq!(
+            launch_plan("shell:AppsFolder\\Vendor!App", None, false, false).apps_folder,
+            true
+        );
+        assert_eq!(
+            launch_plan("C:\\App\\game.exe", Some(PeSubsystem::Gui), true, false).method,
+            LaunchMethod::Shell
+        );
+        let console = launch_plan(
+            "C:\\App\\tool.exe",
+            Some(PeSubsystem::Console),
+            false,
+            false,
+        );
+        assert_eq!(console.method, LaunchMethod::Shell);
+        assert!(!console.hide_console);
+        assert_eq!(
+            launch_plan("tool.exe", Some(PeSubsystem::Console), true, true).use_sibling,
+            true
+        );
+        assert_eq!(
+            launch_plan("tool.exe", Some(PeSubsystem::Console), false, true).method,
+            LaunchMethod::Command
+        );
+        assert_eq!(
+            launch_plan("run.cmd", None, false, true).method,
+            LaunchMethod::Command
+        );
+        assert_eq!(
+            launch_plan("run.ps1", None, false, false).method,
+            LaunchMethod::Shell
+        );
+        assert_eq!(
+            launch_plan("run.ps1", None, false, true).method,
+            LaunchMethod::PowerShell
+        );
+    }
+
+    #[test]
+    fn working_dir_and_arguments_preserved() {
+        assert_eq!(
+            working_directory(std::path::Path::new("C:\\Apps\\game.exe")),
+            Some(std::path::Path::new("C:\\Apps"))
+        );
+        assert_eq!(quote_windows_arg("hello world"), "\"hello world\"");
+        assert_eq!(
+            quote_windows_arg("C:\\path with spaces\\"),
+            "\"C:\\path with spaces\\\\\""
+        );
+        assert_eq!(quote_windows_arg("simple"), "simple");
+    }
 }
 
 pub(crate) fn is_console_exe(path: &std::path::Path) -> bool {
