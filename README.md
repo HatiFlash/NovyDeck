@@ -7,35 +7,51 @@ English · [Français](README.fr.md)
   <p><a href="https://hatiflash.github.io/NovyDeck/">Website</a> · <a href="https://github.com/HatiFlash/NovyDeck/releases/latest">Latest published release</a></p>
 </div>
 
-> Development branch: 0.23.4. The screenshots and film below document earlier builds; they are **not** evidence that the final 0.23.4 interface or hardware has been filmed. Download the latest **published** version from Releases, not a development badge.
+![NovyDeck 0.23.4 dark-theme main window with the 15-key demo profile in Monochrome icon style, action library and key inspector, in English](docs/images/v0234-main-mono-en.png)
 
-![NovyDeck 0.19.5 dark-theme main window with a 15-key demo profile and action library, in English](docs/images/v0195-main-en.png)
+<sub>Real off-screen Windows UI capture of NovyDeck 0.23.4 (2160 × 1350, Monochrome icon style, demo profile; no physical deck connected).</sub>
 
-<sub>Real off-screen Windows UI capture of 0.19.5, 2560 × 1600; no physical deck connected. A new 0.23.4 capture is pending.</sub>
-
-[Watch the existing presentation film (MP4)](docs/media/novydeck-demo.mp4) · [Film poster](docs/media/novydeck-demo-poster.png). This earlier film includes a 3D illustration of the D6 as well as real interface captures; it is not the new 0.23.4 trailer.
+[Watch the existing presentation film (MP4)](docs/media/novydeck-demo.mp4) · [Film poster](docs/media/novydeck-demo-poster.png). This earlier film includes a 3D illustration of the D6 as well as real interface captures; it is not a new 0.23.4 trailer.
 
 ## What you can do
 
-- **Customize keys:** place actions, images, GIFs or short videos on LCD keys; inspect actions and appearance separately. Profiles contain pages and folders, and can switch with the foreground application.
+- **Customize keys and drop apps:** place actions, images, animated GIFs or short videos on LCD keys; drag and drop a `.exe` or `.lnk` shortcut directly onto a key to create a launch action and extract its Windows icon automatically. Profiles contain pages and folders, and can switch with the foreground application.
 - **Build macros visually:** in the Block Workshop, combine shortcuts, apps, audio, windows, conditions, delays and plugin actions. Preview and simulate before running real actions.
 - **Control sound and streaming:** switch audio outputs, change app or device volume, and use media, OBS and Discord actions. Available outputs and connected services determine what actually works.
 - **Extend with plugins:** import compatible unencrypted Stream Deck/OpenAction packages or browse the opt-in community catalogue. Plugin behavior depends on the installed version and its own configuration.
 - **Use a local assistant or MCP:** review proposals before they touch a key. Optional local AI is off by default; MCP changes require approval. [MCP guide (French)](docs/MCP.md).
 
-[![Older 0.19.5 French UI clip: moving blocks in the Workshop](docs/media/clips/v0195-workshop-fr.gif)](docs/media/clips/v0195-workshop-fr.mp4)
+| Drop an app (.exe / .lnk) onto a key | Inspect blocks in the Workshop |
+|---|---|
+| [![NovyDeck 0.23.4 real UI clip: dragging notepad.exe and a Paint.lnk shortcut onto empty keys with automatic Windows icon extraction](docs/media/clips/v0234-drop-app-en.gif)](docs/media/clips/v0234-drop-app-en.mp4) | [![NovyDeck 0.23.4 real UI clip: stepping through macro blocks and properties in the Block Workshop](docs/media/clips/v0234-workshop-en.gif)](docs/media/clips/v0234-workshop-en.mp4) |
 
-<sub>Older 0.19.5 Workshop interaction (French UI), not a 0.23.4 recording.</sub>
+<sub>Real off-screen Windows UI harness clips of 0.23.4 (click any GIF to open the full H.264 MP4).</sub>
+
+| Key inspector with an animated GIF key | Block Workshop |
+|---|---|
+| ![NovyDeck 0.23.4 key inspector showing the animated equalizer GIF key selected on the 15-key demo profile](docs/images/v0234-inspector-gif-en.png) | ![NovyDeck 0.23.4 Block Workshop editing a 5-step macro with block properties](docs/images/v0234-workshop-en.png) |
 
 ## Icon styles and key animations
 
-Development 0.23.4 adds **Monochrome** (default) and **iOS-style** base artwork and matching animated icon packs. Choose the icon style in settings; your own key images should remain yours. The base artwork draws on [Phosphor Icons](https://phosphoricons.com/) (MIT) and [Simple Icons](https://simpleicons.org/) (CC0), alongside project-specific SVGs. Interface icons also use [IconPark](https://github.com/bytedance/IconPark) (Apache 2.0); see [third-party notices](THIRD-PARTY-NOTICES.txt).
+NovyDeck 0.23.4 adds **Monochrome** (default) and **iOS-style** base artwork alongside matching animated icon packs. Choose the icon style in Settings; your own key images stay yours. The base artwork draws on [Phosphor Icons](https://phosphoricons.com/) (MIT) and [Simple Icons](https://simpleicons.org/) (CC0), alongside project-specific SVGs. Interface icons also use [IconPark](https://github.com/bytedance/IconPark) (Apache 2.0); see [third-party notices](THIRD-PARTY-NOTICES.txt).
+
+| Monochrome style (default) | iOS style |
+|---|---|
+| ![NovyDeck 0.23.4 main window with Monochrome base icon style](docs/images/v0234-main-mono-en.png) | ![NovyDeck 0.23.4 main window with iOS-style base icons](docs/images/v0234-main-ios-en.png) |
+
+[![NovyDeck 0.23.4 real UI clip: switching between Monochrome and iOS icon styles in Settings](docs/media/clips/v0234-icon-style-en.gif)](docs/media/clips/v0234-icon-style-en.mp4)
+
+<sub>Real off-screen Windows UI harness clip of 0.23.4: opening Settings and toggling Monochrome ↔ iOS (click for MP4).</sub>
+
+| Settings → Icon style | Icon picker (local packs & animated icons) |
+|---|---|
+| ![NovyDeck 0.23.4 Settings dialog showing the Icon style selector](docs/images/v0234-settings-icons-en.png) | ![NovyDeck 0.23.4 Icon picker showing base pack and extended local icon library](docs/images/v0234-icon-picker-en.png) |
 
 | Monochrome animation preview | iOS-style animation preview |
 |---|---|
 | ![Standalone prototype preview of Monochrome audio-output icon morph, not a recording of NovyDeck](docs/media/clips/v0234-audio-animation-preview-mono.gif) | ![Standalone prototype preview of iOS-style audio-output icon morph, not a recording of NovyDeck](docs/media/clips/v0234-audio-animation-preview-ios.gif) |
 
-These **animation previews** are prototype assets, not footage of an audio switch in the app or proof of a physical deck transition. Both are 1.2-second GIFs. A real 0.23.4 interaction clip is pending.
+<sub>These **animation previews** are standalone prototype assets (1.2 s GIFs) showing the audio-output morph sequence (monitor → headphones → speakers), not a recording of an audio switch inside NovyDeck or on a physical deck.</sub>
 
 ## Hardware and requirements
 
@@ -54,13 +70,13 @@ Close FIFINE Control Deck before connecting a D6: it can hold exclusive USB acce
 
 1. Get the installer `NovyDeck-<version>-Setup.exe` or portable `NovyDeck-<version>-Windows.zip` from the [latest published release](https://github.com/HatiFlash/NovyDeck/releases/latest). Check the actual version and available assets there; a development branch is not an installer release.
 2. Install per-user without administrator rights, or extract the ZIP. Keep your configuration, assets and plugins when updating a portable copy.
-3. Open NovyDeck. To explore without changing existing profiles, use **Profiles → ••• → Demo profile (15 keys)**. Drag an action from the library onto a key, or open the Workshop.
+3. Open NovyDeck. To explore without changing existing profiles, use **Profiles → ••• → Demo profile (15 keys)**. Drag an action from the library onto a key, drop a `.exe`/`.lnk` onto a key, or open the Workshop.
 
 The app can run offline. The plugin store connects to GitHub only after your consent; it verifies the listed download fingerprint, which is **not** a guarantee that third-party code is safe.
 
 ## Plugins
 
-The separate [NovyDeck plugin project](https://github.com/HatiFlash/novydeck-plugins) includes **Home Assistant**, **System Monitor**, Clock, Counter, Now Playing and OLED Saver, subject to the catalogue and installed versions. A **Weather** plugin was not found among the repository's first-party packages when this text was checked; do not assume it is available without verifying the current catalogue. Home Assistant controls require service configuration; screenshots of fixtures do not prove access to a live account. Plugin actions can be placed on keys or in Workshop blocks. See [plugin compatibility](docs/PLUGINS-COMPATIBILITE.md) before importing third-party plugins.
+The separate [NovyDeck plugin project](https://github.com/HatiFlash/novydeck-plugins) includes **Home Assistant**, **System Monitor**, Clock, Counter, Now Playing and OLED Saver, subject to the catalogue and installed versions. A **Weather** plugin is not part of the first-party repository at this time. Home Assistant controls require service configuration; screenshots of fixtures do not prove access to a live account. Plugin actions can be placed on keys or in Workshop blocks. See [plugin compatibility](docs/PLUGINS-COMPATIBILITE.md) before importing third-party plugins.
 
 ## FAQ
 
