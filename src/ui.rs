@@ -8546,21 +8546,6 @@ impl App {
                                 ui.end_row();
                             });
                             ui.horizontal(|ui| {
-                                ui.label(tr("Style d'icônes"));
-                                let previous_style = self.config.icon_style;
-                                egui::ComboBox::from_id_salt("base_icon_style")
-                                    .selected_text(if self.config.icon_style == crate::model::IconStyle::Ios { tr("iOS") } else { tr("Monochrome") })
-                                    .show_ui(ui, |ui| {
-                                        ui.selectable_value(&mut self.config.icon_style, crate::model::IconStyle::Monochrome, tr("Monochrome"));
-                                        ui.selectable_value(&mut self.config.icon_style, crate::model::IconStyle::Ios, tr("iOS"));
-                                    });
-                                crate::base_icons::set_style(self.config.icon_style);
-                                if previous_style != self.config.icon_style {
-                                    self.reload_icons();
-                                    self.edited();
-                                }
-                            });
-                            ui.horizontal(|ui| {
                                 ui.label(RichText::new(tr("Animations")).strong());
                                 if theme::checkbox(ui, &mut self.preferences.interface_animations, tr("Animations de l'interface")).changed() {
                                     self.save_preferences();
@@ -8644,6 +8629,22 @@ impl App {
                                 if ui.button(tr("Configurer…")).clicked() {
                                     self.assistant_tab = 0;
                                     self.assistant_settings = true;
+                                }
+                            });
+                            ui.separator();
+                            ui.horizontal(|ui| {
+                                ui.label(tr("Style d'icônes"));
+                                let previous_style = self.config.icon_style;
+                                egui::ComboBox::from_id_salt("base_icon_style")
+                                    .selected_text(if self.config.icon_style == crate::model::IconStyle::Ios { tr("iOS") } else { tr("Monochrome") })
+                                    .show_ui(ui, |ui| {
+                                        ui.selectable_value(&mut self.config.icon_style, crate::model::IconStyle::Monochrome, tr("Monochrome"));
+                                        ui.selectable_value(&mut self.config.icon_style, crate::model::IconStyle::Ios, tr("iOS"));
+                                    });
+                                crate::base_icons::set_style(self.config.icon_style);
+                                if previous_style != self.config.icon_style {
+                                    self.reload_icons();
+                                    self.edited();
                                 }
                             });
                         }

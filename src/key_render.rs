@@ -978,8 +978,25 @@ fn jpeg_with_overlay_frame(
                 .with_context(|| format!("Image invalide pour {}", k.label))?,
         };
         let icon = fill_square(&source, size).into_rgba8();
-        // At 100%, keep the original pixel path byte-for-byte identical.
-        let scaled = if k.icon_scale == 100 {
+        // Automatic catalog icons are artwork, not a replacement for the user's LCD color.
+        // Keep their opaque tile inside the face so the configured background reaches its edges.
+        let scaled = if curated.is_some() && k.image.is_empty() && k.background {
+            let (center, side) = crate::key_icons::layout(size, k.icon_scale, !k.label.is_empty());
+            let resized = image::imageops::resize(
+                &icon,
+                side.max(1),
+                side.max(1),
+                image::imageops::FilterType::Lanczos3,
+            );
+            let mut canvas = image::RgbaImage::new(size, size);
+            image::imageops::overlay(
+                &mut canvas,
+                &resized,
+                (center.0 - side as f32 / 2.0).round() as i64,
+                (center.1 - side as f32 / 2.0).round() as i64,
+            );
+            canvas
+        } else if k.icon_scale == 100 {
             icon
         } else {
             let side =
