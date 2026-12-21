@@ -75,6 +75,19 @@ pub fn for_key(key: &Key) -> Option<Ico> {
     Some(crate::iconset::for_steps(&key.steps))
 }
 
+/// The same curated image must appear in the action library and on the LCD.
+pub fn logical_for_key(key: &Key) -> Option<&'static str> {
+    let ico = for_key(key)?;
+    match key.steps.as_slice() {
+        [crate::model::Step::Media { command }] if command == "next" => Some("track-next"),
+        [crate::model::Step::Media { command }] if command == "previous" => Some("track-prev"),
+        [crate::model::Step::Hotkey { .. }] => Some("hotkey"),
+        [crate::model::Step::Url { .. }] => Some("web-link"),
+        [crate::model::Step::ObsVirtualCam { .. }] if key.runtime_animated_on => Some("webcam-off"),
+        _ => crate::base_icons::name(ico),
+    }
+}
+
 #[path = "key_icons_ha.rs"]
 mod ha;
 

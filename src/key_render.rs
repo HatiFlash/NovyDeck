@@ -925,17 +925,8 @@ fn jpeg_with_overlay_frame(
         && brightness_bulb.is_none()
         && default_image.is_none()
     {
-        crate::key_icons::for_key(k).and_then(|ico| {
-            let logical = match k.steps.as_slice() {
-                [crate::model::Step::Media { command }] if command == "next" => "track-next",
-                [crate::model::Step::Media { command }] if command == "previous" => "track-prev",
-                [crate::model::Step::Hotkey { .. }] => "hotkey",
-                [crate::model::Step::Url { .. }] => "web-link",
-                [crate::model::Step::ObsVirtualCam { .. }] if k.runtime_animated_on => "webcam-off",
-                _ => crate::base_icons::name(ico)?,
-            };
-            crate::base_icons::path(logical, crate::base_icons::style())
-        })
+        crate::key_icons::logical_for_key(k)
+            .and_then(|logical| crate::base_icons::path(logical, crate::base_icons::style()))
     } else {
         crate::base_icons::image_path(&k.image, crate::base_icons::style())
     };
