@@ -209,9 +209,9 @@ pub fn switch2_transition<'a>(
     (from != to).then_some((from, to))
 }
 
-/// Resolve a transition GIF for an automatic output switch: prefer `output-switch`,
-/// and fall back to `switch-audio` for pairs like `hdmi` <-> `headphones` that have
-/// dedicated transitions there.
+/// Resolve a label-free `output-switch` transition for an automatic output switch.
+/// Two-state `switch-audio` artwork already includes its own state name and must
+/// never be used on a key whose title is rendered by the engine.
 pub fn output_switch_transition_face(
     root: &std::path::Path,
     from: &str,
@@ -221,17 +221,7 @@ pub fn output_switch_transition_face(
     if reduced || from == to {
         return None;
     }
-    if let Some((_, Some(gif))) =
-        crate::assets::animated::audio_face(root, "output-switch", Some(from), to, false)
-    {
-        return Some(gif);
-    }
-    let from_face = switch2_face_name(from)?;
-    let to_face = switch2_face_name(to)?;
-    if from_face == to_face {
-        return None;
-    }
-    crate::assets::animated::audio_face(root, "switch-audio", Some(from_face), to_face, false)?.1
+    crate::assets::animated::audio_face(root, "output-switch", Some(from), to, false)?.1
 }
 
 #[cfg(test)]
@@ -420,8 +410,8 @@ mod switch_ecran_tests {
     fn output_switch_transition_selects_expected_gif_for_every_pair() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("res/animated-icons");
         for (from, to, expected) in [
-            ("hdmi", "headphones", "ecran-vers-casque.gif"),
-            ("headphones", "hdmi", "casque-vers-ecran.gif"),
+            ("hdmi", "headphones", "hdmi-to-headphones.gif"),
+            ("headphones", "hdmi", "headphones-to-hdmi.gif"),
             ("headphones", "speakers", "to-speakers.gif"),
             ("speakers", "headphones", "to-headphones.gif"),
             ("speakers", "hdmi", "to-hdmi.gif"),
@@ -449,6 +439,83 @@ mod switch_ecran_tests {
             assert!(rest2.ends_with("rest-ecran.png"));
             assert!(gif2.unwrap().ends_with(format!("{other}-vers-ecran.gif")));
         }
+    }
+    #[test]
+    fn automatic_output_switch_ends_with_the_configured_title_in_both_directions() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("res/animated-icons");
+        let mut key = crate::audio::tests::key();
+        if let crate::model::Step::AudioSwitch {
+            first,
+            second,
+            first_label,
+            second_label,
+            ..
+        } = &mut key.steps[0]
+        {
+            *first = "a".into();
+            *second = "c".into();
+            *first_label = "Casque du bureau".into();
+            *second_label = "Écran du bureau".into();
+        }
+        key.audio_icon = Some(crate::model::AudioIcon {
+            variant: "switch".into(),
+            first_type: "headphones".into(),
+            second_type: "hdmi".into(),
+            ..Default::default()
+        });
+        for (from, to, expected_title) in [
+            ("hdmi", "headphones", "Casque du bureau"),
+            ("headphones", "hdmi", "Écran du bureau"),
+        ] {
+            let gif = output_switch_transition_face(&root, from, to, false).unwrap();
+            assert!(gif.starts_with(root.join("audio/output-switch")));
+            let output = if to == "hdmi" { "c" } else { "a" };
+            let final_face = present_key(&key, &snapshot(output));
+            assert!(final_face.image.ends_with(format!("rest-{to}.png")));
+            assert_eq!(final_face.label, expected_title);
+            assert!(final_face.display_kind.is_none());
+        }
+        if let crate::model::Step::AudioSwitch { second_label, .. } = &mut key.steps[0] {
+            second_label.clear();
+        }
+        assert_eq!(present_key(&key, &snapshot("c")).label, key.label);
+    }
+
+    #[test]
+    fn two_state_monitor_headphones_keeps_embedded_title_and_transition() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("res/animated-icons");
+        let mut key = crate::audio::tests::key();
+        if let crate::model::Step::AudioSwitch { first, second, .. } = &mut key.steps[0] {
+            *first = "a".into();
+            *second = "c".into();
+        }
+        let config = crate::model::AudioIcon {
+            variant: "switch".into(),
+            first_type: "headphones".into(),
+            second_type: "hdmi".into(),
+            two_state: true,
+        };
+        key.audio_icon = Some(config.clone());
+        let from = snapshot("a");
+        let to = snapshot("c");
+        assert_eq!(
+            switch2_transition(&from, &to, "a", "c", &config),
+            Some(("casque", "ecran"))
+        );
+        assert!(crate::assets::animated::audio_face(
+            &root,
+            "switch-audio",
+            Some("casque"),
+            "ecran",
+            false
+        )
+        .unwrap()
+        .1
+        .unwrap()
+        .ends_with("casque-vers-ecran.gif"));
+        let final_face = present_key(&key, &to);
+        assert!(final_face.image.ends_with("switch-audio/rest-ecran.png"));
+        assert!(final_face.label.is_empty());
     }
 }
 
