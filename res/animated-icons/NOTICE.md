@@ -1,5 +1,3 @@
 # NovyDeck — icônes animées
 
-Œuvres originales créées pour NovyDeck par scripts Python ; même licence que le dépôt : MIT (voir LICENSE à la racine du dépôt). Les visuels de navigation page précédente/suivante et retour dossier sont générés par `tools/generate-nav-icons.py` (Pillow) et distribués sous cette même licence.
-
-Les ressources `audio/switch-audio/*ecouteurs*` (écouteurs intra-auriculaires, transitions casque/enceintes ↔ écouteurs) sont générées par `tools/gen_audio_switch_ecouteurs.py` (Pillow), même style que la bascule casque ↔ enceintes (maquette `anim-design/switch2/render.py`), sous la même licence MIT. Contrôle : `python3 tools/gen_audio_switch_ecouteurs.py --check`.
+Pictogrammes alignés sur Phosphor Bold (Phosphor Icons, licence MIT) ; animations et adaptations NovyDeck distribuées sous licence MIT. Voir LICENSE et THIRD-PARTY-NOTICES.txt à la racine du dépôt. Le style iOS est distribué séparément dans res/animated-icons-ios/.

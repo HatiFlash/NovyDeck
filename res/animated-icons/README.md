@@ -1,5 +1,5 @@
-# Icônes produit NovyDeck
+# Icônes animées NovyDeck — monochrome
 
-Régénérer : `python3 /root/.hermes/novy-bench/anim-design/export_product.py` ; contrôler : `python3 /root/.hermes/novy-bench/anim-design/export_product.py --check`. Sources : `anim-design/library/*/gen.py` et `anim-design/lights.py` (Pillow). Les icônes de navigation `system/page-previous`, `system/page-next` et `system/folder-back` se régénèrent localement avec `python3 tools/generate-nav-icons.py` (Pillow). Leur chevron glisse à l'appui puis revient au repos ; le fond noir reste celui des touches normales, sans tuile de couleur pleine.
+Le style Monochrome est celui par défaut ; le réglage « Style d'icônes » choisit aussi les animations iOS (res/animated-icons-ios/). Les deux catalogues ont la même arborescence et les mêmes entrées. Pictogrammes alignés sur Phosphor Bold (licence MIT, voir NOTICE.md et res/icons/base/NOTICE.md). Animations de sortie audio : morph en traits entre les états.
 
-Chaque GIF contient une seule transition, sans extension de boucle (lecture unique pour les lecteurs respectant GIF), disposal=1. Le moteur `src/key_render.rs::animated` décode les frames avec `image::GifDecoder`, ignore l'indication de boucle GIF, s'arrête après 10 s et échantillonne à ~50 ms ; il appartient à l'appelant de ne pas répéter les frames. Pour réduire les animations, afficher directement l'état cible `rest-*.png`.
+Chaque GIF contient une transition unique ; le moteur `src/key_render.rs` décode les frames et affiche le PNG de repos quand les animations sont réduites.

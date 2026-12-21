@@ -42,6 +42,7 @@ jobs:
           Copy-Item docs/media -Destination dist/$name/docs/media -Recurse
           New-Item -ItemType Directory -Force dist/$name/res | Out-Null
           Copy-Item res/animated-icons -Destination dist/$name/res/animated-icons -Recurse
+          Copy-Item res/animated-icons-ios -Destination dist/$name/res/animated-icons-ios -Recurse
           Copy-Item res/icon-packs -Destination dist/$name/res/icon-packs -Recurse
           Copy-Item res/icons -Destination dist/$name/res/icons -Recurse
           Compress-Archive -Path dist/$name/* -DestinationPath dist/$name-Windows.zip

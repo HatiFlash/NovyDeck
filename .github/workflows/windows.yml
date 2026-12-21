@@ -41,6 +41,7 @@ jobs:
             THIRD-PARTY-NOTICES.txt
             README.md
             res/animated-icons/
+            res/animated-icons-ios/
             res/icon-packs/
             res/icons/
             docs/MCP.md
