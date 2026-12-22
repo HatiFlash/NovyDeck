@@ -1,4 +1,4 @@
-import type { Locale } from "./shots";
+import type { Locale } from "./content";
 
 export const GITHUB_REPO_URL = "https://github.com/HatiFlash/NovyDeck";
 export const GITHUB_REPO_API_URL = "https://api.github.com/repos/HatiFlash/NovyDeck";

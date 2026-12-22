@@ -1,7 +1,6 @@
-import LaunchExperience from "../components/LaunchExperience";
+import Site from "../components/Site";
 import { fetchGitHubStarsAtBuild } from "../components/githubStars";
 
 export default async function Home() {
-  const initialStars = await fetchGitHubStarsAtBuild();
-  return <LaunchExperience initialStars={initialStars} />;
+  return <Site stars={await fetchGitHubStarsAtBuild()} />;
 }
