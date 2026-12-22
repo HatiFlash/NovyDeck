@@ -397,6 +397,41 @@ fn launch_key_from_file(path: &std::path::Path) -> Option<Key> {
         ..Key::default()
     })
 }
+/// Convert Win32 screen pixels to egui points relative to the viewport client area.
+fn screen_pixels_to_egui_points(
+    screen: (i32, i32),
+    client_origin: (i32, i32),
+    pixels_per_point: f32,
+) -> Option<egui::Pos2> {
+    (pixels_per_point.is_finite() && pixels_per_point > 0.0).then(|| {
+        egui::pos2(
+            (screen.0 as f64 - client_origin.0 as f64) as f32 / pixels_per_point,
+            (screen.1 as f64 - client_origin.1 as f64) as f32 / pixels_per_point,
+        )
+    })
+}
+
+#[cfg(windows)]
+fn windows_file_drop_pointer(hwnd: isize, pixels_per_point: f32) -> Option<egui::Pos2> {
+    use windows_sys::Win32::{
+        Foundation::POINT, Graphics::Gdi::ClientToScreen, UI::WindowsAndMessaging::GetCursorPos,
+    };
+    let mut cursor = POINT { x: 0, y: 0 };
+    let mut client_origin = POINT { x: 0, y: 0 };
+    // ClientToScreen(0,0) gives the physical-pixel origin of egui's viewport;
+    // a window's outer rect would include its title bar and frame.
+    if unsafe { GetCursorPos(&mut cursor) } == 0
+        || unsafe { ClientToScreen(hwnd as _, &mut client_origin) } == 0
+    {
+        return None;
+    }
+    screen_pixels_to_egui_points(
+        (cursor.x, cursor.y),
+        (client_origin.x, client_origin.y),
+        pixels_per_point,
+    )
+}
+
 fn resolve_file_drop_target(
     pointer_pos: Option<egui::Pos2>,
     drop_targets: &[(egui::Rect, usize)],
@@ -483,7 +518,7 @@ fn plan_file_drop(paths: &[PathBuf], total_files: usize, target: Option<usize>) 
         extension: first_ext.clone(),
         count,
         reason: trf(
-            "Dépôt refusé sur la touche {key} ({count} fichier(s), extension {ext}) : format non pris en charge (.exe, .com, .lnk, .url, .appref-ms).",
+            "Dépôt refusé sur la touche {key} ({count} fichier(s), extension {ext}) : format non pris en charge (.exe, .com, .lnk, .url, .appref-ms, .bat, .cmd, .ps1).",
             &[
                 ("key", &format!("{:02}", target_index + 1)),
                 ("count", &count.to_string()),
@@ -609,6 +644,63 @@ mod launch_drop_tests {
         assert_eq!(
             resolve_file_drop_target(Some(egui::pos2(400.0, 400.0)), &rects, Some(2), &keys),
             Some(2)
+        );
+    }
+
+    #[test]
+    fn screen_pixel_drop_uses_client_origin_and_dpi_scale() {
+        let rects = [
+            (
+                egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(50.0, 50.0)),
+                0,
+            ),
+            (
+                egui::Rect::from_min_size(egui::pos2(60.0, 0.0), egui::vec2(50.0, 50.0)),
+                1,
+            ),
+        ];
+        let keys = vec![Key::default(), Key::default()];
+        for scale in [1.0, 1.5, 2.0] {
+            let origin = (140, 230);
+            let screen = (
+                origin.0 + (80.0 * scale) as i32,
+                origin.1 + (24.0 * scale) as i32,
+            );
+            let pos = screen_pixels_to_egui_points(screen, origin, scale);
+            assert_eq!(pos, Some(egui::pos2(80.0, 24.0)));
+            // Key 0 is selected, but the live cursor points at key 1.
+            assert_eq!(
+                resolve_file_drop_target(pos, &rects, Some(0), &keys),
+                Some(1)
+            );
+        }
+        assert_eq!(
+            screen_pixels_to_egui_points((215, 255), (140, 230), 0.0),
+            None
+        );
+    }
+
+    #[test]
+    fn file_drop_targets_unselected_key_from_cursor_position() {
+        let rects = [
+            (
+                egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(50.0, 50.0)),
+                6,
+            ),
+            (
+                egui::Rect::from_min_size(egui::pos2(60.0, 0.0), egui::vec2(50.0, 50.0)),
+                7,
+            ),
+        ];
+        let keys = vec![Key::default(); 12];
+        let pos = screen_pixels_to_egui_points((312, 345), (200, 300), 1.5);
+        assert_eq!(
+            resolve_file_drop_target(pos, &rects, Some(6), &keys),
+            Some(7)
+        );
+        assert_eq!(
+            resolve_file_drop_target(None, &rects, Some(6), &keys),
+            Some(6)
         );
     }
 
@@ -1136,6 +1228,8 @@ pub struct App {
     drag_visual: Option<DragVisual>,
     drag_sources: Vec<(egui::Rect, DragItem)>,
     drop_targets: Vec<(egui::Rect, usize)>,
+    #[cfg(windows)]
+    main_hwnd: Option<isize>,
     recording: Option<(usize, String, usize, Vec<usize>, bool)>,
     recording_error: String,
     import_reports: Vec<crate::elgato::Report>,
@@ -1351,13 +1445,26 @@ impl DragVisual {
     }
 }
 impl App {
+    /// OLE file drags do not reliably emit egui pointer movement events on Windows.
+    fn file_drop_pointer(&self, ctx: &egui::Context) -> Option<egui::Pos2> {
+        #[cfg(windows)]
+        if let Some(hwnd) = self.main_hwnd {
+            return windows_file_drop_pointer(hwnd, ctx.pixels_per_point());
+        }
+        ctx.input(|i| i.pointer.hover_pos())
+    }
+
     pub fn new(cc: &eframe::CreationContext<'_>) -> Runner {
         use raw_window_handle::HasWindowHandle;
-        let app = Self::init(&cc.egui_ctx, None);
-        if let Some(desktop) = &app.desktop {
-            if let Ok(handle) = cc.window_handle() {
-                if let raw_window_handle::RawWindowHandle::Win32(handle) = handle.as_raw() {
-                    crate::plugin_host::set_main_window(handle.hwnd.get());
+        let mut app = Self::init(&cc.egui_ctx, None);
+        if let Ok(handle) = cc.window_handle() {
+            if let raw_window_handle::RawWindowHandle::Win32(handle) = handle.as_raw() {
+                #[cfg(windows)]
+                {
+                    app.main_hwnd = Some(handle.hwnd.get());
+                }
+                crate::plugin_host::set_main_window(handle.hwnd.get());
+                if let Some(desktop) = &app.desktop {
                     let _ = desktop
                         .tx
                         .send(crate::desktop::Command::Window(handle.hwnd.get()));
@@ -1617,6 +1724,8 @@ impl App {
             drag_visual: None,
             drag_sources: vec![],
             drop_targets: vec![],
+            #[cfg(windows)]
+            main_hwnd: None,
             recording: None,
             recording_error: String::new(),
             import_reports: Vec::new(),
@@ -7307,7 +7416,7 @@ impl App {
         );
         let file_drop_hovered = ctx.input(|i| !i.raw.hovered_files.is_empty())
             && resolve_file_drop_target(
-                ctx.input(|i| i.pointer.hover_pos()),
+                self.file_drop_pointer(ctx),
                 &self.drop_targets,
                 Some(self.selected),
                 self.config.keys(),
@@ -7482,7 +7591,7 @@ impl App {
                         egui::StrokeKind::Inside,
                     );
                     let banner = if let Some(target) = resolve_file_drop_target(
-                        ctx.input(|i| i.pointer.hover_pos()),
+                        self.file_drop_pointer(ctx),
                         &self.drop_targets,
                         Some(self.selected),
                         self.config.keys(),
@@ -8902,7 +9011,7 @@ impl App {
                     &[("count", &dropped_files.len().to_string())],
                 ));
             } else {
-                let pos = ctx.input(|i| i.pointer.hover_pos());
+                let pos = self.file_drop_pointer(ctx);
                 let target = resolve_file_drop_target(
                     pos,
                     &self.drop_targets,
