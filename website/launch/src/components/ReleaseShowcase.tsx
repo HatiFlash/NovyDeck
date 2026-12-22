@@ -45,8 +45,8 @@ interface ReleaseCopy {
 
 const COPY: Record<Locale, ReleaseCopy> = {
   fr: {
-    title: "Ce qui arrive dans la 0.23.4",
-    lead: "Deux styles d’icônes, des touches qui s’animent, des applications à déposer directement sur le deck. Et, à part, un plugin Météo en préparation.",
+    title: "Nouveautés de la 0.23.4",
+    lead: "Deux styles d’icônes, des touches qui s’animent, des applications à déposer directement sur le deck. Et, à part, le plugin Météo dans le catalogue.",
     views: [
       {
         id: "styles",
@@ -94,7 +94,7 @@ const COPY: Record<Locale, ReleaseCopy> = {
           "°C ou °F, mise à jour toutes les 15 minutes par défaut",
           "Aucune requête quand aucune touche météo n’est affichée",
         ],
-        note: "Rendus du plugin avec des données de test. Il n’est pas encore publié dans le catalogue.",
+        note: "Rendus du plugin avec des données de test. Publié séparément dans le catalogue de plugins.",
       },
     ],
     styleLabel: "Style d’icônes",
@@ -109,8 +109,8 @@ const COPY: Record<Locale, ReleaseCopy> = {
     weatherSource: "Données météo : Open-Meteo.com (CC BY 4.0)",
   },
   en: {
-    title: "What’s coming in 0.23.4",
-    lead: "Two icon styles, keys that animate, apps you can drop straight onto the deck. Separately, a Weather plugin is in the works.",
+    title: "New in 0.23.4",
+    lead: "Two icon styles, keys that animate, apps you can drop straight onto the deck. Separately, the Weather plugin is published in the catalogue.",
     views: [
       {
         id: "styles",
@@ -158,7 +158,7 @@ const COPY: Record<Locale, ReleaseCopy> = {
           "°C or °F, refreshed every 15 minutes by default",
           "No requests while no weather key is on screen",
         ],
-        note: "Plugin renders using test data. It is not in the catalogue yet.",
+        note: "Plugin renders using test data. Published separately in the plugin catalogue.",
       },
     ],
     styleLabel: "Icon style",

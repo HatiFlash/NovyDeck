@@ -375,11 +375,9 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     }
 
     // CTA check
-    const latestCount = await page.locator("a[href='https://github.com/HatiFlash/NovyDeck/releases/latest']").count();
-    if (latestCount < 3) problems.push(`releases/latest links missing (${latestCount})`);
-    if (await page.locator("a[href*='/releases/download/']").count()) {
-      problems.push("direct asset link present before the 0.23.4 release exists");
-    }
+    const installerUrl = "https://github.com/HatiFlash/NovyDeck/releases/latest/download/NovyDeck-0.23.4-Setup.exe";
+    const installerCount = await page.locator(`a[href='${installerUrl}']`).count();
+    if (installerCount < 3) problems.push(`0.23.4 installer links missing (${installerCount})`);
 
     // 0.23.4 showcase media resolve under the base path in both languages
     for (const locale of ["en", "fr"]) {

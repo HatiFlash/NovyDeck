@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 const LATEST = "https://github.com/HatiFlash/NovyDeck/releases/latest";
+const INSTALLER = "https://github.com/HatiFlash/NovyDeck/releases/latest/download/NovyDeck-0.23.4-Setup.exe";
 const VIEW_COUNT = 8;
 
 for (const width of [320, 390, 768, 1024, 1440]) {
@@ -35,9 +36,9 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     await expect(page.locator(".compat-table tbody tr").last()).toContainText("Non pris en charge pour l’instant");
     await expect(page.locator(".compat-table")).not.toContainText("Plugins Elgato chiffrés");
     await expect(page.locator("#faq details")).toHaveCount(5);
-    // No 0.23.4 asset exists yet: every download link must stay on releases/latest
-    expect(await page.locator(`a[href='${LATEST}']`).count()).toBeGreaterThanOrEqual(3);
-    await expect(page.locator("a[href*='/releases/download/'], a[href*='/releases/tag/']")).toHaveCount(0);
+    // Download CTAs point directly to the 0.23.4 Setup.exe
+    expect(await page.locator(`a[href='${INSTALLER}']`).count()).toBeGreaterThanOrEqual(3);
+    expect(await page.locator(`a[href='${LATEST}']`).count()).toBeGreaterThanOrEqual(1);
 
     for (const section of ["#top", "#story", "#new", "#features", "#app", "#compatibility", "#faq", "#download"]) {
       await page.locator(section).scrollIntoViewIfNeeded();
