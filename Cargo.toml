@@ -42,3 +42,8 @@ strip = true
 # Official egui #7928 backport for the pinned 0.31.1 renderer (no egui API upgrade).
 [patch.crates-io]
 egui-wgpu = { path = "vendor/egui-wgpu" }
+
+# Les tests d'interface dessinent des captures pixel par pixel, sans carte graphique :
+# sans optimisation, ce rendu dépasse la limite de temps de la CI.
+[profile.test]
+opt-level = 1
