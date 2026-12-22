@@ -1572,6 +1572,10 @@
     "Écrans S : affichage seul": "S screens: display only",
     "Étape {next} / {keys} (dans l’ordre, sans action exécutée).": "Step {next} / {keys} (in order, no action is run).",
     "À toi : {input}": "Your turn: {input}",
-    "Cette commande n’annonce que l’appui, jamais le relâchement.": "This control only reports the press, never the release."
+    "Cette commande n’annonce que l’appui, jamais le relâchement.": "This control only reports the press, never the release.",
+    "Fond de l’icône iOS": "iOS icon background",
+    "Change la couleur des icônes iOS fournies avec NovyDeck, fixes ou animées. Un état éteint garde une teinte plus sourde.": "Changes the color of the iOS icons that come with NovyDeck, still or animated. An off state keeps a duller shade.",
+    "Choisir la couleur": "Choose the color",
+    "Couleur d’origine": "Original color"
   }
 }

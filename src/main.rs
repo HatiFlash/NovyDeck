@@ -30,6 +30,7 @@ mod https_get;
 mod i18n;
 mod icons;
 mod iconset;
+mod ios_tile;
 mod key_anim;
 mod key_icons;
 mod key_render;

@@ -830,6 +830,9 @@ pub struct Key {
         skip_serializing_if = "is_default_icon_scale"
     )]
     pub icon_scale: u8,
+    /// Couleur de tuile choisie pour les icônes iOS ; `None` garde celle de l'icône.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_tile: Option<[u8; 3]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin: Option<PluginBinding>,
     pub steps: Vec<Step>,
@@ -888,6 +891,7 @@ impl Default for Key {
             debounce_ms: 0,
             title_size: 14,
             icon_scale: 100,
+            icon_tile: None,
             plugin: None,
             steps: vec![],
             automatic_steps: None,
@@ -1051,6 +1055,7 @@ impl Key {
             debounce_ms,
             title_size,
             icon_scale,
+            icon_tile,
             plugin,
             steps,
             automatic_steps,
@@ -1080,6 +1085,7 @@ impl Key {
             debounce_ms: o_debounce_ms,
             title_size: o_title_size,
             icon_scale: o_icon_scale,
+            icon_tile: o_icon_tile,
             plugin: o_plugin,
             steps: o_steps,
             automatic_steps: o_automatic_steps,
@@ -1108,6 +1114,7 @@ impl Key {
             && debounce_ms == o_debounce_ms
             && title_size == o_title_size
             && icon_scale == o_icon_scale
+            && icon_tile == o_icon_tile
             && plugin == o_plugin
             && steps == o_steps
             && automatic_steps == o_automatic_steps
@@ -4186,6 +4193,7 @@ mod same_as_guard_tests {
                 true,
             ),
             kc("icon_scale", |k| k.icon_scale = 50, false),
+            kc("icon_tile", |k| k.icon_tile = Some([1, 2, 3]), false),
             kc(
                 "plugin None->Some",
                 |k| {
