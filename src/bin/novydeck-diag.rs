@@ -37,7 +37,11 @@ fn run() -> Result<PathBuf, Box<dyn std::error::Error>> {
         let pid = info.product_id();
         let _ = writeln!(log, "VID={vid:04X} PID={pid:04X} usage_page={:04X} usage={:04X} interface={} product={:?} manufacturer={:?} serial={} path=[masked]", info.usage_page(), info.usage(), info.interface_number(), info.product_string(), info.manufacturer_string(), if info.serial_number().is_some() { "[masked]" } else { "[absent]" });
         // Open only known deck vendors, not arbitrary mice/keyboards or protected HID devices.
-        if matches!(vid, 0x0300 | 0x5548 | 0x3142 | 0x6602 | 0x6603 | 0x0fd9) {
+        // Clones on generic vendor IDs are recognised by the deck-specific usage page.
+        if matches!(vid, 0x0300 | 0x5548 | 0x3142 | 0x6602 | 0x6603 | 0x0fd9)
+            || (vid, pid) == (0x2207, 0x0019)
+            || (info.usage_page(), info.usage()) == (0xffa0, 1)
+        {
             match info.open_device(&api) {
                 Ok(device) => {
                     let mut descriptor = [0u8; 4096];

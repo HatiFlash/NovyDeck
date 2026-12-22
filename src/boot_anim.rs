@@ -24,11 +24,11 @@ pub fn should_start(used: bool, enabled: bool, reduced: bool, supported: bool) -
     !used && enabled && !reduced && supported
 }
 
-/// Deck grids have at most 32 keys; one-dimensional layouts cannot show the logo legibly.
+/// Deck grids have at most 36 keys; one-dimensional layouts cannot show the logo legibly.
 pub fn supported(cols: usize, rows: usize, keys: usize, size: u32) -> bool {
     cols >= 2
         && rows >= 2
-        && keys <= 32
+        && keys <= 36
         && cols.checked_mul(rows) == Some(keys)
         && size > 0
         && size <= 512

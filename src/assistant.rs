@@ -75,8 +75,9 @@ pub fn position(c: &Config, a: &Value) -> Result<(usize, String, usize), String>
     Ok((profile, p.page, key))
 }
 fn locate(c: &Config, name: &str, page: &str, key: usize) -> Result<(usize, usize), String> {
-    if !(1..=32).contains(&key) {
-        return Err("La touche doit être comprise entre 1 et 32".into());
+    let max = crate::devices::MAX_INPUTS;
+    if !(1..=max).contains(&key) {
+        return Err(format!("La touche doit être comprise entre 1 et {max}"));
     }
     let p = c
         .profiles
