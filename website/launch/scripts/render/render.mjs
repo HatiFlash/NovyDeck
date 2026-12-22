@@ -1,0 +1,11 @@
+// Rendus fixes des decks et des touches : node scripts/render/render.mjs [nom…]
+import http from 'node:http';import fs from 'node:fs';import path from 'node:path';import {execFileSync} from 'node:child_process';import {createRequire} from 'node:module';
+const {chromium}=createRequire(import.meta.url)('playwright');
+const site=path.resolve(new URL('../..',import.meta.url).pathname),root=path.resolve(site,'../..'),out=site+'/public/assets/decks',tmp=site+'/.next/render';fs.mkdirSync(out,{recursive:true});fs.mkdirSync(tmp,{recursive:true});
+execFileSync('npx',['--yes','esbuild@0.25.0',site+'/scripts/render/main.js','--bundle','--outfile='+tmp+'/bundle.js','--log-level=warning'],{cwd:site,stdio:'inherit'});
+const mt={html:'text/html',js:'text/javascript',png:'image/png',otf:'font/otf'};
+const srv=http.createServer((q,r)=>{const u=decodeURI(q.url.split('?')[0]),f=u==='/'?site+'/scripts/render/index.html':u==='/bundle.js'?tmp+'/bundle.js':path.join(root,u);if(!f.startsWith(root)||!fs.existsSync(f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':mt[f.split('.').pop()]||'application/octet-stream'});fs.createReadStream(f).pipe(r)}).listen(0,'127.0.0.1');await new Promise(r=>srv.once('listening',r));
+const J=[...['d6','xl','n3','akp153'].map(d=>[d,'deck='+d,1600,1000]),...[['stream','obs'],['play','gamepad'],['mix','audio-mixer'],['code','code'],['light','lightbulb-on']].map(([n,i])=>['key-'+n,'key='+i,900,900])].filter(j=>process.argv.length<3||process.argv.includes(j[0]));
+const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+await Promise.all([0,1,2].map(async()=>{for(let j;(j=J.shift());){const [n,qs,w,h]=j,p=await b.newPage({viewport:{width:w,height:h}});await p.goto(`http://127.0.0.1:${srv.address().port}/?${qs}&w=${w}&h=${h}&n=${process.env.N||40}`);await p.waitForFunction('window.ready||window.err',null,{timeout:180000});const e=await p.evaluate('window.err');if(e)throw Error(e);const png=`${tmp}/${n}.png`;await p.screenshot({path:png,omitBackground:true});execFileSync('ffmpeg',['-v','error','-y','-i',png,'-c:v','libwebp','-quality','88',`${out}/${n}.webp`]);console.log(n,fs.statSync(`${out}/${n}.webp`).size>>10,'Ko');await p.close()}}));
+await b.close();srv.close();

@@ -1,11 +1,20 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { INSTALLER, VERSION } from "../components/content";
 import "./globals.css";
 
 const novyDisplay = localFont({
   src: "../../public/fonts/InterDisplay-Bold.woff2",
   variable: "--font-novy-display",
   weight: "700",
+  display: "swap",
+});
+const novyText = localFont({
+  src: [
+    { path: "../../public/fonts/Inter-Regular.woff2", weight: "400" },
+    { path: "../../public/fonts/Inter-SemiBold.woff2", weight: "600" },
+  ],
+  variable: "--font-novy-text",
   display: "swap",
 });
 const basePath = process.env.NEXT_PUBLIC_SITE_BASE_PATH || "";
@@ -20,7 +29,7 @@ const softwareApplicationJsonLd = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   name: "NovyDeck",
-  softwareVersion: "0.23.4",
+  softwareVersion: VERSION,
   description: SITE_DESCRIPTION,
   operatingSystem: "Windows 10, Windows 11",
   applicationCategory: "UtilitiesApplication",
@@ -30,7 +39,7 @@ const softwareApplicationJsonLd = {
     priceCurrency: "EUR",
   },
   url: SITE_URL,
-  downloadUrl: "https://github.com/HatiFlash/NovyDeck/releases/latest/download/NovyDeck-0.23.4-Setup.exe",
+  downloadUrl: INSTALLER,
   sameAs: "https://github.com/HatiFlash/NovyDeck",
   image: OG_IMAGE_URL,
   license: "https://github.com/HatiFlash/NovyDeck/blob/main/LICENSE",
@@ -72,11 +81,11 @@ export const metadata: Metadata = {
   icons: { icon: `${basePath}/assets/novydeck-logo.webp` },
 };
 
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0B0F17" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#1f5cff" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="fr" className={novyDisplay.variable}>
+    <html lang="fr" className={`${novyDisplay.variable} ${novyText.variable}`}>
       <body>
         <script
           type="application/ld+json"
