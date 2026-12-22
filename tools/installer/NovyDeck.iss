@@ -1,6 +1,6 @@
 ﻿; Installateur Windows de NovyDeck (Inno Setup 6.x ou 7.x).
 ; Compilation : tools\Build-Installer.ps1 -Version 0.9.3   (ou ISCC /DAppVersion=0.9.3 /DSourceDir=...)
-; Installation par utilisateur, sans droits administrateur, dans %LOCALAPPDATA%\Programs\DeckForge.
+; Installation par utilisateur, sans droits administrateur, dans %LOCALAPPDATA%\Programs\NovyDeck.
 ; Les données de l'utilisateur (config.json, preferences.json, variables.json, assets\, plugins\)
 ; vivent à côté de l'exécutable : elles ne sont ni écrasées à la mise à jour ni supprimées à la
 ; désinstallation.
@@ -42,7 +42,7 @@ PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
-; Même nom que le mutex d'instance unique de DeckForge (Local\DeckForgeD6).
+; Même nom que le mutex d'instance unique de l'application, gardé pour détecter les versions précédentes.
 AppMutex=DeckForgeD6
 CloseApplications=yes
 RestartApplications=no
@@ -66,9 +66,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "{#SourceDir}\novydeck.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\novydeck-mcp.exe"; DestDir: "{app}"; Flags: ignoreversion
-; Legacy command paths stay functional for existing MCP clients and shortcuts.
-Source: "{#SourceDir}\novydeck.exe"; DestDir: "{app}"; DestName: "deckforge.exe"; Flags: ignoreversion
-Source: "{#SourceDir}\novydeck-mcp.exe"; DestDir: "{app}"; DestName: "deckforge-mcp.exe"; Flags: ignoreversion
+; Older installs only: their MCP clients and shortcuts may still use these paths.
+Source: "{#SourceDir}\novydeck.exe"; DestDir: "{app}"; DestName: "deckforge.exe"; Flags: ignoreversion onlyifdestfileexists
+Source: "{#SourceDir}\novydeck-mcp.exe"; DestDir: "{app}"; DestName: "deckforge-mcp.exe"; Flags: ignoreversion onlyifdestfileexists
 Source: "{#RepoDir}\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#RepoDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#RepoDir}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
@@ -117,12 +117,19 @@ procedure CurStepChanged(CurStep: TSetupStep);
 var
   Value: String;
   RunKey: String;
+  Command: String;
 begin
   if CurStep <> ssPostInstall then Exit;
   RunKey := 'Software\Microsoft\Windows\CurrentVersion\Run';
-  { Update only the old autorun entry if it pointed at this managed install. }
+  { Older versions registered autorun as DeckForge: rename the entry of this managed install. }
   if RegQueryStringValue(HKCU, RunKey, 'DeckForge', Value) then
-    if Pos(Lowercase(ExpandConstant('{app}\deckforge.exe')), Lowercase(Value)) > 0 then
-      RegWriteStringValue(HKCU, RunKey, 'DeckForge',
-        '"' + ExpandConstant('{app}\novydeck.exe') + '" --background');
+    if (Pos(Lowercase(ExpandConstant('{app}\deckforge.exe')), Lowercase(Value)) > 0) or
+       (Pos(Lowercase(ExpandConstant('{app}\novydeck.exe')), Lowercase(Value)) > 0) then
+    begin
+      Command := '"' + ExpandConstant('{app}\novydeck.exe') + '"';
+      if Pos('--background', Value) > 0 then
+        Command := Command + ' --background';
+      if RegWriteStringValue(HKCU, RunKey, 'NovyDeck', Command) then
+        RegDeleteValue(HKCU, RunKey, 'DeckForge');
+    end;
 end;

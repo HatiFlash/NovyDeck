@@ -1,5 +1,5 @@
 const fs=require('fs'),path=require('path'),os=require('os'),net=require('net'),cp=require('child_process'),assert=require('assert');
-const root=path.resolve(__dirname,'..');const binary=process.env.DECKFORGE_MCP_EXE||path.join(root,'target/release/novydeck-mcp.exe');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'deckforge-http-test-'));const connection=path.join(dir,'connection.json');const checks=[];let calls=0,child;
+const root=path.resolve(__dirname,'..');const binary=process.env.NOVYDECK_MCP_EXE||path.join(root,'target/release/novydeck-mcp.exe');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'novydeck-http-test-'));const connection=path.join(dir,'connection.json');const checks=[];let calls=0,child;
 const bridge=net.createServer(socket=>{let text='';socket.on('data',b=>{text+=b;if(text.includes('\n')){const v=JSON.parse(text.split('\n')[0]);assert.equal(v.token,'local-test-capability');calls++;socket.end(JSON.stringify({ok:true,result:{connected:true,name:v.name,arguments:v.arguments}})+'\n');}});});
 (async()=>{await new Promise(r=>bridge.listen(0,'127.0.0.1',r));fs.writeFileSync(connection,JSON.stringify({address:`127.0.0.1:${bridge.address().port}`,token:'local-test-capability'}));
 const temporary=net.createServer();await new Promise(r=>temporary.listen(0,'127.0.0.1',r));const port=temporary.address().port;await new Promise(r=>temporary.close(r));
@@ -14,7 +14,7 @@ r=await post({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'20
 const sessionHeaders={'Mcp-Session-Id':session,'MCP-Protocol-Version':'2025-06-18'};
 r=await post({jsonrpc:'2.0',id:2,method:'tools/list'},sessionHeaders);assert.equal((await r.json()).result.tools.length,11);checks.push('HTTP tools discovery');
 r=await post({jsonrpc:'2.0',method:'notifications/initialized'},sessionHeaders);assert.equal(r.status,202);assert.equal(await r.text(),'');checks.push('HTTP notifications use 202 without JSON body');
-const request={jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'deckforge_get_state',arguments:{}}};r=await post(request,sessionHeaders);assert.equal((await r.json()).result.structuredContent.connected,true);await post(request,sessionHeaders);assert.equal(calls,1);checks.push('HTTP -> local bridge and duplicate-write protection');
+const request={jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'novydeck_get_state',arguments:{}}};r=await post(request,sessionHeaders);assert.equal((await r.json()).result.structuredContent.connected,true);await post(request,sessionHeaders);assert.equal(calls,1);checks.push('HTTP -> local bridge and duplicate-write protection');
 r=await fetch(url,{headers:{...base,...sessionHeaders}});assert.equal(r.status,405);checks.push('GET correctly declines unsupported SSE');
 r=await post({jsonrpc:'2.0',id:4,method:'ping'},{...sessionHeaders,'MCP-Protocol-Version':'invalid'});assert.equal(r.status,400);checks.push('unsupported HTTP protocol versions rejected');
 r=await fetch(url,{method:'POST',headers:{...base,...sessionHeaders},body:'invalid json'});assert.equal(r.status,400);checks.push('malformed HTTP JSON rejected');

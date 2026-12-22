@@ -1181,7 +1181,7 @@
     "Sorties": "Outputs",
     "Source de l'état plugin": "Plugin state source",
     "Source introuvable": "Source not found",
-    "Source officielle gyan.dev, empreinte vérifiée, rangé dans les données utilisateur (NovyDeck, ou DeckForge existant)\\tools. Sans droits administrateur. Autre solution : copier ffmpeg.exe à côté de NovyDeck.exe.": "Official gyan.dev source, verified checksum, stored in user data (NovyDeck or existing DeckForge)\\tools. No administrator rights. Alternatively, copy ffmpeg.exe next to NovyDeck.exe.",
+    "Source officielle gyan.dev, empreinte vérifiée, rangé dans les données utilisateur de NovyDeck (dossier tools). Sans droits administrateur. Autre solution : copier ffmpeg.exe à côté de NovyDeck.exe.": "Official gyan.dev source, verified checksum, stored in user data (NovyDeck or existing NovyDeck)\\tools. No administrator rights. Alternatively, copy ffmpeg.exe next to NovyDeck.exe.",
     "Souris {x}, {y} ({origin})": "Mouse {x}, {y} ({origin})",
     "Soustraire": "Subtract",
     "Soustraire {value} de {name}": "Subtract {value} from {name}",

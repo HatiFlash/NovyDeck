@@ -5028,7 +5028,7 @@ impl App {
         };
         self.start_dialog(move || {
             let path = rfd::FileDialog::new()
-                .set_file_name("deckforge-profils.json")
+                .set_file_name("novydeck-profils.json")
                 .add_filter("JSON", &["json"])
                 .save_file()?;
             let result = store::save(&path, &config);
@@ -5086,7 +5086,7 @@ impl App {
         let tools = crate::mcp_protocol::tools();
         if matches!(
             name,
-            "deckforge_configure_key" | "deckforge_simulate_macro" | "deckforge_request_run"
+            "novydeck_configure_key" | "novydeck_simulate_macro" | "novydeck_request_run"
         ) {
             let key = args["key"].as_u64().ok_or("Numéro de touche requis")?;
             if key == 0 || key > self.device_keys() as u64 {
@@ -5119,7 +5119,7 @@ impl App {
         }
         self.log(trf("Assistant IA : {name}", &[("name", &name)]));
         match name {
-            "deckforge_get_icons" => {
+            "novydeck_get_icons" => {
                 let query = args
                     .get("query")
                     .and_then(|v| v.as_str())
@@ -5141,10 +5141,10 @@ impl App {
                     .map(|i| json!({"name":i.name,"pack":i.pack,"path":i.path}))
                     .collect::<Vec<_>>();
                 Ok(
-                    json!({"icons":icons,"audio_defaults":crate::audio::BUILTIN_ICONS.iter().map(|(id,name,_)|json!({"id":id,"name":name})).collect::<Vec<_>>(),"usage":"For audio_switch set first_icon and second_icon to a returned path or builtin id; an empty icon selects the default headphones/speakers. Propose the binding with deckforge_configure_key."}),
+                    json!({"icons":icons,"audio_defaults":crate::audio::BUILTIN_ICONS.iter().map(|(id,name,_)|json!({"id":id,"name":name})).collect::<Vec<_>>(),"usage":"For audio_switch set first_icon and second_icon to a returned path or builtin id; an empty icon selects the default headphones/speakers. Propose the binding with novydeck_configure_key."}),
                 )
             }
-            "deckforge_get_state" => {
+            "novydeck_get_state" => {
                 let scope = (self.config.active, self.config.page.clone(), self.selected);
                 let pending_request =
                     workshop_chat_ui::mcp_request(&mut self.workshop_chat, &scope);
@@ -5154,8 +5154,8 @@ impl App {
                 }
                 Ok(state)
             }
-            "deckforge_get_audio_devices" => Ok(serde_json::to_value(&self.audio).unwrap()),
-            "deckforge_get_profile" => {
+            "novydeck_get_audio_devices" => Ok(serde_json::to_value(&self.audio).unwrap()),
+            "novydeck_get_profile" => {
                 let name = args["profile"].as_str().ok_or("Nom de profil requis")?;
                 let profile = self
                     .config
@@ -5170,10 +5170,10 @@ impl App {
                 }
                 Ok(json!({"profile":value}))
             }
-            "deckforge_create_profile"
-            | "deckforge_create_page"
-            | "deckforge_configure_key"
-            | "deckforge_request_run" => {
+            "novydeck_create_profile"
+            | "novydeck_create_page"
+            | "novydeck_configure_key"
+            | "novydeck_request_run" => {
                 if self.gate.invalid {
                     return Err("Récupère d’abord la configuration dans NovyDeck".into());
                 }
@@ -5185,18 +5185,18 @@ impl App {
                 }
                 result
             }
-            "deckforge_simulate_macro" => {
+            "novydeck_simulate_macro" => {
                 let (p, page, k) = crate::assistant::position(&self.config, args)?;
                 let c = self.config.clone();
                 let key = c.profiles[p].keys_at(&page).unwrap()[k].clone();
                 self.execute_key(key, true, false, &c);
                 Ok(json!({"status":"simulation_requested","effects_on_pc":false}))
             }
-            "deckforge_stop_macro" => {
+            "novydeck_stop_macro" => {
                 self.stop_macros_and_pause();
                 Ok(json!({"status":"stop_requested","physical_keys_paused":true}))
             }
-            "deckforge_proposal_status" => self.proposals.status(args),
+            "novydeck_proposal_status" => self.proposals.status(args),
             _ => Err("Outil inconnu".into()),
         }
     }
@@ -5262,7 +5262,7 @@ impl App {
                 if ui.button(tr("Copier la commande stdio")).clicked(){ui.ctx().copy_text(self.path.with_file_name("novydeck-mcp.exe").to_string_lossy().into_owned());}
             });
             if ui.button(tr("Autre client : copier le JSON standard")).clicked(){
-                let config=serde_json::json!({"mcpServers":{"deckforge":{"command":self.path.with_file_name("novydeck-mcp.exe").to_string_lossy(),"args":[]}}});
+                let config=serde_json::json!({"mcpServers":{"novydeck":{"command":self.path.with_file_name("novydeck-mcp.exe").to_string_lossy(),"args":[]}}});
                 ui.ctx().copy_text(serde_json::to_string_pretty(&config).unwrap());
             }
             if ui.button(tr("Tester la connexion")).clicked(){
@@ -5303,7 +5303,7 @@ impl App {
             if self.assistant.is_none(){ui.colored_label(Color32::DARK_RED,tr("Le connecteur local n’a pas pu démarrer."));}
             ui.label(RichText::new(tr("Connexion locale MCP · Claude, Codex et clients compatibles stdio. Aucune clé d’IA à saisir dans NovyDeck.")).small().color(p.muted));
             if ui.button(tr("Connecter une IA")).clicked(){self.connect_window=true;}
-            if ui.button(tr("Copier la configuration MCP")).clicked(){let exe=self.path.with_file_name("novydeck-mcp.exe");let config=serde_json::json!({"mcpServers":{"deckforge":{"command":exe.to_string_lossy(),"args":[]}}});ui.ctx().copy_text(serde_json::to_string_pretty(&config).unwrap());self.log(tr("Configuration MCP copiée.").into());}
+            if ui.button(tr("Copier la configuration MCP")).clicked(){let exe=self.path.with_file_name("novydeck-mcp.exe");let config=serde_json::json!({"mcpServers":{"novydeck":{"command":exe.to_string_lossy(),"args":[]}}});ui.ctx().copy_text(serde_json::to_string_pretty(&config).unwrap());self.log(tr("Configuration MCP copiée.").into());}
             ui.label(RichText::new(tr("Le guide MCP fourni avec l’application détaille la connexion à ChatGPT et aux autres clients.")).small().color(p.muted));
             ui.add_space(14.0);ui.separator();ui.label(RichText::new(tr("ChatGPT web / clients HTTP")).strong());
             ui.label(RichText::new(tr("Le mode HTTP reste local au PC. Un tunnel ou un proxy compatible est nécessaire pour un service IA distant.")).small().color(p.muted));
@@ -8777,7 +8777,7 @@ impl App {
                         motion::loading(ui, tr("Téléchargement du module vidéo (≈ 110 Mo) puis conversion…"));
                     } else {
                         if ui.add(iconset::button(ui.ctx(), Ico::Video, tr("Télécharger le module vidéo et importer"))).clicked() { install = true; }
-                        ui.label(RichText::new(tr("Source officielle gyan.dev, empreinte vérifiée, rangé dans les données utilisateur (NovyDeck, ou DeckForge existant)\\tools. Sans droits administrateur. Autre solution : copier ffmpeg.exe à côté de NovyDeck.exe.")).small());
+                        ui.label(RichText::new(tr("Source officielle gyan.dev, empreinte vérifiée, rangé dans les données utilisateur de NovyDeck (dossier tools). Sans droits administrateur. Autre solution : copier ffmpeg.exe à côté de NovyDeck.exe.")).small());
                     }
                 });
             if install {
@@ -9556,7 +9556,7 @@ impl eframe::App for App {
             if let Err(e) = store::save(&self.path, &self.config) {
                 let message = format!("Échec de sauvegarde à la fermeture : {e}\n");
                 eprintln!("{message}");
-                let log = self.path.with_file_name("deckforge-error.log");
+                let log = self.path.with_file_name("novydeck-error.log");
                 let _ = std::fs::OpenOptions::new()
                     .create(true)
                     .append(true)

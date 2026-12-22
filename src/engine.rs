@@ -2436,7 +2436,7 @@ unsafe extern "system" fn find_op_window(hwnd: HWND, data: LPARAM) -> BOOL {
     }
 }
 /// Fenêtre « réelle » concernée par Fermer/Réduire les autres : visible, sans propriétaire,
-/// titrée, pas une fenêtre d'outil, pas le bureau ni la barre des tâches, pas DeckForge.
+/// titrée, pas une fenêtre d'outil, pas le bureau ni la barre des tâches, pas NovyDeck.
 fn other_window_candidate(
     class: &str,
     title: &str,
@@ -2729,9 +2729,9 @@ mod window_op_tests {
     }
     /// Banc Windows interactif uniquement : ouvre trois Bloc-notes et réduit les autres fenêtres.
     #[test]
-    #[ignore = "banc Windows interactif (DECKFORGE_LAB_WINDOWS=1) : ouvre trois Bloc-notes"]
+    #[ignore = "banc Windows interactif (NOVYDECK_LAB_WINDOWS=1) : ouvre trois Bloc-notes"]
     fn lab_minimize_others_keeps_only_the_active_window() {
-        if std::env::var("DECKFORGE_LAB_WINDOWS").as_deref() != Ok("1") {
+        if std::env::var("NOVYDECK_LAB_WINDOWS").as_deref() != Ok("1") {
             return;
         }
         let mut children: Vec<_> = (0..3)
@@ -2778,7 +2778,7 @@ mod window_op_tests {
         }
     }
     #[test]
-    fn close_others_spares_shell_tools_owned_untitled_and_deckforge() {
+    fn close_others_spares_shell_tools_owned_untitled_and_novydeck() {
         let me = 42;
         assert!(other_window_candidate(
             "Notepad",
@@ -2972,7 +2972,7 @@ fn activate_window(hwnd: HWND) -> Result<()> {
         let active = || GetForegroundWindow() == hwnd;
         let mut ok = SetForegroundWindow(hwnd) != 0 && active();
         if !ok {
-            // Touche D6 : DeckForge n'est pas au premier plan et Windows peut refuser
+            // Touche D6 : NovyDeck n'est pas au premier plan et Windows peut refuser
             // l'activation. Partager l'entrée avec la fenêtre active est le moyen documenté.
             let foreground = GetForegroundWindow();
             let theirs = if foreground.is_null() {
@@ -3326,8 +3326,8 @@ mod launch_tests {
             std::path::PathBuf::from("C:\\Outils\\x.exe")
         );
         assert_eq!(
-            super::resolve_program("introuvable-deckforge.exe"),
-            std::path::PathBuf::from("introuvable-deckforge.exe")
+            super::resolve_program("introuvable-novydeck.exe"),
+            std::path::PathBuf::from("introuvable-novydeck.exe")
         );
         // WordPad s'enregistre dans App Paths sur Windows 10 et 11 (sans être dans le PATH).
         let wordpad = super::resolve_program("wordpad.exe");

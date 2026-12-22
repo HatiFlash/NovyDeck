@@ -207,7 +207,7 @@ pub fn execute(step: &Step, settings: &ObsSettings) -> Result<()> {
             return source(ws, scene, name, mode);
         }
         let (kind, data) = command(step)?;
-        request(ws, "deckforge-1", kind, data)?;
+        request(ws, "novydeck-1", kind, data)?;
         Ok(())
     })
 }
@@ -245,7 +245,7 @@ mod tests {
             let request: Value =
                 serde_json::from_str(&ws.read().unwrap().into_text().unwrap()).unwrap();
             assert_eq!(request["d"]["requestType"], "ToggleRecord");
-            ws.send(Message::Text(json!({"op":7,"d":{"requestId":"deckforge-1","requestStatus":{"result":true,"code":100},"responseData":{}}}).to_string().into())).unwrap();
+            ws.send(Message::Text(json!({"op":7,"d":{"requestId":"novydeck-1","requestStatus":{"result":true,"code":100},"responseData":{}}}).to_string().into())).unwrap();
         });
         execute(
             &Step::ObsRecord {

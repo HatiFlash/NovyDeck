@@ -19,6 +19,7 @@
 - First launch: an assistant finds your deck (or lets you choose it), looks for the brand's software and offers to import its profiles, then a nine-stop tour shows each part of the window. Everything can be skipped, and started again from Settings → General.
 - Icon library: larger tiles with the full name and state of each icon.
 - NovyDeck tells you when the manufacturer's software is running and may write to the same deck.
+- The old project name is gone from the app, its files and its documentation. The connector for AI clients is now called `novydeck` and its tools start with `novydeck_`; clients set up with an older version keep working, and your profiles stay where they are.
 - **Only the FIFINE D6 has been validated on real hardware, and not again for this release.** All other decks except the Elgato models tested earlier are experimental: their protocol follows public projects and has not been tried on the devices.
 
 ## Français
@@ -40,4 +41,5 @@
 - Premier lancement : un assistant trouve ton deck (ou te laisse le choisir), cherche le logiciel de la marque et propose d'importer ses profils, puis une visite en neuf arrêts montre chaque partie de la fenêtre. Tout peut être passé, et relancé depuis Réglages → Général.
 - Bibliothèque d'icônes : des vignettes plus grandes, avec le nom complet et l'état de chaque icône.
 - NovyDeck prévient quand le logiciel du fabricant est ouvert et peut écrire sur le même deck.
+- L'ancien nom du projet a disparu de l'application, de ses fichiers et de sa documentation. Le connecteur pour les clients IA s'appelle maintenant `novydeck` et ses outils commencent par `novydeck_` ; les clients réglés avec une ancienne version continuent de fonctionner, et tes profils restent à leur place.
 - **Seul le FIFINE D6 a été validé sur le matériel, et pas de nouveau pour cette version.** Tous les autres decks, sauf les modèles Elgato testés auparavant, sont expérimentaux : leur protocole suit des projets publics, sans essai sur les appareils.

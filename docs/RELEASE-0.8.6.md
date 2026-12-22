@@ -1,4 +1,4 @@
-# DeckForge 0.8.6 — pavé 5 × 3 mieux intégré
+# NovyDeck 0.8.6 — pavé 5 × 3 mieux intégré
 
 ## Châssis et touches
 - Le SVG ne contient plus aucune surface, bordure ni ombre de touche : seulement le châssis 3D. Les 15 touches restent interactives et entièrement dessinées par egui ; un contour par touche, reflet discret et ombre intérieure suggérée par le dégradé.

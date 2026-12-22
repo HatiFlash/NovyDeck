@@ -79,7 +79,7 @@ fn windows_prerequisite(manifest: &Value) -> Option<String> {
     }
     // Lecture du registre une seule fois par processus et sans lancer reg.exe : l'inventaire peut
     // analyser des dizaines de manifestes, un processus par manifeste ouvrait des consoles en rafale.
-    let current = std::env::var("DECKFORGE_PLATFORM_VERSION")
+    let current = std::env::var("NOVYDECK_PLATFORM_VERSION")
         .ok()
         .or_else(detected_windows_version);
     let Some(current) = current else {

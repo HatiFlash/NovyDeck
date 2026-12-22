@@ -765,11 +765,11 @@ mod tests {
         assert!(Arc::ptr_eq(&a, &b), "rastérisée une seule fois");
     }
 
-    /// Planche des icônes de touches : `DECKFORGE_UI_OUTPUT=dossier cargo test key_icons -- --ignored`.
+    /// Planche des icônes de touches : `NOVYDECK_UI_OUTPUT=dossier cargo test key_icons -- --ignored`.
     #[test]
     #[ignore = "écrit une planche PNG des icônes de touches"]
     fn key_icons_sheet() {
-        let dir = std::env::var_os("DECKFORGE_UI_OUTPUT").expect("DECKFORGE_UI_OUTPUT");
+        let dir = std::env::var_os("NOVYDECK_UI_OUTPUT").expect("NOVYDECK_UI_OUTPUT");
         let samples: Vec<(&str, Vec<Step>)> = vec![
             (
                 "Lecture",

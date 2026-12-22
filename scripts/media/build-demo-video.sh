@@ -3,7 +3,7 @@
 #
 # 1. Images clés (Windows, dépôt NovyDeck) : rendu hors écran du vrai code d'interface egui,
 #    profil « NovyDeck Demo / README », 1920 × 1080 :
-#      $env:DECKFORGE_VIDEO_OUTPUT="C:\chemin\frames"
+#      $env:NOVYDECK_VIDEO_OUTPUT="C:\chemin\frames"
 #      cargo test --locked --bin novydeck -- demo_video_keyframes --ignored --test-threads=1
 # 2. Montage (Linux/macOS/WSL, FFmpeg ≥ 6 avec libx264 et drawtext) :
 #      scripts/media/build-demo-video.sh <dossier-frames> docs/media/novydeck-demo.mp4

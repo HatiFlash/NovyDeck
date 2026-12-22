@@ -2786,7 +2786,7 @@ ws.onmessage=e=>{const m=JSON.parse(e.data);
         )
         .unwrap();
         let mut other = ha.clone();
-        other.uuid = "test.deckforge.unrelated".into();
+        other.uuid = "test.novydeck.unrelated".into();
         let dir = tempfile::tempdir().unwrap();
         let script = dir.path().join("ha-options.js");
         std::fs::write(&script, r#"
@@ -2853,7 +2853,7 @@ ws.onmessage=e=>{const m=JSON.parse(e.data);
         assert!(!registry
             .lock()
             .unwrap()
-            .is_connected("test.deckforge.unrelated"));
+            .is_connected("test.novydeck.unrelated"));
         assert!(registry.lock().unwrap().is_connected(&id));
         manager.control().pause_plugin(&id).unwrap();
         assert!(!registry.lock().unwrap().is_connected(&id));

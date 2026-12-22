@@ -10,6 +10,7 @@ use windows_sys::Win32::{
     System::{LibraryLoader::GetModuleHandleW, Registry::*},
     UI::{Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
 };
+// Nom gardé d'une version à l'autre, pour retrouver une application déjà ouverte.
 const CLASS: &str = "DeckForgeTray04";
 const CALLBACK: u32 = WM_APP + 41;
 const SHOW: u32 = WM_APP + 42;
@@ -298,7 +299,7 @@ pub fn show_existing() -> bool {
         !h.is_null() && PostMessageW(h, SHOW, 0, 0) != 0
     }
 }
-/// None on inaccessible windows; DeckForge itself is ignored instead of losing the base profile.
+/// None on inaccessible windows; NovyDeck itself is ignored instead of losing the base profile.
 pub fn foreground_exe() -> Option<String> {
     use windows_sys::Win32::System::Threading::{
         OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -577,8 +578,9 @@ pub fn startup(enable: bool, minimized: bool) -> Result<()> {
             std::ptr::null_mut(),
         );
         anyhow::ensure!(code == ERROR_SUCCESS, "Démarrage Windows : erreur {code}");
-        // Keep the existing Run entry; changing its key would launch two instances after upgrade.
-        let name = wide("DeckForge");
+        // The entry of older versions goes away, otherwise two instances would start.
+        RegDeleteValueW(key, wide("DeckForge").as_ptr());
+        let name = wide("NovyDeck");
         let code = if enable {
             let exe = std::env::current_exe()?;
             let command = wide(&startup_command(&exe, minimized));

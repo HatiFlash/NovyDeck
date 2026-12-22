@@ -8,10 +8,10 @@ Correction dans le dépôt, non publiée et non installée dans le dossier habit
 - Minimum fenêtre : 1000 × 700 unités logiques ; aucune borne maximale ajoutée.
 
 ## Vérifications réelles
-Application compilée lancée seule dans Desktop\DeckForge-0.7-test-atelier, avec copie de configuration. Aucune macro réelle exécutée.
+Application compilée lancée seule dans Desktop\NovyDeck-0.7-test-atelier, avec copie de configuration. Aucune macro réelle exécutée.
 Captures du contenu : 1000×700, 1344×712 (fenêtre extérieure 1366×768), 1898×1024 (extérieur 1920×1080). Chat, saisie « Attends 2 s », proposition, défilement, fermeture, sélection et propriétés vérifiés. Pas de superposition entre les panneaux réservés et les cartes sur ces parcours.
 Redimensionnement manuel à la souris : contenu minimum 1500×1050 avec le DPI Windows actif (150 %). SetWindowPos peut forcer une taille sous le minimum : ce n'est pas une preuve de redimensionnement manuel autorisé.
-Application habituelle Desktop\DeckForge-0.5-diagnostic restaurée après les essais, processus répondant. Aucun binaire habituel remplacé.
+Application habituelle Desktop\NovyDeck-0.5-diagnostic restaurée après les essais, processus répondant. Aucun binaire habituel remplacé.
 
 ## Automatisation et limites
 Build complet vert : 266 tests applicatifs, 1 ignoré, 9 MCP. Test egui tailles/DPI ajouté. Cargo check et rustfmt ciblé vérifiés séparément. Formatage global historique non repris.
