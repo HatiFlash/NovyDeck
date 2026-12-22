@@ -227,17 +227,23 @@ fn paint(s: &Snap) -> image::RgbaImage {
         let (tw, th) = (tx.size[0], tx.size[1]);
         for t in m.indices.chunks_exact(3) {
             let v = [m.vertices[t[0] as usize], m.vertices[t[1] as usize], m.vertices[t[2] as usize]];
-            let q: Vec<(f32, f32)> = v.iter().map(|v| (v.pos.x * PPP, v.pos.y * PPP)).collect();
-            let area = (q[1].0 - q[0].0) * (q[2].1 - q[0].1) - (q[1].1 - q[0].1) * (q[2].0 - q[0].0); if area.abs() < 1e-5 { continue; }
-            let ymin = (q[0].1.min(q[1].1).min(q[2].1).floor() as i32).max(cy0); let ymax = (q[0].1.max(q[1].1).max(q[2].1).ceil() as i32).min(cy1);
-            let xmin = (q[0].0.min(q[1].0).min(q[2].0).floor() as i32).max(cx0); let xmax = (q[0].0.max(q[1].0).max(q[2].0).ceil() as i32).min(cx1);
+            // Sommets calés au 1/64 px et arêtes en entiers : aucune couture entre 2 triangles voisins.
+            let mut q: Vec<(i64, i64)> = v.iter().map(|v| ((v.pos.x * PPP * 64.0).round() as i64, (v.pos.y * PPP * 64.0).round() as i64)).collect();
+            let mut area = (q[1].0 - q[0].0) * (q[2].1 - q[0].1) - (q[1].1 - q[0].1) * (q[2].0 - q[0].0); if area == 0 { continue; }
+            let mut v = v; if area < 0 { v.swap(1, 2); q.swap(1, 2); area = -area; }
+            let lo = |k: fn(&(i64, i64)) -> i64| q.iter().map(k).min().unwrap(); let hi = |k: fn(&(i64, i64)) -> i64| q.iter().map(k).max().unwrap();
+            let ymin = (lo(|p| p.1).div_euclid(64)).max(cy0 as i64) as i32; let ymax = (hi(|p| p.1).div_euclid(64) + 1).min(cy1 as i64) as i32;
+            let xmin = (lo(|p| p.0).div_euclid(64)).max(cx0 as i64); let xmax = (hi(|p| p.0).div_euclid(64) + 1).min(cx1 as i64);
+            // e(x) = a·x + c ≥ 0 pour chaque arête ; une arête partagée n'appartient qu'à 1 triangle
+            let edge = |a: (i64, i64), b: (i64, i64)| { let (dx, dy) = (b.0 - a.0, b.1 - a.1); (dx, dy, a, if dy < 0 || (dy == 0 && dx > 0) { 0 } else { 1 }) };
+            let ed = [edge(q[1], q[2]), edge(q[2], q[0]), edge(q[0], q[1])];
             let flat = v[0].uv == v[1].uv && v[1].uv == v[2].uv; let c: Vec<[f32; 4]> = v.iter().map(|v| v.color.to_array().map(|x| x as f32)).collect();
-            for y in ymin..ymax { let py = y as f32 + 0.5; for x in xmin..xmax { let px = x as f32 + 0.5;
-                let wa = ((q[1].0 - px) * (q[2].1 - py) - (q[1].1 - py) * (q[2].0 - px)) / area; let wb = ((q[2].0 - px) * (q[0].1 - py) - (q[2].1 - py) * (q[0].0 - px)) / area; let wc = 1.0 - wa - wb;
-                if wa < 0.0 || wb < 0.0 || wc < 0.0 { continue; }
-                // règle de remplissage : une arête partagée n'est peinte qu'une fois
-                let own = |w: f32, a: (f32, f32), b: (f32, f32)| w > 0.0 || { let (dx, dy) = if area > 0.0 { (b.0 - a.0, b.1 - a.1) } else { (a.0 - b.0, a.1 - b.1) }; dy < 0.0 || (dy == 0.0 && dx > 0.0) };
-                if !own(wa, q[1], q[2]) || !own(wb, q[2], q[0]) || !own(wc, q[0], q[1]) { continue; }
+            for y in ymin..ymax { let py = y as i64 * 64 + 32; let (mut x0, mut x1) = (xmin, xmax);
+                for (dx, dy, a, bias) in ed { let k = -dy * 64; let c = dx * (py - a.1) - dy * (32 - a.0) - bias;
+                    if k > 0 { x0 = x0.max((-c + k - 1).div_euclid(k)); } else if k < 0 { x1 = x1.min(c.div_euclid(-k) + 1); } else if c < 0 { x1 = x0; } }
+                for x in x0..x1 { let px = x * 64 + 32; let x = x as i32;
+                let bar = |(dx, dy, a, _): (i64, i64, (i64, i64), i64)| (dx * (py - a.1) - dy * (px - a.0)) as f64 / area as f64;
+                let (wa, wb) = (bar(ed[0]) as f32, bar(ed[1]) as f32); let wc = 1.0 - wa - wb;
                 let tex = if flat { let u = (v[0].uv.x * tw as f32) as usize; let k = (v[0].uv.y * th as f32) as usize; tx[(u.min(tw - 1), k.min(th - 1))].to_array().map(|x| x as f32) } else {
                     let ux = v[0].uv.x * wa + v[1].uv.x * wb + v[2].uv.x * wc; let uy = v[0].uv.y * wa + v[1].uv.y * wb + v[2].uv.y * wc;
                     let fx = (ux * tw as f32 - 0.5).clamp(0.0, (tw - 1) as f32); let fy = (uy * th as f32 - 0.5).clamp(0.0, (th - 1) as f32);
