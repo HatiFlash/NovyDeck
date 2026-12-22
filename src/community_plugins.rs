@@ -52,6 +52,18 @@ pub struct Entry {
     #[serde(default)]
     pub requires: Option<String>,
     #[serde(default)]
+    pub requires_fr: Option<String>,
+    /// Points forts de la fiche, une phrase chacun.
+    #[serde(default)]
+    pub highlights: Vec<String>,
+    #[serde(default)]
+    pub highlights_fr: Vec<String>,
+    /// Étapes de mise en route, dans l'ordre.
+    #[serde(default)]
+    pub setup: Vec<String>,
+    #[serde(default)]
+    pub setup_fr: Vec<String>,
+    #[serde(default)]
     pub tested_by_novydeck: Option<TestedBy>,
     #[serde(skip)]
     pub compatible: bool,
@@ -66,6 +78,13 @@ pub struct Action {
     pub name: String,
     #[serde(default)]
     pub name_fr: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub description_fr: Option<String>,
+    /// Illustration de l'action, PNG carré.
+    #[serde(default)]
+    pub icon: Option<String>,
 }
 #[derive(Deserialize)]
 struct Registry {
@@ -287,7 +306,7 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<Entry>> {
                 anyhow::ensure!(text.chars().count() <= 140, "Résumé trop long");
             }
         }
-        if let Some(requires) = &entry.requires {
+        for requires in [&entry.requires, &entry.requires_fr].into_iter().flatten() {
             anyhow::ensure!(requires.chars().count() <= 200, "Prérequis trop long");
         }
         if let Some(icon) = &entry.icon {
@@ -313,9 +332,30 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<Entry>> {
                 .iter()
                 .all(|action| !action.name.trim().is_empty()
                     && action.name.len() <= 120
-                    && action.name_fr.as_ref().is_none_or(|s| s.len() <= 120)),
+                    && action.name_fr.as_ref().is_none_or(|s| s.len() <= 120)
+                    && [&action.description, &action.description_fr]
+                        .into_iter()
+                        .flatten()
+                        .all(|s| s.chars().count() <= 160)),
             "Action invalide"
         );
+        for icon in entry.actions.iter().filter_map(|a| a.icon.as_ref()) {
+            https_url(icon)?;
+        }
+        for list in [
+            &entry.highlights,
+            &entry.highlights_fr,
+            &entry.setup,
+            &entry.setup_fr,
+        ] {
+            anyhow::ensure!(
+                list.len() <= 6
+                    && list
+                        .iter()
+                        .all(|text| !text.trim().is_empty() && text.chars().count() <= 200),
+                "Fiche communautaire trop longue"
+            );
+        }
     }
     Ok(entries)
 }
@@ -511,6 +551,33 @@ mod tests {
         value["min_novydeck"] = "999.0.0".into();
         assert!(!parse(&registry(value)).unwrap()[0].compatible);
         assert!(parse(br#"{"schema":1,"plugins":[]}"#).unwrap().is_empty());
+    }
+    #[test]
+    fn registry_presentation_is_optional_and_bounded() {
+        let plain = parse(&registry(entry())).unwrap().remove(0);
+        assert!(plain.highlights.is_empty() && plain.setup.is_empty());
+        let with = |key: &str, content: serde_json::Value| {
+            let mut value = entry();
+            value[key] = content;
+            parse(&registry(value))
+        };
+        let full = with("highlights", serde_json::json!(["Fast", "Local"])).unwrap();
+        assert_eq!(full[0].highlights, ["Fast", "Local"]);
+        for key in ["highlights", "highlights_fr", "setup", "setup_fr"] {
+            assert!(with(key, vec!["x"; 6].into()).is_ok(), "{key}");
+            assert!(with(key, vec!["x"; 7].into()).is_err(), "{key}");
+            assert!(with(key, vec!["x".repeat(201)].into()).is_err(), "{key}");
+            assert!(with(key, vec![" "].into()).is_err(), "{key}");
+        }
+        let action = |icon: &str, description: String| {
+            with(
+                "actions",
+                serde_json::json!([{"name":"Go","icon":icon,"description":description}]),
+            )
+        };
+        assert!(action("https://example.org/a.png", "x".repeat(160)).is_ok());
+        assert!(action("http://example.org/a.png", String::new()).is_err());
+        assert!(action("https://example.org/a.png", "x".repeat(161)).is_err());
     }
     #[test]
     fn registry_rejects_invalid_id_duplicate_http_and_sha() {

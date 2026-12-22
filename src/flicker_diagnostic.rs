@@ -183,7 +183,7 @@ mod tests {
     use super::*;
     #[test]
     fn real_jsonl_stop_bounds_and_no_data_when_disabled() {
-        let root = std::env::temp_dir().join(format!("deckforge-flicker-test-{}", timestamp()));
+        let root = std::env::temp_dir().join(format!("novydeck-flicker-test-{}", timestamp()));
         fs::create_dir_all(&root).unwrap();
         let config = root.join("config.json");
         let mut session = Session::start(&config).unwrap();

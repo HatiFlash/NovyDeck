@@ -7,7 +7,7 @@ use std::{
 };
 
 #[cfg(test)]
-const ACTION: &str = "org.deckforge.counter.increment";
+const ACTION: &str = "org.novydeck.counter.increment";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -368,8 +368,8 @@ mod tests {
     fn imported_openaction_counter_changes_title_in_virtual_app() {
         use sha2::{Digest, Sha256};
         let archive = std::path::PathBuf::from(
-            std::env::var_os("DECKFORGE_TEST_OACOUNTER_ZIP")
-                .expect("set DECKFORGE_TEST_OACOUNTER_ZIP"),
+            std::env::var_os("NOVYDECK_TEST_OACOUNTER_ZIP")
+                .expect("set NOVYDECK_TEST_OACOUNTER_ZIP"),
         );
         let bytes = std::fs::read(&archive).unwrap();
         assert_eq!(
@@ -397,10 +397,10 @@ mod tests {
     }
     /// Reprise après redémarrage d'un plugin tiers extrait (compteur persistant dans ses réglages).
     #[test]
-    #[ignore = "set DECKFORGE_TEST_PLUGIN_DIR, DECKFORGE_TEST_PLUGIN_ACTION and DECKFORGE_TEST_PLUGIN_SETTING; starts third-party code"]
+    #[ignore = "set NOVYDECK_TEST_PLUGIN_DIR, NOVYDECK_TEST_PLUGIN_ACTION and NOVYDECK_TEST_PLUGIN_SETTING; starts third-party code"]
     fn external_plugin_folder_resumes_after_restart() {
         let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
-        let folder = std::path::PathBuf::from(var("DECKFORGE_TEST_PLUGIN_DIR"));
+        let folder = std::path::PathBuf::from(var("NOVYDECK_TEST_PLUGIN_DIR"));
         let plugin = crate::plugins::parse(
             &folder,
             &std::fs::read(folder.join("manifest.json")).unwrap(),
@@ -408,32 +408,32 @@ mod tests {
         .unwrap();
         crate::ui::validate_restart_persistence(
             &plugin,
-            &var("DECKFORGE_TEST_PLUGIN_ACTION"),
-            &var("DECKFORGE_TEST_PLUGIN_SETTING"),
+            &var("NOVYDECK_TEST_PLUGIN_ACTION"),
+            &var("NOVYDECK_TEST_PLUGIN_SETTING"),
         )
         .unwrap();
     }
     /// Banc générique pour un plugin tiers déjà extrait (dossier `.sdPlugin`) :
     /// appui virtuel via App, puis titre attendu. Jamais lancé par défaut.
     #[test]
-    #[ignore = "set DECKFORGE_TEST_PLUGIN_DIR, DECKFORGE_TEST_PLUGIN_ACTION and DECKFORGE_TEST_PLUGIN_TITLE; starts third-party code"]
+    #[ignore = "set NOVYDECK_TEST_PLUGIN_DIR, NOVYDECK_TEST_PLUGIN_ACTION and NOVYDECK_TEST_PLUGIN_TITLE; starts third-party code"]
     fn external_plugin_folder_changes_title_in_virtual_app() {
         let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
-        let folder = std::path::PathBuf::from(var("DECKFORGE_TEST_PLUGIN_DIR"));
+        let folder = std::path::PathBuf::from(var("NOVYDECK_TEST_PLUGIN_DIR"));
         let plugin = crate::plugins::parse(
             &folder,
             &std::fs::read(folder.join("manifest.json")).unwrap(),
         )
         .unwrap();
         let oracle = ActionOracle {
-            action: var("DECKFORGE_TEST_PLUGIN_ACTION"),
+            action: var("NOVYDECK_TEST_PLUGIN_ACTION"),
             mode: Mode::Simulated,
             real_effects: false,
             expected_effect: "title after one virtual press".into(),
             timeout_ms: 10000,
             requirements: Requirements::default(),
             observation: Observation::Title {
-                equals: var("DECKFORGE_TEST_PLUGIN_TITLE"),
+                equals: var("NOVYDECK_TEST_PLUGIN_TITLE"),
             },
         };
         let report = crate::ui::validate_oracle(&plugin, &oracle.action, &oracle).unwrap();
@@ -553,7 +553,7 @@ mod tests {
         o.actions[0]
             .requirements
             .software
-            .push("C:\\DeckForge-absent-987\\none.exe".into());
+            .push("C:\\NovyDeck-absent-987\\none.exe".into());
         assert!(matches!(
             run(&p, Some(&o), false).actions[0].verdict,
             Verdict::Unverified
@@ -580,7 +580,7 @@ mod tests {
         let folder = dir.path().to_string_lossy().into_owned();
         let file = oracle(
             &p,
-            "org.deckforge.counter.write_file",
+            "org.novydeck.counter.write_file",
             Observation::File {
                 directory: Some(folder.clone()),
                 extension: "txt".into(),
@@ -592,10 +592,10 @@ mod tests {
             "{:?}",
             result.actions
         );
-        std::fs::remove_file(dir.path().join("deckforge-witness.txt")).unwrap();
+        std::fs::remove_file(dir.path().join("novydeck-witness.txt")).unwrap();
         let absent = oracle(
             &p,
-            "org.deckforge.counter.write_file",
+            "org.novydeck.counter.write_file",
             Observation::File {
                 directory: Some(folder),
                 extension: "png".into(),

@@ -217,6 +217,53 @@ pub(super) fn texture(ctx: &egui::Context, path: &str) -> Option<egui::TextureHa
     ctx.data_mut(|d| d.insert_temp(id, loaded.clone()));
     loaded
 }
+/// L'icône que recevra la touche, sur le même fond sombre qu'à l'écran du deck.
+/// `false` si rien n'a pu être dessiné : l'appelant garde alors son icône d'interface.
+pub(super) fn paint_key_artwork(ui: &egui::Ui, rect: egui::Rect, key: &Key) -> bool {
+    let style = crate::base_icons::style();
+    let animated = crate::key_icons::animated_default(key)
+        .and_then(|icon| icon.path(icon.rest(key.runtime_animated_on)));
+    let Some(source) = animated.or_else(|| {
+        crate::key_icons::logical_for_key(key)
+            .and_then(|logical| crate::base_icons::path(logical, style))
+    }) else {
+        return false;
+    };
+    let id = egui::Id::new(("key-artwork", &source));
+    let cached = ui
+        .ctx()
+        .data_mut(|d| d.get_temp::<Option<egui::TextureHandle>>(id));
+    let texture = cached.unwrap_or_else(|| {
+        let loaded = std::fs::read(&source)
+            .ok()
+            .and_then(|bytes| crate::assets::decode_image(&bytes, 96).ok())
+            .map(|image| {
+                let image = crate::base_icons::cut_out(image.into_rgba8(), style);
+                let size = [image.width() as usize, image.height() as usize];
+                ui.ctx().load_texture(
+                    source.to_string_lossy(),
+                    egui::ColorImage::from_rgba_unmultiplied(size, &image),
+                    egui::TextureOptions::LINEAR,
+                )
+            });
+        ui.ctx().data_mut(|d| d.insert_temp(id, loaded.clone()));
+        loaded
+    });
+    let Some(texture) = texture else {
+        return false;
+    };
+    if style != crate::model::IconStyle::Ios {
+        ui.painter()
+            .rect_filled(rect, 7.0, Color32::from_rgb(35, 43, 60));
+    }
+    ui.painter().image(
+        texture.id(),
+        rect,
+        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)),
+        Color32::WHITE,
+    );
+    true
+}
 pub(super) fn selection_border(ui: &egui::Ui, rect: egui::Rect, selected: bool, hovered: bool) {
     if selected {
         ui.painter()
@@ -350,7 +397,7 @@ impl App {
                     }});
                 }
                 ui.horizontal_wrapped(|ui|{if ui.add(theme::primary(RichText::new(crate::i18n::tr("Importer une icône…")).color(Color32::WHITE))).on_hover_text(crate::i18n::tr("Image, GIF ou vidéo depuis ton PC, appliquée à cette touche")).clicked(){import_icon=true;}if ui.button(crate::i18n::tr("Importer un pack…")).clicked(){import=true;}if ui.button(crate::i18n::tr("Parcourir un dossier…")).clicked(){folder=true;}if ui.button(crate::i18n::tr("Actualiser")).clicked(){rescan=true;}ui.label(crate::i18n::trf("{count} icônes", &[("count", &if self.animated_category {self.animated_icons.len()} else {self.available_icons.len()})]));});
-                ui.add(egui::TextEdit::singleline(&mut self.icon_search).hint_text(crate::i18n::tr("Rechercher un nom ou un pack…")).desired_width(f32::INFINITY));
+                theme::search_field(ui, &mut self.icon_search, crate::i18n::tr("Rechercher un nom ou un pack…"));
                 if !self.animated_icons.is_empty() {
                     ui.horizontal(|ui| {
                         if ui.selectable_label(!self.animated_category, crate::i18n::tr("Packs locaux")).clicked() {
@@ -380,11 +427,19 @@ impl App {
                         && crate::assets::builtin_pack::matches_icon(i, &query))
                         .map(|i| (i.clone(), i.path.clone())).collect()
                 };
-                let columns=((ui.available_width()/92.0)as usize).max(1);let rows=items.len().div_ceil(columns);
-                egui::ScrollArea::vertical().id_salt("icons04").max_height(310.0).show_rows(ui,94.0,rows,|ui,range|{for row in range{ui.horizontal(|ui|{for (icon,preview) in items.iter().skip(row*columns).take(columns){
-                    let(r,response)=ui.allocate_exact_size(Vec2::new(82.0,88.0),egui::Sense::click());let path=icon.path.to_string_lossy().into_owned();
-                    if let Some(texture)=texture(ctx,&preview.to_string_lossy()){ui.painter().image(texture.id(),egui::Rect::from_center_size(r.center_top()+Vec2::new(0.0,33.0),Vec2::splat(62.0)),egui::Rect::from_min_max(egui::Pos2::ZERO,egui::pos2(1.0,1.0)),Color32::WHITE);}
-                    ui.painter().text(r.center_bottom(),egui::Align2::CENTER_BOTTOM,icon.name.chars().take(13).collect::<String>(),egui::FontId::proportional(10.0),theme::palette(ctx).ink);
+                let columns=(((ui.available_width()-12.0)/104.0)as usize).max(1);let tile=Vec2::new((ui.available_width()-12.0-8.0*(columns-1) as f32)/columns as f32,112.0);let rows=items.len().div_ceil(columns);
+                egui::ScrollArea::vertical().id_salt("icons04").max_height(330.0).show_rows(ui,tile.y,rows,|ui,range|{let p=theme::palette(ctx);for row in range{ui.horizontal(|ui|{ui.spacing_mut().item_spacing.x=8.0;for (icon,preview) in items.iter().skip(row*columns).take(columns){
+                    let(r,response)=ui.allocate_exact_size(tile,egui::Sense::click());ui.painter().rect_filled(r,8.0,if response.hovered(){p.hover}else{p.sunken});let path=icon.path.to_string_lossy().into_owned();
+                    if let Some(texture)=texture(ctx,&preview.to_string_lossy()){egui::Image::new((texture.id(),Vec2::splat(64.0))).corner_radius(10).paint_at(ui,egui::Rect::from_center_size(r.center_top()+Vec2::new(0.0,40.0),Vec2::splat(64.0)));}
+                    // Nom, puis état (« ouvert », « éteint »…) sur une seconde ligne.
+                    let (name,state)=icon.name.split_once(" · ").unwrap_or((icon.name.as_str(),""));
+                    for (text,color,y) in [(name,p.ink,84.0),(state,p.muted,98.0)] {
+                        if text.is_empty() {continue;}
+                        let mut job=egui::text::LayoutJob::simple_singleline(text.to_owned(),egui::FontId::proportional(11.0),color);
+                        job.wrap=egui::text::TextWrapping::truncate_at_width(tile.x-8.0);
+                        let galley=ui.painter().layout_job(job);
+                        ui.painter().galley(egui::pos2(r.center().x-galley.size().x/2.0,r.top()+y-7.0),galley,color);
+                    }
                     if icon.path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("gif")) {
                         let badge=egui::Rect::from_min_size(r.left_top()+Vec2::new(4.0,4.0),Vec2::new(27.0,15.0));
                         ui.painter().rect_filled(badge,3.0,accent());

@@ -27,7 +27,7 @@
 ## Icônes animées
 
 - [ ] GIF sur une touche : animation dans l'aperçu et sur le D6, sans ralentir les appuis.
-- [ ] Si le D6 n'anime pas ou se fige : relancer avec la variable `DECKFORGE_D6_FRAME_ULEND=1`.
+- [ ] Si le D6 n'anime pas ou se fige : relancer avec la variable `NOVYDECK_D6_FRAME_ULEND=1`.
 - [ ] Importer une courte vidéo : conversion puis animation.
 - [ ] Curseur Taille de l'icône : effet identique aperçu / D6.
 

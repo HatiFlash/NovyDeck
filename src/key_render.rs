@@ -893,6 +893,7 @@ fn jpeg_with_overlay_frame(
 ) -> Result<Vec<u8>> {
     anyhow::ensure!((32..=512).contains(&size), "Taille LCD invalide");
     let app_gauge = crate::key_icons::progressive_app_face(k);
+    let title = k.title();
     let background = if k.background { k.color } else { [0, 0, 0] };
     let mut image = RgbImage::from_pixel(size, size, Rgb(background));
     let brightness_bulb = if frame.is_none() && k.image.is_empty() && k.display_kind.is_none() {
@@ -968,11 +969,33 @@ fn jpeg_with_overlay_frame(
             None => crate::assets::decode_image(&std::fs::read(source_path)?, 512)
                 .with_context(|| format!("Image invalide pour {}", k.label))?,
         };
+        // Une image fournie par un plugin ou un GIF arrive ici déjà prête.
+        let source = match k.icon_tile.filter(|_| frame.is_none()) {
+            Some(color) => {
+                let mut tile = source.into_rgba8();
+                crate::ios_tile::Painter::new(color)
+                    .always_on(
+                        source_path.ends_with("obs.png") || source_path.ends_with("steam.png"),
+                    )
+                    .paint(&mut tile);
+                image::DynamicImage::ImageRgba8(tile)
+            }
+            None => source,
+        };
         let icon = fill_square(&source, size).into_rgba8();
         // Automatic catalog icons are artwork, not a replacement for the user's LCD color.
-        // Keep their opaque tile inside the face so the configured background reaches its edges.
-        let scaled = if curated.is_some() && k.image.is_empty() && k.background {
-            let (center, side) = crate::key_icons::layout(size, k.icon_scale, !k.label.is_empty());
+        // Their black margin is cut out, so the pictogram sits directly on that color.
+        // Animated catalog faces share that rule, and so do the frames played on a press.
+        let catalogue = if k.image.is_empty() || curated.is_some() {
+            !app_gauge
+        } else {
+            k.audio_icon.is_none()
+                && crate::assets::animated::installed_root()
+                    .is_ok_and(|root| std::path::Path::new(source_path).starts_with(root))
+        };
+        let scaled = if catalogue && k.background {
+            let (center, side) = crate::key_icons::layout(size, k.icon_scale, !title.is_empty());
+            let icon = crate::base_icons::cut_out(icon, crate::base_icons::style());
             let resized = image::imageops::resize(
                 &icon,
                 side.max(1),
@@ -1017,7 +1040,7 @@ fn jpeg_with_overlay_frame(
     if has_icon {
         if let Some(ico) = crate::key_icons::for_key(k) {
             // Icône par défaut IconPark (aucun visuel choisi) ; pastille seulement sur fond noir.
-            let (center, side) = crate::key_icons::layout(size, k.icon_scale, !k.label.is_empty());
+            let (center, side) = crate::key_icons::layout(size, k.icon_scale, !title.is_empty());
             crate::key_icons::draw(&mut image, ico, center, side, background == [0, 0, 0]);
         } else if k.icon_scale == 100 {
             crate::icons::draw(&mut image, crate::icons::kind(k));
@@ -1065,10 +1088,10 @@ fn jpeg_with_overlay_frame(
             draw_step_badge(&mut image, sign);
         }
     }
-    if !k.label.is_empty() {
+    if !title.is_empty() {
         let scaled = font.as_scaled(PxScale::from(size as f32 * k.title_size as f32 / 100.0));
         let lines = label_lines(
-            &k.label,
+            title,
             &scaled,
             size as f32 - 12.0,
             if has_icon { 2 } else { 3 },
@@ -1670,6 +1693,7 @@ pub fn animated(key: &crate::model::Key, size: u32, font: &FontArc) -> Result<Ve
     let mut frames = Vec::new();
     let mut elapsed = 0u32;
     let mut sampled = 0u32;
+    let mut painter = key.icon_tile.map(crate::ios_tile::Painter::new);
     for frame in decoder.into_frames().take(151) {
         let frame = frame?;
         anyhow::ensure!(
@@ -1684,12 +1708,16 @@ pub fn animated(key: &crate::model::Key, size: u32, font: &FontArc) -> Result<Ve
         elapsed = elapsed.saturating_add(duration);
         if frames.is_empty() || elapsed.saturating_sub(sampled) >= 50 {
             sampled = elapsed;
+            let mut face = frame.into_buffer();
+            if let Some(painter) = &mut painter {
+                painter.paint(&mut face);
+            }
             frames.push(AnimatedFrame {
                 jpeg: jpeg_with_options(
                     key,
                     size,
                     font,
-                    Some(&image::DynamicImage::ImageRgba8(frame.into_buffer())),
+                    Some(&image::DynamicImage::ImageRgba8(face)),
                     None,
                 )?,
                 delay: std::time::Duration::from_millis(duration.max(50) as u64),
@@ -1875,6 +1903,74 @@ mod tests {
         let upright =
             image::imageops::rotate180(&image::load_from_memory(&normal).unwrap().into_rgb8());
         assert_eq!(upright.dimensions(), (126, 126));
+    }
+
+    #[test]
+    fn automatic_names_leave_the_whole_key_to_a_centred_icon() {
+        for preset in crate::catalog::presets() {
+            if crate::key_icons::progressive_app_face(&preset.key) {
+                continue; // Anneau de volume : le centre attend le logo de l'application.
+            }
+            let key = Key {
+                color: [0, 0, 0],
+                ..preset.key
+            };
+            assert_eq!(key.title(), "", "{}", key.label);
+            let face = preview(&key, 126).unwrap();
+            let unnamed = Key {
+                label: String::new(),
+                ..key.clone()
+            };
+            assert_eq!(face, preview(&unnamed, 126).unwrap(), "{}", key.label);
+            let lit: Vec<_> = face
+                .enumerate_pixels()
+                .filter(|(_, _, p)| p.0.iter().any(|c| *c > 60))
+                .map(|(x, y, _)| (x as f32, y as f32))
+                .collect();
+            let bounds = |axis: fn(&(f32, f32)) -> f32| {
+                let values = lit.iter().map(axis);
+                (
+                    values.clone().fold(f32::MAX, f32::min),
+                    values.fold(0.0, f32::max),
+                )
+            };
+            let ((left, right), (top, bottom)) = (bounds(|p| p.0), bounds(|p| p.1));
+            assert!(
+                left > 1.0 && top > 1.0 && right < 124.0 && bottom < 124.0,
+                "{} déborde : {left} {top} {right} {bottom}",
+                key.label
+            );
+            assert!(
+                (right - left).max(bottom - top) > 75.0,
+                "{} trop petite : {left} {top} {right} {bottom}",
+                key.label
+            );
+            assert!(
+                ((left + right) / 2.0 - 62.5).abs() < 11.0
+                    && ((top + bottom) / 2.0 - 62.5).abs() < 11.0,
+                "{} décentrée : {left} {top} {right} {bottom}",
+                key.label
+            );
+        }
+    }
+
+    #[test]
+    fn written_titles_stay_and_automatic_names_can_be_shown() {
+        let mut key = crate::catalog::action(4, "Bureau");
+        let icon_only = preview(&key, 126).unwrap();
+        let saved = serde_json::to_value(&key).unwrap();
+        assert!(saved.get("show_label").is_none());
+        key.show_label = Some(true);
+        assert_ne!(icon_only, preview(&key, 126).unwrap());
+        let restored: Key = serde_json::from_value(serde_json::to_value(&key).unwrap()).unwrap();
+        assert_eq!(restored.title(), key.label);
+        // Un titre personnel d'un ancien profil reste affiché, sauf demande contraire.
+        key.show_label = None;
+        key.label = "Ma playlist".into();
+        assert_eq!(key.title(), "Ma playlist");
+        assert_ne!(icon_only, preview(&key, 126).unwrap());
+        key.show_label = Some(false);
+        assert_eq!(icon_only, preview(&key, 126).unwrap());
     }
 
     #[test]

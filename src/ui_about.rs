@@ -14,7 +14,8 @@ pub(super) fn hardware_report_button(ui: &mut egui::Ui, app: &mut App) {
         .button(crate::i18n::tr("Signaler un problème avec mon deck"))
         .clicked()
     {
-        app.open_hardware_report();
+        app.show_about = false;
+        app.open_diagnostic();
     }
 }
 
@@ -82,8 +83,8 @@ pub(super) fn notes(ui: &mut egui::Ui, markdown: &str) {
         });
 }
 
-pub(super) const HASH: &str = env!("DECKFORGE_GIT_HASH");
-pub(super) const DATE: &str = env!("DECKFORGE_BUILD_DATE");
+pub(super) const HASH: &str = env!("NOVYDECK_GIT_HASH");
+pub(super) const DATE: &str = env!("NOVYDECK_BUILD_DATE");
 pub(super) fn information() -> String {
     crate::i18n::trf(
         "NovyDeck {version}\nCompilation : {hash} ({date})",

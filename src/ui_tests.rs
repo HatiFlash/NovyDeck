@@ -13,6 +13,8 @@ mod plugin_block_tests;
 mod plugin_management_tests;
 #[path = "ui_plugin_state_tests.rs"]
 mod plugin_state_tests;
+#[path = "ui_readme_tests.rs"]
+mod readme_tests;
 #[path = "ui_release013_tests.rs"]
 mod release013_tests;
 #[path = "ui_release0151_tests.rs"]
@@ -23,6 +25,8 @@ mod toggle_device_tests;
 mod ui_017_tests;
 #[path = "ui_018_tests.rs"]
 mod ui_018_tests;
+#[path = "ui_deck_mockup_tests.rs"]
+mod ui_deck_mockup_tests;
 #[path = "ui_update_tests.rs"]
 mod update_tests;
 #[path = "ui_workshop_cards_tests.rs"]
@@ -57,24 +61,24 @@ fn workshop_ai_requires_consent_and_local_never_offers_it() {
 fn mcp_get_state_exposes_request_only_after_consent_and_not_after_cancel() {
     let mut h = Harness::new();
     let args = serde_json::json!({});
-    let state = h.app.assistant_call("deckforge_get_state", &args).unwrap();
+    let state = h.app.assistant_call("novydeck_get_state", &args).unwrap();
     assert!(state.get("pending_request").is_none());
     h.app.preferences.workshop_chat_mode = "ia".into();
     h.app.workshop_chat_send("attends 2 s".into(), None);
     assert!(h
         .app
-        .assistant_call("deckforge_get_state", &args)
+        .assistant_call("novydeck_get_state", &args)
         .unwrap()
         .get("pending_request")
         .is_none());
     h.app.workshop_chat.awaiting = h.app.workshop_chat.consent.take();
-    let state = h.app.assistant_call("deckforge_get_state", &args).unwrap();
+    let state = h.app.assistant_call("novydeck_get_state", &args).unwrap();
     assert_eq!(state["pending_request"]["text"], "attends 2 s");
     assert_eq!(state["pending_request"]["destination"]["key"], 1);
     h.app.workshop_chat.awaiting = None;
     assert!(h
         .app
-        .assistant_call("deckforge_get_state", &args)
+        .assistant_call("novydeck_get_state", &args)
         .unwrap()
         .get("pending_request")
         .is_none());
@@ -94,7 +98,7 @@ fn workshop_chat_consent_card_is_visible_without_publishing() {
     assert!(h.app.workshop_chat.awaiting.is_none());
     assert!(h
         .app
-        .assistant_call("deckforge_get_state", &serde_json::json!({}))
+        .assistant_call("novydeck_get_state", &serde_json::json!({}))
         .unwrap()
         .get("pending_request")
         .is_none());
@@ -212,9 +216,7 @@ fn workshop_advanced_cards_start_folded_and_reveal_real_controls() {
         h.app.preferences.workshop_advanced = true;
         h.app.config.keys_mut()[0].steps = vec![Step::Delay { ms: 125 }];
         let output = h.warm(size);
-        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT")
-            .or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-        {
+        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
             let snapshot = h.warm(size);
             h.png(
                 size,
@@ -233,9 +235,7 @@ fn workshop_advanced_cards_start_folded_and_reveal_real_controls() {
         let id = egui::Id::new("block_fold").with(vec![0_usize]);
         h.ctx.data_mut(|d| d.insert_temp(id, false));
         let output = h.warm(size);
-        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT")
-            .or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-        {
+        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
             let snapshot = h.warm(size);
             h.png(
                 size,
@@ -263,9 +263,7 @@ fn workshop_chat_and_properties_fit_both_screen_sizes() {
         h.app.workshop_chat.open = true;
         let output = h.warm(size);
         assert!(!output.shapes.is_empty());
-        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT")
-            .or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-        {
+        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
             let snapshot = h.warm(size);
             h.png(
                 size,
@@ -311,9 +309,7 @@ fn workshop_chat_previews_a_natural_request_without_running_it() {
     h.warm(size);
     let output = h.warm(size);
     assert!(text_position(&output.shapes, "Ajouter").is_some());
-    if let Some(dir) =
-        std::env::var_os("NOVYDECK_UI_OUTPUT").or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-    {
+    if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
         std::fs::create_dir_all(&dir).unwrap();
         h.png(
             size,
@@ -456,9 +452,7 @@ fn workshop_chat_texts_and_buttons_stay_inside_the_panel() {
             egui::containers::panel::PanelState::load(&h.ctx, egui::Id::new("workshop_chat_panel"))
                 .unwrap()
                 .rect;
-        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT")
-            .or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-        {
+        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
             std::fs::create_dir_all(&dir).unwrap();
             h.png(
                 size,
@@ -1820,9 +1814,7 @@ fn all_fifteen_keys_remain_visible_in_both_themes_and_window_sizes() {
                 r
             );
         }
-        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT")
-            .or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-        {
+        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
             std::fs::create_dir_all(&dir).unwrap();
             h.png(size, output, &std::path::PathBuf::from(dir).join(label));
         }
@@ -1911,9 +1903,7 @@ fn editor_textures_match_usb_images_with_custom_files_audio_states_and_fallbacks
                 );
             }
         }
-        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT")
-            .or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-        {
+        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
             std::fs::create_dir_all(&dir).unwrap();
             h.png(size, output, &PathBuf::from(dir).join(name));
         }
@@ -2022,12 +2012,10 @@ fn lcd_preview_cache_refreshes_labels_colors_icons_and_changed_image_files() {
 }
 #[test]
 fn imports_real_export_when_reference_is_provided() {
-    if let Some(path) = std::env::var_os("DECKFORGE_ELGATO_REFERENCE") {
+    if let Some(path) = std::env::var_os("NOVYDECK_ELGATO_REFERENCE") {
         let report = crate::elgato::load(&PathBuf::from(path)).unwrap();
         assert!(report.converted > 0);
-        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT")
-            .or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-        {
+        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
             std::fs::create_dir_all(&dir).unwrap();
             let result = serde_json::json!({"converted":report.converted,"pages":report.profile.pages.len()+1,"icons":report.icons.len(),"warnings":report.warnings});
             std::fs::write(
@@ -2466,10 +2454,248 @@ fn readme_captures_redesign_in_both_themes_and_languages() {
     crate::i18n::set_language("fr");
 }
 #[test]
+fn welcome_guides_a_new_user_then_the_tour_shows_every_area() {
+    use crate::ui::welcome_ui::Stage;
+    let size = vec2(1600.0, 1000.0);
+    let mut h = Harness::new();
+    let shot = |h: &mut Harness, name: &str| {
+        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT").map(PathBuf::from) {
+            let out = settle(h, size);
+            std::fs::create_dir_all(&dir).unwrap();
+            h.png(size, out, &dir.join(format!("welcome-{name}.png")));
+        }
+    };
+    let press = |h: &mut Harness, label: &'static str| {
+        let out = h.warm(size);
+        let at = text_position(&out.shapes, tr(label))
+            .unwrap_or_else(|| panic!("bouton absent : {label}"));
+        h.click(size, at);
+    };
+    h.app.open_welcome();
+    shot(&mut h, "hello");
+    press(&mut h, "Continuer");
+    assert_eq!(h.app.welcome.stage, Some(Stage::Deck));
+    shot(&mut h, "deck");
+    press(&mut h, "Continuer");
+    shot(&mut h, "import");
+    // L'import passe devant l'assistant, qui revient ensuite.
+    h.app.show_import(Ok(sample_import()));
+    let out = h.warm(size);
+    assert!(text_position(&out.shapes, tr("Continuer")).is_none());
+    h.app.import = Default::default();
+    press(&mut h, "Continuer");
+    assert_eq!(h.app.welcome.stage, Some(Stage::Ready));
+    shot(&mut h, "ready");
+    press(&mut h, "Visiter l’interface");
+    let keys = serde_json::to_value(h.app.config.keys()).unwrap();
+    for step in 0..9 {
+        assert_eq!(h.app.welcome.tour, Some(step));
+        shot(&mut h, &format!("tour{step}"));
+        press(&mut h, if step == 8 { "C'est parti" } else { "Suivant" });
+    }
+    assert!(!h.app.welcome.is_open());
+    assert_eq!(serde_json::to_value(h.app.config.keys()).unwrap(), keys);
+    // Une petite fenêtre garde la carte à l'écran, et Échap quitte la visite.
+    let small = vec2(980.0, 620.0);
+    h.app.start_tour();
+    for step in 0..8 {
+        let out = h.warm(small);
+        let at = text_position(&out.shapes, tr("Suivant")).unwrap();
+        assert!(
+            Rect::from_min_size(egui::Pos2::ZERO, small).contains(at),
+            "{step}"
+        );
+        h.click(small, at);
+    }
+    h.app.start_tour();
+    h.warm(small);
+    h.frame(
+        small,
+        vec![Input::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        }],
+    );
+    assert!(!h.app.welcome.is_open());
+}
+#[test]
+fn guided_diagnostic_forces_a_model_fixes_keys_and_fills_the_issue() {
+    use crate::ui::diagnostic_ui::Step as At;
+    let mut h = Harness::new();
+    let (device, commands) = mpsc::channel();
+    h.app.device = device;
+    let size = vec2(1600.0, 1000.0);
+    let shot = |h: &mut Harness, name: &str| {
+        let out = settle(h, size);
+        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT").map(PathBuf::from) {
+            std::fs::create_dir_all(&dir).unwrap();
+            h.png(size, out, &dir.join(format!("diagnostic-{name}.png")));
+        }
+    };
+    h.app.open_diagnostic();
+    h.app
+        .refresh_diagnostic_devices(vec![crate::devices::HidInfo {
+            vid: 0x0300,
+            pid: 0x9999,
+            usage_page: 0xffa0,
+            usage: 1,
+            interface: 0,
+            product: Some("HOTSPOTEKUSB HID DEMO".into()),
+            manufacturer: None,
+            path: String::new(),
+        }]);
+    h.app.diagnostic.model = "akp03".into();
+    shot(&mut h, "model");
+    h.app.use_chosen_model();
+    let fix = &h.app.preferences.deck_fixes[0];
+    assert_eq!((fix.vid, fix.pid), (0x0300, 0x9999));
+    assert_eq!(fix.model, "akp03");
+    let sent: Vec<_> = commands.try_iter().collect();
+    assert!(sent.iter().any(
+        |c| matches!(c, Command::Fixes(list) if list.first().is_some_and(|f| f.model == "akp03"))
+    ));
+    assert!(sent.iter().any(|c| matches!(c, Command::Connect(..))));
+
+    // Le deck s'ouvre avec ce modèle ; deux touches sont échangées, une autre a un code inconnu.
+    let model = crate::devices::MODELS
+        .iter()
+        .find(|m| m.id == "akp03")
+        .unwrap();
+    let send = |h: &mut Harness, event| {
+        h.app.hold_events.send(event).unwrap();
+        h.app.events();
+    };
+    send(&mut h, Event::DeviceUsb(0x0300, 0x9999));
+    send(
+        &mut h,
+        Event::DeviceModel {
+            name: model.name.into(),
+            keys: model.keys,
+            rows: model.rows,
+            cols: model.cols,
+            experimental: true,
+        },
+    );
+    h.app.gate.connected = true;
+    let mut test = crate::devices::test_assistant::Session::for_model(model);
+    test.orientation = Some(true);
+    h.app.hardware_test = Some(test);
+    h.app.diagnostic.step = At::Screens;
+    shot(&mut h, "screens");
+    h.app.diagnostic.step = At::Keys;
+    send(&mut h, Event::HardwareTestPress("01".into(), 1));
+    send(&mut h, Event::HardwareTestPress("02".into(), 0));
+    send(&mut h, Event::HardwareTestUnknown(vec![65, 7]));
+    send(&mut h, Event::HardwareTestUnknown(vec![65, 8]));
+    shot(&mut h, "keys");
+    let test = h.app.hardware_test.as_mut().unwrap();
+    assert_eq!(test.unknown.as_deref(), Some(&[65, 7][..]));
+    test.accept_unknown();
+    while let Some(index) = test.expected() {
+        if index == 4 {
+            test.skip();
+        } else {
+            test.press("03", index);
+        }
+    }
+    assert_eq!(test.swaps().unwrap(), [(1, 0), (0, 1)]);
+    h.app.diagnostic.step = At::Summary;
+    shot(&mut h, "summary");
+    let diagnosis = h.app.diagnosis();
+    assert_eq!(diagnosis.chosen, model.name);
+    assert_eq!(diagnosis.detected, "aucun");
+    assert!(diagnosis.usb.contains("0300:9999"));
+    assert!(diagnosis.fix.contains("akp03"));
+    assert!(diagnosis
+        .findings
+        .iter()
+        .any(|line| line == "Sans réponse : 05"));
+    h.app.close_diagnostic();
+    assert!(!h.app.show_hardware_test);
+    assert!(commands.try_iter().any(|c| matches!(c, Command::TestStop)));
+}
+fn sample_import() -> Vec<crate::elgato::Report> {
+    use crate::elgato::{Found, Lost, Need, Report};
+    let need = |plugin: &str, name: &str, equivalent, found, keys: &[&str]| Need {
+        plugin: plugin.into(),
+        name: name.into(),
+        equivalent,
+        found,
+        keys: keys.iter().map(|key| key.to_string()).collect(),
+    };
+    let mut profile = crate::model::Profile::new("Streaming".into());
+    profile.keys[0].label = "OBS".into();
+    profile.keys[0].steps = vec![Step::ObsScene {
+        name: "Caméra".into(),
+    }];
+    vec![Report {
+        profile,
+        warnings: Vec::new(),
+        converted: 21,
+        icons: Vec::new(),
+        plugins: vec![
+            need(
+                "fr.exemple.hue",
+                "Philips Hue",
+                false,
+                Found::Local("C:/hue".into()),
+                &["Bureau", "Salon"],
+            ),
+            need(
+                "com.novydeck.weather",
+                "NovyDeck Weather",
+                true,
+                Found::Missing,
+                &["Météo"],
+            ),
+            need(
+                "com.elgato.discord",
+                "Discord",
+                false,
+                Found::Protected,
+                &["Muet"],
+            ),
+        ],
+        lost: vec![Lost {
+            key: "Notes".into(),
+            reason: tr("Chemin macOS : application à choisir de nouveau").into(),
+        }],
+        moved: 3,
+    }]
+}
+#[test]
+fn import_adds_the_profile_then_lists_what_is_left() {
+    let mut h = Harness::new();
+    let before = h.app.config.profiles.len();
+    h.app.show_import(Ok(sample_import()));
+    let size = vec2(1600.0, 1000.0);
+    let out = settle(&mut h, size);
+    if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT").map(PathBuf::from) {
+        std::fs::create_dir_all(&dir).unwrap();
+        h.png(size, out, &dir.join("import-preview.png"));
+    }
+    // Sans plugin à copier : aucun fichier du vrai logiciel n'est touché par ce test.
+    let mut reports = sample_import();
+    reports[0].plugins.remove(0);
+    h.app.show_import(Ok(reports.clone()));
+    h.app.apply_import();
+    assert_eq!(h.app.config.profiles.len(), before + 1);
+    assert_eq!(h.app.config.active, before);
+    assert!(h.app.import.is_open());
+    let out = settle(&mut h, size);
+    if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT").map(PathBuf::from) {
+        h.png(size, out, &dir.join("import-done.png"));
+    }
+    h.app.show_import(Ok(reports));
+    h.app.apply_import();
+    assert_eq!(h.app.config.profiles[before + 1].name, "Streaming (2)");
+}
+#[test]
 fn readme_captures_from_the_demo_profile() {
-    let Some(dir) =
-        std::env::var_os("NOVYDECK_UI_OUTPUT").or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-    else {
+    let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") else {
         return;
     };
     let dir = PathBuf::from(dir);
@@ -2529,13 +2755,10 @@ fn readme_captures_from_the_demo_profile() {
 
 /// Images clés de la vidéo de présentation (1920 × 1080) : uniquement des états réels de l'interface.
 #[test]
-#[ignore = "produit les images de la vidéo ; DECKFORGE_VIDEO_OUTPUT requis"]
+#[ignore = "produit les images de la vidéo ; NOVYDECK_VIDEO_OUTPUT requis"]
 fn demo_video_keyframes() {
-    let dir = PathBuf::from(
-        std::env::var_os("NOVYDECK_VIDEO_OUTPUT")
-            .or_else(|| std::env::var_os("DECKFORGE_VIDEO_OUTPUT"))
-            .expect("DECKFORGE_VIDEO_OUTPUT"),
-    );
+    let dir =
+        PathBuf::from(std::env::var_os("NOVYDECK_VIDEO_OUTPUT").expect("NOVYDECK_VIDEO_OUTPUT"));
     std::fs::create_dir_all(&dir).unwrap();
     let size = vec2(1280.0, 720.0);
     let shot = |h: &mut Harness, name: &str| {
@@ -2626,9 +2849,7 @@ fn key_media_is_masked_by_the_rounded_lcd_corners() {
         let face = h.app.drop_targets.iter().find(|(_, k)| *k == 0).unwrap().0;
         let lcd = crate::deck_chassis::lcd(face, face.width() / crate::deck_chassis::FACE_SIZE.x);
         let img = h.raster(size, out);
-        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT")
-            .or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-        {
+        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
             std::fs::create_dir_all(&dir).unwrap();
             let r = Rect::from_center_size(face.center(), face.size() * 1.15);
             let crop = image::imageops::crop_imm(
@@ -2683,9 +2904,7 @@ fn plugin_header_keeps_remove_button_visible_with_long_plugin_ids() {
             fully_visible(&output.shapes, "Retirer le plugin"),
             "bouton hors champ à {size:?}"
         );
-        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT")
-            .or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-        {
+        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
             let snapshot = h.warm(size);
             h.png(
                 size,
@@ -2742,11 +2961,7 @@ fn workshop_simple_mode_click_on_nested_block_opens_its_properties() {
                 || text_position(&output.shapes, "brave.exe").is_some(),
             "champ modifiable"
         );
-        if let (false, Some(dir)) = (
-            chat,
-            std::env::var_os("NOVYDECK_UI_OUTPUT")
-                .or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT")),
-        ) {
+        if let (false, Some(dir)) = (chat, std::env::var_os("NOVYDECK_UI_OUTPUT")) {
             let snapshot = h.warm(size);
             h.png(
                 size,
@@ -2868,9 +3083,7 @@ fn workflow_preview_shows_conditional_blocks() {
     assert!(text_position(&output.shapes, "Construis ton automatisation").is_some());
     assert!(text_position(&output.shapes, "BIBLIOTHÈQUE DE BLOCS").is_some());
     assert!(text_position(&output.shapes, "Clavier").is_some());
-    if let Some(dir) =
-        std::env::var_os("NOVYDECK_UI_OUTPUT").or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-    {
+    if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
         h.png(size, output, &PathBuf::from(dir).join("workflow.png"));
     }
 }
@@ -2910,9 +3123,7 @@ fn gallery_click_retargets_to_current_selected_key() {
         .any(|s| matches!(&s.shape,egui::Shape::Circle(c) if c.radius==8.0 && c.fill==accent())));
     assert!(h.app.icon_notice.contains("appliquée"));
     assert!(h.app.icon_notice.contains("08"));
-    if let Some(dir) =
-        std::env::var_os("NOVYDECK_UI_OUTPUT").or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-    {
+    if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
         h.png(
             size,
             output,
@@ -3049,9 +3260,7 @@ fn both_audio_state_previews_are_visible_in_the_compact_inspector() {
             resets, 2,
             "Both states' icon controls must be visible without scrolling"
         );
-        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT")
-            .or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-        {
+        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
             h.png(size, output, &PathBuf::from(dir).join(name));
         }
     }
@@ -3064,8 +3273,8 @@ fn ai_request_carries_the_selected_destination_and_does_not_start_a_model() {
     h.app.assistant_request = "Créer un bouton casque / enceintes".into();
     let prompt = h.app.automation_prompt();
     assert!(prompt.contains("\"key\":9"));
-    assert!(prompt.contains("deckforge_get_audio_devices"));
-    assert!(prompt.contains("deckforge_configure_key"));
+    assert!(prompt.contains("novydeck_get_audio_devices"));
+    assert!(prompt.contains("novydeck_configure_key"));
     assert!(prompt.contains("N’exécute aucune macro"));
     assert!(h.app.proposals.pending.is_empty());
     assert!(!h.app.engine.running.load(Ordering::SeqCst));
@@ -3073,7 +3282,7 @@ fn ai_request_carries_the_selected_destination_and_does_not_start_a_model() {
 
 #[test]
 fn mcp_stdio_can_propose_real_audio_blocks_for_review_in_the_headless_app() {
-    let Some(binary) = std::env::var_os("DECKFORGE_MCP_EXE") else {
+    let Some(binary) = std::env::var_os("NOVYDECK_MCP_EXE") else {
         return;
     };
     use serde_json::{json, Value};
@@ -3138,14 +3347,14 @@ fn mcp_stdio_can_propose_real_audio_blocks_for_review_in_the_headless_app() {
         let list = rpc(json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}));
         assert_eq!(list["result"]["tools"].as_array().unwrap().len(), 11);
         let endpoints = rpc(
-            json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"deckforge_get_audio_devices","arguments":{}}}),
+            json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"novydeck_get_audio_devices","arguments":{}}}),
         );
         assert_eq!(
             endpoints["result"]["structuredContent"]["devices"][0]["id"],
             "headset"
         );
         let icons = rpc(
-            json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"deckforge_get_icons","arguments":{"query":"Fixture","limit":1}}}),
+            json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"novydeck_get_icons","arguments":{"query":"Fixture","limit":1}}}),
         );
         assert_eq!(
             icons["result"]["structuredContent"]["audio_defaults"]
@@ -3159,7 +3368,7 @@ fn mcp_stdio_can_propose_real_audio_blocks_for_review_in_the_headless_app() {
             "Fixture"
         );
         let proposal = rpc(
-            json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"deckforge_configure_key","arguments":{"profile":"Bureau","key":8,"label":"Audio créé par IA","steps":[{"type":"repeat","count":2,"steps":[{"type":"delay","ms":10}]},{"type":"audio_switch","first":"headset","second":"speakers","input":false,"first_icon":"builtin:headphones","second_icon":"builtin:speakers"}]}}}),
+            json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"novydeck_configure_key","arguments":{"profile":"Bureau","key":8,"label":"Audio créé par IA","steps":[{"type":"repeat","count":2,"steps":[{"type":"delay","ms":10}]},{"type":"audio_switch","first":"headset","second":"speakers","input":false,"first_icon":"builtin:headphones","second_icon":"builtin:speakers"}]}}}),
         );
         assert_eq!(proposal["result"]["isError"], false);
         let id = proposal["result"]["structuredContent"]["id"]
@@ -3410,9 +3619,7 @@ fn mcp_connect_window_previews_all_clients_without_touching_real_settings() {
     ] {
         assert!(text.contains(client), "Carte manquante : {client}");
     }
-    if let Some(dir) =
-        std::env::var_os("NOVYDECK_UI_OUTPUT").or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-    {
+    if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
         h.png(size, output, &PathBuf::from(dir).join("mcp-connect.png"));
     }
 }
@@ -3481,9 +3688,7 @@ fn plugin_cards_keep_an_import_button_visible_inside_the_library_on_small_window
             panel.contains(title),
             "nom hors du panneau : {title:?} / {panel:?}"
         );
-        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT")
-            .or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-        {
+        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
             let dir = PathBuf::from(dir);
             std::fs::create_dir_all(&dir).unwrap();
             h.png(
@@ -3551,9 +3756,7 @@ fn only_the_inspector_properties_scroll_and_its_preview_stays_fixed() {
         ((after_right.y - header_final.y) - (before.y - header_before.y)).abs() < 1.0,
         "aperçu ne suit pas le défilement des propriétés"
     );
-    if let Some(dir) =
-        std::env::var_os("NOVYDECK_UI_OUTPUT").or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-    {
+    if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
         let dir = PathBuf::from(dir);
         std::fs::create_dir_all(&dir).unwrap();
         h.png(size, out, &dir.join("inspector-right-scroll.png"));
@@ -3599,9 +3802,7 @@ fn plugin_store_is_rendered_without_a_window() {
     h.click(size, text_position(&menu.shapes, "Importer…").unwrap());
     let output = h.warm(size);
     assert!(text_position(&output.shapes, "Plugins disponibles sur ce PC").is_some());
-    if let Some(dir) =
-        std::env::var_os("NOVYDECK_UI_OUTPUT").or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-    {
+    if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
         h.png(size, output, &PathBuf::from(dir).join("plugins-store.png"));
     }
     // Régression : l'onglet scannait les dossiers de plugins (et lançait reg.exe) à chaque image.
@@ -3673,9 +3874,7 @@ fn settings_tabs_fit_a_laptop_screen_and_ai_opens_the_single_assistant_window() 
             && text_position(&open.shapes, "Arrêter les macros").is_none(),
         "Arrêter n'apparaît que pendant une exécution"
     );
-    if let Some(dir) =
-        std::env::var_os("NOVYDECK_UI_OUTPUT").or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-    {
+    if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
         std::fs::create_dir_all(&dir).unwrap();
         h.png(
             size,
@@ -3802,9 +4001,7 @@ fn startup_intro_page_fade_and_waiting_dot_animate_without_blocking() {
         if t.galley.job.text == "NovyDeck" && t.galley.job.sections.first().is_some_and(|f| f.format.font_id.size == 26.0)))
     };
     assert!(intro(&first), "intro visible au démarrage");
-    if let Some(dir) =
-        std::env::var_os("NOVYDECK_UI_OUTPUT").or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-    {
+    if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
         std::fs::create_dir_all(&dir).unwrap();
         for _ in 0..8 {
             h.frame(size, vec![]);
@@ -3954,9 +4151,7 @@ fn svg_chassis_aligns_the_fifteen_live_keys_and_renders_once() {
         // Clic et sélection inchangés.
         h.click(size, rects[12].center());
         assert_eq!(h.app.selected, 12, "{name} : clic sur la touche 13");
-        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT")
-            .or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-        {
+        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
             std::fs::create_dir_all(&dir).unwrap();
             let out = h.warm(size);
             h.png(size, out, &PathBuf::from(&dir).join(format!("{name}.png")));
@@ -4007,7 +4202,7 @@ fn flicker_ui_start_mouse_transition_stop_writes_real_trace() {
         .any(|v| v["metrics"]["preview_rect"].is_array()
             && v["metrics"]["inspector_rect"].is_array()));
     assert!(text.len() < 6 * 1024 * 1024);
-    if let Some(out) = std::env::var_os("DECKFORGE_FLICKER_TEST_OUTPUT") {
+    if let Some(out) = std::env::var_os("NOVYDECK_FLICKER_TEST_OUTPUT") {
         std::fs::copy(path, out).unwrap();
     }
 }
@@ -4284,9 +4479,7 @@ fn key_toggle_appearance_shows_two_image_controls() {
                 && text_position(&output.shapes, on).is_some()
                 && text_position(&output.shapes, image_control).is_some()
             {
-                if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT")
-                    .or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-                {
+                if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
                     h.app.applied = h.app.config.clone();
                     h.app.toggle_key_face(0);
                     let frame = h.frame(size, vec![]);
@@ -4317,9 +4510,7 @@ fn key_toggle_appearance_shows_two_image_controls() {
         assert!(seen_mode && seen_on && seen_off && seen_image_control,
         "mode={seen_mode}, activé={seen_on}, désactivé={seen_off}, image={seen_image_control}; textes visibles: {:?}",
         output.shapes.iter().filter_map(|s| if let egui::Shape::Text(t) = &s.shape { Some(t.galley.job.text.clone()) } else { None }).take(80).collect::<Vec<_>>());
-        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT")
-            .or_else(|| std::env::var_os("DECKFORGE_UI_OUTPUT"))
-        {
+        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
             h.png(size, output, &PathBuf::from(dir).join(filename));
         }
     }
@@ -4671,7 +4862,8 @@ fn market_opens_offline_and_displays_localized_detail() {
         );
     }
     assert!(text_position(&grid.shapes, "Plugin témoin").is_some());
-    let details = text_position(&grid.shapes, "Voir la fiche").unwrap();
+    // Toute la carte ouvre la fiche.
+    let details = text_position(&grid.shapes, "Plugin témoin").unwrap();
     h.click(size, details);
     let detail = h.warm(size);
     if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
@@ -4706,7 +4898,7 @@ fn plugin_action_two_installed_plugins_run_in_sequence() {
     )
     .unwrap();
     let mut second = first.clone();
-    second.uuid = "org.deckforge.counter.second".into();
+    second.uuid = "org.novydeck.counter.second".into();
     let action = first.actions[0].uuid.clone();
     h.app.config.keys_mut()[0].steps = vec![
         Step::PluginAction {
@@ -5224,6 +5416,16 @@ fn readme_captures_plugin_store_workshop_and_startup() {
                     super::plugin_market_ui::test_image_png(&h.ctx, icon, &bytes);
                 }
             }
+            for icon in entry.actions.iter().filter_map(|a| a.icon.as_ref()) {
+                let mut parts = icon.rsplit('/');
+                let (file, plugin) = (parts.next().unwrap(), parts.nth(1).unwrap());
+                let path = fixtures.join("actions").join(format!("{plugin}-{file}"));
+                super::plugin_market_ui::test_image_png(
+                    &h.ctx,
+                    icon,
+                    &std::fs::read(path).unwrap(),
+                );
+            }
             for shot in &entry.screenshots {
                 let name = shot.rsplit('/').nth(1).unwrap_or("");
                 if let Ok(bytes) = std::fs::read(fixtures.join("shots").join(format!("{name}.png")))
@@ -5246,12 +5448,20 @@ fn readme_captures_plugin_store_workshop_and_startup() {
         super::plugin_market_ui::test_view(None);
         let grid = h.warm(size);
         h.png(size, grid, &out.join(format!("readme-store-{lang}.png")));
-        super::plugin_market_ui::test_view(Some("com.novydeck.clock"));
+        super::plugin_market_ui::test_view(Some("com.novydeck.homeassistant"));
         let detail = h.warm(size);
         h.png(
             size,
             detail,
             &out.join(format!("readme-store-detail-{lang}.png")),
+        );
+        // La fiche entière, sans défilement.
+        let tall = vec2(1600.0, 2350.0);
+        let detail = h.warm(tall);
+        h.png(
+            tall,
+            detail,
+            &out.join(format!("store-detail-full-{lang}.png")),
         );
         super::plugin_market_ui::test_view(None);
         {
@@ -6300,4 +6510,26 @@ fn disconnect_button_cleanup_stops_macro_and_clears_held_state() {
         "{:?}",
         h.app.logs
     );
+}
+
+#[test]
+fn completed_rev2_assistant_restores_action_gate_and_stops_hid_test() {
+    let mut h = Harness::new();
+    let (device, commands) = mpsc::channel();
+    h.app.device = device;
+    h.app.hardware_test = Some(crate::devices::test_assistant::Session::new(15, 5));
+    h.app.hardware_test.as_mut().unwrap().next = 15;
+    h.app.hardware_test_prior_enabled = true;
+    h.app.gate.enabled = false;
+    h.app.gate.connected = true;
+    h.app
+        .hold_events
+        .send(Event::HardwareTestStatus(
+            "Luminosité 30 % / 100 % : commandes OK".into(),
+        ))
+        .unwrap();
+    h.app.events();
+    assert!(h.app.gate.enabled);
+    assert!(!h.app.hardware_test.as_ref().unwrap().active);
+    assert!(matches!(commands.try_recv(), Ok(Command::TestStop)));
 }

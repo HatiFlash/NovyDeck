@@ -740,7 +740,7 @@ pub fn presets() -> Vec<Preset> {
                     condition,
                     on: crate::model::StateFace {
                         label: Some(true_label.into()),
-                        image: Some("builtin:microphone".into()),
+                        image: None,
                         color: Some(color),
                     },
                     off: crate::model::StateFace {
@@ -754,6 +754,45 @@ pub fn presets() -> Vec<Preset> {
         });
     }
     items
+}
+
+/// Nom posé par NovyDeck et non par l'utilisateur : l'icône le remplace sur la touche.
+pub fn is_automatic_name(label: &str, steps: &[Step]) -> bool {
+    use std::collections::HashMap;
+    use std::mem::{discriminant, Discriminant};
+    static NAMES: std::sync::OnceLock<HashMap<String, Vec<Discriminant<Step>>>> =
+        std::sync::OnceLock::new();
+    let names = NAMES.get_or_init(|| {
+        let mut names: HashMap<_, Vec<_>> = HashMap::new();
+        let built_in = crate::model::Config::default().profiles.remove(0).keys;
+        for key in presets().into_iter().map(|p| p.key).chain(built_in) {
+            let kinds = key.steps.iter().map(discriminant);
+            names.entry(key.label).or_default().extend(kinds);
+        }
+        names
+    });
+    steps.iter().any(|step| {
+        label == step.name()
+            || names
+                .get(label)
+                .is_some_and(|kinds| kinds.contains(&discriminant(step)))
+            || match step {
+                Step::Back => label == "Retour",
+                Step::PagePrevious => label == "Page précédente",
+                Step::PageNext => label == "Page suivante",
+                Step::Media { .. } => label == "Muet / rétablir",
+                Step::AudioSwitch { .. } => {
+                    matches!(label, "Basculer les micros" | "Basculer les sorties")
+                }
+                Step::Folder { .. } => label
+                    .strip_prefix("Dossier ")
+                    .is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit())),
+                Step::Launch { program, .. } => std::path::Path::new(program)
+                    .file_stem()
+                    .is_some_and(|stem| stem.eq_ignore_ascii_case(label)),
+                _ => false,
+            }
+    })
 }
 
 pub fn action(kind: usize, profile: &str) -> Key {
@@ -800,6 +839,19 @@ pub fn action(kind: usize, profile: &str) -> Key {
         steps: vec![step],
         ..Key::default()
     }
+}
+
+/// Action posée depuis la bibliothèque : un commutateur audio suit d'emblée la sortie ou le micro
+/// actif avec son icône animée (réglable dans Apparence).
+pub fn library_action(kind: usize, profile: &str) -> Key {
+    let mut key = action(kind, profile);
+    if matches!(key.steps.as_slice(), [Step::AudioSwitch { .. }]) {
+        key.audio_icon = Some(crate::model::AudioIcon {
+            variant: "switch".into(),
+            ..Default::default()
+        });
+    }
+    key
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -898,6 +950,12 @@ pub struct Preferences {
     /// Teinte du boîtier de l'aperçu ; None conserve le noir historique.
     #[serde(default)]
     pub deck_color: Option<[u8; 3]>,
+    /// Identifiant du deck affiché sans matériel ; vide = Fifine D6.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub preview_deck: String,
+    /// Corrections du diagnostic guidé, par appareil USB.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deck_fixes: Vec<crate::devices::DeckFix>,
     /// Le journal réduit ne garde que son en-tête et le dernier événement.
     #[serde(default)]
     pub activity_collapsed: bool,
@@ -977,6 +1035,8 @@ impl Default for Preferences {
             scheme: String::new(),
             accent: String::new(),
             deck_color: None,
+            preview_deck: String::new(),
+            deck_fixes: Vec::new(),
             activity_collapsed: false,
             local_ai: LocalAi::default(),
             reduce_motion: false,

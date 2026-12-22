@@ -1,3 +1,5 @@
+use crate::deck_mockup::Kind;
+use crate::devices::MAX_INPUTS;
 use crate::i18n::{tr, trf};
 use crate::iconset::{self, Family, Ico};
 use crate::motion;
@@ -32,6 +34,10 @@ mod key_preview;
 
 #[path = "ui_appearance.rs"]
 mod appearance;
+#[path = "ui_diagnostic.rs"]
+mod diagnostic_ui;
+#[path = "ui_import.rs"]
+mod import_ui;
 
 #[path = "ui_plugin_management.rs"]
 mod plugin_management_ui;
@@ -51,6 +57,8 @@ mod plugin_blocks;
 mod plugin_conditions;
 #[path = "ui_plugin_state.rs"]
 mod ui_plugin_state;
+#[path = "ui_welcome.rs"]
+mod welcome_ui;
 #[path = "ui_workshop_chat.rs"]
 mod workshop_chat_ui;
 
@@ -388,6 +396,7 @@ fn launch_key_from_file(path: &std::path::Path) -> Option<Key> {
     let hide_console = effective == path && crate::engine::is_console_exe(path);
     Some(Key {
         label: path.file_stem()?.to_string_lossy().into_owned(),
+        show_label: Some(false),
         steps: vec![Step::Launch {
             program: effective.to_string_lossy().into_owned(),
             args: vec![],
@@ -1028,13 +1037,22 @@ impl SleepState {
     }
 }
 
+/// Décalage, dans le cache des aperçus, des icônes dessinées sur les molettes et les boutons.
+const CONTROL_PREVIEWS: usize = 2000;
+/// Deck affiché : sa grille, ses autres entrées et sa maquette.
 #[derive(Clone)]
 struct DeviceGrid {
     name: String,
+    /// Touches de la grille.
     keys: usize,
+    /// Touches, écrans annexes, molettes et boutons.
+    inputs: usize,
     rows: usize,
     cols: usize,
     experimental: bool,
+    model: Option<&'static crate::devices::DeviceModel>,
+    /// `None` : châssis du Fifine D6.
+    mockup: Option<std::sync::Arc<crate::deck_mockup::Mockup>>,
 }
 /// A video import that is waiting for FFmpeg to be installed.
 #[derive(Clone)]
@@ -1051,37 +1069,82 @@ impl Default for DeviceGrid {
         Self {
             name: "Aucun périphérique".into(),
             keys: 15,
+            inputs: 15,
             rows: 3,
             cols: 5,
             experimental: false,
+            model: None,
+            mockup: None,
         }
     }
 }
 impl DeviceGrid {
     fn new(name: String, keys: u8, rows: u8, cols: u8, experimental: bool) -> Option<Self> {
         let (keys, rows, cols) = (keys as usize, rows as usize, cols as usize);
-        (keys > 0 && keys <= 32 && rows > 0 && cols > 0 && rows * cols == keys).then_some(Self {
+        let model = crate::devices::by_name(&name);
+        let complete = match model {
+            Some(model) => keys == model.keys as usize,
+            None => rows * cols == keys,
+        };
+        if keys == 0 || keys > crate::devices::MAX_INPUTS || !complete {
+            return None;
+        }
+        let mockup = match model {
+            Some(model) if model.is_d6() => None,
+            Some(model) => Some(crate::deck_mockup::of(model)),
+            None if crate::deck_chassis::applies(cols, rows) => None,
+            None => Some(crate::deck_mockup::generic(rows, cols)),
+        };
+        Some(Self {
             name,
             keys,
+            inputs: model.map_or(keys, |model| model.inputs()),
             rows,
             cols,
             experimental,
+            model,
+            mockup: mockup.map(std::sync::Arc::new),
         })
     }
-    fn total_width(&self, width: f32) -> f32 {
-        width * self.cols as f32 + 14.0 * (self.cols - 1) as f32 + 48.0
+    fn of(model: &crate::devices::DeviceModel) -> Option<Self> {
+        Self::new(
+            model.name.into(),
+            model.keys,
+            model.rows,
+            model.cols,
+            !model.verified,
+        )
     }
-    fn total_height(&self, width: f32) -> f32 {
-        width * self.rows as f32 + 14.0 * (self.rows - 1) as f32 + 68.0
-    }
-    fn key_width(&self, available_width: f32, available_height: f32) -> f32 {
-        ((available_width - 48.0 - 14.0 * (self.cols - 1) as f32) / self.cols as f32)
-            .min(
-                (available_height - 68.0) / self.rows as f32
-                    - 14.0 * (self.rows - 1) as f32 / self.rows as f32,
-            )
-            .floor()
-            .clamp(40.0, 320.0)
+    /// Ce qu'il faut savoir pour lire la maquette et configurer ce deck.
+    fn hints(&self) -> Vec<&'static str> {
+        use crate::devices::Control;
+        let Some(model) = self.model else {
+            return Vec::new();
+        };
+        let has = |wanted: fn(&Control) -> bool| model.controls().iter().any(wanted);
+        let mut hints = Vec::new();
+        if has(|c| matches!(c, Control::EncoderPress(_))) {
+            hints.push(tr(
+                "Molette : appui au centre, une action par cran à gauche (−) et à droite (+)",
+            ));
+        } else if has(|c| matches!(c, Control::EncoderLeft(_))) {
+            hints.push(tr(
+                "Molette : une action par cran à gauche (−) et à droite (+)",
+            ));
+        }
+        if has(|c| matches!(c, Control::LeverPress(_))) {
+            hints.push(tr("Levier : appui au centre, une action de chaque côté"));
+        }
+        if has(|c| matches!(c, Control::SwipeLeft)) {
+            hints.push(tr("Flèches : glissement du doigt sur la bande"));
+        }
+        if model.surfaces().iter().any(|surface| !surface.touch) {
+            hints.push(tr("Écrans S : affichage seul"));
+        }
+        if model.press_only() {
+            hints.push(tr("Appui long indisponible sur ce modèle"));
+        }
+        hints
     }
 }
 pub struct App {
@@ -1098,25 +1161,27 @@ pub struct App {
     events: Receiver<Event>,
     state_monitor: Sender<crate::state_display::Command>,
     state_generation: u64,
-    state_values: [Option<bool>; 32],
+    state_values: [Option<bool>; MAX_INPUTS],
     toggle_faces: std::collections::HashMap<String, bool>,
     device_model: Option<DeviceGrid>,
+    /// Deck choisi dans les réglages, affiché tant qu'aucun n'est branché.
+    preview_grid: Option<DeviceGrid>,
     gate: InputGate,
     long_press: LongPress,
     /// Physical edges survive a page apply; a release must not trigger the new page.
-    physical_down: [bool; 32],
+    physical_down: [bool; MAX_INPUTS],
     app_holds: HashMap<usize, crate::volume_hold::Active>,
     brightness_holds: HashMap<usize, (crate::volume_hold::VolumeHold, Instant)>,
     switch_presses: HashMap<usize, Instant>,
     hold_events: Sender<Event>,
     had_focus: bool,
     /// Only release a plugin gesture to the same visible binding and applied generation.
-    plugin_presses: [Option<(u64, crate::plugin_runtime::Visible)>; 32],
+    plugin_presses: [Option<(u64, crate::plugin_runtime::Visible)>; MAX_INPUTS],
     /// Périphérique virtuel déjà annoncé aux plugins depuis le dernier « connecté ».
     virtual_announced: bool,
     plugin_generation: u64,
     folder_overlay: Option<(crate::plugin_runtime::Folder, usize)>,
-    folder_keys_down: [bool; 32],
+    folder_keys_down: [bool; MAX_INPUTS],
     closing_folder: Option<(String, u64)>,
     long_editor: bool,
     wanted: bool,
@@ -1142,6 +1207,13 @@ pub struct App {
     hardware_report: Option<crate::hardware_report::Report>,
     show_hardware_test: bool,
     hardware_test: Option<crate::devices::test_assistant::Session>,
+    hardware_test_prior_enabled: bool,
+    diagnostic: diagnostic_ui::Diagnostic,
+    welcome: welcome_ui::Welcome,
+    /// Recherche dans la liste des modèles.
+    deck_filter: String,
+    /// Identifiants USB du deck ouvert.
+    device_usb: Option<(u16, u16)>,
     show_saved_variables: bool,
     show_about: bool,
     crop_session: Option<crate::ui_media_crop::CropSession>,
@@ -1232,7 +1304,7 @@ pub struct App {
     main_hwnd: Option<isize>,
     recording: Option<(usize, String, usize, Vec<usize>, bool)>,
     recording_error: String,
-    import_reports: Vec<crate::elgato::Report>,
+    import: import_ui::Import,
     dialog_tx: Sender<Option<DialogEffect>>,
     dialog_rx: Receiver<Option<DialogEffect>>,
     dialog_pending: bool,
@@ -1444,6 +1516,30 @@ impl DragVisual {
         }
     }
 }
+
+fn paused_key_notice_due(enabled: bool, connected: bool, since_key: Option<Duration>) -> bool {
+    !enabled && connected && since_key.is_some_and(|age| age < Duration::from_secs(15))
+}
+
+#[cfg(test)]
+#[test]
+fn physical_press_in_pause_shows_reactivation_notice_only_while_recent_and_connected() {
+    assert!(paused_key_notice_due(false, true, Some(Duration::ZERO)));
+    assert!(paused_key_notice_due(
+        false,
+        true,
+        Some(Duration::from_secs(14))
+    ));
+    assert!(!paused_key_notice_due(
+        false,
+        true,
+        Some(Duration::from_secs(15))
+    ));
+    assert!(!paused_key_notice_due(true, true, Some(Duration::ZERO)));
+    assert!(!paused_key_notice_due(false, false, Some(Duration::ZERO)));
+    assert!(!paused_key_notice_due(false, true, None));
+}
+
 impl App {
     /// OLE file drags do not reliably emit egui pointer movement events on Windows.
     fn file_drop_pointer(&self, ctx: &egui::Context) -> Option<egui::Pos2> {
@@ -1492,7 +1588,8 @@ impl App {
                 .with_file_name("config.json")
         });
         let mut load_error = None;
-        let config = if path.exists() {
+        let config_existed = path.exists();
+        let config = if config_existed {
             store::load(&path).unwrap_or_else(|e| {
                 load_error = Some(trf(
                     "Configuration illisible : {error}. Importe une sauvegarde pour la récupérer.",
@@ -1595,12 +1692,13 @@ impl App {
             events,
             state_monitor,
             state_generation: 0,
-            state_values: [None; 32],
+            state_values: [None; MAX_INPUTS],
             toggle_faces: std::collections::HashMap::new(),
             device_model: None,
+            preview_grid: None,
             gate,
             long_press: LongPress::default(),
-            physical_down: [false; 32],
+            physical_down: [false; MAX_INPUTS],
             app_holds: HashMap::new(),
             brightness_holds: HashMap::new(),
             switch_presses: HashMap::new(),
@@ -1610,7 +1708,7 @@ impl App {
             virtual_announced: false,
             plugin_generation: 0,
             folder_overlay: None,
-            folder_keys_down: [false; 32],
+            folder_keys_down: [false; MAX_INPUTS],
             closing_folder: None,
             long_editor: false,
             wanted: false,
@@ -1630,6 +1728,11 @@ impl App {
             hardware_report: None,
             show_hardware_test: false,
             hardware_test: None,
+            hardware_test_prior_enabled: false,
+            diagnostic: Default::default(),
+            welcome: Default::default(),
+            deck_filter: String::new(),
+            device_usb: None,
             show_saved_variables: false,
             show_about: false,
             crop_session: None,
@@ -1728,7 +1831,7 @@ impl App {
             main_hwnd: None,
             recording: None,
             recording_error: String::new(),
-            import_reports: Vec::new(),
+            import: Default::default(),
             dialog_tx,
             dialog_rx,
             dialog_pending: false,
@@ -1817,6 +1920,10 @@ impl App {
                 app.log(trf("{count} touche(s) utilisent encore une condition Home Assistant retirée : utilise le plugin Home Assistant.", &[("count", &app.legacy_ha_keys.len())]));
             }
         }
+        if app.startup_prompts && !preferences_existed && !config_existed {
+            app.open_welcome();
+        }
+        app.show_preview_deck();
         app.refresh_hotkeys();
         app.sync_state_display();
         app
@@ -1857,12 +1964,14 @@ impl App {
         }
     }
     fn open_hardware_report(&mut self) {
+        let diagnosis = self.show_hardware_test.then(|| self.diagnosis());
         self.hardware_report = Some(crate::hardware_report::collect(
             &self.path,
             &self.status,
             &self.device_label(),
             self.gate.connected,
             &self.logs,
+            diagnosis.as_ref(),
         ));
     }
     fn log(&mut self, s: String) {
@@ -1891,7 +2000,7 @@ impl App {
     }
     fn sync_state_display(&mut self) {
         self.state_generation = self.state_generation.wrapping_add(1);
-        self.state_values = [None; 32];
+        self.state_values = [None; MAX_INPUTS];
         for index in 0..self.config.keys().len().min(self.state_values.len()) {
             if self.config.keys()[index].plugin_state.is_none()
                 && self.config.keys()[index]
@@ -2030,6 +2139,7 @@ impl App {
             .state_display
             .as_ref()
             .is_some_and(|display| display.toggle)
+            || crate::key_icons::follows_condition(&key)
         {
             key.runtime_animated_on = self
                 .state_values
@@ -2184,6 +2294,7 @@ impl App {
             let current = &mut self.applied.keys_mut()[index];
             current.image = shown.image;
             current.label = shown.label;
+            current.show_label = shown.show_label;
             current.display_kind = shown.display_kind;
             let transition = before.and_then(|old| {
                 let icon_config = source
@@ -2622,12 +2733,12 @@ impl App {
         let previous_title = self
             .face_titles
             .borrow_mut()
-            .insert(id.clone(), key.label.clone());
+            .insert(id.clone(), key.title().to_owned());
         if let Some((from, when)) = previous {
             if from != target
                 && state_fade_allowed(when.elapsed(), is_gif, self.preferences.reduce_motion)
             {
-                let effect = if title_roll_applies(previous_title.as_deref(), &key.label) {
+                let effect = if title_roll_applies(previous_title.as_deref(), key.title()) {
                     crate::key_anim::Effect::TitleRoll
                 } else {
                     crate::key_anim::Effect::StateFade
@@ -2872,6 +2983,7 @@ impl App {
         }
     }
     fn connect(&mut self) {
+        self.send_deck_fixes();
         if self.gate.invalid {
             return;
         }
@@ -2963,13 +3075,15 @@ impl App {
                 if self.wanted {
                     self.upload(false);
                 }
-                self.log(if self.config.binding_errors().is_empty() {
+                self.log(if !self.config.binding_errors().is_empty() {
+                    tr("Brouillons enregistrés. Synchronisation des touches valides…").into()
+                } else if self.device_model.is_none() {
+                    tr("Modifications enregistrées.").into()
+                } else {
                     trf(
                         "Modifications enregistrées, envoi au {device}…",
                         &[("device", &self.device_name())],
                     )
-                } else {
-                    tr("Brouillons enregistrés. Synchronisation des touches valides…").into()
                 });
             }
             Err(e) => {
@@ -3014,12 +3128,80 @@ impl App {
             .start(key, dry, if delayed { 3000 } else { 0 }, config.obs.clone());
     }
     fn grid(&self) -> DeviceGrid {
-        self.device_model
-            .clone()
-            .unwrap_or_else(DeviceGrid::default)
+        self.shown_grid().cloned().unwrap_or_default()
     }
+    /// Deck branché, sinon celui choisi pour l'aperçu.
+    fn shown_grid(&self) -> Option<&DeviceGrid> {
+        self.device_model.as_ref().or(self.preview_grid.as_ref())
+    }
+    /// Entrées configurables du deck affiché.
     fn device_keys(&self) -> usize {
-        self.grid().keys
+        self.shown_grid().map_or(15, |grid| grid.inputs)
+    }
+    fn shown_model(&self) -> Option<&'static crate::devices::DeviceModel> {
+        self.shown_grid().and_then(|grid| grid.model)
+    }
+    fn key_badge(&self, index: usize) -> String {
+        self.shown_model()
+            .map_or_else(|| format!("{:02}", index + 1), |model| model.badge(index))
+    }
+    /// Le deck annonce le relâchement de cette entrée : l'appui long y a un sens.
+    fn can_hold(&self, index: usize) -> bool {
+        self.shown_model().is_none_or(|model| {
+            !model.press_only() && model.control(index).is_none_or(|c| !c.is_momentary())
+        })
+    }
+    /// Nom complet d'un emplacement, pour l'inspecteur et les infobulles.
+    fn input_name(&self, index: usize) -> String {
+        use crate::devices::Control;
+        let Some(model) = self.shown_model() else {
+            return trf("Touche {key}", &[("key", &self.key_badge(index))]);
+        };
+        if model.surface(index).is_some() {
+            let n = index - model.keys as usize;
+            return trf("Écran annexe {n}", &[("n", &(n + 1))]);
+        }
+        match model.control(index) {
+            None => trf("Touche {key}", &[("key", &self.key_badge(index))]),
+            Some(Control::Button(n)) => trf("Bouton {n}", &[("n", &(n + 1))]),
+            Some(Control::EncoderPress(n)) => trf("Molette {n} · appui", &[("n", &(n + 1))]),
+            Some(Control::EncoderLeft(n)) => {
+                trf("Molette {n} · vers la gauche", &[("n", &(n + 1))])
+            }
+            Some(Control::EncoderRight(n)) => {
+                trf("Molette {n} · vers la droite", &[("n", &(n + 1))])
+            }
+            Some(Control::LeverPress(n)) => trf("Levier {n} · appui", &[("n", &(n + 1))]),
+            Some(Control::LeverLeft(n)) => trf("Levier {n} · vers la gauche", &[("n", &(n + 1))]),
+            Some(Control::LeverRight(n)) => trf("Levier {n} · vers la droite", &[("n", &(n + 1))]),
+            Some(Control::Touch(n)) => trf("Zone tactile {n}", &[("n", &(n + 1))]),
+            Some(Control::SwipeLeft) => tr("Bande tactile · glissement à gauche").into(),
+            Some(Control::SwipeRight) => tr("Bande tactile · glissement à droite").into(),
+        }
+    }
+    /// Applique le choix « deck affiché » des réglages ; sans effet sur un deck branché.
+    fn show_preview_deck(&mut self) {
+        self.preview_grid = crate::devices::MODELS
+            .iter()
+            .find(|model| model.id == self.preferences.preview_deck)
+            .and_then(DeviceGrid::of);
+        if self.device_model.is_none() {
+            let count = self.device_keys();
+            crate::model::extend_for_device(&mut self.config, count);
+            crate::model::extend_for_device(&mut self.applied, count);
+            self.selected = self.selected.min(count - 1);
+            self.sync_state_display();
+            if let Some(plugins) = &self.plugins {
+                plugins.device(self.sdk_device());
+            }
+        }
+    }
+    /// Deck annoncé aux plugins : le vrai, ou l'aperçu choisi, ou le deck virtuel.
+    fn sdk_device(&self) -> crate::plugin_runtime::Device {
+        self.shown_grid()
+            .map_or_else(crate::plugin_runtime::Device::virtual_device, |d| {
+                crate::plugin_runtime::Device::from_grid(d.name.clone(), d.cols, d.rows)
+            })
     }
     /// Name of the connected model, or a neutral word when nothing is plugged in.
     fn device_name(&self) -> String {
@@ -3028,9 +3210,7 @@ impl App {
             .map_or_else(|| tr("périphérique").into(), |d| d.name.clone())
     }
     fn is_d6(&self) -> bool {
-        self.device_model
-            .as_ref()
-            .is_none_or(|d| d.name.contains("D6"))
+        self.shown_grid().is_none_or(|d| d.name.contains("D6"))
     }
     /// Animations d'interface actives si l'utilisateur et Windows les autorisent.
     fn animations(&self) -> bool {
@@ -3153,12 +3333,12 @@ impl App {
         let Some((folder, page)) = &self.folder_overlay else {
             return Vec::new();
         };
-        let mut view = crate::plugin_runtime::FolderPage::new(folder);
+        let mut view = crate::plugin_runtime::FolderPage::for_keys(folder, self.grid().keys);
         view.set_page(*page);
         let Ok(font) = crate::key_render::font() else {
             return Vec::new();
         };
-        (0..15.min(self.device_keys()))
+        (0..self.grid().keys)
             .map(|index| {
                 let label = match view.slot(index) {
                     Some(crate::plugin_runtime::FolderSlot::Back) => "← Retour".to_owned(),
@@ -3189,7 +3369,7 @@ impl App {
         let Some((folder, page)) = &self.folder_overlay else {
             return;
         };
-        let mut view = crate::plugin_runtime::FolderPage::new(folder);
+        let mut view = crate::plugin_runtime::FolderPage::for_keys(folder, self.grid().keys);
         view.set_page(*page);
         let page_count = view.page_count();
         let slot = view.slot(index);
@@ -3894,7 +4074,7 @@ impl App {
                     }
                 }
                 Event::StateDisplay(generation, index, active) => {
-                    if generation == self.state_generation && index < 15 {
+                    if generation == self.state_generation && index < self.state_values.len() {
                         self.state_values[index] = Some(active);
                         self.send_state_face(index);
                     }
@@ -4039,16 +4219,18 @@ impl App {
                     }
                 }
                 Event::HardwareTestPress(raw, index) => {
+                    let decoded = self.input_name(index);
+                    let expected = self.hardware_test.as_ref().and_then(|test| test.expected());
+                    let expected = expected.map_or("—".into(), |index| self.input_name(index));
                     if let Some(test) = &mut self.hardware_test {
                         test.press(&raw, index);
-                        let next = test.next;
                         let finished = test.next == test.keys;
                         self.log(trf(
                             "Test : brut [{raw}] ; décodé {decoded} ; attendu {expected}",
                             &[
                                 ("raw", &raw),
-                                ("decoded", &(index + 1)),
-                                ("expected", &next),
+                                ("decoded", &decoded),
+                                ("expected", &expected),
                             ],
                         ));
                         if finished {
@@ -4056,6 +4238,15 @@ impl App {
                         }
                     }
                 }
+                Event::HardwareTestUnknown(raw) => {
+                    if let Some(test) = &mut self.hardware_test {
+                        // Tant qu'un code attend sa réponse, les suivants sont son relâchement.
+                        if test.active && test.unknown.is_none() {
+                            test.unknown = Some(raw);
+                        }
+                    }
+                }
+                Event::DeviceUsb(vid, pid) => self.device_usb = Some((vid, pid)),
                 Event::HardwareTestStatus(message) => {
                     if let Some(test) = &mut self.hardware_test {
                         if message.starts_with("Images numérotées") {
@@ -4069,8 +4260,11 @@ impl App {
                         if message.starts_with("ÉCHEC")
                             || message.starts_with("Images numérotées : ÉCHEC")
                             || message.starts_with("Test arrêté")
+                            || (message.contains("100 %") && test.next == test.keys)
                         {
                             test.active = false;
+                            self.gate.enabled = self.hardware_test_prior_enabled;
+                            let _ = self.device.send(Command::TestStop);
                         }
                     }
                     self.log(trf(
@@ -4088,9 +4282,10 @@ impl App {
                     if let Some(grid) =
                         DeviceGrid::new(name.clone(), keys, rows, cols, experimental)
                     {
-                        crate::model::extend_for_device(&mut self.config, grid.keys);
-                        crate::model::extend_for_device(&mut self.applied, grid.keys);
-                        self.selected = self.selected.min(grid.keys - 1);
+                        let count = grid.inputs;
+                        crate::model::extend_for_device(&mut self.config, count);
+                        crate::model::extend_for_device(&mut self.applied, count);
+                        self.selected = self.selected.min(count - 1);
                         if let Some(plugins) = &self.plugins {
                             plugins.device(crate::plugin_runtime::Device::from_grid(
                                 grid.name.clone(),
@@ -4132,12 +4327,9 @@ impl App {
                         let was_connected = self.gate.connected;
                         // Effets idempotents du premier événement non connecté (une fois).
                         if was_connected || !self.virtual_announced {
-                            if let Some(plugins) = &self.plugins {
-                                plugins.device(crate::plugin_runtime::Device::virtual_device());
-                            }
                             self.virtual_announced = true;
                             self.device_model = None;
-                            self.selected = self.selected.min(14);
+                            self.show_preview_deck();
                         }
                         // Nettoyage destructif + arrêt du moteur : seulement à la vraie
                         // transition connecté → déconnecté.
@@ -4534,10 +4726,14 @@ impl App {
         }
         let name = format!("{prefix} {number}");
         let mut page = crate::model::Page::new(id.clone(), name.clone(), folder);
-        if !folder {
+        let count = self.config.keys().len().max(page.keys.len());
+        page.keys.resize_with(count, Key::default);
+        // Les deux dernières touches de la grille ; un pédalier garde ses trois touches libres.
+        let keys = self.grid().keys;
+        if !folder && keys >= 6 {
             for (index, step, label) in [
-                (13, Step::PagePrevious, "Page précédente"),
-                (14, Step::PageNext, "Page suivante"),
+                (keys - 2, Step::PagePrevious, "Page précédente"),
+                (keys - 1, Step::PageNext, "Page suivante"),
             ] {
                 page.keys[index] = Key {
                     label: label.into(),
@@ -4763,7 +4959,8 @@ impl App {
     }
     fn import(&mut self) {
         self.stop_macros_and_pause();
-        self.start_dialog(|| {
+        let target = self.import_target();
+        self.start_dialog(move || {
             let path = rfd::FileDialog::new()
                 .add_filter(
                     tr("Configuration NovyDeck ou sauvegarde Stream Deck"),
@@ -4790,15 +4987,12 @@ impl App {
                 .extension()
                 .map(|ext| {
                     let s = ext.to_string_lossy().to_ascii_lowercase();
-                    s.contains("streamdeck")
+                    s.contains("streamdeck") || s.contains("streamdock")
                 })
                 .unwrap_or(false);
             if is_streamdeck {
-                let result = crate::elgato::load_all(&path);
-                return Some(Box::new(move |app| match result {
-                    Ok(reports) => app.import_reports = reports,
-                    Err(e) => app.fail(trf("Import Stream Deck impossible : {error}", &[("error", &e)])),
-                }));
+                let result = crate::elgato::load_with(&path, &crate::elgato::Env::scan(target));
+                return Some(Box::new(move |app| app.show_import(result)));
             }
             let loaded = store::load(&path);
             Some(Box::new(move |app| match loaded {
@@ -4814,8 +5008,9 @@ impl App {
                     if stripped { app.log(tr("Export sans secrets : réglages de plugin et mot de passe OBS à refaire.").into()); }
                 }
                 Err(e) => {
-                    if let Ok(reports) = crate::elgato::load_all(&path) {
-                        app.import_reports = reports;
+                    let env = crate::elgato::Env::scan(target);
+                    if let Ok(reports) = crate::elgato::load_with(&path, &env) {
+                        app.import.preview(reports);
                     } else {
                         app.fail(trf("Import impossible : {error}", &[("error", &e)]));
                     }
@@ -4833,7 +5028,7 @@ impl App {
         };
         self.start_dialog(move || {
             let path = rfd::FileDialog::new()
-                .set_file_name("deckforge-profils.json")
+                .set_file_name("novydeck-profils.json")
                 .add_filter("JSON", &["json"])
                 .save_file()?;
             let result = store::save(&path, &config);
@@ -4891,7 +5086,7 @@ impl App {
         let tools = crate::mcp_protocol::tools();
         if matches!(
             name,
-            "deckforge_configure_key" | "deckforge_simulate_macro" | "deckforge_request_run"
+            "novydeck_configure_key" | "novydeck_simulate_macro" | "novydeck_request_run"
         ) {
             let key = args["key"].as_u64().ok_or("Numéro de touche requis")?;
             if key == 0 || key > self.device_keys() as u64 {
@@ -4924,7 +5119,7 @@ impl App {
         }
         self.log(trf("Assistant IA : {name}", &[("name", &name)]));
         match name {
-            "deckforge_get_icons" => {
+            "novydeck_get_icons" => {
                 let query = args
                     .get("query")
                     .and_then(|v| v.as_str())
@@ -4946,10 +5141,10 @@ impl App {
                     .map(|i| json!({"name":i.name,"pack":i.pack,"path":i.path}))
                     .collect::<Vec<_>>();
                 Ok(
-                    json!({"icons":icons,"audio_defaults":crate::audio::BUILTIN_ICONS.iter().map(|(id,name,_)|json!({"id":id,"name":name})).collect::<Vec<_>>(),"usage":"For audio_switch set first_icon and second_icon to a returned path or builtin id; an empty icon selects the default headphones/speakers. Propose the binding with deckforge_configure_key."}),
+                    json!({"icons":icons,"audio_defaults":crate::audio::BUILTIN_ICONS.iter().map(|(id,name,_)|json!({"id":id,"name":name})).collect::<Vec<_>>(),"usage":"For audio_switch set first_icon and second_icon to a returned path or builtin id; an empty icon selects the default headphones/speakers. Propose the binding with novydeck_configure_key."}),
                 )
             }
-            "deckforge_get_state" => {
+            "novydeck_get_state" => {
                 let scope = (self.config.active, self.config.page.clone(), self.selected);
                 let pending_request =
                     workshop_chat_ui::mcp_request(&mut self.workshop_chat, &scope);
@@ -4959,8 +5154,8 @@ impl App {
                 }
                 Ok(state)
             }
-            "deckforge_get_audio_devices" => Ok(serde_json::to_value(&self.audio).unwrap()),
-            "deckforge_get_profile" => {
+            "novydeck_get_audio_devices" => Ok(serde_json::to_value(&self.audio).unwrap()),
+            "novydeck_get_profile" => {
                 let name = args["profile"].as_str().ok_or("Nom de profil requis")?;
                 let profile = self
                     .config
@@ -4975,10 +5170,10 @@ impl App {
                 }
                 Ok(json!({"profile":value}))
             }
-            "deckforge_create_profile"
-            | "deckforge_create_page"
-            | "deckforge_configure_key"
-            | "deckforge_request_run" => {
+            "novydeck_create_profile"
+            | "novydeck_create_page"
+            | "novydeck_configure_key"
+            | "novydeck_request_run" => {
                 if self.gate.invalid {
                     return Err("Récupère d’abord la configuration dans NovyDeck".into());
                 }
@@ -4990,18 +5185,18 @@ impl App {
                 }
                 result
             }
-            "deckforge_simulate_macro" => {
+            "novydeck_simulate_macro" => {
                 let (p, page, k) = crate::assistant::position(&self.config, args)?;
                 let c = self.config.clone();
                 let key = c.profiles[p].keys_at(&page).unwrap()[k].clone();
                 self.execute_key(key, true, false, &c);
                 Ok(json!({"status":"simulation_requested","effects_on_pc":false}))
             }
-            "deckforge_stop_macro" => {
+            "novydeck_stop_macro" => {
                 self.stop_macros_and_pause();
                 Ok(json!({"status":"stop_requested","physical_keys_paused":true}))
             }
-            "deckforge_proposal_status" => self.proposals.status(args),
+            "novydeck_proposal_status" => self.proposals.status(args),
             _ => Err("Outil inconnu".into()),
         }
     }
@@ -5067,7 +5262,7 @@ impl App {
                 if ui.button(tr("Copier la commande stdio")).clicked(){ui.ctx().copy_text(self.path.with_file_name("novydeck-mcp.exe").to_string_lossy().into_owned());}
             });
             if ui.button(tr("Autre client : copier le JSON standard")).clicked(){
-                let config=serde_json::json!({"mcpServers":{"deckforge":{"command":self.path.with_file_name("novydeck-mcp.exe").to_string_lossy(),"args":[]}}});
+                let config=serde_json::json!({"mcpServers":{"novydeck":{"command":self.path.with_file_name("novydeck-mcp.exe").to_string_lossy(),"args":[]}}});
                 ui.ctx().copy_text(serde_json::to_string_pretty(&config).unwrap());
             }
             if ui.button(tr("Tester la connexion")).clicked(){
@@ -5108,7 +5303,7 @@ impl App {
             if self.assistant.is_none(){ui.colored_label(Color32::DARK_RED,tr("Le connecteur local n’a pas pu démarrer."));}
             ui.label(RichText::new(tr("Connexion locale MCP · Claude, Codex et clients compatibles stdio. Aucune clé d’IA à saisir dans NovyDeck.")).small().color(p.muted));
             if ui.button(tr("Connecter une IA")).clicked(){self.connect_window=true;}
-            if ui.button(tr("Copier la configuration MCP")).clicked(){let exe=self.path.with_file_name("novydeck-mcp.exe");let config=serde_json::json!({"mcpServers":{"deckforge":{"command":exe.to_string_lossy(),"args":[]}}});ui.ctx().copy_text(serde_json::to_string_pretty(&config).unwrap());self.log(tr("Configuration MCP copiée.").into());}
+            if ui.button(tr("Copier la configuration MCP")).clicked(){let exe=self.path.with_file_name("novydeck-mcp.exe");let config=serde_json::json!({"mcpServers":{"novydeck":{"command":exe.to_string_lossy(),"args":[]}}});ui.ctx().copy_text(serde_json::to_string_pretty(&config).unwrap());self.log(tr("Configuration MCP copiée.").into());}
             ui.label(RichText::new(tr("Le guide MCP fourni avec l’application détaille la connexion à ChatGPT et aux autres clients.")).small().color(p.muted));
             ui.add_space(14.0);ui.separator();ui.label(RichText::new(tr("ChatGPT web / clients HTTP")).strong());
             ui.label(RichText::new(tr("Le mode HTTP reste local au PC. Un tunnel ou un proxy compatible est nécessaire pour un service IA distant.")).small().color(p.muted));
@@ -5402,15 +5597,22 @@ impl App {
                     Vec2::new(ui.available_width(), footer_h - 4.0),
                     egui::Sense::click(),
                 );
+                welcome_ui::mark(ui, "device", card_r);
                 let card_resp = if !self.gate.connected && !self.wanted {
                     card_resp.on_hover_text(tr("Cliquer pour connecter le périphérique"))
                 } else {
                     card_resp
-                };
-                if !self.gate.connected && !self.wanted && card_resp.clicked() {
-                    self.connect();
                 }
-                ui.painter().rect_filled(card_r, 10.0, p.card);
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+                if card_resp.clicked() {
+                    if !self.gate.connected && !self.wanted {
+                        self.connect();
+                    } else {
+                        self.settings = true;
+                        self.settings_tab = 1;
+                    }
+                }
+                ui.painter().rect_filled(card_r, 10.0, if card_resp.hovered() { p.hover } else { p.card });
                 if compact {
                     motion::status_dot(ui.painter(), card_r.center() - Vec2::new(0.0, 7.0), status_color, self.wanted && !self.gate.connected, self.animations());
                     ui.painter().text(
@@ -5422,19 +5624,30 @@ impl App {
                     );
                     card_resp.on_hover_text(format!("{} · {status_label}", self.device_label()));
                 } else {
-                    ui.painter().text(
-                        card_r.min + Vec2::new(12.0, 10.0),
-                        egui::Align2::LEFT_TOP,
-                        self.device_label(),
+                    // Les noms longs sont coupés au bord de la carte, entiers au survol.
+                    let label = self.device_label();
+                    let mut job = egui::text::LayoutJob::simple_singleline(
+                        label.clone(),
                         egui::FontId::proportional(11.0),
                         p.ink,
                     );
+                    job.wrap = egui::text::TextWrapping::truncate_at_width(card_r.width() - 24.0);
+                    let galley = ui.fonts(|fonts| fonts.layout_job(job));
+                    ui.painter()
+                        .galley(card_r.min + Vec2::new(12.0, 10.0), galley, p.ink);
+                    if self.gate.connected || self.wanted {
+                        card_resp.on_hover_text(label);
+                    }
                     let dot_center = card_r.min + Vec2::new(16.0, 36.0);
                     motion::status_dot(ui.painter(), dot_center, status_color, self.wanted && !self.gate.connected, self.animations());
                     ui.painter().text(
                         egui::pos2(dot_center.x + 8.0, dot_center.y),
                         egui::Align2::LEFT_CENTER,
-                        status_label,
+                        if !self.gate.connected && !self.wanted {
+                            tr("Cliquer pour connecter")
+                        } else {
+                            status_label
+                        },
                         egui::FontId::proportional(10.5),
                         p.muted,
                     );
@@ -5516,7 +5729,7 @@ impl App {
                                 self.quitting = true;
                                 ui.close_menu();
                             }
-                            if ui.add(iconset::button(ctx, Ico::Install, tr("Importer depuis Stream Deck…"))).clicked() {
+                            if ui.add(iconset::button(ctx, Ico::Install, tr("Importer depuis un autre logiciel…"))).clicked() {
                                 self.import_elgato();
                                 ui.close_menu();
                             }
@@ -5524,16 +5737,12 @@ impl App {
                                 self.show_saved_variables = true;
                                 ui.close_menu();
                             }
-                            if ui.add(iconset::button(ctx, Ico::Diagnostic, tr("Tester mon périphérique…"))).clicked() {
-                                self.show_hardware_test = true;
+                            if ui.add(iconset::button(ctx, Ico::Diagnostic, tr("Diagnostic de mon deck…"))).clicked() {
+                                self.open_diagnostic();
                                 ui.close_menu();
                             }
                             if ui.add(iconset::button(ctx, Ico::Log, tr("Rapport périphérique…"))).clicked() {
                                 self.show_device_report = true;
-                                ui.close_menu();
-                            }
-                            if ui.button(tr("Signaler un problème avec mon deck")).clicked() {
-                                self.open_hardware_report();
                                 ui.close_menu();
                             }
                             if ui.add(iconset::button(ctx, Ico::Device, trf("Réglages — {device}", &[("device", &self.device_name())]))).clicked() {
@@ -5630,8 +5839,28 @@ impl App {
                             ui.label(RichText::new(label).size(12.0).strong().color(color)).on_hover_text(detail);
                         }
                 });
+                self.paused_key_notice(ui);
             });
             });
+    }
+    fn paused_key_notice(&mut self, ui: &mut egui::Ui) {
+        if paused_key_notice_due(
+            self.gate.enabled,
+            self.gate.connected,
+            self.last_key.map(|(_, at)| at.elapsed()),
+        ) {
+            ui.ctx().request_repaint_after(Duration::from_secs(1));
+            ui.horizontal(|ui| {
+                ui.colored_label(
+                    theme::WARNING,
+                    tr("Touche reçue — touches en pause : aucune action exécutée."),
+                );
+                if ui.button(tr("Réactiver les touches")).clicked() {
+                    self.gate.enabled = true;
+                    self.gate.inspect = false;
+                }
+            });
+        }
     }
     fn header_standard(&mut self, ctx: &egui::Context) {
         let p = theme::palette(ctx);
@@ -5665,7 +5894,7 @@ impl App {
                         self.redo_edit();
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        iconset::menu(ui, Ico::Settings, tr("Réglages"), |ui| {
+                        let menu = iconset::menu(ui, Ico::Settings, tr("Réglages"), |ui| {
                             if ui.add(iconset::button(ctx, Ico::Keyboard, tr("Windows et raccourcis…"))).clicked() {
                                 self.show_desktop_settings = true;
                                 ui.close_menu();
@@ -5680,7 +5909,7 @@ impl App {
                                 self.quitting = true;
                                 ui.close_menu();
                             }
-                            if ui.add(iconset::button(ctx, Ico::Install, tr("Importer depuis Stream Deck…"))).clicked() {
+                            if ui.add(iconset::button(ctx, Ico::Install, tr("Importer depuis un autre logiciel…"))).clicked() {
                                 self.import_elgato();
                                 ui.close_menu();
                             }
@@ -5688,16 +5917,12 @@ impl App {
                                 self.show_saved_variables = true;
                                 ui.close_menu();
                             }
-                            if ui.add(iconset::button(ctx, Ico::Diagnostic, tr("Tester mon périphérique…"))).clicked() {
-                                self.show_hardware_test = true;
+                            if ui.add(iconset::button(ctx, Ico::Diagnostic, tr("Diagnostic de mon deck…"))).clicked() {
+                                self.open_diagnostic();
                                 ui.close_menu();
                             }
                             if ui.add(iconset::button(ctx, Ico::Log, tr("Rapport périphérique…"))).clicked() {
                                 self.show_device_report = true;
-                                ui.close_menu();
-                            }
-                            if ui.button(tr("Signaler un problème avec mon deck")).clicked() {
-                                self.open_hardware_report();
                                 ui.close_menu();
                             }
                             if ui.add(iconset::button(ctx, Ico::Device, trf("Réglages — {device}", &[("device", &self.device_name())]))).clicked() {
@@ -5741,6 +5966,7 @@ impl App {
                                 ui.close_menu();
                             }
                         });
+                        welcome_ui::mark(ui, "settings", menu.response.rect);
                         if ui
                             .add(iconset::secondary_button(ctx, Ico::Robot, self.ai_status_label()))
                             .on_hover_text(tr("Assistant IA : IA locale sur ce PC et IA connectée (Claude, ChatGPT…)"))
@@ -5778,7 +6004,9 @@ impl App {
                             self.stop_macros_and_pause();
                             self.log(tr("Macros arrêtées. Touches en pause.").into());
                         }
-                        if theme::toggle(ui, &mut self.gate.enabled).changed() {
+                        let toggle = theme::toggle(ui, &mut self.gate.enabled);
+                        welcome_ui::mark(ui, "pause", toggle.rect);
+                        if toggle.changed() {
                             if !self.gate.enabled {
                                 self.pause_keys();
                             } else {
@@ -5815,6 +6043,7 @@ impl App {
                         }
                     });
                 });
+                self.paused_key_notice(ui);
             });
     }
     fn save_preferences(&mut self) -> bool {
@@ -6043,109 +6272,6 @@ impl App {
             self.assign(DragItem::Bind(Key::default()), self.selected);
         }
     }
-    fn import_elgato(&mut self) {
-        self.stop_macros_and_pause();
-        self.start_dialog(|| {
-            let path = rfd::FileDialog::new()
-                .add_filter(
-                    tr("Profil ou sauvegarde Stream Deck"),
-                    &[
-                        "StreamDeckProfilesBackup",
-                        "streamdeckprofilesbackup",
-                        "streamDeckProfile",
-                        "streamdeckprofile",
-                        "streamDeckAction",
-                        "streamdeckaction",
-                        "json",
-                    ],
-                )
-                .pick_file()?;
-            let result = crate::elgato::load_all(&path);
-            Some(Box::new(move |app| match result {
-                Ok(reports) => app.import_reports = reports,
-                Err(e) => app.fail(trf(
-                    "Import Stream Deck impossible : {error}",
-                    &[("error", &e)],
-                )),
-            }))
-        });
-    }
-    fn apply_elgato(&mut self) {
-        if self.import_reports.is_empty() {
-            return;
-        }
-        let reports = std::mem::take(&mut self.import_reports);
-        if self.config.profiles.len() + reports.len() > 64 {
-            self.fail(trf(
-                "64 profils maximum (actuels: {current}, importés: {imported}).",
-                &[
-                    ("current", &self.config.profiles.len()),
-                    ("imported", &reports.len()),
-                ],
-            ));
-            self.import_reports = reports;
-            return;
-        }
-        let mut total_converted = 0;
-        let mut total_warnings = 0;
-        let result = (|| -> anyhow::Result<()> {
-            let mut next = self.config.clone();
-            let base_time = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)?
-                .as_nanos();
-            for (r_idx, mut report) in reports.into_iter().enumerate() {
-                total_converted += report.converted;
-                total_warnings += report.warnings.len();
-                let original = report.profile.name.clone();
-                let mut suffix = 2;
-                while next
-                    .profiles
-                    .iter()
-                    .any(|p| p.name.eq_ignore_ascii_case(&report.profile.name))
-                {
-                    report.profile.name = format!("{original} ({suffix})");
-                    suffix += 1;
-                }
-                if !report.icons.is_empty() {
-                    let dir = self
-                        .path
-                        .parent()
-                        .unwrap()
-                        .join("assets")
-                        .join(format!("import-{base_time}-{r_idx}"));
-                    std::fs::create_dir_all(&dir)?;
-                    for (i, (page, key, bytes)) in report.icons.iter().enumerate() {
-                        let path = dir.join(format!("icon-{i}.png"));
-                        std::fs::write(&path, bytes)?;
-                        if let Some(keys) = report.profile.keys_at_mut(page) {
-                            if let Some(target_key) = keys.get_mut(*key) {
-                                target_key.image = path.to_string_lossy().into_owned();
-                            }
-                        }
-                    }
-                }
-                next.profiles.push(report.profile);
-            }
-            next.active = next.profiles.len() - 1;
-            next.reset_navigation();
-            next.validate()?;
-            store::save(&self.path, &next)?;
-            self.config = next;
-            self.selected = 0;
-            self.last_field = None;
-            self.gate.dirty = false;
-            if self.wanted {
-                self.upload(false);
-            }
-            Ok(())
-        })();
-        match result {
-            Ok(()) => self.log(trf("Import Stream Deck terminé : {total_converted} actions converties, {total_warnings} avertissements. Touches en pause.", &[("total_converted", &total_converted), ("total_warnings", &total_warnings)])),
-            Err(e) => {
-                self.fail(trf("Import non enregistré : {error}", &[("error", &e)]));
-            }
-        }
-    }
     fn open_crop_editor(
         &mut self,
         profile: usize,
@@ -6236,15 +6362,18 @@ impl App {
                 theme::search_field(ui, &mut self.catalog_search, tr("Rechercher une action…"));
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 5.0;
+                    let tab_width = ((ui.available_width() - 15.0) / 4.0).floor();
                     let mut active_pill = None;
                     for (i, label) in [tr("Actions"), tr("Modèles"), tr("Enregistrés"), tr("Plugins")]
                         .iter()
                         .enumerate()
                     {
                         let (r, response) =
-                            ui.allocate_exact_size(Vec2::new(62.0, 48.0), egui::Sense::click());
+                            ui.allocate_exact_size(Vec2::new(tab_width, 48.0), egui::Sense::click());
                         let selected = i == self.catalog_tab;
                         if selected { active_pill = Some(r); }
+                        if i == 3 { welcome_ui::mark(ui, "plugins", r); }
                         ui.painter().rect_filled(
                             r,
                             8.0,
@@ -6305,7 +6434,7 @@ impl App {
                                 let item = if i == 12 {
                                     DragItem::NewFolder
                                 } else {
-                                    DragItem::Action(catalog::action(
+                                    DragItem::Action(catalog::library_action(
                                         i,
                                         &self.config.profiles[self.config.active].name,
                                     ))
@@ -6321,20 +6450,15 @@ impl App {
                                         _ => (Ico::Folder, 15),
                                     };
                                     // The library shows the artwork that a dropped key receives.
-                                    let logical = match &item {
-                                        DragItem::Action(key) => crate::key_icons::logical_for_key(key),
-                                        _ => crate::base_icons::name(Ico::Folder),
+                                    let folder;
+                                    let key = match &item {
+                                        DragItem::Action(key) => key,
+                                        _ => {
+                                            folder = Key { steps: vec![Step::Folder { id: String::new() }], ..Key::default() };
+                                            &folder
+                                        }
                                     };
-                                    let artwork = match &item {
-                                        DragItem::Action(key) => crate::key_icons::animated_default(key)
-                                            .and_then(|icon| icon.path(icon.rest(key.runtime_animated_on)))
-                                            .and_then(|path| path.to_str().and_then(|path| icon_ui::texture(ui.ctx(), path)))
-                                            .or_else(|| logical.and_then(|name| icon_ui::texture(ui.ctx(), &format!("base:{name}")))),
-                                        _ => logical.and_then(|name| icon_ui::texture(ui.ctx(), &format!("base:{name}"))),
-                                    };
-                                    if let Some(texture) = artwork {
-                                        ui.painter().image(texture.id(), badge, egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)), Color32::WHITE);
-                                    } else {
+                                    if !icon_ui::paint_key_artwork(ui, badge, key) {
                                         ui.painter().rect_filled(badge, 8.0, iconset::family_color(ui.ctx(), ico).gamma_multiply(0.18));
                                         iconset::paint(ui.painter(), badge.center(), 22.0, ico, ico.family(), 1.0, kind);
                                     }
@@ -6485,22 +6609,12 @@ impl App {
                                             r.left_center() + Vec2::new(24.0, 0.0),
                                             Vec2::splat(28.0),
                                         );
-                                        let ico = iconset::for_steps(&key.steps);
                                         let _ = color;
-                                        ui.painter().rect_filled(
-                                            badge,
-                                            9.0,
-                                            iconset::family_color(ui.ctx(), ico).gamma_multiply(0.16),
-                                        );
-                                        iconset::paint(
-                                            ui.painter(),
-                                            badge.center(),
-                                            22.0,
-                                            ico,
-                                            ico.family(),
-                                            1.0,
-                                            crate::icons::kind(key),
-                                        );
+                                        if !icon_ui::paint_key_artwork(ui, badge, key) {
+                                            let ico = iconset::for_steps(&key.steps);
+                                            ui.painter().rect_filled(badge, 9.0, iconset::family_color(ui.ctx(), ico).gamma_multiply(0.16));
+                                            iconset::paint(ui.painter(), badge.center(), 22.0, ico, ico.family(), 1.0, crate::icons::kind(key));
+                                        }
                                         let mut title =
                                             egui::text::LayoutJob::simple_singleline(
                                                 if self.catalog_tab == 1 { catalog::display_name(&key.label).to_owned() } else { key.label.clone() },
@@ -6607,6 +6721,252 @@ impl App {
                 }
                 motion::end_slide(ui, library_slide);
             });
+    }
+    /// Onglet Général : une carte par sujet, libellés à gauche et réglages alignés à droite.
+    fn general_settings(&mut self, ui: &mut egui::Ui) {
+        let mut guide = None;
+        let ctx = ui.ctx().clone();
+        let p = theme::palette(&ctx);
+        let group = |ui: &mut egui::Ui, ico, title: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
+            theme::card_frame(p).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                // Boutons et listes restent visibles sur le fond de la carte.
+                ui.visuals_mut().widgets.inactive.weak_bg_fill = p.hover;
+                iconset::heading(ui, ico, RichText::new(title).size(15.0).strong());
+                ui.add_space(2.0);
+                add(ui);
+            });
+            ui.add_space(4.0);
+        };
+        let row = |ui: &mut egui::Ui, label: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
+            ui.horizontal(|ui| {
+                ui.set_min_height(28.0);
+                ui.label(label);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    add(ui)
+                });
+            });
+        };
+        group(ui, Ico::Palette, tr("Apparence"), &mut |ui| {
+            let mut theme_changed = false;
+            row(ui, tr("Thème de l'interface"), &mut |ui| {
+                let current = theme::SCHEMES
+                    .iter()
+                    .find(|s| s.0 == self.preferences.scheme)
+                    .or_else(|| theme::SCHEMES.iter().find(|s| s.2 == self.preferences.dark))
+                    .map_or(tr("Bleu nuit"), |s| theme::display_color_name(s.1));
+                egui::ComboBox::from_id_salt("theme_scheme")
+                    .selected_text(current)
+                    .show_ui(ui, |ui| {
+                        for (id, label, dark) in theme::SCHEMES {
+                            let mode = if dark {
+                                tr(" (sombre)")
+                            } else {
+                                tr(" (clair)")
+                            };
+                            let label = format!("{}{mode}", theme::display_color_name(label));
+                            if ui
+                                .selectable_label(self.preferences.scheme == id, label)
+                                .clicked()
+                            {
+                                self.preferences.scheme = id.into();
+                                self.preferences.dark = dark;
+                                theme_changed = true;
+                            }
+                        }
+                    });
+            });
+            row(ui, tr("Accent"), &mut |ui| {
+                for (id, label, color) in theme::ACCENTS.iter().rev() {
+                    let chosen = self.preferences.accent == *id
+                        || (self.preferences.accent.is_empty() && *id == "bleu");
+                    let (r, response) =
+                        ui.allocate_exact_size(Vec2::splat(26.0), egui::Sense::click());
+                    ui.painter().circle_filled(r.center(), 10.0, *color);
+                    if chosen {
+                        ui.painter().circle_stroke(
+                            r.center(),
+                            12.5,
+                            egui::Stroke::new(2.0_f32, p.ink),
+                        );
+                    }
+                    if response
+                        .on_hover_text(theme::display_color_name(label))
+                        .clicked()
+                    {
+                        self.preferences.accent = (*id).into();
+                        theme_changed = true;
+                    }
+                }
+            });
+            if theme_changed {
+                theme::set_theme(&self.preferences.scheme, &self.preferences.accent);
+                theme::apply(&ctx, self.preferences.dark);
+                self.save_preferences();
+            }
+            row(ui, tr("Couleur du deck affiché"), &mut |ui| {
+                let name_of = |name| match name {
+                    "Noir actuel" => tr("Noir actuel"),
+                    "Graphite" => tr("Graphite"),
+                    "Blanc" => tr("Blanc"),
+                    "Argent" => tr("Argent"),
+                    "Bleu nuit" => tr("Bleu nuit"),
+                    "Rouge" => tr("Rouge"),
+                    "Vert" => tr("Vert"),
+                    "Rose" => tr("Rose"),
+                    _ => tr("Couleur libre"),
+                };
+                let current = crate::deck_chassis::COLORS
+                    .iter()
+                    .find(|(_, color)| *color == self.preferences.deck_color)
+                    .map_or(tr("Couleur libre"), |(name, _)| name_of(name));
+                egui::ComboBox::from_id_salt("deck_color")
+                    .selected_text(current)
+                    .show_ui(ui, |ui| {
+                        for (name, color) in crate::deck_chassis::COLORS {
+                            if ui
+                                .selectable_label(
+                                    self.preferences.deck_color == color,
+                                    name_of(name),
+                                )
+                                .clicked()
+                            {
+                                self.preferences.deck_color = color;
+                                self.save_preferences();
+                            }
+                        }
+                    });
+                let mut rgb = self.preferences.deck_color.unwrap_or([65, 85, 120]);
+                if ui
+                    .color_edit_button_srgb(&mut rgb)
+                    .on_hover_text(tr("Couleur libre"))
+                    .changed()
+                {
+                    self.preferences.deck_color = Some(rgb);
+                    self.save_preferences();
+                }
+            });
+            row(ui, tr("Style d'icônes"), &mut |ui| {
+                use crate::model::IconStyle;
+                let previous = self.config.icon_style;
+                egui::ComboBox::from_id_salt("base_icon_style")
+                    .selected_text(if previous == IconStyle::Ios {
+                        tr("iOS")
+                    } else {
+                        tr("Monochrome")
+                    })
+                    .show_ui(ui, |ui| {
+                        let style = &mut self.config.icon_style;
+                        ui.selectable_value(style, IconStyle::Monochrome, tr("Monochrome"));
+                        ui.selectable_value(style, IconStyle::Ios, tr("iOS"));
+                    });
+                crate::base_icons::set_style(self.config.icon_style);
+                if previous != self.config.icon_style {
+                    self.reload_icons();
+                    self.edited();
+                }
+            });
+        });
+        group(ui, Ico::Settings, tr("Application"), &mut |ui| {
+            row(ui, tr("Langue"), &mut |ui| {
+                let current = crate::i18n::languages()
+                    .into_iter()
+                    .find(|(code, _)| *code == self.preferences.language)
+                    .map_or(tr("Langue de Windows"), |(_, name)| name);
+                let mut changed = false;
+                egui::ComboBox::from_id_salt("settings_language")
+                    .selected_text(current)
+                    .show_ui(ui, |ui| {
+                        let language = &mut self.preferences.language;
+                        changed |= ui
+                            .selectable_value(language, String::new(), tr("Langue de Windows"))
+                            .changed();
+                        for (code, name) in crate::i18n::languages() {
+                            changed |= ui
+                                .selectable_value(language, code.to_owned(), name)
+                                .changed();
+                        }
+                    });
+                if changed {
+                    crate::i18n::set_language(crate::i18n::resolve(&self.preferences.language));
+                    self.save_preferences();
+                }
+                if ui
+                    .link(format!("{} ↗", tr("Aider à traduire NovyDeck")))
+                    .clicked()
+                {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(
+                        "https://github.com/HatiFlash/NovyDeck/blob/main/docs/TRANSLATING.md",
+                    ));
+                }
+            });
+            row(ui, tr("Découvrir NovyDeck"), &mut |ui| {
+                if ui.button(tr("Visiter l’interface")).clicked() {
+                    guide = Some(true);
+                }
+                if ui.button(tr("Assistant de démarrage")).clicked() {
+                    guide = Some(false);
+                }
+            });
+            row(ui, tr("Assistant IA"), &mut |ui| {
+                let help = tr(
+                    "IA locale sur ce PC et IA connectée (Claude, ChatGPT…) se règlent au même endroit.",
+                );
+                if ui.button(tr("Configurer…")).on_hover_text(help).clicked() {
+                    self.assistant_tab = 0;
+                    self.assistant_settings = true;
+                }
+                let status = self.ai_status_label();
+                ui.label(RichText::new(status).size(12.0).color(p.muted));
+            });
+            let mut check = self.preferences.update_check.unwrap_or(false);
+            if theme::checkbox(ui, &mut check, tr("Vérifier les mises à jour au démarrage"))
+                .changed()
+            {
+                self.preferences.update_check = Some(check);
+                self.save_preferences();
+            }
+        });
+        group(ui, Ico::Actions, tr("Animations"), &mut |ui| {
+            let prefs = &mut self.preferences;
+            let mut changed = false;
+            egui::Grid::new("settings_animations")
+                .num_columns(2)
+                .spacing([28.0, 8.0])
+                .show(ui, |ui| {
+                    changed |= theme::checkbox(
+                        ui,
+                        &mut prefs.interface_animations,
+                        tr("Animations de l'interface"),
+                    )
+                    .changed();
+                    changed |=
+                        theme::checkbox(ui, &mut prefs.reduce_motion, tr("Réduire les animations"))
+                            .on_hover_text(tr(
+                                "Affiche directement l'état final, sans images intermédiaires.",
+                            ))
+                            .changed();
+                    ui.end_row();
+                    changed |= theme::checkbox(
+                        ui,
+                        &mut prefs.boot_animation,
+                        tr("Animation de démarrage"),
+                    )
+                    .changed();
+                    changed |= theme::checkbox(ui, &mut prefs.plugin_ok_animation, tr("Signal OK"))
+                        .on_hover_text(tr("Confirmation visuelle des plugins (signal OK)"))
+                        .changed();
+                    ui.end_row();
+                });
+            if changed {
+                self.save_preferences();
+            }
+        });
+        match guide {
+            Some(true) => self.start_tour(),
+            Some(false) => self.open_welcome(),
+            None => {}
+        }
     }
     fn footer(&mut self, ctx: &egui::Context) {
         let p = theme::palette(ctx);
@@ -6782,7 +7142,7 @@ impl App {
             let actions = |app: &mut Self, ui: &mut egui::Ui, buttons: &mut Vec<egui::Rect>| {
                 let response = ui.add_enabled(!running, theme::primary(tr("Simuler"))).on_hover_text(tr("Déroule les actions dans le journal, sans aucun effet sur le PC")); buttons.push(response.rect); if response.clicked() { app.preview(true); }
                 let response = ui.add_enabled(!running, theme::ghost_button(tr("Tester pour de vrai"))).on_hover_text(tr("Exécute réellement les actions dans 3 s, sur la fenêtre active")); buttons.push(response.rect); if response.clicked() { app.preview(false); }
-                let response = ui.add(theme::ghost_button(tr("Atelier de blocs"))); buttons.push(response.rect); if response.clicked() { app.show_workflow = true; }
+                let response = ui.add(theme::ghost_button(tr("Atelier de blocs"))); buttons.push(response.rect); welcome_ui::mark(ui, "workshop", response.rect); if response.clicked() { app.show_workflow = true; }
                 ui.menu_button("•••", |ui| {
                     if ui.button(tr("Enregistrer dans mes raccourcis enregistrés")).clicked() { app.bind_name=app.config.keys()[app.selected].label.clone();app.save_bind=true;ui.close_menu(); }
                     if ui.add_enabled(!app.config.keys()[app.selected].steps.is_empty(), theme::danger_button(tr("Vider"))).clicked() { app.assign(DragItem::Bind(Key::default()),app.selected);ui.close_menu(); }
@@ -6800,7 +7160,7 @@ impl App {
                 let (mini, _) = ui.allocate_exact_size(Vec2::splat(28.0), egui::Sense::hover());
                 ui.painter().rect_filled(mini, 6.0, p.raised);
                 if let Ok(texture) = &header_texture { theme::rounded_image(ui.painter(), texture.id(), mini.shrink(3.0), 4.0); }
-                ui.label(RichText::new(trf("Touche {key}", &[("key", &format!("{:02}", self.selected+1))])).font(theme::strong(15.0)));
+                ui.label(RichText::new(self.input_name(self.selected)).font(theme::strong(15.0)));
                 theme::status_badge(ui, if configured { tr("Action configurée") } else { tr("Touche vide") }, if configured { GREEN } else { p.text_tertiary });
                 if !two_rows {
                     ui.allocate_ui_with_layout(Vec2::new(actions_width, 28.0), egui::Layout::right_to_left(egui::Align::Center), |ui| actions(self, ui, &mut buttons));
@@ -6827,7 +7187,12 @@ impl App {
                 }
                 if tab == 0 {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let long = theme::segmented(ui, self.long_editor, tr("Appui long"));
+                        let holds = self.can_hold(self.selected);
+                        self.long_editor &= holds;
+                        let long = ui
+                            .add_enabled_ui(holds, |ui| theme::segmented(ui, self.long_editor, tr("Appui long")))
+                            .inner
+                            .on_disabled_hover_text(tr("Cette commande n’annonce que l’appui, jamais le relâchement."));
                         if long.clicked() { self.long_editor = true; }
                         let long_rect = long.rect;
                         let short = theme::segmented(ui, !self.long_editor, tr("Appui court"));
@@ -6910,14 +7275,15 @@ impl App {
                         Err(_) => { ui.painter().text(lcd.center(), egui::Align2::CENTER_CENTER, tr("Aperçu indisponible"), egui::FontId::proportional(9.0), p.muted); },
                     }
                     if roomy {
-                        ui.label(RichText::new(&key.label).strong());
+                        // Un nom posé par NovyDeck suit la langue ; un titre écrit par l'utilisateur reste tel quel.
+                        ui.label(RichText::new(if key.title().is_empty() { catalog::display_name(&key.label) } else { key.label.as_str() }).strong());
                         if ui.add(theme::ghost_button(tr("Changer l'icône"))).clicked() { open_icons = true; }
                         if can_recrop
                             && ui.button(tr("Recadrer")).on_hover_text(tr("Ajuster le cadrage de l'image avec aperçu avant validation")).clicked() { recrop = true; }
                     }
                 });
                 ui.separator();
-                ui.allocate_ui_with_layout(Vec2::new((width-preview_width_column-32.0).max(100.0),body_height),egui::Layout::top_down(egui::Align::Min),|ui| {
+                ui.allocate_ui_with_layout(Vec2::new((width-preview_width_column-18.0-6.0-3.0*ui.spacing().item_spacing.x).max(100.0),body_height),egui::Layout::top_down(egui::Align::Min),|ui| {
                     if tab == 2 {
                         egui::ScrollArea::vertical().id_salt("inspector_advanced").max_height(body_height).show(ui,|ui|{
                             ui.label(RichText::new(tr("Comportement")).strong());
@@ -6999,7 +7365,23 @@ impl App {
                                 });
                             }
                         ui.label(RichText::new(tr("Titre sur la touche")).small().color(p.muted));
-                        changed|=ui.add(egui::TextEdit::singleline(&mut key.label).desired_width(200.0).hint_text(tr("Nom de la touche"))).changed();
+                        ui.scope(|ui| {
+                            // La case tient dans la hauteur du champ : rien ne descend dans l'onglet.
+                            ui.spacing_mut().interact_size.y = 18.0;
+                            ui.horizontal(|ui| {
+                            if ui.add(egui::TextEdit::singleline(&mut key.label).desired_width(200.0).hint_text(tr("Nom de la touche"))).changed() {
+                                // Un titre écrit à la main est fait pour être lu sur la touche.
+                                key.show_label = (!key.label.is_empty()).then_some(true);
+                                changed = true;
+                            }
+                            let mut shown = !key.label.is_empty() && key.title_shown();
+                            let toggle = ui.add_enabled_ui(!key.label.is_empty(), |ui| theme::checkbox(ui, &mut shown, tr("Afficher"))).inner;
+                            if toggle.on_hover_text(tr("Sans titre, l’icône est centrée et occupe toute la touche.")).changed() {
+                                key.show_label = Some(shown);
+                                changed = true;
+                            }
+                        });
+                        });
                         ui.horizontal(|ui| {
                             ui.label(tr("Taille du titre"));
                             changed |= ui.add(egui::Slider::new(&mut key.title_size, 10..=20).show_value(false)).changed();
@@ -7007,6 +7389,7 @@ impl App {
                         });
                         changed |= theme::checkbox(ui, &mut key.label_overlay, tr("Fond et ombre derrière le titre")).changed();
                         changed|=appearance::color(ui,key);
+                        changed|=appearance::icon_tile(ui,key);
                         ui.add_space(10.0);
                         ui.separator();
                         ui.label(RichText::new(tr("Affichage selon l'état")).strong());
@@ -7246,7 +7629,7 @@ impl App {
                     });
                     let mut remove=None;let mut movement=None;
                     egui::ScrollArea::vertical().id_salt("step_list").auto_shrink([false, false]).max_height((body_height-40.0).max(100.0)).show(ui,|ui| {
-                        if steps.is_empty(){ui.add_space(8.0);if let Some(image)=iconset::image(ui.ctx(), Ico::Actions, 20.0){ui.add(image);}ui.label(RichText::new(tr("Glisse une action ou un raccourci sur cette touche.")).font(theme::strong(15.0)));ui.add_sized([ui.available_width().min(580.0), 0.0], egui::Label::new(RichText::new(tr("La bibliothèque à droite propose des raccourcis prêts à l’emploi. Tu peux ensuite combiner et modifier leurs actions ici.")).color(p.text_tertiary)).wrap());}
+                        if steps.is_empty(){ui.add_space(8.0);if let Some(image)=iconset::image(ui.ctx(), Ico::Actions, 20.0){ui.add(image);}ui.label(RichText::new(tr("Glisse une action ou un raccourci sur cette touche.")).font(theme::strong(15.0)));ui.scope(|ui| {ui.set_max_width(ui.available_width().min(580.0));ui.add(egui::Label::new(RichText::new(tr("La bibliothèque à droite propose des raccourcis prêts à l’emploi. Tu peux ensuite combiner et modifier leurs actions ici.")).color(p.text_tertiary)).wrap());});ui.add_space(6.0);}
                         if steps.is_empty(){ui.horizontal_wrapped(|ui| {if ui.add(theme::ghost_button(tr("Ouvrir l’Atelier de blocs"))).clicked(){open_workflow=true;}if ui.add(theme::ghost_button(tr("Partir d’un modèle"))).clicked(){open_model=true;}if ui.add(theme::ghost_button(tr("Demander à l’IA"))).clicked(){open_assistant=true;}});}
                         let count=steps.len();
                         for(i,step) in steps.iter_mut().enumerate(){ui.push_id(i,|ui|{
@@ -7327,7 +7710,7 @@ impl App {
                 let action = catalog::action(i,&names[active]);
                 self.config.keys_mut()[selected].long_steps.extend(action.steps);
                 self.edited();
-            }else{self.assign(DragItem::Action(catalog::action(i,&names[active])),self.selected);}}
+            }else{self.assign(DragItem::Action(catalog::library_action(i,&names[active])),self.selected);}}
 
         });
     }
@@ -7342,8 +7725,8 @@ impl App {
         i: usize,
         r: egui::Rect,
         response: egui::Response,
-        width: f32,
-        chassis: Option<f32>,
+        kind: Kind,
+        scale: f32,
     ) {
         let p = theme::palette(ctx);
 
@@ -7411,7 +7794,7 @@ impl App {
             motion::bounce(phase)
         };
         let painted = egui::Rect::from_center_size(
-            r.center() - Vec2::new(0.0, 2.0 * hover * chassis.unwrap_or(1.0)),
+            r.center() - Vec2::new(0.0, 2.0 * hover * scale),
             r.size() * shrink * (1.0 + 0.06 * magnetic) * pop,
         );
         let file_drop_hovered = ctx.input(|i| !i.raw.hovered_files.is_empty())
@@ -7435,49 +7818,76 @@ impl App {
                 egui::StrokeKind::Outside,
             );
         }
-        match chassis {
-            Some(s) => crate::deck_chassis::paint_face(
-                ui.painter(),
-                painted,
-                s,
-                selected,
-                hover,
-                flashing,
-                motion::deck_color(ctx, self.preferences.deck_color, enabled),
-            ),
-            None => theme::key_face(ui.painter(), painted, selected || hovering, flashing),
-        }
-        let lcd = chassis.map_or(painted.shrink(5.0), |s| {
-            crate::deck_chassis::lcd(painted, s)
-        });
-        let lcd_radius = chassis.map_or(theme::KEY_LCD_RADIUS, |s| {
-            crate::deck_chassis::lcd_radius(r, s)
-        });
-        match self
-            .key_previews
-            .texture(ctx, i, &key, self.config.image_size, face.as_ref())
-        {
-            Ok(texture) => theme::rounded_image(ui.painter(), texture.id(), lcd, lcd_radius),
-            Err(error) => {
-                ui.painter().text(
-                    lcd.center(),
-                    egui::Align2::CENTER_CENTER,
-                    tr("Aperçu indisponible"),
-                    egui::FontId::proportional(9.0),
-                    p.muted,
-                );
-                ui.painter().text(
-                    lcd.left_top(),
-                    egui::Align2::LEFT_TOP,
-                    "!",
-                    egui::FontId::proportional(12.0),
-                    Color32::LIGHT_RED,
-                );
-                let _ = error;
+        let color = motion::deck_color(ctx, self.preferences.deck_color, enabled);
+        let empty = key.steps.is_empty() && key.image.is_empty() && key.label.is_empty();
+        let configured = !empty || !key.long_steps.is_empty() || face.is_some();
+        let look = crate::deck_mockup::Look {
+            selected,
+            flashing,
+            hover,
+            configured,
+        };
+        let (lcd, lcd_radius) = match kind {
+            Kind::Key => crate::deck_mockup::paint_key(ui.painter(), painted, look, color),
+            Kind::Screen(_) => {
+                // Comme sur le deck : la touche entière au milieu, sur la couleur de son fond.
+                let [red, green, blue] = if key.background { key.color } else { [0; 3] };
+                let radius = (painted.width().min(painted.height()) * 0.07).max(2.0);
+                let back = Color32::from_rgb(red, green, blue);
+                crate::deck_mockup::paint_screen(ui.painter(), painted, radius, back, look);
+                let side = painted.width().min(painted.height());
+                (
+                    egui::Rect::from_center_size(painted.center(), Vec2::splat(side)),
+                    radius,
+                )
+            }
+            _ => {
+                let icon =
+                    crate::deck_mockup::paint_control(ui.painter(), painted, kind, look, color);
+                (icon, icon.width() * 0.24)
+            }
+        };
+        // Sur une commande, l'icône seule reste lisible ; elle a son propre cache, car
+        // l'inspecteur montre la même touche avec son titre.
+        let label = key.label.clone();
+        let mut cache = i;
+        if !kind.has_screen() {
+            cache += CONTROL_PREVIEWS;
+            if !key.steps.is_empty() || !key.image.is_empty() {
+                key.label.clear();
             }
         }
+        if lcd.width() > 1.0 {
+            match self
+                .key_previews
+                .texture(ctx, cache, &key, self.config.image_size, face.as_ref())
+            {
+                Ok(texture) => theme::rounded_image(ui.painter(), texture.id(), lcd, lcd_radius),
+                Err(error) => {
+                    ui.painter().text(
+                        lcd.center(),
+                        egui::Align2::CENTER_CENTER,
+                        tr("Aperçu indisponible"),
+                        egui::FontId::proportional(9.0),
+                        p.muted,
+                    );
+                    ui.painter().text(
+                        lcd.left_top(),
+                        egui::Align2::LEFT_TOP,
+                        "!",
+                        egui::FontId::proportional(12.0),
+                        Color32::LIGHT_RED,
+                    );
+                    let _ = error;
+                }
+            }
+        }
+        // Rien par-dessus l'image : icônes et titres restent nets.
+        if matches!(kind, Kind::Screen(_)) {
+            crate::deck_mockup::rim(ui.painter(), painted, lcd_radius, look);
+        }
         // Editing hints never alter the image sent to the LCD.
-        if !key.long_steps.is_empty() {
+        if !key.long_steps.is_empty() && kind.has_screen() {
             ui.painter().rect_filled(
                 egui::Rect::from_min_size(
                     lcd.right_top() - Vec2::new(17.0, 0.0),
@@ -7494,7 +7904,7 @@ impl App {
                 p.ink,
             );
         }
-        if key.steps.is_empty() && key.image.is_empty() && key.label.is_empty() {
+        if empty && kind.has_screen() {
             theme::symbol(
                 ui.painter(),
                 r.center(),
@@ -7517,17 +7927,69 @@ impl App {
                 Color32::from_rgb(242, 126, 106),
             );
         }
-        ui.painter().text(
-            r.right_bottom() + Vec2::new(0.0, chassis.map_or(2.0, |s| s)),
-            egui::Align2::RIGHT_TOP,
-            format!("{:02}", i + 1),
-            egui::FontId::proportional(chassis.map_or(10.0, |s| (10.0 * s).clamp(3.0, 10.0))),
-            if crate::deck_chassis::light(self.preferences.deck_color) && chassis.is_some() {
-                Color32::from_rgb(32, 40, 53)
-            } else {
-                p.text_tertiary
-            },
-        );
+        let on_light = crate::deck_chassis::light(self.preferences.deck_color);
+        let badge = |at, align, size, color| {
+            ui.painter().text(
+                at,
+                align,
+                self.key_badge(i),
+                egui::FontId::proportional(size),
+                color,
+            );
+        };
+        let number_room = self
+            .grid()
+            .mockup
+            .as_ref()
+            .map_or(f32::INFINITY, |mockup| mockup.row_gap() * r.height());
+        let size = (10.0 * scale).clamp(5.0, 10.0).min(number_room * 0.85);
+        match kind {
+            // Sous la touche, dans l'écart entre deux rangées.
+            // Rangées serrées (Loupedeck) : pas la place d'un numéro lisible, l'infobulle le donne.
+            Kind::Key if size < 4.0 => {}
+            Kind::Key => badge(
+                r.right_bottom() + Vec2::new(0.0, scale),
+                egui::Align2::RIGHT_TOP,
+                size,
+                if on_light {
+                    Color32::from_rgb(32, 40, 53)
+                } else {
+                    p.text_tertiary
+                },
+            ),
+            Kind::Screen(_) if empty => badge(
+                r.right_bottom() - Vec2::splat(3.0),
+                egui::Align2::RIGHT_BOTTOM,
+                (r.height() * 0.16).clamp(5.0, 10.0),
+                Color32::from_white_alpha(130),
+            ),
+            Kind::Knob
+            | Kind::Lever
+            | Kind::RoundButton
+            | Kind::SquareButton
+            | Kind::Pedal
+            | Kind::TouchBar
+                if !configured =>
+            {
+                let drop = match kind {
+                    Kind::Knob => r.height() * 0.08,
+                    Kind::Lever => r.height() * 0.20,
+                    Kind::Pedal => r.height() * 0.34,
+                    _ => 0.0,
+                };
+                badge(
+                    r.center() + Vec2::new(0.0, drop),
+                    egui::Align2::CENTER_CENTER,
+                    (r.height().min(r.width()) * 0.30).clamp(5.0, 13.0),
+                    if on_light && kind != Kind::TouchBar {
+                        Color32::from_black_alpha(170)
+                    } else {
+                        Color32::from_white_alpha(170)
+                    },
+                )
+            }
+            _ => {}
+        }
         self.drag_sources.push((
             r.intersect(ui.clip_rect()),
             DragItem::Position(self.config.active, self.config.page.clone(), i),
@@ -7568,7 +8030,7 @@ impl App {
             }
         }
 
-        response.on_hover_text(trf("Touche {key} · {label}\nGlisse depuis la bibliothèque pour affecter un raccourci. Glisse une touche sur une autre pour les échanger.", &[("key", &format!("{:02}", i + 1)), ("label", &key.label)]));
+        response.on_hover_text(trf("{input} · {label}\nGlisse depuis la bibliothèque pour affecter un raccourci. Glisse une touche sur une autre pour les échanger.", &[("input", &self.input_name(i)), ("label", &label)]));
     }
     fn deck(&mut self, ctx: &egui::Context) {
         let p = theme::palette(ctx);
@@ -7580,6 +8042,7 @@ impl App {
                     self.diagnostic_deck = Some(ui.max_rect());
                 }
                 let scene = ui.max_rect().shrink(2.0);
+                welcome_ui::mark(ui, "deck", scene);
                 theme::rounded_gradient(ui.painter(), scene, 14.0, p.surface, p.raised);
                 let file_drag_hover = ctx.input(|i| !i.raw.hovered_files.is_empty());
                 if file_drag_hover {
@@ -7598,7 +8061,7 @@ impl App {
                     ) {
                         trf(
                             "Dépose une application sur la touche {key}",
-                            &[("key", &format!("{:02}", target + 1))],
+                            &[("key", &self.key_badge(target))],
                         )
                     } else {
                         tr("Dépose une application (.exe, .lnk, .url, .appref-ms)").into()
@@ -7635,7 +8098,9 @@ impl App {
                 };
                 // En-tête de la scène : titre et aide à gauche, pagination groupée à droite,
                 // le tout dans la marge intérieure de la carte (rien ne déborde du cadre).
-                let show_help = ctx.screen_rect().width() >= 1200.0 && ctx.screen_rect().height() >= 700.0;
+                let show_help = ctx.screen_rect().width() >= 1200.0
+                    && ctx.screen_rect().height() >= 700.0
+                    && self.config.keys().iter().all(|key| key.steps.is_empty() && key.plugin.is_none());
                 // Fenêtre basse : en-tête resserré pour laisser la hauteur au deck.
                 let compact = ctx.screen_rect().height() < 700.0;
                 egui::Frame::new()
@@ -7740,14 +8205,49 @@ impl App {
                         .join("  ›  ");
                     ui.label(RichText::new(path).small().color(p.muted));
                 }
-                if grid.keys < self.config.keys().len() {
-                    ui.label(RichText::new(trf("{keys} touches supplémentaires conservées, masquées sur ce périphérique", &[("keys", &(self.config.keys().len() - grid.keys))])).small().color(p.muted));
+                let active_keys = self.device_keys();
+                if active_keys < self.config.keys().len() {
+                    ui.label(RichText::new(trf("{keys} touches supplémentaires conservées, masquées sur ce périphérique", &[("keys", &(self.config.keys().len() - active_keys))])).small().color(p.muted));
                 }
                 ui.add_space(if ctx.screen_rect().height() < 700.0 { 2.0 } else { 4.0 });
                 let page_index = self.config.profiles[self.config.active].pages.iter()
                     .position(|page| page.id == self.config.page).map_or(0, |index| index as i32 + 1);
                 let deck_slide = motion::begin_slide(ui, "deck_page_grid", page_index, self.animations());
-                if crate::deck_chassis::applies(grid.cols, grid.rows) {
+                if let Some(mockup) = &grid.mockup {
+                    let mut available = ui.available_rect_before_wrap().intersect(ctx.screen_rect());
+                    let hints = grid.hints();
+                    if !hints.is_empty() && available.height() > 190.0 {
+                        let line = egui::Rect::from_min_max(
+                            egui::pos2(available.left() + 12.0, available.bottom() - 18.0),
+                            egui::pos2(available.right() - 12.0, available.bottom()),
+                        );
+                        available.set_bottom(line.top());
+                        let text = hints.join("  ·  ");
+                        ui.put(
+                            line,
+                            egui::Label::new(RichText::new(&text).size(11.0).color(p.muted))
+                                .truncate(),
+                        )
+                        .on_hover_text(hints.join("\n"));
+                    }
+                    let placed = crate::deck_mockup::Placed::fit(mockup.size, available);
+                    let color =
+                        motion::deck_color(ctx, self.preferences.deck_color, self.animations());
+                    crate::deck_mockup::paint_body(ui.painter(), mockup, &placed, color);
+                    if self.flicker.as_ref().is_some_and(|session| session.active()) {
+                        self.diagnostic_key_width = placed.map(mockup.slots[0].rect).width();
+                    }
+                    for (i, slot) in mockup.slots.iter().enumerate() {
+                        let r = placed.map(slot.rect);
+                        let response = ui.interact(
+                            r,
+                            ui.id().with(("deck_key", i)),
+                            egui::Sense::click_and_drag(),
+                        );
+                        let scale = r.width().min(r.height()) / crate::deck_chassis::FACE_SIZE.x;
+                        self.deck_key(ctx, ui, i, r, response, slot.kind, scale);
+                    }
+                } else {
                     // Châssis SVG (couche 1), faces dynamiques (couche 2), aperçus LCD (couche 3).
                     // Bornée à l'écran : à la première image, la zone disponible peut être démesurée.
                     let available = ui.available_rect_before_wrap().intersect(ctx.screen_rect());
@@ -7776,80 +8276,57 @@ impl App {
                     for i in 0..grid.keys {
                         let r = crate::deck_chassis::face(chassis, i);
                         let response = ui.interact(r, ui.id().with(("deck_key", i)), egui::Sense::click_and_drag());
-                        self.deck_key(ctx, ui, i, r, response, width, Some(s));
+                        self.deck_key(ctx, ui, i, r, response, Kind::Key, s);
                     }
                     ui.painter().text(
-                        crate::deck_chassis::svg_point(chassis, egui::pos2(700.0, 783.0)),
+                        crate::deck_chassis::svg_point(chassis, egui::pos2(700.0, 802.0)),
                         egui::Align2::CENTER_CENTER,
                         "NOVYDECK",
                         egui::FontId::proportional((20.0 * s).clamp(7.0, 12.0)),
                         if crate::deck_chassis::light(self.preferences.deck_color) { Color32::from_rgb(36, 44, 58) } else { Color32::from_rgba_unmultiplied(150, 172, 204, 150) },
                     );
-                } else {
-                    // Le pavé suit la taille de la fenêtre : il occupe tout l'espace disponible, sans barre de défilement.
-                    let width = grid.key_width(ui.available_width(), ui.available_height());
-                    if self.flicker.as_ref().is_some_and(|session| session.active()) {
-                        self.diagnostic_key_width = width;
-                    }
-                    let total = grid.total_width(width);
-                    ui.horizontal(|ui| {
-                        ui.add_space(((ui.available_width() - total) / 2.0).max(0.0));
-                        let body = egui::Rect::from_min_size(
-                            ui.cursor().min,
-                            Vec2::new(total, grid.total_height(width)),
-                        );
-                        theme::device_shell(ui.painter(), body);
-                        let device = egui::Frame::new()
-                            .fill(Color32::TRANSPARENT)
-                            .stroke(egui::Stroke::NONE)
-                            .shadow(egui::epaint::Shadow {
-                                offset: [0, 12],
-                                blur: 24,
-                                spread: 0,
-                                color: Color32::from_black_alpha(75),
-                            })
-                            .corner_radius(20)
-                            .inner_margin(egui::Margin {
-                                left: 24,
-                                right: 24,
-                                top: 24,
-                                bottom: 44,
-                            })
-                            .show(ui, |ui| {
-                                egui::Grid::new("deck_grid_v3")
-                                    .spacing([14.0, 14.0])
-                                    .show(ui, |ui| {
-                                        for i in 0..grid.keys {
-                                            let (r, response) = ui.allocate_exact_size(
-                                                Vec2::splat(width),
-                                                egui::Sense::click_and_drag(),
-                                            );
-                                            self.deck_key(ctx, ui, i, r, response, width, None);
-                                            if i % grid.cols == grid.cols - 1 {
-                                                ui.end_row();
-                                            }
-                                        }
-                                    });
-                            });
-                        let edge = device.response.rect;
-                        ui.painter().line_segment(
-                            [
-                                edge.left_top() + Vec2::new(24.0, 2.0),
-                                edge.right_top() + Vec2::new(-24.0, 2.0),
-                            ],
-                            egui::Stroke::new(1.0_f32, Color32::from_white_alpha(35)),
-                        );
-                        ui.painter().text(
-                            edge.center_bottom() - Vec2::new(0.0, 13.0),
-                            egui::Align2::CENTER_CENTER,
-                            "D E C K F O R G E",
-                            egui::FontId::proportional(8.0),
-                            Color32::from_rgb(118, 127, 146),
-                        );
-                    });
                 }
                 motion::end_slide(ui, deck_slide);
             });
+    }
+    /// Choix du deck dessiné sans matériel ; un deck branché s'affiche toujours lui-même.
+    fn preview_deck_picker(&mut self, ui: &mut egui::Ui) {
+        let mut chosen = None;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(tr("Deck affiché")).strong()).on_hover_text(tr(
+                "Prépare les touches d’un deck avant de le brancher. Une fois branché, il s’affiche tout seul.",
+            ));
+            if self.device_model.is_some() {
+                ui.label(tr("Celui qui est branché"));
+                return;
+            }
+            let current = self
+                .preview_grid
+                .as_ref()
+                .map_or(crate::devices::MODELS[0].name, |grid| grid.name.as_str())
+                .to_owned();
+            chosen = diagnostic_ui::model_combo(
+                ui,
+                "preview_deck",
+                &current,
+                &mut self.deck_filter,
+                false,
+            )
+            .flatten();
+        });
+        if let Some(model) = chosen {
+            self.choose_preview_deck(model);
+        }
+        ui.separator();
+    }
+    fn choose_preview_deck(&mut self, model: &crate::devices::DeviceModel) {
+        self.preferences.preview_deck = if model.is_d6() {
+            String::new()
+        } else {
+            model.id.into()
+        };
+        self.show_preview_deck();
+        self.save_preferences();
     }
     fn windows(&mut self, ctx: &egui::Context) {
         let p = theme::palette(ctx);
@@ -7948,74 +8425,7 @@ impl App {
                 self.delete_page = None;
             }
         }
-        if !self.import_reports.is_empty() {
-            let mut open = true;
-            let mut install = false;
-            theme::fixed_window(if self.import_reports.len() > 1 {
-                tr("Import Sauvegarde Stream Deck — aperçu")
-            } else {
-                tr("Import Stream Deck — aperçu")
-            })
-            .open(&mut open)
-            .collapsible(false)
-            .default_width(580.0)
-            .show(ctx, |ui| {
-                if self.import_reports.len() == 1 {
-                    let report = &self.import_reports[0];
-                    ui.label(RichText::new(&report.profile.name).size(22.0).strong());
-                    ui.label(trf(
-                        "{actions} actions converties · {pages} pages/dossiers · {icons} icônes",
-                        &[("actions", &report.converted), ("pages", &(report.profile.pages.len() + 1)), ("icons", &report.icons.len())]
-                    ));
-                } else {
-                    let total_actions: usize = self.import_reports.iter().map(|r| r.converted).sum();
-                    let total_icons: usize = self.import_reports.iter().map(|r| r.icons.len()).sum();
-                    ui.label(
-                        RichText::new(trf(
-                            "Sauvegarde complète : {profiles} profils détectés",
-                            &[("profiles", &self.import_reports.len())]
-                        ))
-                        .size(20.0)
-                        .strong(),
-                    );
-                    ui.label(trf("{total_actions} actions converties au total · {total_icons} icônes", &[("total_actions", &total_actions), ("total_icons", &total_icons)]));
-                }
-                ui.label(
-                    RichText::new(
-                        tr("Les nouveaux profils seront ajoutés à NovyDeck. Les actions non reconnues restent vides. Les touches restent en pause après l’import."),
-                    )
-                    .small()
-                    .color(p.muted),
-                );
-                egui::ScrollArea::vertical().max_height(340.0).show(ui, |ui| {
-                    for report in &self.import_reports {
-                        if self.import_reports.len() > 1 {
-                            ui.add_space(4.0);
-                            ui.heading(&report.profile.name);
-                        }
-                        for warning in &report.warnings {
-                            ui.colored_label(Color32::from_rgb(222, 165, 77), warning);
-                        }
-                        for key in report.profile.keys.iter().filter(|k| !k.label.is_empty()) {
-                            ui.label(trf("{name} · {count} action(s)", &[("name", &key.label), ("count", &key.steps.len())]));
-                        }
-                    }
-                });
-                let btn_text = if self.import_reports.len() > 1 {
-                    trf("Importer tous les profils ({profiles})", &[("profiles", &self.import_reports.len())])
-                } else {
-                    tr("Importer ce profil").to_string()
-                };
-                if ui.add(theme::primary(RichText::new(btn_text).color(Color32::WHITE))).clicked() {
-                    install = true;
-                }
-            });
-            if install {
-                self.apply_elgato();
-            } else if !open {
-                self.import_reports.clear();
-            }
-        }
+        self.import_windows(ctx);
         if let Some(mut session) = self.crop_session.take() {
             let mut open = true;
             let result = session.ui(ctx, &mut open);
@@ -8228,7 +8638,12 @@ impl App {
                 self.preferences.last_seen_version = env!("CARGO_PKG_VERSION").into();
                 self.save_preferences();
             }
-        } else if self.startup_prompts && self.preferences.update_check.is_none() {
+        } else if self.startup_prompts
+            && self.preferences.update_check.is_none()
+            && !self.welcome.is_open()
+            && !self.import.is_open()
+            && !self.show_hardware_test
+        {
             let mut open = true;
             let mut choice = None;
             theme::fixed_window(tr("Mises à jour automatiques"))
@@ -8362,7 +8777,7 @@ impl App {
                         motion::loading(ui, tr("Téléchargement du module vidéo (≈ 110 Mo) puis conversion…"));
                     } else {
                         if ui.add(iconset::button(ui.ctx(), Ico::Video, tr("Télécharger le module vidéo et importer"))).clicked() { install = true; }
-                        ui.label(RichText::new(tr("Source officielle gyan.dev, empreinte vérifiée, rangé dans les données utilisateur (NovyDeck, ou DeckForge existant)\\tools. Sans droits administrateur. Autre solution : copier ffmpeg.exe à côté de NovyDeck.exe.")).small());
+                        ui.label(RichText::new(tr("Source officielle gyan.dev, empreinte vérifiée, rangé dans les données utilisateur de NovyDeck (dossier tools). Sans droits administrateur. Autre solution : copier ffmpeg.exe à côté de NovyDeck.exe.")).small());
                     }
                 });
             if install {
@@ -8456,60 +8871,8 @@ impl App {
                 });
             self.show_apps = open;
         }
-        if self.show_hardware_test {
-            let mut open = true;
-            theme::fixed_window(tr("Tester mon périphérique")).open(&mut open).default_width(540.0).resizable(true).show(ctx,|ui| {
-                let p=theme::palette(ui.ctx());
-                ui.label(RichText::new(self.device_label()).strong());
-                theme::status_badge(ui, &self.status, if self.gate.connected { GREEN } else { theme::WARNING });
-                ui.label(tr("Ce test met les macros en pause et remplace temporairement les images. Ferme Elgato / Stream Dock / FIFINE Control Deck avant de commencer."));
-                let active=self.hardware_test.as_ref().is_some_and(|t|t.active);
-                if ui.add_enabled(self.gate.connected && !active,theme::secondary_button(tr("Lancer le test"))).clicked() {
-                    self.close_folder_overlay();
-                    self.engine.stop();
-                    self.gate.enabled=false;
-                    self.cancel_app_holds();
-                    self.long_press.clear();
-                    let grid=self.grid();
-                    self.hardware_test=Some(crate::devices::test_assistant::Session::new(grid.keys,grid.cols));
-                    self.cancel_boot();
-                    if self.device.send(Command::TestStart).is_err() { self.fail(tr("Service HID arrêté").into()); if let Some(t)=&mut self.hardware_test { t.active=false; } }
-                }
-                if active && ui.add(theme::danger_button(tr("Arrêter le test"))).clicked() {
-                    let _=self.device.send(Command::TestStop);
-                    if let Some(t)=&mut self.hardware_test { t.active=false; }
-                }
-                if let Some(t)=&mut self.hardware_test {
-                    ui.label(trf("Appuie sur le numéro {next} / {keys} (dans l’ordre, sans action exécutée).", &[("next", &(t.next+1).min(t.keys)), ("keys", &t.keys)]));
-                    ui.label(RichText::new(trf("{checked} touche(s) vérifiée(s), {errors} erreur(s)", &[("checked", &t.next), ("errors", &t.mismatches.len())])).color(p.muted));
-                    ui.label(tr("Les numéros sont-ils à l’endroit ?"));
-                    ui.horizontal(|ui| { ui.selectable_value(&mut t.orientation,Some(true),tr("Oui")); ui.selectable_value(&mut t.orientation,Some(false),tr("Non")); });
-                    ui.label(&t.brightness);
-                    if t.brightness.contains("100 %") { ui.label(tr("As-tu vu le passage à 30 %, puis à 100 % ? Indique-le dans ton retour au support.")); }
-                }
-                let result=self.hardware_test.as_ref().map(|t|t.result()).unwrap_or_else(||"Test non lancé.\n".into());
-                let log=crate::devices::report::latest(&self.path).ok().flatten().and_then(|p|std::fs::read_to_string(p).ok()).unwrap_or_else(||"Journal périphérique indisponible\n".into());
-                let text=format!("Rapport de test NovyDeck\nModèle : {}\nStatut : {}\n\nRésultat du test\n{}\nJournal périphérique\n{}",self.device_label(),self.status,result,log);
-                ui.horizontal(|ui| {
-                    if ui.add(theme::secondary_button(tr("Copier"))).clicked() { ui.ctx().copy_text(text.clone()); }
-                    if ui.add(theme::secondary_button(tr("Enregistrer"))).clicked() {
-                        if let Some(path)=rfd::FileDialog::new().add_filter("Texte", &["txt"]).set_file_name("rapport-test-deckforge.txt").save_file() {
-                            if let Err(e)=std::fs::write(path.with_extension("txt"),&text) {self.fail(trf("Enregistrement impossible : {error}", &[("error", &e)]));}
-                        }
-                    }
-                });
-                egui::ScrollArea::vertical().max_height(180.0).show(ui,|ui|{ui.monospace(&text);});
-            });
-            if !open {
-                if self.hardware_test.as_ref().is_some_and(|t| t.active) {
-                    let _ = self.device.send(Command::TestStop);
-                    if let Some(t) = &mut self.hardware_test {
-                        t.active = false;
-                    }
-                }
-                self.show_hardware_test = false;
-            }
-        }
+        self.diagnostic_window(ctx);
+        self.welcome_window(ctx);
         if self.show_device_report {
             let mut open = true;
             theme::fixed_window(tr("Rapport périphérique"))
@@ -8595,13 +8958,19 @@ impl App {
         );
         if self.settings {
             let mut open = true;
+            let mut diagnose = false;
             let d6 = self.is_d6();
-            let settings_window = theme::fixed_window(trf("Réglages — {device}", &[("device", &self.device_name())])).id(egui::Id::new("device_settings"))
+            let title = if self.device_model.is_some() {
+                trf("Réglages — {device}", &[("device", &self.device_name())])
+            } else {
+                tr("Réglages").to_owned()
+            };
+            let settings_window = theme::fixed_window(title).id(egui::Id::new("device_settings"))
                 .open(&mut open)
                 .collapsible(false)
                 .resizable(false)
-                .default_width(460.0)
-                .default_height(540.0)
+                .default_width(560.0)
+                .default_height(590.0)
                 .vscroll(true)
                 .show(ctx, |ui| {
                     let appear = motion::progress(ui.ctx(), egui::Id::new("settings_visibility"), self.settings, 0.22, self.animations());
@@ -8619,144 +8988,13 @@ impl App {
                     motion::fade(ui, "settings_tab", self.settings_tab, 0.0, self.animations());
                     let help = |text: &str| RichText::new(text).size(12.0).color(p.muted);
                     match self.settings_tab {
-                        0 => {
-                            iconset::heading(ui, Ico::Palette, RichText::new(tr("Thème de l'interface")).size(17.0).strong());
-                            ui.add_space(4.0);
-                            let mut theme_changed = false;
-                            egui::Grid::new("settings_theme").num_columns(2).spacing([14.0, 10.0]).show(ui, |ui| {
-                                ui.label(tr("Style"));
-                                let current = theme::SCHEMES.iter().find(|s| s.0 == self.preferences.scheme)
-                                    .or_else(|| theme::SCHEMES.iter().find(|s| s.2 == self.preferences.dark))
-                                    .map_or(tr("Bleu nuit"), |s| theme::display_color_name(s.1));
-                                egui::ComboBox::from_id_salt("theme_scheme").selected_text(current).show_ui(ui, |ui| {
-                                    for (id, label, dark) in theme::SCHEMES {
-                                        if ui.selectable_label(self.preferences.scheme == id, format!("{}{}", theme::display_color_name(label), if dark { tr(" (sombre)") } else { tr(" (clair)") })).clicked() {
-                                            self.preferences.scheme = id.into();
-                                            self.preferences.dark = dark;
-                                            theme_changed = true;
-                                        }
-                                    }
-                                });
-                                ui.end_row();
-                                ui.label(tr("Accent"));
-                                ui.horizontal(|ui| {
-                                    for (id, label, color) in theme::ACCENTS {
-                                        let chosen = self.preferences.accent == id || (self.preferences.accent.is_empty() && id == "bleu");
-                                        let (r, response) = ui.allocate_exact_size(Vec2::splat(26.0), egui::Sense::click());
-                                        ui.painter().circle_filled(r.center(), 10.0, color);
-                                        if chosen { ui.painter().circle_stroke(r.center(), 12.5, egui::Stroke::new(2.0_f32, p.ink)); }
-                                        if response.on_hover_text(theme::display_color_name(label)).clicked() {
-                                            self.preferences.accent = id.into();
-                                            theme_changed = true;
-                                        }
-                                    }
-                                });
-                                ui.end_row();
-                            });
-                            ui.horizontal(|ui| {
-                                ui.label(RichText::new(tr("Animations")).strong());
-                                if theme::checkbox(ui, &mut self.preferences.interface_animations, tr("Animations de l'interface")).changed() {
-                                    self.save_preferences();
-                                }
-                            });
-                            ui.horizontal(|ui| {
-                                if theme::checkbox(ui, &mut self.preferences.reduce_motion, tr("Réduire les animations"))
-                                    .on_hover_text(tr("Affiche directement l'état final, sans images intermédiaires."))
-                                    .changed() { self.save_preferences(); }
-                                if theme::checkbox(ui, &mut self.preferences.plugin_ok_animation, tr("Signal OK"))
-                                    .on_hover_text(tr("Confirmation visuelle des plugins (signal OK)"))
-                                    .changed() { self.save_preferences(); }
-                                if theme::checkbox(ui, &mut self.preferences.boot_animation, tr("Animation de démarrage"))
-                                    .changed() { self.save_preferences(); }
-                            });
-                            if theme_changed {
-                                theme::set_theme(&self.preferences.scheme, &self.preferences.accent);
-                                theme::apply(ctx, self.preferences.dark);
-                                self.save_preferences();
-                            }
-                            ui.separator();
-                            let mut check = self.preferences.update_check.unwrap_or(false);
-                            if theme::checkbox(ui, &mut check, tr("Vérifier les mises à jour au démarrage")).changed() {
-                                self.preferences.update_check = Some(check);
-                                self.save_preferences();
-                            }
-                            ui.separator();
-                            ui.horizontal(|ui| {
-                                ui.label(tr("Langue"));
-                                let current = crate::i18n::languages().into_iter()
-                                    .find(|(code, _)| *code == self.preferences.language)
-                                    .map(|(_, name)| name).unwrap_or(tr("Langue de Windows"));
-                                egui::ComboBox::from_id_salt("settings_language")
-                                    .selected_text(current).show_ui(ui, |ui| {
-                                        if ui.selectable_value(&mut self.preferences.language, String::new(), tr("Langue de Windows")).changed() {
-                                            crate::i18n::set_language(crate::i18n::resolve(&self.preferences.language));
-                                            self.save_preferences();
-                                        }
-                                        for (code, name) in crate::i18n::languages() {
-                                            if ui.selectable_value(&mut self.preferences.language, code.to_owned(), name).changed() {
-                                                crate::i18n::set_language(crate::i18n::resolve(&self.preferences.language));
-                                                self.save_preferences();
-                                            }
-                                        }
-                                    });
-                            });
-                            if ui.link(format!("{} ↗", tr("Aider à traduire NovyDeck"))).clicked() {
-                                ui.ctx().open_url(egui::OpenUrl::new_tab("https://github.com/HatiFlash/NovyDeck/blob/main/docs/TRANSLATING.md"));
-                            }
-                            ui.separator();
-                            let deck_color_name = |name| match name {
-                                "Noir actuel" => tr("Noir actuel"), "Graphite" => tr("Graphite"),
-                                "Blanc" => tr("Blanc"), "Argent" => tr("Argent"),
-                                "Bleu nuit" => tr("Bleu nuit"), "Rouge" => tr("Rouge"),
-                                "Vert" => tr("Vert"), "Rose" => tr("Rose"), _ => tr("Couleur libre"),
-                            };
-                            let current = crate::deck_chassis::COLORS.iter().find(|(_, color)| *color == self.preferences.deck_color)
-                                .map_or(tr("Couleur libre"), |(name, _)| deck_color_name(name));
-                            // Une seule ligne : la section Assistant IA doit rester visible sur un portable 1366×768.
-                            ui.horizontal(|ui| {
-                                ui.label(RichText::new(tr("Couleur du deck affiché")).strong());
-                                egui::ComboBox::from_id_salt("deck_color").selected_text(current).show_ui(ui, |ui| {
-                                    for (name, color) in crate::deck_chassis::COLORS {
-                                        if ui.selectable_label(self.preferences.deck_color == color, deck_color_name(name)).clicked() {
-                                            self.preferences.deck_color = color;
-                                            self.save_preferences();
-                                        }
-                                    }
-                                });
-                                let mut rgb = self.preferences.deck_color.unwrap_or([65, 85, 120]);
-                                if ui.color_edit_button_srgb(&mut rgb).on_hover_text(tr("Couleur libre")).changed() {
-                                    self.preferences.deck_color = Some(rgb);
-                                    self.save_preferences();
-                                }
-                            });
-                            ui.separator();
-                            iconset::heading(ui, Ico::Robot, RichText::new(tr("Assistant IA")).size(17.0).strong());
-                            ui.label(help(tr("IA locale sur ce PC et IA connectée (Claude, ChatGPT…) se règlent au même endroit.")));
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label(RichText::new(self.ai_status_label()).strong());
-                                if ui.button(tr("Configurer…")).clicked() {
-                                    self.assistant_tab = 0;
-                                    self.assistant_settings = true;
-                                }
-                            });
-                            ui.separator();
-                            ui.horizontal(|ui| {
-                                ui.label(tr("Style d'icônes"));
-                                let previous_style = self.config.icon_style;
-                                egui::ComboBox::from_id_salt("base_icon_style")
-                                    .selected_text(if self.config.icon_style == crate::model::IconStyle::Ios { tr("iOS") } else { tr("Monochrome") })
-                                    .show_ui(ui, |ui| {
-                                        ui.selectable_value(&mut self.config.icon_style, crate::model::IconStyle::Monochrome, tr("Monochrome"));
-                                        ui.selectable_value(&mut self.config.icon_style, crate::model::IconStyle::Ios, tr("iOS"));
-                                    });
-                                crate::base_icons::set_style(self.config.icon_style);
-                                if previous_style != self.config.icon_style {
-                                    self.reload_icons();
-                                    self.edited();
-                                }
-                            });
-                        }
+                        0 => self.general_settings(ui),
                         1 => {
+                            self.preview_deck_picker(ui);
+                            if ui.add(iconset::button(ctx, Ico::Diagnostic, tr("Mon deck est mal reconnu, ou une touche ne répond pas"))).clicked() {
+                                diagnose = true;
+                            }
+                            ui.add_space(6.0);
                             iconset::heading(ui, Ico::Brightness, RichText::new(tr("Affichage")).size(17.0).strong());
                             ui.add_space(4.0);
                             let mut edited = false;
@@ -8852,6 +9090,10 @@ impl App {
                 }
             }
             self.settings = open;
+            if diagnose {
+                self.settings = false;
+                self.open_diagnostic();
+            }
         }
         if self.rename {
             let mut open = true;
@@ -8960,6 +9202,7 @@ impl App {
             || self.plugin_management.working.is_some();
         let modal = management_modal
             || self.whats_new
+            || self.welcome.is_open()
             || self.startup_offer.is_some()
             || self.update_confirm.is_some()
             || self.update_rx.is_some()
@@ -8970,7 +9213,7 @@ impl App {
             || self.page_manager
             || self.delete_page.is_some()
             || self.recording.is_some()
-            || !self.import_reports.is_empty()
+            || self.import.is_open()
             || self.crop_session.is_some()
             || self.settings
             || self.show_hardware_test
@@ -9313,7 +9556,7 @@ impl eframe::App for App {
             if let Err(e) = store::save(&self.path, &self.config) {
                 let message = format!("Échec de sauvegarde à la fermeture : {e}\n");
                 eprintln!("{message}");
-                let log = self.path.with_file_name("deckforge-error.log");
+                let log = self.path.with_file_name("novydeck-error.log");
                 let _ = std::fs::OpenOptions::new()
                     .create(true)
                     .append(true)
@@ -9589,6 +9832,14 @@ impl App {
                     if crate::key_icons::automatic_ha_manifest_image(&key, action) {
                         key.image.clear();
                     }
+                    if key.show_label.is_none() && key.label == action.name {
+                        key.show_label = Some(false);
+                    }
+                    // Sans nom affiché, la place revient au texte envoyé par le plugin.
+                    if !key.title_shown() {
+                        key.label.clear();
+                        key.show_label = None;
+                    }
                 }
             }
         }
@@ -9654,15 +9905,6 @@ impl App {
                 .and_then(|m| m.catalog.iter().find(|p| p.uuid == v.plugin))
                 .and_then(|p| p.actions.iter().find(|a| a.uuid == v.action))
             {
-                if key.label.is_empty() {
-                    if let Some(title) = action
-                        .titles
-                        .get(face.state as usize)
-                        .and_then(Option::as_ref)
-                    {
-                        key.label = title.clone();
-                    }
-                }
                 // Catalog animated face (Home Assistant): the manifest icon stays the
                 // fallback for every other action; the default image is resolved at render.
                 let animated = crate::key_icons::animated_default(&key).is_some();
@@ -9674,6 +9916,16 @@ impl App {
                     .filter(|_| !animated)
                 {
                     key.image = icon.to_string_lossy().into_owned();
+                }
+                // Le titre par défaut du manifeste ne sert qu'à une action sans aucun visuel.
+                if key.label.is_empty() && key.image.is_empty() && !animated {
+                    if let Some(title) = action
+                        .titles
+                        .get(face.state as usize)
+                        .and_then(Option::as_ref)
+                    {
+                        key.label = title.clone();
+                    }
                 }
             }
         }
@@ -9739,6 +9991,10 @@ impl App {
                 .plugin_image_bytes(index, self.plugin_face(index), &self.applied)
                 .is_some()
         {
+            return;
+        }
+        // Une jauge choisie pour cette touche a déjà sa propre animation.
+        if key.anim.is_some() {
             return;
         }
         let Some(icon) = crate::key_icons::animated_default(&key) else {
@@ -10303,12 +10559,7 @@ impl App {
             return;
         }
         let pi = message["__pi"].as_str();
-        let sdk_device = self
-            .device_model
-            .as_ref()
-            .map_or_else(crate::plugin_runtime::Device::virtual_device, |d| {
-                crate::plugin_runtime::Device::from_grid(d.name.clone(), d.cols, d.rows)
-            });
+        let sdk_device = self.sdk_device();
         match name {
             "registerPlugin" => {}
             "logMessage" => {

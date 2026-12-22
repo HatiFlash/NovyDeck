@@ -4,9 +4,9 @@ La version en cours reste ouverte : ce correctif n’a pas été installé penda
 
 ## Installer le correctif d’affichage depuis la version 0.4.1
 
-1. Quitte uniquement DeckForge avec **Réglages → Quitter DeckForge**.
+1. Quitte uniquement NovyDeck avec **Réglages → Quitter NovyDeck**.
 2. Lance **Mettre-a-jour-affichage.cmd** depuis le dossier de mise à jour. Il remplace le programme après sauvegarde et conserve le connecteur MCP existant, compatible avec ce correctif. Codex peut rester ouvert. Les profils, préférences, icônes et accès locaux sont conservés.
-3. Rouvre DeckForge depuis son dossier habituel. Réactive **Assistant IA** si tu utilises le MCP : ce réglage n’est pas conservé au redémarrage dans cette version.
+3. Rouvre NovyDeck depuis son dossier habituel. Réactive **Assistant IA** si tu utilises le MCP : ce réglage n’est pas conservé au redémarrage dans cette version.
 
 Pour une mise à jour complète depuis une version plus ancienne, quitte aussi le connecteur/client MCP puis utilise **Mettre-a-jour.cmd**. Une archive téléchargée doit être extraite ; l’outil te demandera le dossier de l’application existante.
 

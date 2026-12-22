@@ -24,7 +24,7 @@ jobs:
       - name: Rust and headless MCP tests
         timeout-minutes: 15
         env:
-          DECKFORGE_MCP_EXE: ${{ github.workspace }}\target\release\novydeck-mcp.exe
+          NOVYDECK_MCP_EXE: ${{ github.workspace }}\target\release\novydeck-mcp.exe
         shell: pwsh
         run: ./tools/ci-test.ps1
       - name: MCP stdio transport
@@ -37,6 +37,8 @@ jobs:
           path: |
             target/release/novydeck.exe
             target/release/novydeck-mcp.exe
+            target/release/novydeck-diag.exe
+            tools/diag-akp153.ps1
             LICENSE
             THIRD-PARTY-NOTICES.txt
             README.md

@@ -75,8 +75,9 @@ pub fn position(c: &Config, a: &Value) -> Result<(usize, String, usize), String>
     Ok((profile, p.page, key))
 }
 fn locate(c: &Config, name: &str, page: &str, key: usize) -> Result<(usize, usize), String> {
-    if !(1..=32).contains(&key) {
-        return Err("La touche doit être comprise entre 1 et 32".into());
+    let max = crate::devices::MAX_INPUTS;
+    if !(1..=max).contains(&key) {
+        return Err(format!("La touche doit être comprise entre 1 et {max}"));
     }
     let p = c
         .profiles
@@ -97,7 +98,7 @@ impl Proposals {
             return Err("Dix propositions attendent déjà une validation dans NovyDeck".into());
         }
         let (title, details, change) = match tool {
-            "deckforge_create_page" => {
+            "novydeck_create_page" => {
                 #[derive(Deserialize)]
                 #[serde(deny_unknown_fields)]
                 struct NewPage {
@@ -139,7 +140,7 @@ impl Proposals {
                     Change::Config(next),
                 )
             }
-            "deckforge_create_profile" => {
+            "novydeck_create_profile" => {
                 let a: Create = serde_json::from_value(args.clone()).map_err(|e| e.to_string())?;
                 if a.name.trim().is_empty() || a.name.len() > 128 {
                     return Err("Nom de profil invalide".into());
@@ -161,7 +162,7 @@ impl Proposals {
                     Change::Config(next),
                 )
             }
-            "deckforge_configure_key" => {
+            "novydeck_configure_key" => {
                 let a: Binding = serde_json::from_value(args.clone()).map_err(|e| e.to_string())?;
                 if a.label.len() > 128 {
                     return Err("Titre trop long".into());
@@ -174,6 +175,7 @@ impl Proposals {
                     color: a.color.unwrap_or(old.color),
                     background: a.background.unwrap_or(old.background),
                     label_overlay: old.label_overlay,
+                    show_label: old.show_label.filter(|_| a.label == old.label),
                     image: old.image.clone(),
                     anim: old.anim.clone(),
                     switch_direction_up: old.switch_direction_up,
@@ -183,6 +185,7 @@ impl Proposals {
                     debounce_ms: a.debounce_ms.unwrap_or(old.debounce_ms),
                     title_size: old.title_size,
                     icon_scale: a.icon_scale.unwrap_or(old.icon_scale),
+                    icon_tile: old.icon_tile,
                     plugin: a.plugin.or_else(|| old.plugin.clone()),
                     plugin_state: old.plugin_state.clone(),
                     steps: a.steps,
@@ -215,7 +218,7 @@ impl Proposals {
                     Change::Config(next),
                 )
             }
-            "deckforge_request_run" => {
+            "novydeck_request_run" => {
                 let (p, page, k) = position(c, args)?;
                 let key = c.profiles[p].keys_at(&page).unwrap()[k].clone();
                 if key.steps.iter().any(|s| {
@@ -330,7 +333,7 @@ mod tests {
         c.keys_mut()[1].anim = Some(crate::key_anim::KeyAnim::default());
         let mut q = Proposals::default();
         q.propose(
-            "deckforge_configure_key",
+            "novydeck_configure_key",
             &json!({"profile":"Bureau","key":2,"label":"Volume","steps":[]}),
             &c,
         )
@@ -345,7 +348,7 @@ mod tests {
         let mut c = Config::default();
         let original = c.keys()[1].color;
         let mut q = Proposals::default();
-        q.propose("deckforge_configure_key", &json!({"profile":"Bureau","key":2,"label":"Lecture","background":false,"steps":[{"type":"media","command":"play_pause"}]}), &c).unwrap();
+        q.propose("novydeck_configure_key", &json!({"profile":"Bureau","key":2,"label":"Lecture","background":false,"steps":[{"type":"media","command":"play_pause"}]}), &c).unwrap();
         assert!(q.pending[0].details.contains("Fond : sans couleur (noir)"));
         assert!(c.keys()[1].background);
         let Some(Change::Config(next)) = q.decide(true, &c).unwrap() else {
@@ -354,7 +357,7 @@ mod tests {
         c = next;
         assert!(!c.keys()[1].background);
         assert_eq!(c.keys()[1].color, original);
-        q.propose("deckforge_configure_key", &json!({"profile":"Bureau","key":2,"label":"Lecture modifiée","steps":[{"type":"media","command":"play_pause"}]}), &c).unwrap();
+        q.propose("novydeck_configure_key", &json!({"profile":"Bureau","key":2,"label":"Lecture modifiée","steps":[{"type":"media","command":"play_pause"}]}), &c).unwrap();
         let Some(Change::Config(next)) = q.decide(true, &c).unwrap() else {
             panic!()
         };
@@ -366,7 +369,7 @@ mod tests {
         let mut c = Config::default();
         let mut q = Proposals::default();
         q.propose(
-            "deckforge_create_page",
+            "novydeck_create_page",
             &json!({"profile":"Bureau","id":"work","name":"Travail","folder":true}),
             &c,
         )
@@ -377,7 +380,7 @@ mod tests {
         };
         c = next;
         assert_eq!(c.profiles[0].pages[0].id, "work");
-        q.propose("deckforge_configure_key",&json!({"profile":"Bureau","page":"work","key":2,"label":"Boucle","steps":[{"type":"repeat","count":3,"steps":[{"type":"delay","ms":250}]}]}),&c).unwrap();
+        q.propose("novydeck_configure_key",&json!({"profile":"Bureau","page":"work","key":2,"label":"Boucle","steps":[{"type":"repeat","count":3,"steps":[{"type":"delay","ms":250}]}]}),&c).unwrap();
         assert!(c.profiles[0].pages[0].keys[1].steps.is_empty());
         let Some(Change::Config(next)) = q.decide(true, &c).unwrap() else {
             panic!()
@@ -392,7 +395,7 @@ mod tests {
         let c = Config::default();
         let original = serde_json::to_string(&c).unwrap();
         let mut queue = Proposals::default();
-        let r=queue.propose("deckforge_configure_key",&json!({"profile":"Bureau","key":2,"label":"Play","steps":[{"type":"media","command":"play_pause"}]}),&c).unwrap();
+        let r=queue.propose("novydeck_configure_key",&json!({"profile":"Bureau","key":2,"label":"Play","steps":[{"type":"media","command":"play_pause"}]}),&c).unwrap();
         assert_eq!(r["status"], "pending");
         assert_eq!(serde_json::to_string(&c).unwrap(), original);
         assert!(matches!(
@@ -404,7 +407,7 @@ mod tests {
     fn edits_invalidate_pending_ai_proposals() {
         let mut c = Config::default();
         let mut q = Proposals::default();
-        q.propose("deckforge_create_profile", &json!({"name":"OBS"}), &c)
+        q.propose("novydeck_create_profile", &json!({"name":"OBS"}), &c)
             .unwrap();
         c.brightness = 20;
         assert!(q.decide(true, &c).is_err());
@@ -419,12 +422,12 @@ mod tests {
         let mut q = Proposals::default();
         assert!(q
             .propose(
-                "deckforge_configure_key",
+                "novydeck_configure_key",
                 &json!({"profile":"Bureau","key":16,"label":"X","steps":[]}),
                 &c
             )
             .is_err());
-        assert!(q.propose("deckforge_configure_key",&json!({"profile":"Bureau","key":2,"label":"X","steps":[{"type":"hotkey","keys":"NOT_A_KEY"}]}),&c).is_err());
+        assert!(q.propose("novydeck_configure_key",&json!({"profile":"Bureau","key":2,"label":"X","steps":[{"type":"hotkey","keys":"NOT_A_KEY"}]}),&c).is_err());
         assert!(q.pending.is_empty());
     }
     #[test]
@@ -432,7 +435,7 @@ mod tests {
         let c = Config::default();
         let mut q = Proposals::default();
         q.propose(
-            "deckforge_request_run",
+            "novydeck_request_run",
             &json!({"profile":"Bureau","key":2}),
             &c,
         )

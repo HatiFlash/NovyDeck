@@ -387,3 +387,81 @@ fn main015_captures() {
     }
     crate::i18n::set_language("fr");
 }
+
+/// Le nom posé par NovyDeck reste hors de la touche ; « Afficher » le ramène, une saisie aussi.
+#[test]
+fn inspector_shows_the_title_only_on_request() {
+    let mut h = demo_harness();
+    let size = vec2(1366.0, 1400.0);
+    h.app.selected = 0;
+    h.app.config.keys_mut()[0] = catalog::action(4, "Bureau");
+    h.ctx
+        .data_mut(|d| d.insert_persisted(egui::Id::new("inspector_tab"), 1u8));
+    let frame = h.warm(size);
+    assert_eq!(h.app.config.keys()[0].title(), "");
+    let at = text_position(&frame.shapes, "Afficher").expect("case du titre") + vec2(6.0, 6.0);
+    for wanted in [true, false] {
+        for pressed in [true, false] {
+            h.frame(
+                size,
+                vec![
+                    Input::PointerMoved(at),
+                    Input::PointerButton {
+                        pos: at,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+            );
+        }
+        let key = &h.app.config.keys()[0];
+        assert_eq!(key.show_label, Some(wanted));
+        assert_eq!(key.title().is_empty(), !wanted);
+    }
+}
+
+/// La couleur de tuile iOS s'affiche quand elle est réglée et se retire d'un clic.
+#[test]
+fn inspector_offers_the_ios_tile_color_and_its_reset() {
+    let mut h = demo_harness();
+    let size = vec2(1366.0, 1400.0);
+    h.app.selected = 0;
+    h.app.config.keys_mut()[0].icon_tile = Some([150, 40, 220]);
+    h.ctx
+        .data_mut(|d| d.insert_persisted(egui::Id::new("inspector_tab"), 1u8));
+    let frame = h.warm(size);
+    assert!(text_position(&frame.shapes, "Fond de l’icône iOS").is_some());
+    if let Some(out) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
+        // Capture seule : le style est partagé par tous les tests du processus.
+        h.app.config.icon_style = crate::model::IconStyle::Ios;
+        crate::base_icons::set_style(crate::model::IconStyle::Ios);
+        h.app.config.keys_mut()[0].icon_tile = Some([150, 40, 221]);
+        h.app.config.keys_mut()[1].icon_tile = Some([255, 225, 77]);
+        let shown = h.warm(size);
+        h.png(
+            size,
+            shown,
+            &std::path::PathBuf::from(out).join("icone-ios.png"),
+        );
+        h.app.config.icon_style = crate::model::IconStyle::Monochrome;
+        crate::base_icons::set_style(crate::model::IconStyle::Monochrome);
+    }
+    let reset = text_position(&frame.shapes, "Couleur d’origine").expect("retour à l'origine");
+    let at = reset + vec2(8.0, 6.0);
+    for pressed in [true, false] {
+        h.frame(
+            size,
+            vec![
+                Input::PointerMoved(at),
+                Input::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+        );
+    }
+    assert_eq!(h.app.config.keys()[0].icon_tile, None);
+}

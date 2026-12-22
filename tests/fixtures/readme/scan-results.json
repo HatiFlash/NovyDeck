@@ -2,84 +2,319 @@
   "plugins": [
     {
       "id": "com.novydeck.clock",
-      "version": "1.0.0",
-      "sha256": "7504ccbc8959df1708eeedc181e8bb39f640c28fd5f7fe427e4e3366069cfe52",
-      "date": "2026-10-23T12:00:00+00:00",
+      "version": "1.0.3",
+      "sha256": "2b8a3cc2406fe106d0fdf95fc195917a78079805e2faaab61662694fb501d337",
+      "date": "2026-12-21T11:50:46.697086+00:00",
       "defender": "clean",
-      "findings": [],
-      "verdict": "passed"
+      "findings": [
+        {
+          "severity": "info",
+          "rule": "native_binary",
+          "file": "com.novydeck.clock.sdPlugin/bin/novydeck-clock.exe",
+          "detail": "Executable/DLL present; Authenticode: NotSigned|"
+        }
+      ],
+      "verdict": "passed",
+      "urls": [],
+      "archive_bytes": 1014566,
+      "unpacked_bytes": 1987222
     },
     {
       "id": "com.novydeck.counter",
-      "version": "1.0.0",
-      "sha256": "911844ec70f54c5155747519d4109f072d65f8cb008f6da7962012646f1fd865",
-      "date": "2026-10-23T12:00:00+00:00",
+      "version": "1.0.3",
+      "sha256": "b8cd91152047ee513e145c64006565ee8bb20adc61b94ad2b266606d68cb1bfa",
+      "date": "2026-12-21T11:50:49.782729+00:00",
       "defender": "clean",
-      "findings": [],
-      "verdict": "passed"
+      "findings": [
+        {
+          "severity": "info",
+          "rule": "native_binary",
+          "file": "com.novydeck.counter.sdPlugin/bin/novydeck-counter.exe",
+          "detail": "Executable/DLL present; Authenticode: NotSigned|"
+        }
+      ],
+      "verdict": "passed",
+      "urls": [],
+      "archive_bytes": 975372,
+      "unpacked_bytes": 1943102
     },
     {
       "id": "com.novydeck.sysmonitor",
-      "version": "1.0.0",
-      "sha256": "f87ba057be124898a2ef237a6165059efe26c3b61df99d7e455395be9a56e210",
-      "date": "2026-10-23T12:00:00+00:00",
+      "version": "1.0.3",
+      "sha256": "e56e20b6185688f1e2b69f3baeed063cc6af5b3e5e76272e31253c8c6445187c",
+      "date": "2026-12-21T11:50:52.782515+00:00",
       "defender": "clean",
-      "findings": [],
-      "verdict": "passed"
+      "findings": [
+        {
+          "severity": "info",
+          "rule": "native_binary",
+          "file": "com.novydeck.sysmonitor.sdPlugin/bin/novydeck-sysmonitor.exe",
+          "detail": "Executable/DLL present; Authenticode: NotSigned|"
+        }
+      ],
+      "verdict": "passed",
+      "urls": [],
+      "archive_bytes": 1097364,
+      "unpacked_bytes": 2210992
     },
     {
       "id": "com.novydeck.nowplaying",
-      "version": "1.0.0",
-      "sha256": "0fb5a7a95a145e627920a47c847c8c09e274da167adafb60cd958a7de346cfd9",
-      "date": "2026-10-23T12:00:00+00:00",
+      "version": "1.0.3",
+      "sha256": "def9cd6faab5057d4f388896e7d16077d340c425ff6e858439ffd2747009dc4f",
+      "date": "2026-12-21T11:50:55.798151+00:00",
       "defender": "clean",
-      "findings": [],
-      "verdict": "passed"
+      "findings": [
+        {
+          "severity": "info",
+          "rule": "native_binary",
+          "file": "com.novydeck.nowplaying.sdPlugin/bin/novydeck-nowplaying.exe",
+          "detail": "Executable/DLL present; Authenticode: NotSigned|"
+        }
+      ],
+      "verdict": "passed",
+      "urls": [],
+      "archive_bytes": 1324260,
+      "unpacked_bytes": 2742683
     },
     {
       "id": "com.novydeck.oledsaver",
-      "version": "1.0.0",
-      "sha256": "e9f6515d3abf913884d44acbc373d33fb0c302cabc6e5a3f6fca5e052757423e",
-      "date": "2026-10-23T12:00:00+00:00",
+      "version": "1.1.3",
+      "sha256": "419fc90145e08b96f4f2fadb905cbc9fb5b15eeff65277b1f2e2e65aa2e2c65e",
+      "date": "2026-12-21T11:50:58.540874+00:00",
       "defender": "clean",
-      "findings": [],
-      "verdict": "passed"
+      "findings": [
+        {
+          "severity": "info",
+          "rule": "native_binary",
+          "file": "com.novydeck.oledsaver.sdPlugin/bin/novydeck-oledsaver.exe",
+          "detail": "Executable/DLL present; Authenticode: NotSigned|"
+        }
+      ],
+      "verdict": "passed",
+      "urls": [],
+      "archive_bytes": 1792634,
+      "unpacked_bytes": 3731374
+    },
+    {
+      "id": "com.novydeck.rtssosd",
+      "version": "1.0.1",
+      "sha256": "27e2341aa2ecc4862a3ab8af486c57ac1ca4750a0f006ffd4d2ec0e014c1748b",
+      "date": "2026-12-21T11:51:00.349143+00:00",
+      "defender": "clean",
+      "findings": [
+        {
+          "severity": "info",
+          "rule": "native_binary",
+          "file": "com.novydeck.rtssosd.sdPlugin/bin/novydeck-rtssosd.exe",
+          "detail": "Executable/DLL present; Authenticode: NotSigned|"
+        }
+      ],
+      "verdict": "passed",
+      "urls": [],
+      "archive_bytes": 1788274,
+      "unpacked_bytes": 3662930
+    },
+    {
+      "id": "com.novydeck.signalrgb",
+      "version": "1.0.3",
+      "sha256": "d7da16d79d3bcffb965547a6168126a003557ec2d36f7f13f549300351f778e9",
+      "date": "2026-12-21T11:51:02.775272+00:00",
+      "defender": "clean",
+      "findings": [
+        {
+          "severity": "info",
+          "rule": "native_binary",
+          "file": "com.novydeck.signalrgb.sdPlugin/bin/novydeck-signalrgb.exe",
+          "detail": "Executable/DLL present; Authenticode: NotSigned|"
+        }
+      ],
+      "verdict": "passed",
+      "urls": [],
+      "archive_bytes": 324948,
+      "unpacked_bytes": 671420
     },
     {
       "id": "com.novydeck.homeassistant",
-      "version": "1.0.0",
-      "sha256": "22942bab893ccfc2e2620e60cc6aab564d22125c0dcc262a33da708369450594",
-      "date": "2026-10-23T12:00:00+00:00",
+      "version": "1.6.0",
+      "sha256": "0143b2605dbf57f25685ea3c022b57da2caa32ef4548ae5a919427e0752db969",
+      "date": "2026-12-21T11:51:04.883107+00:00",
       "defender": "clean",
-      "findings": [],
-      "verdict": "passed"
+      "findings": [
+        {
+          "severity": "info",
+          "rule": "native_binary",
+          "file": "com.novydeck.homeassistant.sdPlugin/bin/novydeck-homeassistant.exe",
+          "detail": "Executable/DLL present; Authenticode: NotSigned|"
+        }
+      ],
+      "verdict": "passed",
+      "urls": [],
+      "archive_bytes": 3282408,
+      "unpacked_bytes": 7323195
     },
     {
       "id": "com.novydeck.googleassistant",
-      "version": "1.0.0",
-      "sha256": "1431b2549323790de4e2d4e2f2bc4d176cada7c7c7990ac97ba0af2bfd48ee9b",
-      "date": "2026-10-23T12:00:00+00:00",
+      "version": "1.0.3",
+      "sha256": "954d02935eec0cd522891e5a194a6cfa6864ad7616487b8c7b0296a9ebbee3c8",
+      "date": "2026-12-21T11:51:06.892403+00:00",
       "defender": "clean",
-      "findings": [],
-      "verdict": "passed"
+      "findings": [
+        {
+          "severity": "info",
+          "rule": "native_binary",
+          "file": "com.novydeck.googleassistant.sdPlugin/bin/novydeck-googleassistant.exe",
+          "detail": "Executable/DLL present; Authenticode: NotSigned|"
+        }
+      ],
+      "verdict": "passed",
+      "urls": [],
+      "archive_bytes": 2422175,
+      "unpacked_bytes": 5743935
     },
     {
       "id": "com.elgato.cpu",
       "version": "1.2",
       "sha256": "582c03fa2c5118e4a083c5b32d411cede07383668d8f4be4c9f131a13a417276",
-      "date": "2026-10-23T12:00:00+00:00",
+      "date": "2026-12-21T11:51:09.266456+00:00",
       "defender": "clean",
-      "findings": [],
-      "verdict": "passed"
+      "findings": [
+        {
+          "severity": "info",
+          "rule": "native_binary",
+          "file": "com.elgato.cpu.sdPlugin/cpu.exe",
+          "detail": "Executable/DLL present; Authenticode: NotSigned|"
+        },
+        {
+          "severity": "info",
+          "rule": "missing_license",
+          "file": "",
+          "detail": "No license file in the archive"
+        }
+      ],
+      "verdict": "passed",
+      "urls": [],
+      "archive_bytes": 467547,
+      "unpacked_bytes": 1122096
     },
     {
       "id": "com.barraider.stopwatch",
       "version": "1.1",
       "sha256": "f7551a2b535c1956849c491369b1d85f4b9891edcd1ce759fbcc6fdc24c5f1dc",
-      "date": "2026-10-23T12:00:00+00:00",
+      "date": "2026-12-21T11:51:12.003996+00:00",
       "defender": "clean",
-      "findings": [],
-      "verdict": "passed"
+      "findings": [
+        {
+          "severity": "info",
+          "rule": "native_binary",
+          "file": "com.barraider.stopwatch.sdPlugin/com.barraider.stopwatch.exe",
+          "detail": "Executable/DLL present; Authenticode: NotSigned|"
+        },
+        {
+          "severity": "info",
+          "rule": "native_binary",
+          "file": "com.barraider.stopwatch.sdPlugin/CommandLine.dll",
+          "detail": "Executable/DLL present; Authenticode: NotSigned|"
+        },
+        {
+          "severity": "info",
+          "rule": "native_binary",
+          "file": "com.barraider.stopwatch.sdPlugin/Newtonsoft.Json.dll",
+          "detail": "Executable/DLL present; Authenticode: Valid|Json.NET (.NET Foundation)"
+        },
+        {
+          "severity": "info",
+          "rule": "native_binary",
+          "file": "com.barraider.stopwatch.sdPlugin/NLog.dll",
+          "detail": "Executable/DLL present; Authenticode: NotSigned|"
+        },
+        {
+          "severity": "info",
+          "rule": "native_binary",
+          "file": "com.barraider.stopwatch.sdPlugin/streamdeck-client-csharp.dll",
+          "detail": "Executable/DLL present; Authenticode: NotSigned|"
+        },
+        {
+          "severity": "info",
+          "rule": "native_binary",
+          "file": "com.barraider.stopwatch.sdPlugin/StreamDeckTools.dll",
+          "detail": "Executable/DLL present; Authenticode: NotSigned|"
+        },
+        {
+          "severity": "info",
+          "rule": "native_binary",
+          "file": "com.barraider.stopwatch.sdPlugin/System.Drawing.Common.dll",
+          "detail": "Executable/DLL present; Authenticode: Valid|Microsoft Corporation"
+        },
+        {
+          "severity": "info",
+          "rule": "missing_license",
+          "file": "",
+          "detail": "No license file in the archive"
+        }
+      ],
+      "verdict": "passed",
+      "urls": [
+        "https://BarRaider.github.io"
+      ],
+      "archive_bytes": 1045435,
+      "unpacked_bytes": 4522198
+    },
+    {
+      "id": "com.novydeck.googlehome",
+      "version": "1.0.5",
+      "sha256": "b8464bf74b335c5c558345ad70d052cb400112f34abd75334d60c113f1fe162b",
+      "date": "2026-12-21T11:51:16.118398+00:00",
+      "defender": "clean",
+      "findings": [
+        {
+          "severity": "info",
+          "rule": "native_binary",
+          "file": "com.novydeck.googlehome.sdPlugin/bin/novydeck-googlehome.exe",
+          "detail": "Executable/DLL present; Authenticode: NotSigned|"
+        }
+      ],
+      "verdict": "passed",
+      "urls": [],
+      "archive_bytes": 2086115,
+      "unpacked_bytes": 4893480
+    },
+    {
+      "id": "com.novydeck.wallpaperengine",
+      "version": "1.0.6",
+      "sha256": "4363a44ed9567cf71b80efe6c06a6b79d104463779f185e1a5e3969ca13a70a4",
+      "date": "2026-12-21T11:51:18.544993+00:00",
+      "defender": "clean",
+      "findings": [
+        {
+          "severity": "info",
+          "rule": "native_binary",
+          "file": "com.novydeck.wallpaperengine.sdPlugin/bin/novydeck-wallpaperengine.exe",
+          "detail": "Executable/DLL present; Authenticode: NotSigned|"
+        }
+      ],
+      "verdict": "passed",
+      "urls": [],
+      "archive_bytes": 493519,
+      "unpacked_bytes": 898601
+    },
+    {
+      "id": "com.novydeck.pcactivity",
+      "version": "0.1.0",
+      "sha256": "a6bf2d8ec407a35e8bf74ed684d7881e8af18a92bc19ab5173dd1b928cdf765d",
+      "date": "2026-12-21T11:51:21.085217+00:00",
+      "defender": "clean",
+      "findings": [
+        {
+          "severity": "info",
+          "rule": "native_binary",
+          "file": "com.novydeck.pcactivity.sdPlugin/bin/novydeck-pcactivity.exe",
+          "detail": "Executable/DLL present; Authenticode: NotSigned|"
+        }
+      ],
+      "verdict": "passed",
+      "urls": [],
+      "archive_bytes": 1106934,
+      "unpacked_bytes": 2330756
     }
   ]
 }

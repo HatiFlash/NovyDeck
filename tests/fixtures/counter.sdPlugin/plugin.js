@@ -1,4 +1,4 @@
-// MIT — DeckForge controlled witness; Elgato Stream Deck WebSocket events.
+// MIT — NovyDeck controlled witness; Elgato Stream Deck WebSocket events.
 const args = process.argv.slice(2);
 const arg = key => args[args.indexOf(key) + 1];
 const socket = new WebSocket(`ws://127.0.0.1:${arg('-port')}`);
@@ -31,9 +31,9 @@ socket.addEventListener('message', message => {
   } else if (data.event === 'willDisappear') {
     send('logMessage', context, { message: 'willDisappear:' + context });
   } else if (data.event === 'keyDown') {
-    if (data.action === 'org.deckforge.counter.write_file') {
+    if (data.action === 'org.novydeck.counter.write_file') {
       const folder = settings.get(context)?.output_dir;
-      if (folder) require('node:fs').writeFileSync(require('node:path').join(folder, 'deckforge-witness.txt'), 'témoin');
+      if (folder) require('node:fs').writeFileSync(require('node:path').join(folder, 'novydeck-witness.txt'), 'témoin');
       return;
     }
     const old = settings.get(context) || data.payload?.settings || {};

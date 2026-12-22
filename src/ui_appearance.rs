@@ -107,6 +107,33 @@ pub(super) fn color(ui: &mut egui::Ui, key: &mut Key) -> bool {
     changed
 }
 
+/// Couleur de tuile des icônes iOS, proposée quand ce style est utilisé.
+pub(super) fn icon_tile(ui: &mut egui::Ui, key: &mut Key) -> bool {
+    if crate::base_icons::style() != crate::model::IconStyle::Ios && key.icon_tile.is_none() {
+        return false;
+    }
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        ui.label(tr("Fond de l’icône iOS")).on_hover_text(tr(
+            "Change la couleur des icônes iOS fournies avec NovyDeck, fixes ou animées. Un état éteint garde une teinte plus sourde.",
+        ));
+        let mut color = key.icon_tile.unwrap_or([31, 118, 223]);
+        if ui
+            .color_edit_button_srgb(&mut color)
+            .on_hover_text(tr("Choisir la couleur"))
+            .changed()
+        {
+            key.icon_tile = Some(color);
+            changed = true;
+        }
+        if key.icon_tile.is_some() && ui.small_button(tr("Couleur d’origine")).clicked() {
+            key.icon_tile = None;
+            changed = true;
+        }
+    });
+    changed
+}
+
 #[derive(Default)]
 pub(super) struct IconActions {
     pub gallery: bool,

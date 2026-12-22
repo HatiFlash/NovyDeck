@@ -792,7 +792,7 @@ fn complete(
         "temperature": 0,
         "max_tokens": 900,
         "stream": false,
-        "response_format": {"type":"json_schema","json_schema":{"name":"deckforge_steps","strict":true,"schema":schema()}}
+        "response_format": {"type":"json_schema","json_schema":{"name":"novydeck_steps","strict":true,"schema":schema()}}
     });
     let value = http(
         endpoint,
@@ -813,7 +813,7 @@ fn complete(
 // ---------------------------------------------------------------- moteur intégré (option B)
 
 /// Dossier du moteur intégré : `ai\` à côté de l'exécutable s'il y a été copié (version portable),
-/// sinon le dossier de données utilisateur (DeckForge existant ou NovyDeck) (toujours accessible en écriture, conservé par les mises à jour).
+/// sinon le dossier de données utilisateur (toujours accessible en écriture, conservé par les mises à jour).
 pub fn builtin_dir() -> PathBuf {
     let beside = std::env::current_exe()
         .ok()
@@ -1241,7 +1241,7 @@ impl Runtime {
         command
             .args(["--host", "127.0.0.1", "--port", &port.to_string(), "-m"])
             .arg(model)
-            .args(["-c", "4096", "--alias", "deckforge-local", "--no-webui"])
+            .args(["-c", "4096", "--alias", "novydeck-local", "--no-webui"])
             .args(extra)
             .current_dir(builtin_dir())
             .stdin(std::process::Stdio::null())
@@ -1337,7 +1337,7 @@ impl Runtime {
 
     fn resolve(&self, settings: &LocalAi) -> Result<(String, String), String> {
         if settings.backend == "integre" {
-            Ok((self.builtin_endpoint()?, "deckforge-local".into()))
+            Ok((self.builtin_endpoint()?, "novydeck-local".into()))
         } else {
             Ok((settings.endpoint.clone(), settings.model.clone()))
         }
@@ -1715,7 +1715,7 @@ mod tests {
 
     #[test]
     fn knowledge_file_is_created_editable_and_falls_back_when_broken() {
-        let dir = std::env::temp_dir().join(format!("deckforge-knowledge-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("novydeck-knowledge-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let (k, warning) = Knowledge::load(&dir);
         assert!(
@@ -1841,7 +1841,7 @@ mod tests {
     #[test]
     fn engine_extraction_keeps_only_flat_server_files_and_writes_the_server_last() {
         use std::io::Write as _;
-        let dir = std::env::temp_dir().join(format!("deckforge-ai-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("novydeck-ai-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let zip_path = dir.join("engine.zip");
@@ -2067,13 +2067,13 @@ mod tests {
         (alone, chain)
     }
 
-    /// Banc réel option A : `DECKFORGE_LOCAL_AI=http://127.0.0.1:11434 DECKFORGE_LOCAL_AI_MODEL=qwen2.5:1.5b`.
+    /// Banc réel option A : `NOVYDECK_LOCAL_AI=http://127.0.0.1:11434 NOVYDECK_LOCAL_AI_MODEL=qwen2.5:1.5b`.
     #[test]
     #[ignore]
     fn lab_local_model_translates_natural_requests() {
-        let endpoint = std::env::var("DECKFORGE_LOCAL_AI").expect("DECKFORGE_LOCAL_AI");
+        let endpoint = std::env::var("NOVYDECK_LOCAL_AI").expect("NOVYDECK_LOCAL_AI");
         let model =
-            std::env::var("DECKFORGE_LOCAL_AI_MODEL").unwrap_or_else(|_| OLLAMA_MODEL.into());
+            std::env::var("NOVYDECK_LOCAL_AI_MODEL").unwrap_or_else(|_| OLLAMA_MODEL.into());
         run_lab(&endpoint, &model);
     }
 
@@ -2125,7 +2125,7 @@ mod tests {
             .map(|b| format!("{b:02x}"))
             .collect();
         let url = range_server(BODY);
-        let dir = std::env::temp_dir().join(format!("deckforge-dl-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("novydeck-dl-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let dest = dir.join("fichier.part");
@@ -2202,7 +2202,7 @@ mod tests {
         let steps = runtime
             .translate(
                 &endpoint,
-                "deckforge-local",
+                "novydeck-local",
                 "ferme cette fenetre",
                 &Knowledge::builtin(),
             )
@@ -2254,7 +2254,7 @@ mod tests {
             "LAB moteur intégré prêt sur {endpoint} en {} ms",
             started.elapsed().as_millis()
         );
-        run_lab(&endpoint, "deckforge-local");
+        run_lab(&endpoint, "novydeck-local");
         runtime.stop();
         assert!(
             http(&endpoint, "GET", "/health", None, Duration::from_secs(2)).is_err(),

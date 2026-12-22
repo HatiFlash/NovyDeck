@@ -1,6 +1,6 @@
 # NovyDeck 0.8.9 — nouveau nom, nouveau logo
 
-DeckForge devient **NovyDeck**. Le projet, ses fonctionnalités et l'historique Git sont conservés.
+Le projet prend le nom **NovyDeck**. Le code, ses fonctionnalités et l'historique Git sont conservés.
 
 ## Identité et distribution
 
@@ -12,8 +12,8 @@ DeckForge devient **NovyDeck**. Le projet, ses fonctionnalités et l'historique 
 ## Compatibilité
 
 - Profils, macros, médias, réglages et plugins existants préservés. Aucune substitution automatique des images personnalisées des touches.
-- Les anciens chemins et identifiants nécessaires à la compatibilité DeckForge restent volontairement reconnus.
-- L'identité Inno Setup existante est conservée pour les mises à jour des installations DeckForge.
+- Les anciens chemins et identifiants nécessaires à la compatibilité avec les versions précédentes restent volontairement reconnus.
+- L'identité Inno Setup existante est conservée pour les mises à jour des installations précédentes.
 - Rust, egui/eframe 0.31.1 et le correctif WGPU existant sont conservés. Le renommage n'est pas une refonte des actions.
 
 ## Présentation
@@ -30,4 +30,4 @@ Le MP4 est aussi proposé comme fichier indépendant dans cette release.
 
 ## Limites
 
-Les captures sont produites en banc, sans FIFINE D6 connecté. Le rendu matériel sur le pavé de l'utilisateur n'est pas attesté par les tests sans périphérique. Les notes et captures des versions antérieures demeurent des archives historiques DeckForge.
+Les captures sont produites en banc, sans FIFINE D6 connecté. Le rendu matériel sur le pavé de l'utilisateur n'est pas attesté par les tests sans périphérique. Les notes et captures des versions antérieures demeurent des archives historiques.

@@ -113,10 +113,12 @@ fn handle(
     if !on.load(Ordering::SeqCst) {
         return Err("Active Assistant IA dans NovyDeck pour autoriser ce client MCP".into());
     }
-    let name = v["name"]
-        .as_str()
-        .ok_or("Nom d’outil manquant")?
-        .to_string();
+    let name = v["name"].as_str().ok_or("Nom d’outil manquant")?;
+    // Un client réglé avec une ancienne version peut encore utiliser les anciens noms.
+    let name = match name.strip_prefix("deckforge_") {
+        Some(tool) => format!("novydeck_{tool}"),
+        None => name.to_string(),
+    };
     let id = v["request_id"]
         .as_str()
         .ok_or("Identifiant manquant")?
@@ -139,12 +141,15 @@ fn handle(
 mod tests {
     use super::*;
     fn request(path: &std::path::Path, override_token: Option<&str>) -> Value {
+        request_tool(path, override_token, "novydeck_get_state")
+    }
+    fn request_tool(path: &std::path::Path, override_token: Option<&str>, name: &str) -> Value {
         let c: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
         let mut stream = TcpStream::connect(c["address"].as_str().unwrap()).unwrap();
         stream
             .set_read_timeout(Some(Duration::from_secs(2)))
             .unwrap();
-        let v = json!({"token":override_token.unwrap_or(c["token"].as_str().unwrap()),"name":"deckforge_get_state","request_id":"test-session:1","arguments":{}});
+        let v = json!({"token":override_token.unwrap_or(c["token"].as_str().unwrap()),"name":name,"request_id":"test-session:1","arguments":{}});
         writeln!(stream, "{v}").unwrap();
         let mut line = String::new();
         BufReader::new(stream).read_line(&mut line).unwrap();
@@ -173,9 +178,25 @@ mod tests {
             .requests
             .recv_timeout(Duration::from_secs(2))
             .unwrap();
-        assert_eq!(call.name, "deckforge_get_state");
+        assert_eq!(call.name, "novydeck_get_state");
         call.reply.send(Ok(json!({"connected":true}))).unwrap();
         let response = client.join().unwrap();
         assert_eq!(response["result"]["connected"], true);
+    }
+    #[test]
+    fn tool_names_of_older_clients_still_work() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("connection.json");
+        let server = Server::new(path.clone()).unwrap();
+        server.set_enabled(true);
+        let client =
+            std::thread::spawn(move || request_tool(&path, None, "deckforge_configure_key"));
+        let call = server
+            .requests
+            .recv_timeout(Duration::from_secs(2))
+            .unwrap();
+        assert_eq!(call.name, "novydeck_configure_key");
+        call.reply.send(Ok(json!({}))).unwrap();
+        assert_eq!(client.join().unwrap()["ok"], true);
     }
 }

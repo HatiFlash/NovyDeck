@@ -1,4 +1,4 @@
-# DeckForge 0.8.5 — interface, pavé SVG et assistant local
+# NovyDeck 0.8.5 — interface, pavé SVG et assistant local
 
 ## Bibliothèque de plugins
 - La liste entière défile dans le panneau droit, y compris les commandes d'importation : fini le bas des cartes inaccessible sur fenêtre compacte.

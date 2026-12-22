@@ -1,6 +1,6 @@
 # NovyDeck 0.8.14 — validation Windows
 
-- Banc : VM Windows 10 MSVC, projet `C:\work\DeckForge`, sans adaptateur graphique WGPU compatible. Aucune installation sur le PC utilisateur et aucun essai du D6 physique.
+- Banc : VM Windows 10 MSVC, projet `C:\work\NovyDeck`, sans adaptateur graphique WGPU compatible. Aucune installation sur le PC utilisateur et aucun essai du D6 physique.
 - `cargo build --locked` : 0 (un avertissement `download` non utilisé hors test).
 - `cargo test --locked --bin novydeck app_update::` : 4 réussis, 1 ignoré (test réseau/installateur du laboratoire).
 - `cargo test --locked --bin novydeck update` : 9 réussis, 1 ignoré.

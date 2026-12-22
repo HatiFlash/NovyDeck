@@ -233,7 +233,7 @@ pub fn is_video(path: &Path) -> bool {
 pub fn ffmpeg_path() -> Option<PathBuf> {
     let name = "ffmpeg.exe";
     // Lets tests and support check the Windows decoder on a PC that has FFmpeg.
-    if std::env::var_os("DECKFORGE_NO_FFMPEG").is_some() {
+    if std::env::var_os("NOVYDECK_NO_FFMPEG").is_some() {
         return None;
     }
     if let Some(own) = tools_dir().map(|d| d.join(name)).filter(|p| p.is_file()) {
@@ -386,7 +386,7 @@ pub(crate) fn sha256_file(path: &Path) -> Result<String> {
 }
 
 /// Downloads the official FFmpeg "essentials" build after an explicit click, checks its
-/// published SHA-256 and keeps only ffmpeg.exe in %LOCALAPPDATA%\DeckForge\tools.
+/// published SHA-256 and keeps only ffmpeg.exe in %LOCALAPPDATA%\NovyDeck\tools.
 pub fn install_ffmpeg() -> Result<PathBuf> {
     let dir = tools_dir().ok_or_else(|| anyhow::anyhow!("dossier LOCALAPPDATA introuvable"))?;
     std::fs::create_dir_all(&dir)?;

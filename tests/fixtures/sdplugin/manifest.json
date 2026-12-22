@@ -1,1 +1,1 @@
-{"UUID":"test.deckforge.fixture","Name":"Test DeckForge","Version":"1.0.0","CodePath":"plugin.js","Actions":[{"UUID":"test.deckforge.fixture.action","Name":"Test","States":[{"Image":"icon"}]}]}
+{"UUID":"test.novydeck.fixture","Name":"Test NovyDeck","Version":"1.0.0","CodePath":"plugin.js","Actions":[{"UUID":"test.novydeck.fixture.action","Name":"Test","States":[{"Image":"icon"}]}]}
