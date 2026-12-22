@@ -983,9 +983,10 @@ fn jpeg_with_overlay_frame(
         };
         let icon = fill_square(&source, size).into_rgba8();
         // Automatic catalog icons are artwork, not a replacement for the user's LCD color.
-        // Keep their opaque tile inside the face so the configured background reaches its edges.
+        // Their black margin is cut out, so the pictogram sits directly on that color.
         let scaled = if curated.is_some() && k.image.is_empty() && k.background {
             let (center, side) = crate::key_icons::layout(size, k.icon_scale, !k.label.is_empty());
+            let icon = crate::base_icons::cut_out(icon, crate::base_icons::style());
             let resized = image::imageops::resize(
                 &icon,
                 side.max(1),

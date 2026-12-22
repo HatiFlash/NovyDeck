@@ -701,7 +701,6 @@ pub fn paint_body(
                     FontId::proportional((r.height() * 0.42).max(6.0)),
                     Color32::from_rgb(206, 214, 228),
                 );
-                glass(painter, r, 12.0 * s);
             }
             Decor::Wheel(center, diameter) => {
                 let center = placed.map(around(center, 1.0, 1.0)).center();
@@ -716,7 +715,6 @@ pub fn paint_body(
                 );
                 let face = Rect::from_center_size(center, Vec2::splat(radius * 1.48));
                 screen_well(painter, face, radius);
-                glass(painter, face, radius);
             }
             Decor::Port(r) => {
                 let r = placed.map(r);
@@ -798,20 +796,9 @@ pub fn screen_well(painter: &egui::Painter, r: Rect, radius: f32) {
 /// Zone d'un écran sans touche : dalle affleurante, à peine séparée de ses voisines.
 pub fn paint_screen(painter: &egui::Painter, r: Rect, radius: f32, back: Color32, look: Look) {
     halo(painter, r, radius, look);
-    let lift = 0.05 + 0.08 * look.hover;
-    relief::plate(
-        painter,
-        r.shrink(0.75),
-        radius,
-        mix(back, Color32::WHITE, lift),
-        mix(back, Color32::BLACK, 0.18),
-    );
-}
-/// Vitre au-dessus de l'image : reflet en biais et bord ombré.
-pub fn glass(painter: &egui::Painter, r: Rect, radius: f32) {
-    relief::gloss(painter, r, radius, 0.42);
-    let edge = (r.width().min(r.height()) * 0.045).clamp(1.0, 5.0);
-    relief::bevel(painter, r, radius, edge, 0.55, false);
+    // Couleur unie : aucun reflet ne gêne la lecture de l'image.
+    let fill = mix(back, Color32::WHITE, 0.08 * look.hover);
+    painter.rect_filled(r.shrink(0.75), radius, fill);
 }
 /// Lueur autour d'une entrée sélectionnée ou pressée.
 pub fn halo(painter: &egui::Painter, r: Rect, radius: f32, look: Look) {
