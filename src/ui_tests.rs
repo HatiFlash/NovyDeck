@@ -13,6 +13,8 @@ mod plugin_block_tests;
 mod plugin_management_tests;
 #[path = "ui_plugin_state_tests.rs"]
 mod plugin_state_tests;
+#[path = "ui_readme_tests.rs"]
+mod readme_tests;
 #[path = "ui_release013_tests.rs"]
 mod release013_tests;
 #[path = "ui_release0151_tests.rs"]
@@ -2466,6 +2468,170 @@ fn readme_captures_redesign_in_both_themes_and_languages() {
         }
     }
     crate::i18n::set_language("fr");
+}
+#[test]
+fn welcome_guides_a_new_user_then_the_tour_shows_every_area() {
+    use crate::ui::welcome_ui::Stage;
+    let size = vec2(1600.0, 1000.0);
+    let mut h = Harness::new();
+    let shot = |h: &mut Harness, name: &str| {
+        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT").map(PathBuf::from) {
+            let out = settle(h, size);
+            std::fs::create_dir_all(&dir).unwrap();
+            h.png(size, out, &dir.join(format!("welcome-{name}.png")));
+        }
+    };
+    let press = |h: &mut Harness, label: &'static str| {
+        let out = h.warm(size);
+        let at = text_position(&out.shapes, tr(label))
+            .unwrap_or_else(|| panic!("bouton absent : {label}"));
+        h.click(size, at);
+    };
+    h.app.open_welcome();
+    shot(&mut h, "hello");
+    press(&mut h, "Continuer");
+    assert_eq!(h.app.welcome.stage, Some(Stage::Deck));
+    shot(&mut h, "deck");
+    press(&mut h, "Continuer");
+    shot(&mut h, "import");
+    // L'import passe devant l'assistant, qui revient ensuite.
+    h.app.show_import(Ok(sample_import()));
+    let out = h.warm(size);
+    assert!(text_position(&out.shapes, tr("Continuer")).is_none());
+    h.app.import = Default::default();
+    press(&mut h, "Continuer");
+    assert_eq!(h.app.welcome.stage, Some(Stage::Ready));
+    shot(&mut h, "ready");
+    press(&mut h, "Visiter l’interface");
+    let keys = serde_json::to_value(h.app.config.keys()).unwrap();
+    for step in 0..9 {
+        assert_eq!(h.app.welcome.tour, Some(step));
+        shot(&mut h, &format!("tour{step}"));
+        press(&mut h, if step == 8 { "C'est parti" } else { "Suivant" });
+    }
+    assert!(!h.app.welcome.is_open());
+    assert_eq!(serde_json::to_value(h.app.config.keys()).unwrap(), keys);
+    // Une petite fenêtre garde la carte à l'écran, et Échap quitte la visite.
+    let small = vec2(980.0, 620.0);
+    h.app.start_tour();
+    for step in 0..8 {
+        let out = h.warm(small);
+        let at = text_position(&out.shapes, tr("Suivant")).unwrap();
+        assert!(
+            Rect::from_min_size(egui::Pos2::ZERO, small).contains(at),
+            "{step}"
+        );
+        h.click(small, at);
+    }
+    h.app.start_tour();
+    h.warm(small);
+    h.frame(
+        small,
+        vec![Input::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        }],
+    );
+    assert!(!h.app.welcome.is_open());
+}
+#[test]
+fn guided_diagnostic_forces_a_model_fixes_keys_and_fills_the_issue() {
+    use crate::ui::diagnostic_ui::Step as At;
+    let mut h = Harness::new();
+    let (device, commands) = mpsc::channel();
+    h.app.device = device;
+    let size = vec2(1600.0, 1000.0);
+    let shot = |h: &mut Harness, name: &str| {
+        let out = settle(h, size);
+        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT").map(PathBuf::from) {
+            std::fs::create_dir_all(&dir).unwrap();
+            h.png(size, out, &dir.join(format!("diagnostic-{name}.png")));
+        }
+    };
+    h.app.open_diagnostic();
+    h.app
+        .refresh_diagnostic_devices(vec![crate::devices::HidInfo {
+            vid: 0x0300,
+            pid: 0x9999,
+            usage_page: 0xffa0,
+            usage: 1,
+            interface: 0,
+            product: Some("HOTSPOTEKUSB HID DEMO".into()),
+            manufacturer: None,
+            path: String::new(),
+        }]);
+    h.app.diagnostic.model = "akp03".into();
+    shot(&mut h, "model");
+    h.app.use_chosen_model();
+    let fix = &h.app.preferences.deck_fixes[0];
+    assert_eq!((fix.vid, fix.pid), (0x0300, 0x9999));
+    assert_eq!(fix.model, "akp03");
+    let sent: Vec<_> = commands.try_iter().collect();
+    assert!(sent.iter().any(
+        |c| matches!(c, Command::Fixes(list) if list.first().is_some_and(|f| f.model == "akp03"))
+    ));
+    assert!(sent.iter().any(|c| matches!(c, Command::Connect(..))));
+
+    // Le deck s'ouvre avec ce modèle ; deux touches sont échangées, une autre a un code inconnu.
+    let model = crate::devices::MODELS
+        .iter()
+        .find(|m| m.id == "akp03")
+        .unwrap();
+    let send = |h: &mut Harness, event| {
+        h.app.hold_events.send(event).unwrap();
+        h.app.events();
+    };
+    send(&mut h, Event::DeviceUsb(0x0300, 0x9999));
+    send(
+        &mut h,
+        Event::DeviceModel {
+            name: model.name.into(),
+            keys: model.keys,
+            rows: model.rows,
+            cols: model.cols,
+            experimental: true,
+        },
+    );
+    h.app.gate.connected = true;
+    let mut test = crate::devices::test_assistant::Session::for_model(model);
+    test.orientation = Some(true);
+    h.app.hardware_test = Some(test);
+    h.app.diagnostic.step = At::Screens;
+    shot(&mut h, "screens");
+    h.app.diagnostic.step = At::Keys;
+    send(&mut h, Event::HardwareTestPress("01".into(), 1));
+    send(&mut h, Event::HardwareTestPress("02".into(), 0));
+    send(&mut h, Event::HardwareTestUnknown(vec![65, 7]));
+    send(&mut h, Event::HardwareTestUnknown(vec![65, 8]));
+    shot(&mut h, "keys");
+    let test = h.app.hardware_test.as_mut().unwrap();
+    assert_eq!(test.unknown.as_deref(), Some(&[65, 7][..]));
+    test.accept_unknown();
+    while let Some(index) = test.expected() {
+        if index == 4 {
+            test.skip();
+        } else {
+            test.press("03", index);
+        }
+    }
+    assert_eq!(test.swaps().unwrap(), [(1, 0), (0, 1)]);
+    h.app.diagnostic.step = At::Summary;
+    shot(&mut h, "summary");
+    let diagnosis = h.app.diagnosis();
+    assert_eq!(diagnosis.chosen, model.name);
+    assert_eq!(diagnosis.detected, "aucun");
+    assert!(diagnosis.usb.contains("0300:9999"));
+    assert!(diagnosis.fix.contains("akp03"));
+    assert!(diagnosis
+        .findings
+        .iter()
+        .any(|line| line == "Sans réponse : 05"));
+    h.app.close_diagnostic();
+    assert!(!h.app.show_hardware_test);
+    assert!(commands.try_iter().any(|c| matches!(c, Command::TestStop)));
 }
 fn sample_import() -> Vec<crate::elgato::Report> {
     use crate::elgato::{Found, Lost, Need, Report};

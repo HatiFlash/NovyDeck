@@ -2,8 +2,8 @@
 //! Le chemin du Fifine D6, seul validé sur le matériel, garde ses commandes d'origine.
 use crate::devices::report::{self, Report};
 use crate::devices::{
-    self, elgato, loupedeck, mirabox, ulanzi, Address, Detection, DeviceModel, Family, ImageFormat,
-    ImageSpec, InputEvent, InputState, Layout,
+    self, elgato, loupedeck, mirabox, ulanzi, Address, DeckFix, Detection, DeviceModel, Family,
+    ImageFormat, ImageSpec, InputEvent, InputState, Layout,
 };
 use crate::key_render::for_device as render_key_or_default;
 use crate::model::Config;
@@ -280,6 +280,9 @@ pub struct Deck {
     pub inputs: Cell<u8>,
     pub model: &'static DeviceModel,
     pub state: InputState,
+    /// Identifiants lus sur l'appareil ; le modèle peut être imposé par une correction.
+    pub usb: (u16, u16),
+    pub fix: RefCell<DeckFix>,
     /// L'initialisation propre au modèle a déjà eu lieu.
     ready: Cell<bool>,
     side_sent: Cell<u64>,
@@ -305,6 +308,8 @@ impl Deck {
             inputs: Cell::new(0),
             model,
             state: InputState::default(),
+            usb: (model.vid, model.pid),
+            fix: RefCell::default(),
             ready: Cell::new(false),
             side_sent: Cell::new(0),
         }
@@ -440,7 +445,17 @@ impl Deck {
         }
     }
     pub fn decode(&self, data: &[u8], testing: bool) -> Vec<InputEvent> {
-        devices::decode(self.model, data, &self.state, testing)
+        let decoded = devices::decode(self.model, data, &self.state, testing);
+        self.fix.borrow().events(data, decoded)
+    }
+
+    fn straighten<'a>(&self, jpeg: &'a [u8]) -> Result<std::borrow::Cow<'a, [u8]>> {
+        let fix = self.fix.borrow();
+        Ok(if fix.changes_images() {
+            fix.straighten(jpeg)?.into()
+        } else {
+            jpeg.into()
+        })
     }
 
     // --- Commandes communes ---
@@ -451,7 +466,7 @@ impl Deck {
             return Ok(());
         }
         let started = Instant::now();
-        let data = device_image(jpeg, self.model, idx)?;
+        let data = device_image(&self.straighten(jpeg)?, self.model, idx)?;
         let size = data.len();
         let result = match self.model.family {
             Family::Elgato => self.reports(elgato::image_reports(self.model, idx, &data)?),
@@ -600,6 +615,7 @@ impl Deck {
         self.report(b"HAN")?;
         self.command(&[b'C', b'L', b'E', 0, 0, 0, 0xFF])?;
         for (idx, jpeg) in images.iter().enumerate() {
+            let jpeg = self.straighten(jpeg)?;
             self.command(&bat_tail(self.model, idx, jpeg.len())?)?;
             let started = Instant::now();
             for chunk in jpeg.chunks(self.packet) {
@@ -642,7 +658,9 @@ impl Deck {
             let icons = images
                 .iter()
                 .enumerate()
-                .map(|(idx, jpeg)| Ok((idx, device_image(jpeg, self.model, idx)?)))
+                .map(|(idx, jpeg)| {
+                    Ok((idx, device_image(&self.straighten(jpeg)?, self.model, idx)?))
+                })
                 .collect::<Result<Vec<_>>>()?;
             return self.reports(ulanzi::buttons(self.model, &icons, true)?);
         }
@@ -661,9 +679,9 @@ impl Deck {
     // --- Ouverture ---
 
     pub fn open() -> Result<Self> {
-        Self::open_with_report(None)
+        Self::open_with_report(None, &[])
     }
-    pub fn open_with_report(log: Option<Arc<Report>>) -> Result<Self> {
+    pub fn open_with_report(log: Option<Arc<Report>>, fixes: &[DeckFix]) -> Result<Self> {
         let note = |line: String| {
             if let Some(log) = &log {
                 log.log(&line);
@@ -687,25 +705,33 @@ impl Deck {
                 path: d.path().to_string_lossy().into_owned(),
             })
             .collect();
-        let mut matches: Vec<_> = devices::detect(&candidates)
+        let mut matches: Vec<_> = devices::detect_with(&candidates, fixes)
             .into_iter()
             .filter_map(|item| match item {
                 Detection::Matched { info, model } => Some((Some(info), model)),
                 Detection::UnknownCandidate { .. } => None,
             })
             .collect();
-        let serial_model = devices::MODELS
+        let forced_serial = fixes
             .iter()
-            .filter(|model| model.family == Family::Loupedeck)
-            .find_map(|model| Some((crate::serial::find_port(model.vid, model.pid)?, model)));
-        matches.extend(serial_model.iter().map(|(_, model)| (None, *model)));
+            .filter_map(|fix| Some(((fix.vid, fix.pid), fix.forced()?)));
+        let serial_model = forced_serial
+            .chain(devices::MODELS.iter().map(|m| ((m.vid, m.pid), m)))
+            .filter(|(_, model)| model.family == Family::Loupedeck)
+            .find_map(|(usb, model)| Some((crate::serial::find_port(usb.0, usb.1)?, model, usb)));
+        matches.extend(serial_model.iter().map(|(_, model, _)| (None, *model)));
         // Verified devices take priority regardless of enumeration order. A deck may expose
         // several vendor collections: the documented one comes first.
         matches.sort_by_key(|(info, model)| {
             let documented = info
                 .as_ref()
                 .is_some_and(|info| info.usage_page == 0xffa0 && info.usage == 1);
-            (!model.verified, model.id, !documented)
+            let chosen = info.as_ref().is_some_and(|info| {
+                fixes
+                    .iter()
+                    .any(|fix| fix.model == model.id && (fix.vid, fix.pid) == (info.vid, info.pid))
+            });
+            (!chosen, !model.verified, model.id, !documented)
         });
         matches.dedup_by_key(|(_, model)| model.id);
         for (_, model) in matches.iter().skip(1) {
@@ -738,10 +764,11 @@ impl Deck {
             model.protocol
         ));
         let Some(chosen) = chosen else {
-            let (port, _) = serial_model.context("Port série disparu pendant la détection")?;
+            let (port, _, usb) = serial_model.context("Port série disparu pendant la détection")?;
             note(format!("Liaison série sur {port}"));
             let link = open_serial(&port)?;
-            return Ok(Self::new(link, model.packet_len as usize, model, log));
+            let deck = Self::new(link, model.packet_len as usize, model, log);
+            return Ok(deck.with_fix(usb, fixes));
         };
         let info = infos
             .iter()
@@ -784,7 +811,18 @@ impl Deck {
                 Err(e) => format!("Firmware Elgato indisponible : {e}"),
             });
         }
-        Ok(Self::new(Link::Hid { device, rid }, packet, model, log))
+        let deck = Self::new(Link::Hid { device, rid }, packet, model, log);
+        Ok(deck.with_fix((chosen.vid, chosen.pid), fixes))
+    }
+    fn with_fix(mut self, usb: (u16, u16), fixes: &[DeckFix]) -> Self {
+        self.usb = usb;
+        if let Some(fix) = fixes.iter().find(|fix| (fix.vid, fix.pid) == usb) {
+            if !fix.is_empty() {
+                self.note(&format!("Correction du diagnostic appliquée : {fix:?}"));
+            }
+            self.fix = RefCell::new(fix.clone());
+        }
+        self
     }
 }
 fn experimental(model: &DeviceModel) -> &'static str {

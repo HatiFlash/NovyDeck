@@ -156,6 +156,10 @@ pub enum Event {
     Device(bool, String),
     HardwareTestPress(String, usize),
     HardwareTestStatus(String),
+    /// Rapport que le pilote ne sait pas lire, reçu pendant le test.
+    HardwareTestUnknown(Vec<u8>),
+    /// Identifiants USB du deck ouvert, annoncés avant son modèle.
+    DeviceUsb(u16, u16),
     DeviceModel {
         name: String,
         keys: u8,

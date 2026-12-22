@@ -953,6 +953,9 @@ pub struct Preferences {
     /// Identifiant du deck affiché sans matériel ; vide = Fifine D6.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub preview_deck: String,
+    /// Corrections du diagnostic guidé, par appareil USB.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deck_fixes: Vec<crate::devices::DeckFix>,
     /// Le journal réduit ne garde que son en-tête et le dernier événement.
     #[serde(default)]
     pub activity_collapsed: bool,
@@ -1033,6 +1036,7 @@ impl Default for Preferences {
             accent: String::new(),
             deck_color: None,
             preview_deck: String::new(),
+            deck_fixes: Vec::new(),
             activity_collapsed: false,
             local_ai: LocalAi::default(),
             reduce_motion: false,

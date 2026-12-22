@@ -180,19 +180,87 @@ fn windows_build() -> String {
     String::from_utf16_lossy(&value[..end])
 }
 
-fn issue_url(environment: &str) -> String {
-    let title = "[Hardware] Problème avec mon deck";
+/// Résultat du diagnostic guidé, joint au rapport et prérempli dans l'issue.
+#[derive(Default)]
+pub struct Diagnosis {
+    /// Modèle indiqué par l'utilisateur.
+    pub chosen: String,
+    /// Modèle reconnu par NovyDeck avant tout choix.
+    pub detected: String,
+    /// Appareil USB concerné : identifiants et nom.
+    pub usb: String,
+    pub solved: bool,
+    pub problem: String,
+    /// Une ligne par constat.
+    pub findings: Vec<String>,
+    /// Correction enregistrée sur ce PC, à reprendre dans le catalogue.
+    pub fix: String,
+    /// Détail appui par appui.
+    pub test: String,
+}
+impl Diagnosis {
+    fn title(&self) -> String {
+        let result = if self.solved {
+            "réglé par le diagnostic"
+        } else {
+            "à corriger"
+        };
+        format!("[Hardware] {} : {result}", self.chosen)
+    }
+    fn summary(&self) -> String {
+        let mut text = String::new();
+        if !self.problem.trim().is_empty() {
+            text.push_str(self.problem.trim());
+            text.push_str("\n\n");
+        }
+        text.push_str(&format!(
+            "Résultat : {}\nModèle indiqué : {}\nModèle détecté : {}\nAppareil USB : {}\n",
+            if self.solved {
+                "réglé"
+            } else {
+                "non réglé"
+            },
+            self.chosen,
+            self.detected,
+            self.usb
+        ));
+        for line in &self.findings {
+            text.push_str(&format!("- {line}\n"));
+        }
+        text.push_str(&format!("Correction : {}\n", self.fix));
+        text
+    }
+}
+fn cut(text: &str, max: usize) -> &str {
+    let mut end = text.len().min(max);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+fn issue_url(environment: &str, diagnosis: Option<&Diagnosis>) -> String {
+    let title = diagnosis.map_or_else(
+        || "[Hardware] Problème avec mon deck".into(),
+        Diagnosis::title,
+    );
+    // Le constat passe avant l'environnement, complet dans le fichier joint.
+    let mut fields = vec![("title", anonymize(cut(&title, 200)))];
+    if let Some(diagnosis) = diagnosis {
+        fields.push(("deck-model", anonymize(cut(&diagnosis.chosen, 120))));
+        fields.push(("problem", anonymize(cut(&diagnosis.summary(), 1800))));
+    }
     let mut end = environment.len().min(5900);
     while !environment.is_char_boundary(end) {
         end -= 1;
     }
     loop {
         let encoded = form_urlencoded::Serializer::new(String::new())
-            .append_pair("title", title)
+            .extend_pairs(&fields)
             .append_pair("environment", &environment[..end])
             .finish();
         let url = format!("{ISSUE}&{encoded}");
-        if url.len() <= 6000 {
+        if url.len() <= 6000 || end == 0 {
             return url;
         }
         end = environment[..end]
@@ -208,6 +276,7 @@ pub fn collect(
     model: &str,
     connected: bool,
     logs: &VecDeque<String>,
+    diagnosis: Option<&Diagnosis>,
 ) -> Report {
     let version = env!("CARGO_PKG_VERSION");
     let windows = windows_build();
@@ -232,13 +301,16 @@ pub fn collect(
         .flatten()
         .and_then(|path| fs::read_to_string(path).ok())
         .unwrap_or_else(|| "Journal périphérique indisponible".into());
-    let text = format!("Rapport matériel NovyDeck\nVersion : {version}\nWindows : build {windows}\nArchitecture : {}\nPériphérique connu de NovyDeck : {model}\nConnecté : {}\nÉtat : {status}\n\nInventaire HID (aucun numéro de série) :\n{}\n\nJournal de l'application (300 lignes maximum) :\n{}\n\nJournal périphérique :\n{}\n",
+    let guided = diagnosis.map_or_else(String::new, |d| {
+        format!("Diagnostic guidé\n{}\n{}\n", d.summary(), d.test)
+    });
+    let text = format!("Rapport matériel NovyDeck\n\n{guided}Version : {version}\nWindows : build {windows}\nArchitecture : {}\nPériphérique connu de NovyDeck : {model}\nConnecté : {}\nÉtat : {status}\n\nInventaire HID (aucun numéro de série) :\n{}\n\nJournal de l'application (300 lignes maximum) :\n{}\n\nJournal périphérique :\n{}\n",
         std::env::consts::ARCH, if connected { "oui" } else { "non" },
         inventory_error.unwrap_or_else(|| hid.join("\n")),
         logs.iter().rev().take(300).collect::<Vec<_>>().into_iter().rev().map(String::as_str).collect::<Vec<_>>().join("\n"), peripheral);
     let text = anonymize(&text);
     let environment = anonymize(&summary);
-    let issue_url = issue_url(&environment);
+    let issue_url = issue_url(&environment, diagnosis);
     Report { text, issue_url }
 }
 
@@ -301,7 +373,7 @@ mod tests {
     use super::*;
     #[test]
     fn issue_encoding_and_limit() {
-        let url = issue_url(&"Écran + périphérique & modèle / ".repeat(1000));
+        let url = issue_url(&"Écran + périphérique & modèle / ".repeat(1000), None);
         assert!(url.len() <= 6000);
         let parsed = url::Url::parse(&url).unwrap();
         assert_eq!(
@@ -314,6 +386,40 @@ mod tests {
             .unwrap()
             .1
             .starts_with("Écran +"));
+    }
+    #[test]
+    fn guided_diagnosis_fills_the_issue_within_the_limit() {
+        let diagnosis = Diagnosis {
+            chosen: "AJAZZ AKP03".into(),
+            detected: "aucun".into(),
+            usb: "0300:9999".into(),
+            problem: "é&".repeat(4000),
+            ..Diagnosis::default()
+        };
+        let url = issue_url(&"x ; ".repeat(3000), Some(&diagnosis));
+        assert!(url.len() <= 8000, "{}", url.len());
+        let short = Diagnosis {
+            problem: "Rien ne s'affiche. moi@example.org".into(),
+            findings: vec!["Touches sans réponse : 03".into()],
+            solved: true,
+            ..diagnosis
+        };
+        let url = issue_url(&"x ; ".repeat(3000), Some(&short));
+        assert!(url.len() <= 6000);
+        let parsed = url::Url::parse(&url).unwrap();
+        let field = |name: &str| {
+            parsed
+                .query_pairs()
+                .find(|(k, _)| k == name)
+                .unwrap()
+                .1
+                .into_owned()
+        };
+        assert_eq!(field("deck-model"), "AJAZZ AKP03");
+        assert!(field("title").contains("réglé par le diagnostic"));
+        let problem = field("problem");
+        assert!(problem.contains("0300:9999") && problem.contains("sans réponse : 03"));
+        assert!(!problem.contains("example.org"));
     }
     #[test]
     fn paths_email_and_serial_are_anonymized() {
