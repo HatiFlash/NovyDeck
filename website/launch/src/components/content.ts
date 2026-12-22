@@ -1,9 +1,7 @@
 export type Locale = "fr" | "en";
 /** À changer à chaque release : le nom de l'installateur en dépend, un ancien numéro casse le téléchargement. */
-export const VERSION = "0.23.4";
 export const REPO = "https://github.com/HatiFlash/NovyDeck";
 export const LATEST = `${REPO}/releases/latest`;
-export const INSTALLER = `${LATEST}/download/NovyDeck-${VERSION}-Setup.exe`;
 export const LICENSE = `${REPO}/blob/main/LICENSE`;
 
 export type BrandId = "d6" | "xl" | "n3" | "akp153";
@@ -23,10 +21,9 @@ const fr = {
   skip: "Aller au contenu",
   nav: [["#decks", "Decks"], ["#fonctions", "Fonctions"], ["#app", "L’application"], ["#questions", "Questions"]] as [string, string][],
   navLabel: "Navigation principale", menu: "Menu", close: "Fermer", langLabel: "Switch to English", lang: "EN", download: "Télécharger",
-  stars: (n: number) => `${n} étoile${n > 1 ? "s" : ""}`,
   h1: "Le logiciel libre qui réveille ton stream deck.",
   intro: "Touches animées, macros en blocs, profils qui changent tout seuls. Gratuit, pour Windows, sans compte.",
-  cta: "Télécharger pour Windows", ctaNote: `Version ${VERSION} · Windows 10 et 11, 64 bits`, source: "Voir le code",
+  cta: "Télécharger pour Windows", ctaNote: "Windows 10 et 11, 64 bits", source: "Voir le code",
   deckAlt: "FIFINE AmpliGame D6 en 3D, avec 15 touches allumées", deckHint: "Appuie sur une touche.", deckNote: "Démonstration : rien n’est lancé sur ton PC.", deckGroup: "Touches du deck de démonstration", deckPick: "Choisir le deck affiché",
   keys: {
     mic: ["Micro activé", "Micro coupé"], play: ["Lecture", "Pause"], volume: (v: number) => `Volume : ${v} %`, volUp: "Volume plus", volDown: "Volume moins", light: ["Lumière éteinte", "Lumière allumée"],
@@ -66,7 +63,7 @@ const fr = {
     { id: "workshop", title: "Réordonne une macro", text: "Chaque étape est un bloc que tu déplaces. Tu simules avant de lancer." },
     { id: "icon-style", title: "Change toutes les icônes d’un coup", text: "Monochrome ou style iOS. Tes propres images ne bougent pas." },
   ],
-  clipLabel: "Extrait de NovyDeck 0.23.5 :", clipNote: "Filmé dans l’interface de NovyDeck 0.23.5, sans deck branché. Les bulles jaunes et le doigt sont ajoutés pour expliquer.", play: "Lire", pause: "Pause",
+  clipLabel: "Extrait de NovyDeck :", clipNote: "Filmé dans la vraie interface de NovyDeck, sans deck branché. Les bulles jaunes et le doigt sont ajoutés pour expliquer.", play: "Lire", pause: "Pause",
   workTitle: "Des macros en blocs. 0 script.",
   workLead: "Choisis un exemple, puis lance la simulation. Dans NovyDeck aussi, tu peux tout essayer avant que ça n’agisse pour de vrai.",
   macros: [
@@ -101,7 +98,7 @@ const fr = {
     ["Et sur Mac ou Linux ?", "Pas pour l’instant. NovyDeck s’appuie sur des fonctions propres à Windows."],
     ["Qui fait NovyDeck ?", "Hatim, au départ pour son propre FIFINE D6. Tu peux lire le code, signaler un problème ou proposer une amélioration sur GitHub."],
   ] as [string, string][],
-  endTitle: "Gratuit. Open source. À toi.", endCta: `Télécharger NovyDeck ${VERSION}`, notes: "Notes de version", repo: "Code source", license: "Licence MIT",
+  endTitle: "Gratuit. Open source. À toi.", endCta: "Télécharger NovyDeck", notes: "Notes de version", repo: "Code source", license: "Licence MIT",
   foot: "NovyDeck est un projet indépendant. FIFINE, Elgato, Stream Deck, Mirabox et AJAZZ appartiennent à leurs propriétaires. Les decks affichés sont des reconstitutions 3D.",
 };
 export type Copy = typeof fr;
@@ -110,10 +107,9 @@ const en: Copy = {
   skip: "Skip to content",
   nav: [["#decks", "Decks"], ["#fonctions", "Features"], ["#app", "The app"], ["#questions", "Questions"]],
   navLabel: "Primary navigation", menu: "Menu", close: "Close", langLabel: "Passer en français", lang: "FR", download: "Download",
-  stars: (n) => `${n} star${n === 1 ? "" : "s"}`,
   h1: "The open-source app that wakes up your stream deck.",
   intro: "Animated keys, block macros, profiles that switch on their own. Free, for Windows, no account.",
-  cta: "Download for Windows", ctaNote: `Version ${VERSION} · Windows 10 and 11, 64-bit`, source: "View the code",
+  cta: "Download for Windows", ctaNote: "Windows 10 and 11, 64-bit", source: "View the code",
   deckAlt: "FIFINE AmpliGame D6 in 3D with 15 lit keys", deckHint: "Press a key.", deckNote: "Demo: nothing runs on your PC.", deckGroup: "Demo deck keys", deckPick: "Choose the deck shown",
   keys: {
     mic: ["Microphone on", "Microphone muted"], play: ["Playing", "Paused"], volume: (v) => `Volume: ${v}%`, volUp: "Volume up", volDown: "Volume down", light: ["Lights off", "Lights on"],
@@ -153,7 +149,7 @@ const en: Copy = {
     { id: "workshop", title: "Reorder a macro", text: "Each step is a block you move. Simulate before you run it." },
     { id: "icon-style", title: "Change every icon at once", text: "Monochrome or iOS style. Your own images stay as they are." },
   ],
-  clipLabel: "NovyDeck 0.23.5 clip:", clipNote: "Filmed in the NovyDeck 0.23.5 interface, with no deck plugged in. The yellow bubbles and the finger are added to explain.", play: "Play", pause: "Pause",
+  clipLabel: "NovyDeck clip:", clipNote: "Filmed in the real NovyDeck interface, with no deck plugged in. The yellow bubbles and the finger are added to explain.", play: "Play", pause: "Pause",
   workTitle: "Macros in blocks. 0 scripting.",
   workLead: "Pick an example, then run the simulation. NovyDeck also lets you try everything before it acts for real.",
   macros: [
@@ -188,7 +184,7 @@ const en: Copy = {
     ["What about Mac or Linux?", "Not for now. NovyDeck relies on Windows-only features."],
     ["Who makes NovyDeck?", "Hatim, at first for a personal FIFINE D6. You can read the code, report a problem or suggest an improvement on GitHub."],
   ],
-  endTitle: "Free. Open source. Yours.", endCta: `Download NovyDeck ${VERSION}`, notes: "Release notes", repo: "Source code", license: "MIT licence",
+  endTitle: "Free. Open source. Yours.", endCta: "Download NovyDeck", notes: "Release notes", repo: "Source code", license: "MIT licence",
   foot: "NovyDeck is an independent project. FIFINE, Elgato, Stream Deck, Mirabox and AJAZZ belong to their owners. The decks shown are 3D reconstructions.",
 };
 export const COPY: Record<Locale, Copy> = { fr, en };
