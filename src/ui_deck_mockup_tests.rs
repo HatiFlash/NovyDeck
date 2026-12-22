@@ -145,6 +145,24 @@ fn a_deck_can_be_prepared_before_it_is_plugged_in() {
     assert_eq!(h.app.device_keys(), 15);
 }
 #[test]
+fn the_mockup_follows_whichever_deck_is_plugged_in() {
+    let mut h = Harness::new();
+    for id in ["elgato_plus", "akp153e_rev2", "akp03", "elgato_neo"] {
+        let model = model(id);
+        plug(&mut h, model);
+        h.app.gate.connected = true;
+        h.warm(vec2(1280.0, 800.0));
+        assert_eq!(h.app.shown_model().map(|m| m.layout), Some(model.layout));
+        assert_eq!(h.app.drop_targets.len(), model.inputs(), "{id}");
+        h.app
+            .hold_events
+            .send(Event::Device(false, "Déconnecté".into()))
+            .unwrap();
+        h.app.events();
+        assert!(h.app.device_model.is_none(), "{id}");
+    }
+}
+#[test]
 fn page_navigation_uses_the_last_keys_of_the_deck() {
     let mut h = Harness::new();
     plug(&mut h, model("elgato_mini"));

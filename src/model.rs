@@ -814,6 +814,9 @@ pub struct Key {
     pub background: bool,
     #[serde(default = "default_background", skip_serializing_if = "is_true")]
     pub label_overlay: bool,
+    /// Titre dessiné sur la touche ; `None` : seulement s'il n'est pas le nom automatique de l'action.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_label: Option<bool>,
     pub image: String,
     pub repeat: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -885,6 +888,7 @@ impl Default for Key {
             color: [35, 44, 60],
             background: true,
             label_overlay: true,
+            show_label: None,
             image: String::new(),
             repeat: 1,
             run_mode: None,
@@ -978,6 +982,8 @@ impl StateDisplay {
         let face = if active { &self.on } else { &self.off };
         if let Some(label) = &face.label {
             result.label.clone_from(label);
+            // Un titre écrit pour cet état s'affiche même si le nom de l'action est masqué.
+            result.show_label = Some(true);
         }
         if let Some(image) = &face.image {
             if let Some(kind) = crate::audio::builtin_kind(image) {
@@ -1040,6 +1046,18 @@ fn keys_same(a: &[Key], b: &[Key]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.same_persisted(y))
 }
 impl Key {
+    /// Titre dessiné sur la touche, vide quand l'icône suffit.
+    pub fn title(&self) -> &str {
+        if self.title_shown() {
+            &self.label
+        } else {
+            ""
+        }
+    }
+    pub fn title_shown(&self) -> bool {
+        self.show_label
+            .unwrap_or_else(|| !crate::catalog::is_automatic_name(&self.label, &self.steps))
+    }
     /// Égalité des champs persistés (les champs `runtime_*` et `display_kind` sont ignorés).
     /// Destructuration exhaustive : tout nouveau champ de `Key` casse la compilation ici et force à
     /// décider s'il est persisté (comparé) ou `#[serde(skip)]` (ignoré explicitement).
@@ -1049,6 +1067,7 @@ impl Key {
             color,
             background,
             label_overlay,
+            show_label,
             image,
             repeat,
             run_mode,
@@ -1079,6 +1098,7 @@ impl Key {
             color: o_color,
             background: o_background,
             label_overlay: o_label_overlay,
+            show_label: o_show_label,
             image: o_image,
             repeat: o_repeat,
             run_mode: o_run_mode,
@@ -1108,6 +1128,7 @@ impl Key {
             && color == o_color
             && background == o_background
             && label_overlay == o_label_overlay
+            && show_label == o_show_label
             && image == o_image
             && repeat == o_repeat
             && run_mode == o_run_mode
@@ -1624,6 +1645,7 @@ impl Config {
                         key.image.clear();
                         key.color = [110, 44, 49];
                         key.label = "À compléter".into();
+                        key.show_label = Some(true);
                     }
                 }
             }
@@ -4173,6 +4195,7 @@ mod same_as_guard_tests {
                 |k| k.label_overlay = !k.label_overlay,
                 false,
             ),
+            kc("show_label", |k| k.show_label = Some(false), false),
             kc("image", |k| k.image = "i.png".into(), false),
             kc("repeat", |k| k.repeat += 1, false),
             kc(

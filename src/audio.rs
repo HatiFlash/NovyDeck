@@ -1161,12 +1161,26 @@ pub fn present_key_retaining(
         shown.image = previous.image.clone();
         shown.display_kind = previous.display_kind;
         shown.label = previous.label.clone();
+        shown.show_label = previous.show_label;
         return shown;
     }
     present_key(key, snapshot)
 }
 
 pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model::Key {
+    let mut shown = present_state(key, snapshot);
+    if shown.label != key.label {
+        // Le nom du périphérique suit le choix fait pour le titre ; une panne reste toujours lisible.
+        if shown.label == "Audio indisponible" {
+            shown.show_label = Some(true);
+        } else if !key.title_shown() {
+            shown.show_label = Some(false);
+        }
+    }
+    shown
+}
+
+fn present_state(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model::Key {
     let mut shown = key.clone();
     if let Some(crate::model::Step::AudioSwitch {
         first,

@@ -33,7 +33,7 @@ fn action_mapping_and_catalog_assets_exist() {
             Step::Media {
                 command: "mute".into(),
             },
-            "media/mic",
+            "media/sound",
         ),
         (
             Step::ObsRecord {
@@ -143,22 +143,45 @@ fn user_selection_and_static_fallback() {
     let mut k = key(Step::Media {
         command: "mute".into(),
     });
-    assert_eq!(animated_default(&k).unwrap().icon, "media/mic");
+    assert_eq!(animated_default(&k).unwrap().icon, "media/sound");
     k.image = "chosen.png".into();
     assert!(animated_default(&k).is_none());
     k.image.clear();
     k.display_kind = Some(7);
     assert!(animated_default(&k).is_none());
     assert!(animated_default(&key(Step::Hotkey {
-        keys: "CTRL+C".into()
+        keys: "CTRL+ALT+K".into()
     }))
     .is_none());
     assert_eq!(
         for_key(&key(Step::Hotkey {
-            keys: "CTRL+C".into()
+            keys: "CTRL+ALT+K".into()
         })),
         Some(Ico::Keyboard)
     );
+}
+
+#[test]
+fn catalog_shortcuts_have_their_own_picture() {
+    let mut seen = std::collections::HashMap::new();
+    for preset in crate::catalog::presets() {
+        let [Step::Hotkey { keys }] = preset.key.steps.as_slice() else {
+            continue;
+        };
+        let Some(face) = animated_default(&preset.key) else {
+            assert_eq!(keys, "ALT+TAB", "{} : icône générique", preset.key.label);
+            continue;
+        };
+        for file in [face.rest, face.press] {
+            assert!(face.path(file).is_some(), "{keys} : {}/{file}", face.icon);
+        }
+        seen.entry((face.icon, face.rest))
+            .or_insert_with(std::collections::HashSet::new)
+            .insert(keys.clone());
+    }
+    seen.retain(|_, keys| keys.len() > 1);
+    // Seules paires voulues : presse-papiers, suivant, précédent et actualiser (onglet ou page).
+    assert_eq!(seen.len(), 4, "{seen:?}");
 }
 
 #[test]

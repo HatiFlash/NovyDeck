@@ -24,6 +24,7 @@ pub fn write_media(dir: &Path) -> Result<(PathBuf, PathBuf)> {
 fn key(label: &str, steps: Vec<Step>) -> Key {
     Key {
         label: label.into(),
+        show_label: Some(false),
         steps,
         ..Key::default()
     }
