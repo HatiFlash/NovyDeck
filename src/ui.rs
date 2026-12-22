@@ -34,6 +34,8 @@ mod key_preview;
 
 #[path = "ui_appearance.rs"]
 mod appearance;
+#[path = "ui_diagnostic.rs"]
+mod diagnostic_ui;
 #[path = "ui_import.rs"]
 mod import_ui;
 
@@ -55,6 +57,8 @@ mod plugin_blocks;
 mod plugin_conditions;
 #[path = "ui_plugin_state.rs"]
 mod ui_plugin_state;
+#[path = "ui_welcome.rs"]
+mod welcome_ui;
 #[path = "ui_workshop_chat.rs"]
 mod workshop_chat_ui;
 
@@ -1204,6 +1208,12 @@ pub struct App {
     show_hardware_test: bool,
     hardware_test: Option<crate::devices::test_assistant::Session>,
     hardware_test_prior_enabled: bool,
+    diagnostic: diagnostic_ui::Diagnostic,
+    welcome: welcome_ui::Welcome,
+    /// Recherche dans la liste des modèles.
+    deck_filter: String,
+    /// Identifiants USB du deck ouvert.
+    device_usb: Option<(u16, u16)>,
     show_saved_variables: bool,
     show_about: bool,
     crop_session: Option<crate::ui_media_crop::CropSession>,
@@ -1578,7 +1588,8 @@ impl App {
                 .with_file_name("config.json")
         });
         let mut load_error = None;
-        let config = if path.exists() {
+        let config_existed = path.exists();
+        let config = if config_existed {
             store::load(&path).unwrap_or_else(|e| {
                 load_error = Some(trf(
                     "Configuration illisible : {error}. Importe une sauvegarde pour la récupérer.",
@@ -1718,6 +1729,10 @@ impl App {
             show_hardware_test: false,
             hardware_test: None,
             hardware_test_prior_enabled: false,
+            diagnostic: Default::default(),
+            welcome: Default::default(),
+            deck_filter: String::new(),
+            device_usb: None,
             show_saved_variables: false,
             show_about: false,
             crop_session: None,
@@ -1905,6 +1920,9 @@ impl App {
                 app.log(trf("{count} touche(s) utilisent encore une condition Home Assistant retirée : utilise le plugin Home Assistant.", &[("count", &app.legacy_ha_keys.len())]));
             }
         }
+        if app.startup_prompts && !preferences_existed && !config_existed {
+            app.open_welcome();
+        }
         app.show_preview_deck();
         app.refresh_hotkeys();
         app.sync_state_display();
@@ -1946,12 +1964,14 @@ impl App {
         }
     }
     fn open_hardware_report(&mut self) {
+        let diagnosis = self.show_hardware_test.then(|| self.diagnosis());
         self.hardware_report = Some(crate::hardware_report::collect(
             &self.path,
             &self.status,
             &self.device_label(),
             self.gate.connected,
             &self.logs,
+            diagnosis.as_ref(),
         ));
     }
     fn log(&mut self, s: String) {
@@ -2963,6 +2983,7 @@ impl App {
         }
     }
     fn connect(&mut self) {
+        self.send_deck_fixes();
         if self.gate.invalid {
             return;
         }
@@ -4217,6 +4238,15 @@ impl App {
                         }
                     }
                 }
+                Event::HardwareTestUnknown(raw) => {
+                    if let Some(test) = &mut self.hardware_test {
+                        // Tant qu'un code attend sa réponse, les suivants sont son relâchement.
+                        if test.active && test.unknown.is_none() {
+                            test.unknown = Some(raw);
+                        }
+                    }
+                }
+                Event::DeviceUsb(vid, pid) => self.device_usb = Some((vid, pid)),
                 Event::HardwareTestStatus(message) => {
                     if let Some(test) = &mut self.hardware_test {
                         if message.starts_with("Images numérotées") {
@@ -5567,6 +5597,7 @@ impl App {
                     Vec2::new(ui.available_width(), footer_h - 4.0),
                     egui::Sense::click(),
                 );
+                welcome_ui::mark(ui, "device", card_r);
                 let card_resp = if !self.gate.connected && !self.wanted {
                     card_resp.on_hover_text(tr("Cliquer pour connecter le périphérique"))
                 } else {
@@ -5706,16 +5737,12 @@ impl App {
                                 self.show_saved_variables = true;
                                 ui.close_menu();
                             }
-                            if ui.add(iconset::button(ctx, Ico::Diagnostic, tr("Tester mon périphérique…"))).clicked() {
-                                self.show_hardware_test = true;
+                            if ui.add(iconset::button(ctx, Ico::Diagnostic, tr("Diagnostic de mon deck…"))).clicked() {
+                                self.open_diagnostic();
                                 ui.close_menu();
                             }
                             if ui.add(iconset::button(ctx, Ico::Log, tr("Rapport périphérique…"))).clicked() {
                                 self.show_device_report = true;
-                                ui.close_menu();
-                            }
-                            if ui.button(tr("Signaler un problème avec mon deck")).clicked() {
-                                self.open_hardware_report();
                                 ui.close_menu();
                             }
                             if ui.add(iconset::button(ctx, Ico::Device, trf("Réglages — {device}", &[("device", &self.device_name())]))).clicked() {
@@ -5867,7 +5894,7 @@ impl App {
                         self.redo_edit();
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        iconset::menu(ui, Ico::Settings, tr("Réglages"), |ui| {
+                        let menu = iconset::menu(ui, Ico::Settings, tr("Réglages"), |ui| {
                             if ui.add(iconset::button(ctx, Ico::Keyboard, tr("Windows et raccourcis…"))).clicked() {
                                 self.show_desktop_settings = true;
                                 ui.close_menu();
@@ -5890,16 +5917,12 @@ impl App {
                                 self.show_saved_variables = true;
                                 ui.close_menu();
                             }
-                            if ui.add(iconset::button(ctx, Ico::Diagnostic, tr("Tester mon périphérique…"))).clicked() {
-                                self.show_hardware_test = true;
+                            if ui.add(iconset::button(ctx, Ico::Diagnostic, tr("Diagnostic de mon deck…"))).clicked() {
+                                self.open_diagnostic();
                                 ui.close_menu();
                             }
                             if ui.add(iconset::button(ctx, Ico::Log, tr("Rapport périphérique…"))).clicked() {
                                 self.show_device_report = true;
-                                ui.close_menu();
-                            }
-                            if ui.button(tr("Signaler un problème avec mon deck")).clicked() {
-                                self.open_hardware_report();
                                 ui.close_menu();
                             }
                             if ui.add(iconset::button(ctx, Ico::Device, trf("Réglages — {device}", &[("device", &self.device_name())]))).clicked() {
@@ -5943,6 +5966,7 @@ impl App {
                                 ui.close_menu();
                             }
                         });
+                        welcome_ui::mark(ui, "settings", menu.response.rect);
                         if ui
                             .add(iconset::secondary_button(ctx, Ico::Robot, self.ai_status_label()))
                             .on_hover_text(tr("Assistant IA : IA locale sur ce PC et IA connectée (Claude, ChatGPT…)"))
@@ -5980,7 +6004,9 @@ impl App {
                             self.stop_macros_and_pause();
                             self.log(tr("Macros arrêtées. Touches en pause.").into());
                         }
-                        if theme::toggle(ui, &mut self.gate.enabled).changed() {
+                        let toggle = theme::toggle(ui, &mut self.gate.enabled);
+                        welcome_ui::mark(ui, "pause", toggle.rect);
+                        if toggle.changed() {
                             if !self.gate.enabled {
                                 self.pause_keys();
                             } else {
@@ -6347,6 +6373,7 @@ impl App {
                             ui.allocate_exact_size(Vec2::new(tab_width, 48.0), egui::Sense::click());
                         let selected = i == self.catalog_tab;
                         if selected { active_pill = Some(r); }
+                        if i == 3 { welcome_ui::mark(ui, "plugins", r); }
                         ui.painter().rect_filled(
                             r,
                             8.0,
@@ -6697,6 +6724,7 @@ impl App {
     }
     /// Onglet Général : une carte par sujet, libellés à gauche et réglages alignés à droite.
     fn general_settings(&mut self, ui: &mut egui::Ui) {
+        let mut guide = None;
         let ctx = ui.ctx().clone();
         let p = theme::palette(&ctx);
         let group = |ui: &mut egui::Ui, ico, title: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
@@ -6872,6 +6900,14 @@ impl App {
                     ));
                 }
             });
+            row(ui, tr("Découvrir NovyDeck"), &mut |ui| {
+                if ui.button(tr("Visiter l’interface")).clicked() {
+                    guide = Some(true);
+                }
+                if ui.button(tr("Assistant de démarrage")).clicked() {
+                    guide = Some(false);
+                }
+            });
             row(ui, tr("Assistant IA"), &mut |ui| {
                 let help = tr(
                     "IA locale sur ce PC et IA connectée (Claude, ChatGPT…) se règlent au même endroit.",
@@ -6926,6 +6962,11 @@ impl App {
                 self.save_preferences();
             }
         });
+        match guide {
+            Some(true) => self.start_tour(),
+            Some(false) => self.open_welcome(),
+            None => {}
+        }
     }
     fn footer(&mut self, ctx: &egui::Context) {
         let p = theme::palette(ctx);
@@ -7101,7 +7142,7 @@ impl App {
             let actions = |app: &mut Self, ui: &mut egui::Ui, buttons: &mut Vec<egui::Rect>| {
                 let response = ui.add_enabled(!running, theme::primary(tr("Simuler"))).on_hover_text(tr("Déroule les actions dans le journal, sans aucun effet sur le PC")); buttons.push(response.rect); if response.clicked() { app.preview(true); }
                 let response = ui.add_enabled(!running, theme::ghost_button(tr("Tester pour de vrai"))).on_hover_text(tr("Exécute réellement les actions dans 3 s, sur la fenêtre active")); buttons.push(response.rect); if response.clicked() { app.preview(false); }
-                let response = ui.add(theme::ghost_button(tr("Atelier de blocs"))); buttons.push(response.rect); if response.clicked() { app.show_workflow = true; }
+                let response = ui.add(theme::ghost_button(tr("Atelier de blocs"))); buttons.push(response.rect); welcome_ui::mark(ui, "workshop", response.rect); if response.clicked() { app.show_workflow = true; }
                 ui.menu_button("•••", |ui| {
                     if ui.button(tr("Enregistrer dans mes raccourcis enregistrés")).clicked() { app.bind_name=app.config.keys()[app.selected].label.clone();app.save_bind=true;ui.close_menu(); }
                     if ui.add_enabled(!app.config.keys()[app.selected].steps.is_empty(), theme::danger_button(tr("Vider"))).clicked() { app.assign(DragItem::Bind(Key::default()),app.selected);ui.close_menu(); }
@@ -7234,7 +7275,8 @@ impl App {
                         Err(_) => { ui.painter().text(lcd.center(), egui::Align2::CENTER_CENTER, tr("Aperçu indisponible"), egui::FontId::proportional(9.0), p.muted); },
                     }
                     if roomy {
-                        ui.label(RichText::new(&key.label).strong());
+                        // Un nom posé par NovyDeck suit la langue ; un titre écrit par l'utilisateur reste tel quel.
+                        ui.label(RichText::new(if key.title().is_empty() { catalog::display_name(&key.label) } else { key.label.as_str() }).strong());
                         if ui.add(theme::ghost_button(tr("Changer l'icône"))).clicked() { open_icons = true; }
                         if can_recrop
                             && ui.button(tr("Recadrer")).on_hover_text(tr("Ajuster le cadrage de l'image avec aperçu avant validation")).clicked() { recrop = true; }
@@ -8000,6 +8042,7 @@ impl App {
                     self.diagnostic_deck = Some(ui.max_rect());
                 }
                 let scene = ui.max_rect().shrink(2.0);
+                welcome_ui::mark(ui, "deck", scene);
                 theme::rounded_gradient(ui.painter(), scene, 14.0, p.surface, p.raised);
                 let file_drag_hover = ctx.input(|i| !i.raw.hovered_files.is_empty());
                 if file_drag_hover {
@@ -8250,7 +8293,9 @@ impl App {
     fn preview_deck_picker(&mut self, ui: &mut egui::Ui) {
         let mut chosen = None;
         ui.horizontal(|ui| {
-            ui.label(RichText::new(tr("Deck affiché")).strong());
+            ui.label(RichText::new(tr("Deck affiché")).strong()).on_hover_text(tr(
+                "Prépare les touches d’un deck avant de le brancher. Une fois branché, il s’affiche tout seul.",
+            ));
             if self.device_model.is_some() {
                 ui.label(tr("Celui qui est branché"));
                 return;
@@ -8260,37 +8305,28 @@ impl App {
                 .as_ref()
                 .map_or(crate::devices::MODELS[0].name, |grid| grid.name.as_str())
                 .to_owned();
-            egui::ComboBox::from_id_salt("preview_deck")
-                .selected_text(&current)
-                .width(260.0)
-                .height(320.0)
-                .show_ui(ui, |ui| {
-                    let mut models: Vec<_> = crate::devices::MODELS.iter().collect();
-                    models.sort_by_key(|model| (!model.is_d6(), model.name));
-                    for model in models {
-                        if ui
-                            .selectable_label(current == model.name, model.name)
-                            .clicked()
-                        {
-                            chosen = Some(model);
-                        }
-                    }
-                })
-                .response
-                .on_hover_text(tr(
-                    "Prépare les touches d’un deck avant de le brancher. Une fois branché, il s’affiche tout seul.",
-                ));
+            chosen = diagnostic_ui::model_combo(
+                ui,
+                "preview_deck",
+                &current,
+                &mut self.deck_filter,
+                false,
+            )
+            .flatten();
         });
         if let Some(model) = chosen {
-            self.preferences.preview_deck = if model.is_d6() {
-                String::new()
-            } else {
-                model.id.into()
-            };
-            self.show_preview_deck();
-            self.save_preferences();
+            self.choose_preview_deck(model);
         }
         ui.separator();
+    }
+    fn choose_preview_deck(&mut self, model: &crate::devices::DeviceModel) {
+        self.preferences.preview_deck = if model.is_d6() {
+            String::new()
+        } else {
+            model.id.into()
+        };
+        self.show_preview_deck();
+        self.save_preferences();
     }
     fn windows(&mut self, ctx: &egui::Context) {
         let p = theme::palette(ctx);
@@ -8602,7 +8638,12 @@ impl App {
                 self.preferences.last_seen_version = env!("CARGO_PKG_VERSION").into();
                 self.save_preferences();
             }
-        } else if self.startup_prompts && self.preferences.update_check.is_none() {
+        } else if self.startup_prompts
+            && self.preferences.update_check.is_none()
+            && !self.welcome.is_open()
+            && !self.import.is_open()
+            && !self.show_hardware_test
+        {
             let mut open = true;
             let mut choice = None;
             theme::fixed_window(tr("Mises à jour automatiques"))
@@ -8830,66 +8871,8 @@ impl App {
                 });
             self.show_apps = open;
         }
-        if self.show_hardware_test {
-            let mut open = true;
-            theme::fixed_window(tr("Tester mon périphérique")).open(&mut open).default_width(540.0).resizable(true).show(ctx,|ui| {
-                let p=theme::palette(ui.ctx());
-                ui.label(RichText::new(self.device_label()).strong());
-                theme::status_badge(ui, &self.status, if self.gate.connected { GREEN } else { theme::WARNING });
-                ui.label(tr("Ce test met temporairement les touches en pause et remplace les images. À la fin du test complet, leur état initial est rétabli ; après une interruption, réactive-les au besoin avec la bascule en haut. Ferme Elgato / Stream Dock / FIFINE Control Deck avant de commencer."));
-                let active=self.hardware_test.as_ref().is_some_and(|t|t.active);
-                if ui.add_enabled(self.gate.connected && !active,theme::secondary_button(tr("Lancer le test"))).clicked() {
-                    self.close_folder_overlay();
-                    self.engine.stop();
-                    self.hardware_test_prior_enabled = self.gate.enabled;
-                    self.gate.enabled=false;
-                    self.cancel_app_holds();
-                    self.long_press.clear();
-                    let grid=self.grid();
-                    self.hardware_test=Some(match grid.model {
-                        Some(model) => crate::devices::test_assistant::Session::for_model(model),
-                        None => crate::devices::test_assistant::Session::new(grid.keys,grid.cols),
-                    });
-                    self.cancel_boot();
-                    if self.device.send(Command::TestStart).is_err() { self.fail(tr("Service HID arrêté").into()); if let Some(t)=&mut self.hardware_test { t.active=false; } }
-                }
-                if active && ui.add(theme::danger_button(tr("Arrêter le test"))).clicked() {
-                    let _=self.device.send(Command::TestStop);
-                    if let Some(t)=&mut self.hardware_test { t.active=false; }
-                }
-                let expected=self.hardware_test.as_ref().and_then(|t|t.expected()).map(|index|self.input_name(index));
-                if let Some(t)=&mut self.hardware_test {
-                    if let Some(name)=expected.filter(|_|t.active) { ui.label(RichText::new(trf("À toi : {input}", &[("input", &name)])).size(16.0).strong()); }
-                    ui.label(trf("Étape {next} / {keys} (dans l’ordre, sans action exécutée).", &[("next", &(t.next+1).min(t.keys)), ("keys", &t.keys)]));
-                    ui.label(RichText::new(trf("{checked} touche(s) vérifiée(s), {errors} erreur(s)", &[("checked", &t.next), ("errors", &t.mismatches.len())])).color(p.muted));
-                    ui.label(tr("Les numéros sont-ils à l’endroit ?"));
-                    ui.horizontal(|ui| { ui.selectable_value(&mut t.orientation,Some(true),tr("Oui")); ui.selectable_value(&mut t.orientation,Some(false),tr("Non")); });
-                    ui.label(&t.brightness);
-                    if t.brightness.contains("100 %") { ui.label(tr("As-tu vu le passage à 30 %, puis à 100 % ? Indique-le dans ton retour au support.")); }
-                }
-                let result=self.hardware_test.as_ref().map(|t|t.result()).unwrap_or_else(||"Test non lancé.\n".into());
-                let log=crate::devices::report::latest(&self.path).ok().flatten().and_then(|p|std::fs::read_to_string(p).ok()).unwrap_or_else(||"Journal périphérique indisponible\n".into());
-                let text=format!("Rapport de test NovyDeck\nModèle : {}\nStatut : {}\n\nRésultat du test\n{}\nJournal périphérique\n{}",self.device_label(),self.status,result,log);
-                ui.horizontal(|ui| {
-                    if ui.add(theme::secondary_button(tr("Copier"))).clicked() { ui.ctx().copy_text(text.clone()); }
-                    if ui.add(theme::secondary_button(tr("Enregistrer"))).clicked() {
-                        if let Some(path)=rfd::FileDialog::new().add_filter("Texte", &["txt"]).set_file_name("rapport-test-deckforge.txt").save_file() {
-                            if let Err(e)=std::fs::write(path.with_extension("txt"),&text) {self.fail(trf("Enregistrement impossible : {error}", &[("error", &e)]));}
-                        }
-                    }
-                });
-                egui::ScrollArea::vertical().max_height(180.0).show(ui,|ui|{ui.monospace(&text);});
-            });
-            if !open {
-                if self.hardware_test.as_ref().is_some_and(|t| t.active) {
-                    let _ = self.device.send(Command::TestStop);
-                    if let Some(t) = &mut self.hardware_test {
-                        t.active = false;
-                    }
-                }
-                self.show_hardware_test = false;
-            }
-        }
+        self.diagnostic_window(ctx);
+        self.welcome_window(ctx);
         if self.show_device_report {
             let mut open = true;
             theme::fixed_window(tr("Rapport périphérique"))
@@ -8975,6 +8958,7 @@ impl App {
         );
         if self.settings {
             let mut open = true;
+            let mut diagnose = false;
             let d6 = self.is_d6();
             let title = if self.device_model.is_some() {
                 trf("Réglages — {device}", &[("device", &self.device_name())])
@@ -9007,6 +8991,10 @@ impl App {
                         0 => self.general_settings(ui),
                         1 => {
                             self.preview_deck_picker(ui);
+                            if ui.add(iconset::button(ctx, Ico::Diagnostic, tr("Mon deck est mal reconnu, ou une touche ne répond pas"))).clicked() {
+                                diagnose = true;
+                            }
+                            ui.add_space(6.0);
                             iconset::heading(ui, Ico::Brightness, RichText::new(tr("Affichage")).size(17.0).strong());
                             ui.add_space(4.0);
                             let mut edited = false;
@@ -9102,6 +9090,10 @@ impl App {
                 }
             }
             self.settings = open;
+            if diagnose {
+                self.settings = false;
+                self.open_diagnostic();
+            }
         }
         if self.rename {
             let mut open = true;
@@ -9210,6 +9202,7 @@ impl App {
             || self.plugin_management.working.is_some();
         let modal = management_modal
             || self.whats_new
+            || self.welcome.is_open()
             || self.startup_offer.is_some()
             || self.update_confirm.is_some()
             || self.update_rx.is_some()

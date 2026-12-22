@@ -1,6 +1,6 @@
 use crate::deck::{output_report, vendor_conflict, vendor_running, Deck};
 use crate::devices::report::{self, Report};
-use crate::devices::{InputEvent, MAX_INPUTS};
+use crate::devices::{DeckFix, InputEvent, MAX_INPUTS};
 #[cfg(test)]
 use crate::key_render::jpeg as render_key;
 use crate::{model::Config, Event};
@@ -62,6 +62,8 @@ pub enum Command {
     TestStart,
     TestStop,
     TestBrightness,
+    /// Corrections du diagnostic guidé, appliquées tout de suite.
+    Fixes(Vec<DeckFix>),
 }
 pub fn spawn(
     tx: Sender<Event>,
@@ -313,6 +315,21 @@ fn pop_initialization_never_uploads_final_faces_and_static_path_is_unchanged() {
     );
 }
 
+/// Numérote chaque écran du deck pour le test matériel.
+fn show_test_images(d: &Deck) -> Result<()> {
+    let font = crate::key_render::font()?;
+    for idx in 0..d.model.displays() {
+        let mut key = crate::model::Key::default();
+        key.label = d.model.badge(idx).trim_start_matches('0').to_owned();
+        key.title_size = 46;
+        key.color = [20, 56, 90];
+        key.background = true;
+        let image = crate::key_render::jpeg(&key, d.model.image.width.max(60) as u32, &font)?;
+        d.set_key_image(idx, &image)?;
+    }
+    Ok(())
+}
+
 fn worker(
     rx: Receiver<Command>,
     tx: Sender<Event>,
@@ -348,6 +365,7 @@ fn worker(
     let mut last_pop_batch_at: Option<Instant> = None;
     let mut first_pop_delay: Option<(u64, u128)> = None;
     let mut deck: Option<Deck> = None;
+    let mut fixes: Vec<DeckFix> = Vec::new();
     let mut retry = Instant::now();
     let mut beat = Instant::now();
     let mut vendor_check = Instant::now();
@@ -381,23 +399,7 @@ fn worker(
                             &mut last_pop_batch_at,
                         );
                         test_brightness_at = None;
-                        let result = (|| -> Result<()> {
-                            let font = crate::key_render::font()?;
-                            for idx in 0..d.model.displays() {
-                                let mut key = crate::model::Key::default();
-                                key.label = d.model.badge(idx).trim_start_matches('0').to_owned();
-                                key.title_size = 46;
-                                key.color = [20, 56, 90];
-                                key.background = true;
-                                let image = crate::key_render::jpeg(
-                                    &key,
-                                    d.model.image.width.max(60) as u32,
-                                    &font,
-                                )?;
-                                d.set_key_image(idx, &image)?;
-                            }
-                            Ok(())
-                        })();
+                        let result = show_test_images(d);
                         match result {
                             Ok(()) => {
                                 let _ = tx.send(Event::HardwareTestStatus(
@@ -436,6 +438,42 @@ fn worker(
                                 }
                             }
                         }
+                    }
+                }
+                Ok(Command::Fixes(list)) => {
+                    fixes = list;
+                    let Some(d) = &deck else {
+                        retry = Instant::now();
+                        continue;
+                    };
+                    let fix = fixes
+                        .iter()
+                        .find(|fix| (fix.vid, fix.pid) == d.usb)
+                        .cloned()
+                        .unwrap_or_default();
+                    let model = fix
+                        .forced()
+                        .map_or_else(|| fix.model.clone(), |forced| forced.id.to_owned());
+                    let forced_before = !d.fix.borrow().model.is_empty();
+                    if !model.is_empty() && model != d.model.id || model.is_empty() && forced_before
+                    {
+                        // Autre pilote : le deck est rouvert avec lui.
+                        test_running = false;
+                        deck = None;
+                        key_images.fill(None);
+                        retry = Instant::now();
+                        continue;
+                    }
+                    let redraw = fix.turned != d.fix.borrow().turned
+                        || fix.mirrored != d.fix.borrow().mirrored;
+                    d.note(&format!("Correction du diagnostic : {fix:?}"));
+                    *d.fix.borrow_mut() = fix;
+                    if redraw && test_running {
+                        if let Err(e) = show_test_images(d) {
+                            d.note(&format!("Images du test après correction : {e}"));
+                        }
+                    } else if redraw {
+                        update = true;
                     }
                 }
                 Ok(Command::TestStop) => {
@@ -586,7 +624,7 @@ fn worker(
             } else {
                 None
             };
-            let result = Deck::open_with_report(report.clone());
+            let result = Deck::open_with_report(report.clone(), &fixes);
             match result {
                 Ok(d) => {
                     if let Some(r) = &report {
@@ -605,6 +643,7 @@ fn worker(
                     if model.press_only() {
                         d.note("Ce deck n’annonce pas les relâchements : appui long indisponible");
                     }
+                    let _ = tx.send(Event::DeviceUsb(d.usb.0, d.usb.1));
                     let _ = tx.send(Event::DeviceModel {
                         name: model.name.to_owned(),
                         keys: model.keys,
@@ -778,7 +817,15 @@ fn worker(
                         {
                             d.note(&format!("Test entrée brute : {}", report::hex(&data[..n])));
                         }
-                        for InputEvent(mut k, down) in d.decode(&data[..n], test_running) {
+                        let events = d.decode(&data[..n], test_running);
+                        if test_running
+                            && events.is_empty()
+                            && crate::devices::mirabox::unknown_input(d.model, &data[..n])
+                        {
+                            let raw = crate::devices::fix::code(&data[..n]).to_vec();
+                            send_input(&tx, &ctx, Event::HardwareTestUnknown(raw));
+                        }
+                        for InputEvent(mut k, down) in events {
                             if k >= d.model.inputs() || k >= config.keys().len() {
                                 continue;
                             }

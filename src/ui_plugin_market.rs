@@ -42,6 +42,9 @@ fn market() -> &'static Mutex<Market> {
 pub(super) fn open() {
     market().lock().unwrap_or_else(|e| e.into_inner()).open = true;
 }
+pub(super) fn close() {
+    market().lock().unwrap_or_else(|e| e.into_inner()).open = false;
+}
 /// Ouvre la fiche d'un plugin, ou la recherche de son nom s'il n'est pas au magasin.
 pub(super) fn look_for(uuid: &str, name: &str) {
     let mut view = market().lock().unwrap_or_else(|e| e.into_inner());

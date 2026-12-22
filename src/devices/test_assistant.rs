@@ -15,6 +15,12 @@ pub struct Session {
     badges: Vec<String>,
     /// Crans et glissements : un geste peut en produire plusieurs.
     momentary: Vec<usize>,
+    /// (entrée décodée, entrée attendue) de chaque appui reçu.
+    pairs: Vec<(usize, usize)>,
+    /// Entrées restées sans réponse.
+    pub silent: Vec<usize>,
+    /// Rapport que le pilote ne connaît pas, à confirmer pour l'entrée attendue.
+    pub unknown: Option<Vec<u8>>,
 }
 impl Session {
     /// Toutes les entrées du deck : touches, écrans tactiles, molettes, leviers et boutons.
@@ -40,6 +46,9 @@ impl Session {
         Self {
             badges: (1..=keys).map(|number| number.to_string()).collect(),
             momentary: vec![],
+            pairs: vec![],
+            silent: vec![],
+            unknown: None,
             order,
             keys,
             cols,
@@ -81,7 +90,60 @@ impl Session {
         if index != expected {
             self.mismatches.push((expected, index));
         }
+        self.pairs.push((index, expected));
+        self.unknown = None;
         self.next += 1;
+    }
+    pub fn finished(&self) -> bool {
+        self.next == self.keys
+    }
+    /// L'entrée attendue ne répond pas : passer à la suivante.
+    pub fn skip(&mut self) {
+        let Some(expected) = self.expected().filter(|_| self.active) else {
+            return;
+        };
+        self.presses.push(format!(
+            "Appui {} : attendu {} — SANS RÉPONSE",
+            self.next + 1,
+            self.badges[expected]
+        ));
+        self.silent.push(expected);
+        self.unknown = None;
+        self.next += 1;
+    }
+    /// Associe le code inconnu à l'entrée attendue ; renvoie de quoi le corriger.
+    pub fn accept_unknown(&mut self) -> Option<(Vec<u8>, usize)> {
+        let expected = self.expected().filter(|_| self.active)?;
+        let raw = self.unknown.take()?;
+        self.presses.push(format!(
+            "Appui {} : brut [{}] ; code inconnu ; attendu {} — ASSOCIÉ",
+            self.next + 1,
+            super::report::hex(&raw),
+            self.badges[expected]
+        ));
+        self.next += 1;
+        Some((raw, expected))
+    }
+    /// Échanges à corriger, si chaque touche a bien répondu à un seul endroit.
+    pub fn swaps(&self) -> Option<Vec<(usize, usize)>> {
+        let mut seen = std::collections::HashSet::new();
+        (!self.mismatches.is_empty()
+            && self.finished()
+            && self.pairs.iter().all(|(got, _)| seen.insert(got)))
+        .then(|| {
+            self.pairs
+                .iter()
+                .copied()
+                .filter(|(got, expected)| got != expected)
+                .collect()
+        })
+    }
+    /// Toutes les entrées ont répondu à leur place, avec des images droites.
+    pub fn passed(&self) -> bool {
+        self.finished()
+            && self.mismatches.is_empty()
+            && self.silent.is_empty()
+            && self.orientation != Some(false)
     }
     pub fn reversed_rows(&self) -> bool {
         self.cols > 1
@@ -149,6 +211,28 @@ mod tests {
         assert_eq!((s.next, s.mismatches.len()), (s.keys, 0));
         assert!(s.result().contains("décodé M1 + ; attendu M1 +"));
         assert_eq!(Session::for_model(model("fifine_d6")).keys, 15);
+    }
+    #[test]
+    fn swapped_silent_and_unknown_keys_are_told_apart() {
+        let mut s = Session::new(4, 2);
+        for i in [1, 0, 3, 2] {
+            s.press("01", i);
+        }
+        assert_eq!(s.swaps().unwrap(), [(1, 0), (0, 1), (3, 2), (2, 3)]);
+        // Deux touches au même code : aucune correction ne serait juste.
+        let mut s = Session::new(4, 2);
+        for i in [1, 1, 2, 3] {
+            s.press("01", i);
+        }
+        assert!(s.swaps().is_none() && !s.passed());
+        let mut s = Session::new(3, 3);
+        s.press("01", 0);
+        s.unknown = Some(vec![65, 9]);
+        assert_eq!(s.accept_unknown(), Some((vec![65, 9], 1)));
+        s.skip();
+        assert!(s.finished() && s.swaps().is_none() && !s.passed());
+        assert_eq!(s.silent, [2]);
+        assert!(s.result().contains("SANS RÉPONSE") && s.result().contains("ASSOCIÉ"));
     }
     #[test]
     fn incomplete_or_partial_not_declared_reversed() {
