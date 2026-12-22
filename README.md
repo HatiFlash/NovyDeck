@@ -7,7 +7,7 @@ English · [Français](README.fr.md)
   <p><a href="https://hatiflash.github.io/NovyDeck/">Website</a> · <a href="https://github.com/HatiFlash/NovyDeck/releases/latest">Latest published release</a></p>
 </div>
 
-![NovyDeck 0.23.4 dark-theme main window with the 15-key demo profile in Monochrome icon style, action library and key inspector, in English](docs/images/v0234-main-mono-en.png)
+![NovyDeck 0.23.5 dark-theme main window with the 15-key demo profile, action library and key inspector, in English](docs/images/v0235-main-en.png)
 
 <sub>Real off-screen Windows UI capture of NovyDeck 0.23.4 (2160 × 1350, Monochrome icon style, demo profile; no physical deck connected).</sub>
 
@@ -84,7 +84,11 @@ The app can run offline. The plugin store connects to GitHub only after your con
 
 ## Plugins
 
-The separate [NovyDeck plugin project](https://github.com/HatiFlash/novydeck-plugins) includes **Home Assistant**, **System Monitor**, Clock, Counter, Now Playing and OLED Saver, subject to the catalogue and installed versions. A **Weather** plugin is not part of the first-party repository at this time. Home Assistant controls require service configuration; screenshots of fixtures do not prove access to a live account. Plugin actions can be placed on keys or in Workshop blocks. See [plugin compatibility](docs/PLUGINS-COMPATIBILITE.md) before importing third-party plugins.
+The separate [NovyDeck plugin project](https://github.com/HatiFlash/novydeck-plugins) includes **Home Assistant**, **System Monitor**, Clock, Counter, Now Playing OLED Saver and **Weather**, subject to the catalogue and installed versions. Home Assistant controls require service configuration; screenshots of fixtures do not prove access to a live account. Plugin actions can be placed on keys or in Workshop blocks. See [plugin compatibility](docs/PLUGINS-COMPATIBILITE.md) before importing third-party plugins.
+
+| Plugin store | Plugin page |
+| --- | --- |
+| ![NovyDeck 0.23.5 plugin store with a featured plugin, categories and an Install button on each card](docs/images/v0235-store-en.png) | ![NovyDeck 0.23.5 Home Assistant plugin page with its picture, highlights, keys, requirements and security checks](docs/images/v0235-store-detail-en.png) |
 
 ## FAQ
 

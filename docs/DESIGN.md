@@ -53,7 +53,7 @@ Grille de 4 (`SPACE` = 4 · 8 · 12 · 16 · 24 · 32). Rayons : 6 contrôles (`
 
 ### Deck
 
-Châssis graphite avec contour `border_strong`, reflet haut discret et ombre portée douce, posé sur une scène `surface` arrondie. Les faces ont des teintes graphite fixes dans tous les thèmes (elles sont sur le châssis), un contour presque invisible, un éclaircissement au survol (~100 ms) et un anneau d'accent de 2 px sur la touche sélectionnée ; le vert signale toujours un appui. Les images envoyées au périphérique ne changent pas.
+Châssis graphite avec contour `border_strong`, reflet haut discret et ombre portée douce, posé sur une scène `surface` arrondie. Les faces ont des teintes graphite fixes dans tous les thèmes (elles sont sur le châssis), un contour presque invisible, un éclaircissement au survol (~100 ms) et un anneau d'accent de 2 px sur la touche sélectionnée ; le vert signale toujours un appui. Les images envoyées au périphérique ne changent pas. Aucun reflet ni vitre n'est peint au-dessus de l'image d'une touche ou d'un écran : la lisibilité passe avant le relief, réservé au châssis et aux bords.
 
 ### Mouvement
 
