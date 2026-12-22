@@ -1,9 +1,12 @@
 //! Encodage Elgato expérimental : fonctions pures, sans ouverture HID.
-use super::{DeviceModel, ImageFormat, Protocol};
-use anyhow::{ensure, Result};
+use super::{
+    tap, ticks, Address, Control, DeviceModel, ImageFormat, InputEvent, InputState, Layout,
+    Protocol,
+};
+use anyhow::{bail, ensure, Context, Result};
 
 fn legacy(model: &DeviceModel) -> bool {
-    model.protocol == Protocol::ElgatoV1 || model.image_format == ImageFormat::Bmp
+    model.protocol == Protocol::ElgatoV1 || model.image.format == ImageFormat::Bmp
 }
 
 pub fn brightness(model: &DeviceModel, percent: u8) -> Vec<u8> {
@@ -17,7 +20,9 @@ pub fn brightness(model: &DeviceModel, percent: u8) -> Vec<u8> {
         data
     }
 }
-pub fn reset(model: &DeviceModel) -> Vec<u8> {
+/// Retour au logo du fabricant ; connu et testé, mais NovyDeck n'en a pas l'usage.
+#[cfg(test)]
+fn reset(model: &DeviceModel) -> Vec<u8> {
     let mut data = if legacy(model) {
         vec![11, 0x63]
     } else {
@@ -64,8 +69,54 @@ pub fn image_key(model: &DeviceModel, index: usize) -> Result<u8> {
     }
 }
 
+/// Image d'un écran annexe : zone de la bande tactile, ou bandeau entier du Neo.
+pub fn surface_reports(model: &DeviceModel, index: usize, data: &[u8]) -> Result<Vec<Vec<u8>>> {
+    let surface = model.surface(index).context("Écran annexe absent")?;
+    let prefix: Vec<u8> = match surface.address {
+        Address::Region { x, y } => {
+            let mut prefix = vec![2, 0x0c];
+            for value in [x, y, surface.image.width, surface.image.height] {
+                prefix.extend(value.to_le_bytes());
+            }
+            prefix
+        }
+        Address::NeoInfo => vec![2, 0x0b, 0],
+        Address::Tag(_) => bail!("Écran annexe sans adresse Elgato"),
+    };
+    let region = matches!(surface.address, Address::Region { .. });
+    let header = if region { 16 } else { 8 };
+    let payload = model.packet_len as usize - header;
+    ensure!(!data.is_empty(), "Image Elgato vide");
+    let count = data.len().div_ceil(payload);
+    ensure!(count <= u16::MAX as usize, "Trop de pages image Elgato");
+    let mut reports = Vec::with_capacity(count);
+    for (seq, chunk) in data.chunks(payload).enumerate() {
+        let mut report = prefix.clone();
+        report.push(u8::from(seq + 1 == count));
+        let (page, length) = (
+            (seq as u16).to_le_bytes(),
+            (chunk.len() as u16).to_le_bytes(),
+        );
+        // L'ordre de ces deux champs diffère entre la bande et le bandeau du Neo.
+        let fields = if region {
+            [page, length]
+        } else {
+            [length, page]
+        };
+        report.extend(fields.concat());
+        report.resize(header, 0);
+        report.extend(chunk);
+        report.resize(model.packet_len as usize, 0);
+        reports.push(report);
+    }
+    Ok(reports)
+}
+
 /// Rapport complet, rempli de zéros. Original : exactement deux pages BMP.
 pub fn image_reports(model: &DeviceModel, index: usize, data: &[u8]) -> Result<Vec<Vec<u8>>> {
+    if model.surface(index).is_some() {
+        return surface_reports(model, index, data);
+    }
     ensure!(!data.is_empty(), "Image Elgato vide");
     let key = image_key(model, index)?;
     let original = model.protocol == Protocol::ElgatoV1;
@@ -115,37 +166,100 @@ pub fn image_reports(model: &DeviceModel, index: usize, data: &[u8]) -> Result<V
     Ok(reports)
 }
 
-/// None : rapport non-touché (écran/molettes Plus) ou tronqué.
+/// None : autre rapport (écran tactile, molette) ou rapport tronqué.
+/// Les touches tactiles du Neo suivent les siennes dans le même rapport.
 pub fn keys(model: &DeviceModel, data: &[u8]) -> Option<Vec<(usize, bool)>> {
-    let plus = model.id == "elgato_plus";
-    if plus && data.get(1) != Some(&0) {
+    if model.layout != Layout::ElgatoGrid && data.get(1) != Some(&0) {
         return None;
     }
-    let offset = if plus {
-        4
-    } else if legacy(model) {
-        1
+    let offset = if legacy(model) { 1 } else { 4 };
+    let touches = if model.layout == Layout::ElgatoNeo {
+        2
     } else {
-        4
+        0
     };
-    if data.first() == Some(&0) || data.len() < offset + model.keys as usize {
+    let keys = model.keys as usize;
+    if data.first() == Some(&0) || data.len() < offset + keys + touches {
         return None;
     }
     let cols = model.cols as usize;
     Some(
-        (0..model.keys as usize)
-            .map(|i| {
+        (0..keys + touches)
+            .filter_map(|i| {
                 // The Original reports its keys right-to-left on each row (confirmed on hardware:
                 // the top-left key arrives at raw position 5). Same mapping as image_key().
-                let logical = if model.protocol == Protocol::ElgatoV1 {
+                let logical = if i >= keys {
+                    model.control_index(Control::Touch((i - keys) as u8))?
+                } else if model.protocol == Protocol::ElgatoV1 {
                     i / cols * cols + cols - 1 - i % cols
                 } else {
                     i
                 };
-                (logical, data[offset + i] != 0)
+                Some((logical, data[offset + i] != 0))
             })
             .collect(),
     )
+}
+
+pub fn decode(model: &DeviceModel, data: &[u8], state: &InputState) -> Vec<InputEvent> {
+    if let Some(states) = keys(model, data) {
+        return states
+            .into_iter()
+            .filter_map(|(index, down)| state.edge(index, down))
+            .collect();
+    }
+    let kind = data.get(4).copied().unwrap_or_default();
+    match data.get(1) {
+        Some(2) => touch(model, kind, data),
+        Some(3) => {
+            let knobs = (0u8..).zip(data.get(5..).unwrap_or_default());
+            let knobs = knobs.take(6);
+            if kind == 0 {
+                knobs
+                    .filter_map(|(knob, &value)| {
+                        let index = model.control_index(Control::EncoderPress(knob))?;
+                        state.edge(index, value != 0)
+                    })
+                    .collect()
+            } else if kind == 1 {
+                knobs
+                    .flat_map(|(knob, &value)| ticks(model, knob, value as i8))
+                    .collect()
+            } else {
+                Vec::new()
+            }
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Bande tactile : un contact bref ou long touche une zone, un glissement change de page.
+fn touch(model: &DeviceModel, kind: u8, data: &[u8]) -> Vec<InputEvent> {
+    let word = |at: usize| Some(u16::from_le_bytes([*data.get(at)?, *data.get(at + 1)?]));
+    let Some(x) = word(6) else {
+        return Vec::new();
+    };
+    let index = match kind {
+        1 | 2 => model
+            .surfaces()
+            .iter()
+            .position(|zone| match zone.address {
+                Address::Region { x: left, .. } => {
+                    zone.touch && (left..left + zone.image.width).contains(&x)
+                }
+                _ => false,
+            })
+            .map(|zone| model.keys as usize + zone),
+        3 => word(10).filter(|&to| to != x).and_then(|to| {
+            model.control_index(if to < x {
+                Control::SwipeLeft
+            } else {
+                Control::SwipeRight
+            })
+        }),
+        _ => None,
+    };
+    index.map(|index| tap(index).to_vec()).unwrap_or_default()
 }
 
 #[cfg(test)]

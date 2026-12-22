@@ -23,8 +23,8 @@ mod toggle_device_tests;
 mod ui_017_tests;
 #[path = "ui_018_tests.rs"]
 mod ui_018_tests;
-#[path = "ui_akp153_tests.rs"]
-mod ui_akp153_tests;
+#[path = "ui_deck_mockup_tests.rs"]
+mod ui_deck_mockup_tests;
 #[path = "ui_update_tests.rs"]
 mod update_tests;
 #[path = "ui_workshop_cards_tests.rs"]

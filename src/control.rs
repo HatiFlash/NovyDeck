@@ -1,8 +1,16 @@
 /// State for long actions. Releases may be absent; the deadline always completes the hold.
-#[derive(Default, Debug)]
+#[derive(Debug)]
 pub struct LongPress {
-    pending: [Option<std::time::Instant>; 32],
-    held: [bool; 32],
+    pending: [Option<std::time::Instant>; crate::devices::MAX_INPUTS],
+    held: [bool; crate::devices::MAX_INPUTS],
+}
+impl Default for LongPress {
+    fn default() -> Self {
+        Self {
+            pending: [None; crate::devices::MAX_INPUTS],
+            held: [false; crate::devices::MAX_INPUTS],
+        }
+    }
 }
 impl LongPress {
     pub fn clear(&mut self) {
