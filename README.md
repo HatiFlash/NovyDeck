@@ -33,7 +33,7 @@ English · [Français](README.fr.md)
 
 ## Icon styles and key animations
 
-NovyDeck 0.23.4 adds **Monochrome** (default) and **iOS-style** base artwork alongside matching animated icon packs. Choose the icon style in Settings; your own key images stay yours. Version 0.23.5 brings the animated packs to 185 icons and adds a per-key background color for the iOS style. The base artwork draws on [Phosphor Icons](https://phosphoricons.com/) (MIT) and [Simple Icons](https://simpleicons.org/) (CC0), alongside project-specific SVGs. Interface icons also use [IconPark](https://github.com/bytedance/IconPark) (Apache 2.0); see [third-party notices](THIRD-PARTY-NOTICES.txt).
+NovyDeck 0.23.4 adds **Monochrome** (default) and **iOS-style** base artwork alongside matching animated icon packs. Choose the icon style in Settings; your own key images stay yours. Version 0.23.5 brings the animated packs to 190 icons and adds a per-key background color for the iOS style. The base artwork draws on [Phosphor Icons](https://phosphoricons.com/) (MIT) and [Simple Icons](https://simpleicons.org/) (CC0), alongside project-specific SVGs. Interface icons also use [IconPark](https://github.com/bytedance/IconPark) (Apache 2.0); see [third-party notices](THIRD-PARTY-NOTICES.txt).
 
 | Monochrome style (default) | iOS style |
 |---|---|
