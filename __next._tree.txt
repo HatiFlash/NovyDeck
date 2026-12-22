@@ -3,4 +3,4 @@
 :HL["/NovyDeck/_next/static/media/Inter_Regular-s.p.0re9gl1zgdvd9.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/NovyDeck/_next/static/media/Inter_SemiBold-s.p.24p1xgjdzik11.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 1:[["children",{"s":"__PAGE__","h":160}]]
-0:{"b":"Jm_tz4X6tfjAeJCI4ohn3","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"JVIvN24nEmXfshe9Pludx","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
