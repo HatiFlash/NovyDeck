@@ -136,8 +136,8 @@ NovyDeck runs on 64-bit Windows 10 and 11. macOS, Linux and encrypted Elgato plu
 - Build on Windows with the repository's Rust toolchain: `cargo build --release --locked`, then `cargo test --locked`. The installer also needs Inno Setup.
 - Learn more: [history](docs/HISTORY.md) and [visual identity](docs/DESIGN.md).
 
-## Licence
+## Author and licence
 
-NovyDeck is distributed under the [MIT licence](LICENSE). Icons: [Phosphor](https://phosphoricons.com/) (MIT), [Simple Icons](https://simpleicons.org/) (CC0), [IconPark](https://github.com/bytedance/IconPark) (Apache 2.0) and drawings made for the project. See the [third-party notices](THIRD-PARTY-NOTICES.txt).
+NovyDeck is created and maintained by [HatiFlash](https://github.com/HatiFlash), and distributed under the [MIT licence](LICENSE). Icons: [Phosphor](https://phosphoricons.com/) (MIT), [Simple Icons](https://simpleicons.org/) (CC0), [IconPark](https://github.com/bytedance/IconPark) (Apache 2.0) and drawings made for the project. See the [third-party notices](THIRD-PARTY-NOTICES.txt).
 
 <sub>All images come from the NovyDeck 0.23.5 interface, rendered off-screen with a demo profile. No deck was plugged in; the one in the deck check is simulated, and the plugins in the import preview are examples.</sub>

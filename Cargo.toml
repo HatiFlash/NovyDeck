@@ -2,6 +2,7 @@
 name = "novydeck"
 version = "0.23.5"
 edition = "2021"
+authors = ["HatiFlash"]
 license = "MIT"
 description = "Independent Windows macro controller for FIFINE D6 3142:0060"
 
