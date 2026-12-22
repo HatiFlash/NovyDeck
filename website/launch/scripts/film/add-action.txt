@@ -1,0 +1,28 @@
+full
+ios
+names|Démo|Bureau
+key|12|{"label":"","color":[108,135,236],"background":false,"image":"","repeat":1,"steps":[]}
+key|7|{"label":"","color":[108,135,236],"background":false,"image":"","repeat":1,"steps":[]}
+warm|1.5
+at|p:700,520
+rec
+wait|0.4
+gozoom|t:Lecture / pause|p:860,360|1.25|1.1
+wait|0.2
+down
+wait|0.12
+go|k:12|1.1
+wait|0.12
+up
+wait|0.7
+go|t:Piste suivante|0.8
+wait|0.12
+down
+wait|0.12
+go|k:7|1
+wait|0.1
+up
+wait|0.6
+gozoom|p:905,400|p:592,300|1.6|1
+wait|1.2
+gozoom|p:700,520|p:640,400|1|0.9

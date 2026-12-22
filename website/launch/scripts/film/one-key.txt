@@ -1,0 +1,24 @@
+full
+ios
+names|Démo|Bureau
+key|2|{"label":"Volume","color":[108,135,236],"background":false,"image":"","repeat":1,"audio_icon":{"variant":"master-speaker-ring"},"steps":[{"type":"device_volume","input":false,"device":"default","action":"up","step":5,"level":50}]}
+key|3|{"label":"Musique","color":[108,135,236],"background":false,"image":"","repeat":1,"audio_icon":{"variant":"app-music-ring"},"steps":[{"type":"app_volume","target":"spotify.exe","action":"down","step":5,"level":50}]}
+warm|1.5
+at|p:700,430
+rec
+wait|0.3
+go|k:2
+click
+wait|0.4
+gozoom|t:Touche unique : appui court inverse le sens, maintien ajuste+-181,0|p:560,560|1.55|1.1
+click
+wait|0.9
+dump|coche
+gozoom|k:3|p:592,330|1.35|1
+click
+wait|0.4
+gozoom|t:Touche unique : appui court inverse le sens, maintien ajuste+-181,0|p:560,560|1.55|1
+click
+wait|0.8
+dump|fin
+zoom|p:640,400|1|0.9

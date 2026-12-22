@@ -13,10 +13,21 @@ Site vitrine Next.js, exporté en statique pour GitHub Pages. Aucune fusion dans
 - `src/components/Site.tsx`, `Sections.tsx` : la page et ses sections. `HeroDeck.tsx` : le deck de l'accueil.
 - `src/deck3d/` : modèles 3D (`models.js`), éclairage (`env.js`), deck interactif (`live.ts`). Les modèles sont reconstruits d'après les photos et notices des fabricants.
 - `scripts/render/` : rendus fixes de `public/assets/decks/` (`node scripts/render/render.mjs [nom…]`, demande `ffmpeg`).
-- `public/assets/app/` : clips et captures réels de la 0.23.4, tirés de `docs/media/clips` et `docs/images`.
+- `src/components/Keys.tsx` : la section « 1 touche, 2 fonctions » (états, plus et moins, court et long).
+- `public/assets/app/` : clips de la vraie interface (voir ci-dessous) et captures de la 0.23.4 tirées de `docs/images`.
+- `scripts/film/` : studio qui tourne ces clips.
 - `public/assets/film/` : bande-annonce, version française.
 
 Le nombre d'étoiles GitHub est lu au build ; `GITHUB_TOKEN` évite la limite anonyme.
+
+## Tourner les clips de l'application
+
+`scripts/film/film.rs` pilote la vraie interface hors écran à 60 images/s et dessine la souris et les zooms. Dans une copie de travail de l'application (ne pas le livrer) :
+
+1. Copier `film.rs` dans `src/` et ajouter `include!("film.rs");` à la fin de `src/ui_tests.rs`.
+2. Pour des touches sans reflet, retirer les 2 appels à `deck_mockup::glass` dans `src/ui.rs`.
+3. Lancer `cargo test --release --bin novydeck -- ui::tests::film --exact --ignored --nocapture` avec `NOVYDECK_FILM` (scénario `.txt`), `NOVYDECK_FILM_OUT` (dossier) et `NOVYDECK_FILM_LANG` (`fr` ou `en`). `res/` doit être à côté de l'exécutable.
+4. Assembler les images : `cat *.rgba | ffmpeg -f rawvideo -pix_fmt rgba -s 1600x1000 -r 60 -i - -c:v libx264 -crf 20 -pix_fmt yuv420p -movflags +faststart clip.mp4`.
 
 ## Vérifier
 

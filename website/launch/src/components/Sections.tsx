@@ -66,7 +66,7 @@ function Clip({ id, lang, t, title }: { id: string; lang: Locale; t: Copy; title
   const toggle = () => { const v = ref.current!; if (v.paused) { stopped.current = false; v.play().catch(() => {}); } else { stopped.current = true; v.pause(); } };
   return (
     <div className="clip">
-      <video ref={ref} src={`assets/app/${id}-${lang}.mp4`} poster={`assets/app/${id}-${lang}.webp`} width={1280} height={720} muted loop playsInline preload="none" aria-label={`${t.clipLabel} ${title}`} onPlay={() => setOn(true)} onPause={() => setOn(false)} />
+      <video ref={ref} src={`assets/app/${id}-${lang}.mp4`} poster={`assets/app/${id}-${lang}.webp`} width={1600} height={1000} muted loop playsInline preload="none" aria-label={`${t.clipLabel} ${title}`} onPlay={() => setOn(true)} onPause={() => setOn(false)} />
       <button type="button" onClick={toggle}>{on ? t.pause : t.play}</button>
     </div>
   );

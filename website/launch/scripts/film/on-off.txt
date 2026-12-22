@@ -1,0 +1,24 @@
+full
+ios
+names|Démo|Bureau
+key|12|{"label":"Musique","color":[108,135,236],"background":false,"image":"","repeat":1,"steps":[{"type":"launch","program":"spotify.exe","args":[]}]}
+warm|1.5
+at|p:700,430
+rec
+wait|0.4
+go|k:12
+click
+wait|0.3
+gozoom|t:Actions ON/OFF|p:560,560|1.55|1.1
+click
+wait|0.8
+go|t:Ajouter#1
+click
+wait|0.4
+go|t:Média / volume
+click
+wait|0.8
+dump|fin
+go|p:560,690|0.6
+wait|0.8
+zoom|p:640,400|1|0.9

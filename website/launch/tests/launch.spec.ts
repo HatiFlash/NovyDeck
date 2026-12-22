@@ -19,7 +19,7 @@ for (const lang of ["fr", "en"] as Locale[]) {
     const t = COPY[lang];
     await expect(page.locator("html")).toHaveAttribute("lang", lang);
     await expect(page.locator("h1")).toHaveText(t.h1);
-    for (const h of [t.decksTitle, t.verbsTitle, t.appTitle, t.workTitle, t.iconsTitle, t.allTitle, t.filmTitle, t.faqTitle, t.endTitle]) await expect(page.getByRole("heading", { name: h, exact: true })).toHaveCount(1);
+    for (const h of [t.decksTitle, t.keysTitle, t.verbsTitle, t.appTitle, t.workTitle, t.iconsTitle, t.allTitle, t.filmTitle, t.faqTitle, t.endTitle]) await expect(page.getByRole("heading", { name: h, exact: true })).toHaveCount(1);
     await expect(page.getByRole("link", { name: t.cta })).toHaveAttribute("href", INSTALLER);
     for (const [h] of t.nav) await expect(page.locator(h)).toHaveCount(1);
     await reveal(page);
@@ -98,4 +98,54 @@ test("sans JavaScript, le contenu et le téléchargement restent là", async ({ 
   await expect(page.getByRole("heading", { name: COPY.fr.verbs.light[0] })).toBeVisible();
   const html = await page.content();
   for (const s of ["uI96OM25N4lrFdVJ5bBMg6raeGQZFyMtcFQXWG5ciiI", 'rel="canonical"', "application/ld+json"]) expect(html).toContain(s);
+});
+
+test("touches à 2 fonctions : états, plus et moins, court et long", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const t = COPY.fr, key = (n: number) => page.locator("#touches .key").nth(n);
+  await key(0).click();
+  await expect(key(0)).toHaveAccessibleName("Micro : Micro coupé");
+  await key(0).press("Enter");
+  await expect(key(0)).toHaveAccessibleName("Micro : Micro ouvert");
+  await expect(key(1)).toHaveAccessibleName(`Volume : 40 %, ${t.oneKey.up}`);
+  await key(1).click({ delay: 1000 });
+  const v = Number((await key(1).getAttribute("aria-label"))!.match(/\d+/)![0]);
+  expect(v).toBeGreaterThan(45);
+  await key(1).click();
+  await expect(key(1)).toHaveAccessibleName(`Volume : ${v} %, ${t.oneKey.down}`);
+  await key(1).focus();
+  await page.keyboard.down("Space"); await page.waitForTimeout(900); await page.keyboard.up("Space");
+  expect(Number((await key(1).getAttribute("aria-label"))!.match(/\d+/)![0])).toBeLessThan(v);
+  const now = page.locator('.keys-two [data-now="true"] dd');
+  for (const [, name, short, long] of t.longKey.items) {
+    await page.getByRole("group", { name: t.longKey.title }).getByRole("button", { name }).click();
+    await key(2).click(); await expect(now).toHaveText(short);
+    await key(2).click({ delay: 750 }); await expect(now).toHaveText(long);
+    expect((await new AxeBuilder({ page }).include("#touches").analyze()).violations).toEqual([]);
+  }
+});
+
+test("les nombres sont écrits en chiffres et chaque clip existe", async ({ request }) => {
+  const words = /\b(deux|trois|quatre|cinq|six|sept|huit|neuf|dix|douze|quinze|zéro|two|three|four|five|six|seven|eight|nine|ten|fifteen|zero)\b/i;
+  for (const lang of ["fr", "en"] as Locale[]) {
+    expect(JSON.stringify(COPY[lang]).match(words)).toBeNull();
+    for (const { id } of COPY[lang].appTabs) for (const ext of ["mp4", "webp"]) expect((await request.get(`/assets/app/${id}-${lang}.${ext}`)).status(), id).toBe(200);
+  }
+});
+
+test("accueil : les decks se relaient, puis s'arrêtent dès qu'on choisit", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.goto("/");
+  await expect(page.locator(".hero-deck")).toHaveAttribute("data-live", "true", { timeout: 30_000 });
+  await page.mouse.move(30, 420); // souris posée à côté des touches : le relais continue
+  const pick = page.getByRole("group", { name: COPY.fr.deckPick }), on = pick.locator('[aria-pressed="true"]');
+  for (const b of [BRANDS[1], BRANDS[2]]) await expect(on).toHaveText(b.name, { timeout: 15_000 });
+  const keys = page.getByRole("group", { name: COPY.fr.deckGroup }).getByRole("button");
+  for (const [name, n] of [["AJAZZ", 15], ["Mirabox", 6], ["Elgato", 32], ["FIFINE", 15]] as const) {
+    await pick.getByRole("button", { name }).click();
+    await expect(keys).toHaveCount(n);
+  }
+  await page.waitForTimeout(6000);
+  await expect(on).toHaveText("FIFINE");
 });
