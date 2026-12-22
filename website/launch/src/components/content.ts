@@ -23,7 +23,7 @@ const fr = {
   navLabel: "Navigation principale", menu: "Menu", close: "Fermer", langLabel: "Switch to English", lang: "EN", download: "Télécharger",
   h1: "Le logiciel libre qui réveille ton stream deck.",
   intro: "Touches animées, macros en blocs, profils qui changent tout seuls. Gratuit, pour Windows, sans compte.",
-  cta: "Télécharger pour Windows", ctaNote: "Windows 10 et 11, 64 bits", source: "Voir le code",
+  cta: "Télécharger pour Windows", send: "Envoyer le lien à mon PC", sent: "Lien copié. Colle-le dans un message à toi-même.", ctaNote: "Windows 10 et 11, 64 bits", source: "Voir le code",
   deckAlt: "FIFINE AmpliGame D6 en 3D, avec 15 touches allumées", deckHint: "Appuie sur une touche.", deckNote: "Démonstration : rien n’est lancé sur ton PC.", deckGroup: "Touches du deck de démonstration", deckPick: "Choisir le deck affiché",
   keys: {
     mic: ["Micro activé", "Micro coupé"], play: ["Lecture", "Pause"], volume: (v: number) => `Volume : ${v} %`, volUp: "Volume plus", volDown: "Volume moins", light: ["Lumière éteinte", "Lumière allumée"],
@@ -109,7 +109,7 @@ const en: Copy = {
   navLabel: "Primary navigation", menu: "Menu", close: "Close", langLabel: "Passer en français", lang: "FR", download: "Download",
   h1: "The open-source app that wakes up your stream deck.",
   intro: "Animated keys, block macros, profiles that switch on their own. Free, for Windows, no account.",
-  cta: "Download for Windows", ctaNote: "Windows 10 and 11, 64-bit", source: "View the code",
+  cta: "Download for Windows", send: "Send the link to my PC", sent: "Link copied. Paste it in a message to yourself.", ctaNote: "Windows 10 and 11, 64-bit", source: "View the code",
   deckAlt: "FIFINE AmpliGame D6 in 3D with 15 lit keys", deckHint: "Press a key.", deckNote: "Demo: nothing runs on your PC.", deckGroup: "Demo deck keys", deckPick: "Choose the deck shown",
   keys: {
     mic: ["Microphone on", "Microphone muted"], play: ["Playing", "Paused"], volume: (v) => `Volume: ${v}%`, volUp: "Volume up", volDown: "Volume down", light: ["Lights off", "Lights on"],
