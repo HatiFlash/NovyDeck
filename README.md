@@ -26,7 +26,7 @@ English · [Français](README.fr.md)
 
 ## Drag it, done
 
-Take an action from the library and drop it on a key: it gets its icon and works right away. You can also drop an `.exe` or a `.lnk` shortcut: NovyDeck creates the launch action and uses the app's icon.
+Take an action from the library and drop it on a key: it gets its icon right away. Then turn the keys on at the top of the window. You can also drop an `.exe` or a `.lnk` shortcut: NovyDeck creates the launch action and uses the app's icon.
 
 ![Three playback actions are dragged from the library to empty keys, and each key gets its icon](docs/media/clips/v0235-drag-en.gif)
 
