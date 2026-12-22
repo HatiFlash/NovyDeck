@@ -18,7 +18,7 @@ const EXPECTED_VIEWS = [
 
 async function checkActiveMedia(page, view, locale, label, problems) {
   if (view.clip) {
-    const video = page.locator("[role='tabpanel'] video").last();
+    const video = page.locator("#app [role='tabpanel'] video").last();
     await video.waitFor({ timeout: 5_000 });
     const meta = await video.evaluate((node) => {
       if (!(node instanceof HTMLVideoElement)) return null;
@@ -65,7 +65,7 @@ async function checkActiveMedia(page, view, locale, label, problems) {
     ) {
       problems.push(`${label} unexpected video sources: ${JSON.stringify(meta.sources)}`);
     }
-    if ((await page.locator("[role='tabpanel'] .app-clip-toggle").count()) === 0) {
+    if ((await page.locator("#app [role='tabpanel'] .app-clip-toggle").count()) === 0) {
       problems.push(`${label} missing clip play/pause toggle`);
     }
     if (locale === "en") {
@@ -77,7 +77,7 @@ async function checkActiveMedia(page, view, locale, label, problems) {
     return;
   }
   const expectedFile = view[locale];
-  const img = page.locator("[role='tabpanel'] .app-shot-button img").last();
+  const img = page.locator("#app [role='tabpanel'] .app-shot-button img").last();
   await img.waitFor({ timeout: 5_000 });
   const src = await img.getAttribute("src");
   if (!src || !src.includes(expectedFile)) {
@@ -132,7 +132,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
       problems.push("visible stage-caption should be removed");
     }
 
-    for (const section of ["top", "story", "features", "app", "compatibility", "faq", "download"]) {
+    for (const section of ["top", "story", "new", "features", "app", "compatibility", "faq", "download"]) {
       await page.locator(`#${section}`).scrollIntoViewIfNeeded();
       if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) {
         problems.push(`overflow at #${section}`);
@@ -245,7 +245,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
 
     // Step-by-step showcase in FR: Next through all 8 views, check height stability & images
     await page.locator("#app").scrollIntoViewIfNeeded();
-    const tabCount = await page.locator("[role='tab']").count();
+    const tabCount = await page.locator("#app [role='tab']").count();
     if (tabCount !== EXPECTED_VIEWS.length) {
       problems.push(`expected ${EXPECTED_VIEWS.length} tabs, got ${tabCount}`);
     }
@@ -375,8 +375,31 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     }
 
     // CTA check
-    const installerCount = await page.locator("a[href*='v0.19.5/NovyDeck-0.19.5-Setup.exe']").count();
-    if (installerCount < 3) problems.push(`installer links missing (${installerCount})`);
+    const installerUrl = "https://github.com/HatiFlash/NovyDeck/releases/latest/download/NovyDeck-0.23.4-Setup.exe";
+    const installerCount = await page.locator(`a[href='${installerUrl}']`).count();
+    if (installerCount < 3) problems.push(`0.23.4 installer links missing (${installerCount})`);
+
+    // 0.23.4 showcase media resolve under the base path in both languages
+    for (const locale of ["en", "fr"]) {
+      if (locale === "fr") await page.locator(".language").first().click();
+      for (const id of ["styles", "animated", "drop", "weather"]) {
+        await page.locator(`#release-tab-${id}`).click();
+        await page.locator(".release-media").scrollIntoViewIfNeeded();
+        const broken = await page.locator("#release-panel img").evaluateAll(async (nodes) => {
+          const checks = await Promise.all(
+            nodes.map((node) => {
+              node.loading = "eager";
+              return node.decode().then(() => null, () => node.getAttribute("src"));
+            })
+          );
+          return checks.filter(Boolean);
+        });
+        if (broken.length) problems.push(`release ${locale}/${id} broken images: ${broken.join(", ")}`);
+        if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) {
+          problems.push(`release ${locale}/${id} overflow`);
+        }
+      }
+    }
 
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
     results.push({ width, height, frHeightDiff: Number(frHeightDiff.toFixed(1)), enHeightDiff: Number(enHeightDiff.toFixed(1)), problems });
@@ -413,16 +436,16 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     if (videoRequests.some((url) => url.includes("v0195-onoff-fr"))) {
       clipProblems.push(`onoff clip preloaded before clip view: ${videoRequests.join(", ")}`);
     }
-    if ((await page.locator("[role='tabpanel'] video").count()) !== 0) {
+    if ((await page.locator("#app [role='tabpanel'] video").count()) !== 0) {
       clipProblems.push("video element present on non-clip initial view");
     }
 
     for (const clipView of ["workshop", "onoff"]) {
       await page.locator(`#tab-${clipView}`).click();
-      const video = page.locator("[role='tabpanel'] video").last();
+      const video = page.locator("#app [role='tabpanel'] video").last();
       await video.waitFor({ timeout: 5_000 });
       await video.scrollIntoViewIfNeeded();
-      await page.locator("[role='tabpanel'] .app-clip-toggle").focus();
+      await page.locator("#app [role='tabpanel'] .app-clip-toggle").focus();
       await page.keyboard.press("ArrowRight");
       if ((await page.locator(`#tab-${clipView}`).getAttribute("aria-selected")) !== "true") {
         clipProblems.push(`${clipView} keyboard arrow on clip control changed the view`);
@@ -484,7 +507,7 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     await page.locator("#app").scrollIntoViewIfNeeded();
     for (const clipView of ["workshop", "onoff"]) {
       await page.locator(`#tab-${clipView}`).click();
-      const video = page.locator("[role='tabpanel'] video").last();
+      const video = page.locator("#app [role='tabpanel'] video").last();
       await video.waitFor({ timeout: 5_000 });
       await page.waitForTimeout(800);
       const state = await video.evaluate((v) => ({

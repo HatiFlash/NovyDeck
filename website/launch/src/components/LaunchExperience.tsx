@@ -22,14 +22,14 @@ import ClipPlayer from "./ClipPlayer";
 import type { StoryStepIndex } from "./DeckScene";
 import GitHubStars, { useGitHubStars } from "./GitHubStars";
 import HeroWindowPlayer from "./HeroWindowPlayer";
+import ReleaseShowcase from "./ReleaseShowcase";
 import StoryMedia from "./StoryMedia";
 import { computeStoryLayers, computeStoryProgress } from "./storyTransition";
 import { LOGO_SHOT, SHOTS, type Locale, type ShotId } from "./shots";
 
-const INSTALLER_URL =
-  "https://github.com/HatiFlash/NovyDeck/releases/download/v0.19.5/NovyDeck-0.19.5-Setup.exe";
-const RELEASE_URL = "https://github.com/HatiFlash/NovyDeck/releases/tag/v0.19.5";
 const LATEST_URL = "https://github.com/HatiFlash/NovyDeck/releases/latest";
+const INSTALLER_URL = "https://github.com/HatiFlash/NovyDeck/releases/latest/download/NovyDeck-0.23.4-Setup.exe";
+const RELEASE_URL = LATEST_URL;
 const REPO_URL = "https://github.com/HatiFlash/NovyDeck";
 const LICENSE_URL = "https://github.com/HatiFlash/NovyDeck/blob/main/LICENSE";
 
@@ -100,6 +100,7 @@ interface LocaleContent {
   heroIntro: string;
   heroCta: string;
   heroGithub: string;
+  releasePreview: string;
   storyTitle: string;
   storyLead: string;
   storySteps: StoryStepCopy[];
@@ -149,19 +150,21 @@ const CONTENT: Record<Locale, LocaleContent> = {
     menuOpen: "Ouvrir le menu",
     menuClose: "Fermer le menu",
     nav: [
+      { href: "#new", label: "Nouveautés 0.23.4" },
       { href: "#app", label: "L’application" },
       { href: "#compatibility", label: "Compatibilité" },
       { href: "#faq", label: "Questions" },
       { href: "#download", label: "Télécharger" },
     ],
-    headerCta: "Télécharger 0.19.5",
+    headerCta: "Télécharger",
     heroBadges: ["Open source · MIT", "Windows 10/11", "Écrit en Rust", "FIFINE D6"],
     heroTitleLine1: "Piloter un stream deck sur Windows,",
     heroTitleLine2: "sans le logiciel officiel.",
     heroIntro:
       "Je suis Hatim. J’ai écrit NovyDeck pour mon FIFINE AmpliGame D6 : touches personnalisées, atelier de macros en blocs et plugins locaux — testé aussi sur Elgato Stream Deck.",
-    heroCta: "Télécharger 0.19.5",
+    heroCta: "Télécharger pour Windows",
     heroGithub: "Voir sur GitHub",
+    releasePreview: "Version 0.23.4 disponible · installateur Windows (64 bits).",
     storyTitle: "Votre deck réagit à chaque geste",
     storyLead:
       "Quatre choses que NovyDeck fait sur le FIFINE D6, directement depuis Windows et hors ligne.",
@@ -211,11 +214,11 @@ const CONTENT: Record<Locale, LocaleContent> = {
         label: "Touches et profils",
         cardDesc: "15 touches LCD, dossiers, pages et changement automatique de profil selon la fenêtre active.",
         title: "Touches, profils et aperçu du deck",
-        body: "Chaque touche du D6 affiche l’image, l’icône, le GIF ou la courte vidéo que vous choisissez. J’ai organisé le tout en profils, pages et dossiers qui basculent tout seuls selon la fenêtre au premier plan. Depuis la 0.19.5, changer de sortie audio ne redessine plus que la touche audio.",
+        body: "Chaque touche du D6 affiche l’image, l’icône, le GIF ou la courte vidéo que vous choisissez. J’ai organisé le tout en profils, pages et dossiers qui basculent tout seuls selon la fenêtre au premier plan. Depuis les versions précédentes, changer de sortie audio ne redessine plus que la touche audio.",
         points: [
           "15 touches LCD avec réglage de la luminosité et mise en veille automatique",
           "Changement automatique de profil selon l’application au premier plan",
-          "Bascule de sortie audio sans faire clignoter les autres touches de plugin (0.19.5)",
+          "Bascule de sortie audio sans faire clignoter les autres touches de plugin",
         ],
       },
       {
@@ -223,9 +226,9 @@ const CONTENT: Record<Locale, LocaleContent> = {
         label: "Atelier de blocs",
         cardDesc: "Assemblez raccourcis, délais, conditions Si/Sinon, boucles et actions OBS par glisser-déposer.",
         title: "Macros visuelles en mode bloc",
-        body: "J’ai voulu éviter d’écrire des scripts pour des automatisations simples. Dans l’Atelier, vous glissez des blocs pour enchaîner raccourcis, délais, conditions Si/Sinon, boucles et commandes OBS ou fenêtres. En 0.19.5, la sauvegarde automatique ignore les réglages identiques renvoyés par un plugin et ne reste plus bloquée.",
+        body: "J’ai voulu éviter d’écrire des scripts pour des automatisations simples. Dans l’Atelier, vous glissez des blocs pour enchaîner raccourcis, délais, conditions Si/Sinon, boucles et commandes OBS ou fenêtres. La sauvegarde automatique ignore les réglages identiques renvoyés par un plugin et ne reste plus bloquée.",
         points: [
-          "14 conditions en temps réel (fenêtre active, audio en cours, micro muet, casque, variables)",
+          "15 conditions, ET, OU et NON compris (fenêtre active, audio en cours, micro muet, casque, variables)",
           "Recherche instantanée dans la bibliothèque de blocs et favoris épinglés",
           "Simulation de macro sans effet de bord système avant l’exécution réelle",
         ],
@@ -271,7 +274,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
         label: "Assistant et journal",
         cardDesc: "Règles locales sans modèle, IA facultative désactivée par défaut et journal logs/novydeck.log.",
         title: "Règles locales, IA facultative et diagnostic",
-        body: "L’assistant transforme une phrase en français ou en anglais en blocs prévisualisés grâce à des règles locales sans modèle. Un modèle IA local (llama.cpp ou Ollama) reste facultatif et désactivé par défaut, et rien n’est appliqué sans votre validation. Pour comprendre un souci, le journal est écrit dans logs/novydeck.log avec rotation et secrets masqués (0.19.5).",
+        body: "L’assistant transforme une phrase en français ou en anglais en blocs prévisualisés grâce à des règles locales sans modèle. Un modèle IA local (llama.cpp ou Ollama) reste facultatif et désactivé par défaut, et rien n’est appliqué sans votre validation. Pour comprendre un souci, le journal est écrit dans logs/novydeck.log avec rotation et secrets masqués.",
         points: [
           "Journaux d’erreurs bornés par plugin et bouton Ouvrir le dossier des journaux",
           "Cinq sauvegardes rotatives de la configuration (backups/config-*.bak)",
@@ -330,7 +333,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
         item: "Windows 10 & 11 (64 bits)",
         status: "Pris en charge",
         kind: "tested",
-        notes: "Seul système pris en charge. Build 0.19.5 validé par tests Windows ciblés (pas encore testé sur deck physique).",
+        notes: "Seul système pris en charge. Installateur 0.23.4 testé sur VM Windows (pas encore testé sur deck physique).",
       },
       {
         item: "macOS et Linux",
@@ -363,13 +366,13 @@ const CONTENT: Record<Locale, LocaleContent> = {
         a: "Je voulais un outil léger sur Windows, sans compte, avec un atelier de macros en blocs, des journaux lisibles et un code que je peux inspecter et corriger.",
       },
     ],
-    downloadBadge: "Version 0.19.5 · Windows 10 & 11 (64 bits)",
-    downloadTitle: "Télécharger NovyDeck 0.19.5",
+    downloadBadge: "NovyDeck 0.23.4 · Windows 10 & 11 (64 bits)",
+    downloadTitle: "Télécharger NovyDeck",
     downloadLead:
-      "La version 0.19.5 corrige le blocage de sauvegarde automatique dans l’Atelier, supprime le clignotement des autres touches au changement de sortie audio et ajoute un journal persistant dans logs/novydeck.log.",
-    installerCta: "Télécharger 0.19.5 (Installateur Windows)",
-    portableLink: "ZIP portable et autres fichiers (releases/latest)",
-    releaseLink: "Notes de version v0.19.5",
+      "Téléchargez l’installateur 0.23.4 pour Windows. Deux styles d’icônes, animations des touches et glisser-déposer sont inclus ; le plugin Météo est publié séparément dans le magasin.",
+    installerCta: "Télécharger l’installateur 0.23.4",
+    portableLink: "Voir la version publiée",
+    releaseLink: "Notes de version",
     repoLink: "Code source sur GitHub",
     licenseLink: "Licence MIT",
     footerNote: "NovyDeck — développé par Hatim pour Windows. Logiciel libre sous licence MIT.",
@@ -384,19 +387,21 @@ const CONTENT: Record<Locale, LocaleContent> = {
     menuOpen: "Open menu",
     menuClose: "Close menu",
     nav: [
+      { href: "#new", label: "New in 0.23.4" },
       { href: "#app", label: "The app" },
       { href: "#compatibility", label: "Compatibility" },
       { href: "#faq", label: "FAQ" },
       { href: "#download", label: "Download" },
     ],
-    headerCta: "Download 0.19.5",
+    headerCta: "Download",
     heroBadges: ["Open source · MIT", "Windows 10/11", "Written in Rust", "FIFINE D6"],
     heroTitleLine1: "Control a stream deck on Windows,",
     heroTitleLine2: "without the official software.",
     heroIntro:
       "I’m Hatim. I wrote NovyDeck for my FIFINE AmpliGame D6: custom keys, a block-based macro workshop and local plugins — also tested on Elgato Stream Deck.",
-    heroCta: "Download 0.19.5",
+    heroCta: "Download for Windows",
     heroGithub: "View on GitHub",
+    releasePreview: "Version 0.23.4 is available · Windows installer (64-bit).",
     storyTitle: "Your deck reacts to every press",
     storyLead:
       "Four things NovyDeck does on the FIFINE D6, running directly on Windows and offline.",
@@ -446,11 +451,11 @@ const CONTENT: Record<Locale, LocaleContent> = {
         label: "Keys & profiles",
         cardDesc: "15 LCD keys, folders, pages and automatic profile switching for the active window.",
         title: "Keys, profiles and deck preview",
-        body: "Each D6 key displays the image, icon, GIF or short video you choose. Everything is organized into profiles, pages and folders that switch automatically based on the foreground window. Since 0.19.5, switching audio output redraws only the audio key.",
+        body: "Each D6 key displays the image, icon, GIF or short video you choose. Everything is organized into profiles, pages and folders that switch automatically based on the foreground window. Switching audio output redraws only the audio key.",
         points: [
           "15 LCD keys with brightness control and automatic sleep",
           "Automatic profile switching based on the foreground application",
-          "Audio output switching without flashing other plugin keys (0.19.5)",
+          "Audio output switching without flashing other plugin keys",
         ],
       },
       {
@@ -458,9 +463,9 @@ const CONTENT: Record<Locale, LocaleContent> = {
         label: "Block workshop",
         cardDesc: "Drag blocks to chain shortcuts, delays, If/Else conditions, loops and OBS commands.",
         title: "Visual macros in block mode",
-        body: "I wanted to avoid writing scripts for everyday automations. In the Workshop, drag blocks to chain shortcuts, delays, If/Else conditions, loops and OBS or window controls. In 0.19.5, autosave ignores identical plugin settings and no longer stalls.",
+        body: "I wanted to avoid writing scripts for everyday automations. In the Workshop, drag blocks to chain shortcuts, delays, If/Else conditions, loops and OBS or window controls. Autosave ignores identical plugin settings and no longer stalls.",
         points: [
-          "14 real-time conditions (active window, playing audio, muted mic, headset, variables)",
+          "15 conditions, including AND, OR and NOT (active window, playing audio, muted mic, headset, variables)",
           "Instant search across the block library and pinned favorites",
           "Macro simulation with no unsolicited system side effects",
         ],
@@ -506,7 +511,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
         label: "Assistant & journal",
         cardDesc: "Offline deterministic rules, optional local AI disabled by default and logs/novydeck.log.",
         title: "Local rules, optional AI and diagnostics",
-        body: "The assistant turns an English or French sentence into previewed blocks using offline deterministic rules with no model. An optional local AI model (llama.cpp or Ollama) stays disabled by default, and nothing is applied without your confirmation. For troubleshooting, the journal writes to logs/novydeck.log with rotation and masked secrets (0.19.5).",
+        body: "The assistant turns an English or French sentence into previewed blocks using offline deterministic rules with no model. An optional local AI model (llama.cpp or Ollama) stays disabled by default, and nothing is applied without your confirmation. For troubleshooting, the journal writes to logs/novydeck.log with rotation and masked secrets.",
         points: [
           "Bounded per-plugin error logs and an Open log folder button",
           "Five rotating configuration backups (backups/config-*.bak)",
@@ -565,7 +570,7 @@ const CONTENT: Record<Locale, LocaleContent> = {
         item: "Windows 10 & 11 (64-bit)",
         status: "Supported",
         kind: "tested",
-        notes: "Only supported OS. Build 0.19.5 validated by targeted Windows tests (not yet tested on a physical deck).",
+        notes: "Only supported OS. The 0.23.4 installer was tested on a Windows VM (not yet tested on a physical deck).",
       },
       {
         item: "macOS & Linux",
@@ -598,13 +603,13 @@ const CONTENT: Record<Locale, LocaleContent> = {
         a: "I wanted a lightweight Windows tool with no account, a block-based macro workshop, readable local logs and code I can inspect and fix myself.",
       },
     ],
-    downloadBadge: "Version 0.19.5 · Windows 10 & 11 (64-bit)",
-    downloadTitle: "Download NovyDeck 0.19.5",
+    downloadBadge: "NovyDeck 0.23.4 · Windows 10 & 11 (64-bit)",
+    downloadTitle: "Download NovyDeck",
     downloadLead:
-      "Version 0.19.5 fixes Workshop autosave stalls, stops other plugin keys from flashing when switching audio output, and writes a persistent journal to logs/novydeck.log.",
-    installerCta: "Download 0.19.5 (Windows Installer)",
-    portableLink: "Portable ZIP & other files (releases/latest)",
-    releaseLink: "v0.19.5 release notes",
+      "Download the 0.23.4 installer for Windows. Two icon styles, animated keys and drag and drop are included; the Weather plugin is published separately in the store.",
+    installerCta: "Download the 0.23.4 installer",
+    portableLink: "View the published release",
+    releaseLink: "Release notes",
     repoLink: "Source code on GitHub",
     licenseLink: "MIT License",
     footerNote: "NovyDeck — built by Hatim for Windows. Open-source software under the MIT license.",
@@ -1048,6 +1053,7 @@ export default function LaunchExperience({ initialStars = null }: { initialStars
                 label={t.heroGithub}
               />
             </div>
+            <p className="release-preview-note">{t.releasePreview}</p>
 
             <HeroWindowPlayer
               locale={lang}
@@ -1190,6 +1196,8 @@ export default function LaunchExperience({ initialStars = null }: { initialStars
             </div>
           </div>
         </section>
+
+        <ReleaseShowcase lang={lang} playLabel={t.playClip} pauseLabel={t.pauseClip} />
 
         <section id="features" className="features-section" aria-labelledby="features-title">
           <div className="frame">
@@ -1570,7 +1578,7 @@ export default function LaunchExperience({ initialStars = null }: { initialStars
               GitHub
             </a>
             <a href={RELEASE_URL} target="_blank" rel="noopener noreferrer">
-              v0.19.5
+              {t.releaseLink}
             </a>
             <a href={LICENSE_URL} target="_blank" rel="noopener noreferrer">
               {t.licenseLink}
