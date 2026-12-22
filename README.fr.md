@@ -33,7 +33,7 @@
 
 ## Styles d'icônes et animations des touches
 
-NovyDeck 0.23.4 ajoute les styles de base **Monochrome** (par défaut) et **style iOS**, avec des packs animés correspondants. Le choix du style se fait dans les réglages ; vos images personnelles restent prioritaires. La version 0.23.5 porte les packs animés à 185 icônes et ajoute, pour le style iOS, une couleur de fond par touche. Les pictogrammes de base s'appuient sur [Phosphor Icons](https://phosphoricons.com/) (MIT) et [Simple Icons](https://simpleicons.org/) (CC0), avec quelques SVG propres au projet. L'interface utilise aussi [IconPark](https://github.com/bytedance/IconPark) (Apache 2.0) ; voir les [notices tierces](THIRD-PARTY-NOTICES.txt).
+NovyDeck 0.23.4 ajoute les styles de base **Monochrome** (par défaut) et **style iOS**, avec des packs animés correspondants. Le choix du style se fait dans les réglages ; vos images personnelles restent prioritaires. La version 0.23.5 porte les packs animés à 190 icônes et ajoute, pour le style iOS, une couleur de fond par touche. Les pictogrammes de base s'appuient sur [Phosphor Icons](https://phosphoricons.com/) (MIT) et [Simple Icons](https://simpleicons.org/) (CC0), avec quelques SVG propres au projet. L'interface utilise aussi [IconPark](https://github.com/bytedance/IconPark) (Apache 2.0) ; voir les [notices tierces](THIRD-PARTY-NOTICES.txt).
 
 | Style Monochrome (par défaut) | Style iOS |
 |---|---|
