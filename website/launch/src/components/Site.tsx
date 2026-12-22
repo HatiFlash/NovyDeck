@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import HeroDeck from "./HeroDeck";
+import Keys from "./Keys";
 import { App, Decks, Film, Icons, Verbs, Workshop } from "./Sections";
 import { COPY, INSTALLER, LATEST, LICENSE, REPO, type Locale } from "./content";
 import { formatStarCount } from "./githubStars";
@@ -40,6 +41,7 @@ export default function Site({ stars }: { stars: number | null }) {
         </main>
       </div>
       <Decks t={t} />
+      <Keys t={t} />
       <Verbs t={t} />
       <App t={t} lang={lang} />
       <Workshop t={t} />

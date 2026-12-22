@@ -1,0 +1,23 @@
+full
+ios
+names|Démo|Bureau
+key|0|{"label":"Exemple macro","color":[108,135,236],"background":false,"image":"","repeat":1,"steps":[{"type":"hotkey","keys":"CTRL+C"},{"type":"notify","title":"NovyDeck","message":"OK"},{"type":"delay","ms":150},{"type":"hotkey","keys":"CTRL+V"}]}
+warm|1.2
+workflow
+warm|0.6
+at|p:640,560
+rec
+wait|0.4
+gozoom|p:40,264|p:330,330|1.5|1.1
+wait|0.15
+down
+wait|0.12
+go|p:44,480|1.3
+wait|0.15
+up
+wait|0.9
+dump|reorder
+gozoom|t:Simuler|p:640,400|1|1
+click
+wait|2.2
+dump|sim

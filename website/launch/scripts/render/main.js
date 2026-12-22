@@ -5,7 +5,7 @@ const q=new URLSearchParams(location.search),W=+q.get('w'),H=+q.get('h'),N=+q.ge
 const V=(x,y,z)=>new T.Vector3(x,y,z);
 const load=src=>new Promise((r,e)=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>e(Error(src));i.src=src});
 const face=async(src,px=288)=>{const c=document.createElement('canvas');c.width=c.height=px;const x=c.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,px,px);x.imageSmoothingQuality='high';x.drawImage(await load(src),0,0,px,px);
- const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;t.minFilter=T.LinearMipmapLinearFilter;return new T.MeshPhysicalMaterial({color:0x020304,roughness:.22,emissive:0xffffff,emissiveMap:t,envMapIntensity:.55})};
+ const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;t.minFilter=T.LinearMipmapLinearFilter;return new T.MeshPhysicalMaterial({color:0x020304,roughness:1,specularIntensity:0,emissive:0xffffff,emissiveMap:t,envMapIntensity:0})};
 const ic=(n,s='ios')=>`/res/icons/base/${s}/png/${n}.png`;
 const SETS={d6:['mic','play-pause','volume-up','volume-down','lightbulb-on','obs','live','gamepad','weather','discord','timer','lock','screenshot','launch-app','page-next'],
  xl:['live','obs','scene-switch','rec','replay-buffer','webcam','mic','headphones','gamepad','steam','discord','twitch','spotify','track-prev','play-pause','track-next','volume-down','volume-up','audio-mixer','soundboard','lightbulb-on','thermostat','plug-on','shutter','code','terminal','folder','browser','cpu','gpu','timer','page-next'],

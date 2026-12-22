@@ -8,10 +8,10 @@ export function box(w,h,r,d,bv,seg=6){const g=new T.ExtrudeGeometry(rrShape(w-2*
 export function lcdGeo(w,r){const g=new T.ShapeGeometry(rrShape(w,w,r),14),p=g.attributes.position,u=g.attributes.uv;for(let i=0;i<p.count;i++)u.setXY(i,p.getX(i)/w+.5,p.getY(i)/w+.5);return g}
 const G=a=>new T.CanvasTexture(a);
 function plane(w,h,px,draw,o={}){const c=document.createElement('canvas');c.width=Math.round(w*px);c.height=Math.round(h*px);const x=c.getContext('2d');x.scale(px,px);draw(x,w,h);const t=G(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;t.minFilter=T.LinearMipmapLinearFilter;
- return new T.Mesh(new T.PlaneGeometry(w,h),o.lit?new T.MeshPhysicalMaterial({color:0x020304,roughness:.2,emissive:0xffffff,emissiveMap:t,envMapIntensity:.5}):new T.MeshStandardMaterial({map:t,transparent:true,roughness:.45,metalness:.3,polygonOffset:true,polygonOffsetFactor:-2}))}
+ return new T.Mesh(new T.PlaneGeometry(w,h),o.lit?new T.MeshPhysicalMaterial({color:0x020304,roughness:1,specularIntensity:0,emissive:0xffffff,emissiveMap:t,envMapIntensity:0}):new T.MeshStandardMaterial({map:t,transparent:true,roughness:.45,metalness:.3,polygonOffset:true,polygonOffsetFactor:-2}))}
 // Lettrage AMPLIGAME : capitales anguleuses, A sans barre
 const GL={A:[[0,1,.5,0,1,1],[.42,.72,.86,.72]],M:[[0,1,0,0,.5,.6,1,0,1,1]],P:[[0,1,0,0,.9,0,1,.12,1,.5,.9,.62,.1,.62]],L:[[0,0,0,1,.9,1]],I:[[0,0,0,1]],G:[[1,0,.12,0,0,.14,0,.86,.12,1,1,1,1,.5,.55,.5]],E:[[1,0,0,0,0,1,1,1],[0,.5,.85,.5]]};
-const ampli=(x,w,h)=>{x.strokeStyle='#b9bdc4';x.lineWidth=.042;x.lineJoin='miter';let X=.12;x.transform(1,0,-.22,1,.06,0);for(const ch of 'AMPLIGAME'){const W=ch==='I'?0:ch==='M'?.2:.165;GL[ch].forEach(p=>{x.beginPath();for(let i=0;i<p.length;i+=2)x.lineTo(X+p[i]*W,.06+p[i+1]*(h-.12));x.stroke()});X+=W+.062}};
+const ampli=(x,w,h)=>{x.strokeStyle='#b9bdc4';x.lineWidth=.042;x.lineJoin='miter';const wd=c=>c==='I'?0:c==='M'?.2:.165,gap=c=>c==='L'?.04:c==='I'?.085:.062,T=[...'AMPLIGAME'].reduce((a,c)=>a+wd(c)+gap(c),-.062);let X=(w-T)/2;x.transform(1,0,-.22,1,.11*h,0);for(const ch of 'AMPLIGAME'){const W=wd(ch);GL[ch].forEach(p=>{x.beginPath();for(let i=0;i<p.length;i+=2)x.lineTo(X+p[i]*W,.06+p[i+1]*(h-.12));x.stroke()});X+=W+gap(ch)}};
 const elgato=(x,w,h)=>{const c='#e6e8ec';x.strokeStyle=x.fillStyle=c;x.lineWidth=.036;const r=h*.36,y=h/2,X=r+.05;x.beginPath();x.arc(X,y,r,.35,Math.PI*1.86);x.stroke();x.beginPath();x.moveTo(X-r*.3,y-r*.48);x.lineTo(X+r*.52,y);x.lineTo(X-r*.3,y+r*.48);x.closePath();x.stroke();x.beginPath();x.moveTo(X+r*.52,y);x.lineTo(X+r*1.02,y+r*.3);x.stroke();
  x.font=`600 ${h*.62}px InterD, Inter, sans-serif`;x.textBaseline='middle';x.fillText('STREAM DECK',X+r+.1,y+.012)};
 const mirabox=(x,w,h)=>{x.fillStyle='#8f949c';const s=h*.2;for(let r=0;r<3;r++)for(let c=0;c<4;c++)if(!(r===2&&c===3)&&!(r===0&&c===0)){x.beginPath();x.roundRect(.03+c*s*1.32,h*.12+r*s*1.32,s,s,s*.2);x.fill()}x.font=`700 ${h*.74}px InterD, Inter, sans-serif`;x.textBaseline='middle';x.fillText('MiraBox',.03+s*5.7,h*.53)};
@@ -20,7 +20,7 @@ const status=(x,w,h)=>{const g=x.createLinearGradient(0,0,0,h);g.addColorStop(0,
  x.fillStyle='#ffc93c';x.beginPath();x.arc(m+.07,1.05,.1,0,7);x.fill();x.fillStyle='#e9eef7';for(const[a,b,r]of[[-.1,1.16,.08],[0,1.11,.1],[.1,1.17,.075]]){x.beginPath();x.arc(m+a,b,r,0,7);x.fill()}x.fillRect(m-.1,1.14,.2,.1);t('21°',1.48,.18,'#fff');
  t('CPU',1.86,.1,'#7fa8e8');x.fillStyle='#1b2a44';x.fillRect(w*.16,1.92,w*.68,.05);x.fillStyle='#4f9bff';x.fillRect(w*.16,1.92,w*.3,.05);t('20:00',2.38,.19,'#fff',700)};
 export const SPEC={
- d6:{c:5,r:3,w:6.35,h:4.62,x0:1.175,y0:1.5,rad:.5,color:0x2a2c30,metal:.62,rough:.46,cap:.86,rim:.94,rimH:.05,logo:[1.95,.32,ampli,.62],chamfer:.26,depth:.62,rgb:1},
+ d6:{c:5,r:3,w:6.35,h:4.62,x0:1.175,y0:1.5,rad:.5,color:0x2a2c30,metal:.62,rough:.46,cap:.86,rim:.94,rimH:.05,logo:[2.4,.32,ampli,.62],chamfer:.26,depth:.62,rgb:1},
  xl:{c:8,r:4,w:9.55,h:5.75,x0:1.275,y0:1.55,rad:.42,color:0x0e0f11,metal:.1,rough:.52,cap:.8,rim:.9,rimH:.02,logo:[2.2,.34,elgato,.62],chamfer:.07,depth:.5,dome:1},
  m293:{c:5,r:3,w:6.83,h:4.16,x0:1.17,y0:1.08,rad:.34,color:0x1b1c1f,metal:.35,rough:.5,cap:.86,rim:.93,rimH:.035,logo:[1.35,.26,mirabox,.32],chamfer:.09,depth:.55,side:[6.09,2.08,.54,2.7,status]},
  // cotes relevées sur la notice AJAZZ AKP03, même façade que le Mirabox N3 ; couleurs d'après les photos officielles du N3
