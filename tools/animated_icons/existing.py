@@ -527,6 +527,12 @@ def live(g, p):
 def carousel(g, p, frame):
     ends = p.pos_ends if p.t else (p.pos, p.pos)
     a, b = ends
+    go = getattr(p, 'go', 0)
+    if go:
+        # Sans numéro connu : l'image s'en va, la suivante prend sa place.
+        frame(-inout(go))
+        frame(1 - inout(go))
+        return
     if a == b:
         frame(0)
         return
@@ -535,8 +541,9 @@ def carousel(g, p, frame):
     frame(way * (1 - k))
 
 
-@icon('media/obs-scene', {f'scene-{n}': S(tile='purple', pos=float(n), badge=('purple', str(n))) for n in (1, 2, 3)},
-      {'to-2': A(650, w=dict(pos=(0, .85))), 'to-3': A(650, w=dict(pos=(0, .85))), 'to-1': A(650, w=dict(pos=(0, .85)))})
+@icon('media/obs-scene', {**{f'scene-{n}': S(tile='purple', pos=float(n), badge=('purple', str(n))) for n in (1, 2, 3)},
+                          'repos': S(tile='purple')},
+      {'changer': A(700, go=lambda u: u), 'to-2': A(650, w=dict(pos=(0, .85))), 'to-3': A(650, w=dict(pos=(0, .85))), 'to-1': A(650, w=dict(pos=(0, .85)))})
 def obs_scene(g, p):
     def frame(x):
         g.rect(128 - 60 + 168 * x, 52, 120, 152, 8, op=1 - .75 * clamp(abs(x)))
@@ -860,8 +867,9 @@ icon('gaming/gamemode', dict(off=S(c='dim'), on=S(tile='violet', badge='green'))
      dict(activer=A(900, **STRIKE), desactiver=A(500, fx_sc=rise(-.1))))(bolt)
 
 
-@icon('system/desktops', {f'bureau{n}': S(tile='blue', pos=float(n), badge=('blue', str(n))) for n in (1, 2, 3)},
-      {k: A(650, w=dict(pos=(0, .85))) for k in ('next', 'prev', 'jump', 'wrap')})
+@icon('system/desktops', {**{f'bureau{n}': S(tile='blue', pos=float(n), badge=('blue', str(n))) for n in (1, 2, 3)},
+                          'repos': S(tile='blue')},
+      {'changer': A(700, go=lambda u: u), **{k: A(650, w=dict(pos=(0, .85))) for k in ('next', 'prev', 'jump', 'wrap')}})
 def desktops(g, p):
     def page(x):
         g.group(lambda: g.ph('app-window', 1, 2), tf=mv(190 * x), op=1 - clamp(abs(x)))
@@ -871,7 +879,8 @@ def desktops(g, p):
     g.ph('app-window', 0)
 
 
-@icon('system/display', {f'ecran{n}': S(tile='blue', pos=float(n), badge=('blue', str(n))) for n in (1, 2)},
-      {'to-screen2': A(700, w=dict(pos=(0, .85))), 'to-screen1': A(700, w=dict(pos=(0, .85)))})
+@icon('system/display', {**{f'ecran{n}': S(tile='blue', pos=float(n), badge=('blue', str(n))) for n in (1, 2)},
+                         'repos': S(tile='blue')},
+      {'changer': A(700, go=lambda u: u), 'to-screen2': A(700, w=dict(pos=(0, .85))), 'to-screen1': A(700, w=dict(pos=(0, .85)))})
 def display(g, p):
     g.group(lambda: carousel(g, p, lambda x: g.group(lambda: g.ph('monitor'), tf=mv(250 * x), op=1 - .6 * clamp(abs(x)))))

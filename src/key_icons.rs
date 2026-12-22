@@ -154,19 +154,109 @@ fn shortcut_face(keys: &str) -> Option<(&'static str, &'static str, &'static str
         "CTRL+SHIFT+ESC" => ("system/cpu", REST, "gauge.gif"),
         "CTRL+SHIFT+F13" => ("media/discord-mute", "rest-actif.png", "mute.gif"),
         "CTRL+SHIFT+F14" => ("media/discord-deafen", "rest-actif.png", "deafen.gif"),
+        "ALT+TAB" => ("system/window-switch", REST, "changer.gif"),
+        "WIN+L" => ("system/lock", "rest-verrouille.png", "lock.gif"),
         "ALT+F4" => ("system/close", REST, "fermer.gif"),
-        "WIN+D" => ("system/display", "rest-ecran1.png", "to-screen2.gif"),
+        "WIN+D" => ("system/display", REST, "changer.gif"),
         "WIN+E" => ("system/folder", "rest-ferme.png", "open.gif"),
         "WIN+H" => ("media/mic", "rest-actif.png", "level.gif"),
         "WIN+I" => ("system/settings", REST, "ouvrir.gif"),
         "WIN+P" => ("comms/share", "rest-on.png", "partager.gif"),
         "WIN+SHIFT+S" => ("media/screenshot", REST, "capture.gif"),
-        "WIN+TAB" => ("system/desktops", "rest-bureau1.png", "next.gif"),
+        "WIN+TAB" => ("system/desktops", REST, "changer.gif"),
         _ => return None,
     })
 }
 
-/// Explicit action → catalog mapping. No guessed state for external applications.
+/// Sens montré par une touche + / − : celui choisi sur la touche, sinon celui de son action.
+fn volume_face(key: &Key, input: bool, action: &str) -> AnimatedDefault {
+    let up = crate::model::single_key_direction(key).map_or(action != "down", |own| {
+        key.switch_direction_up.unwrap_or(own)
+    });
+    let muting = matches!(action, "mute" | "toggle_mute");
+    let (icon, rest, press) = match (input, action) {
+        (true, "mute" | "toggle_mute") => ("media/mic", "rest-actif.png", "mute.gif"),
+        (true, "unmute") => ("media/mic", "rest-muet.png", "unmute.gif"),
+        (true, _) => ("media/mic", "rest-actif.png", "level.gif"),
+        // Sans état connu, la touche montre ce qu'elle fait : couper le son.
+        (false, "mute" | "toggle_mute") if key.state_display.is_none() => {
+            ("media/sound", "rest-muet.png", "retablir.gif")
+        }
+        (false, "mute" | "toggle_mute") => ("media/sound", "rest-actif.png", "couper.gif"),
+        (false, "unmute") => ("media/sound", "rest-actif.png", "couper.gif"),
+        (false, _) if up => ("media/volume", "rest-fort.png", "monter.gif"),
+        (false, _) => ("media/volume", "rest-faible.png", "baisser.gif"),
+    };
+    let on = (muting && (input || key.state_display.is_some())).then_some(if input {
+        ("rest-muet.png", "unmute.gif")
+    } else {
+        ("rest-muet.png", "retablir.gif")
+    });
+    AnimatedDefault {
+        icon,
+        rest,
+        press,
+        on_rest: on.map(|on| on.0),
+        on_press: on.map(|on| on.1),
+    }
+}
+
+/// Condition affichée par la touche dont l'icône a deux états : le vrai état peut la piloter.
+pub fn follows_condition(key: &Key) -> bool {
+    use crate::conditions::Condition;
+    matches!(key.steps.as_slice(), [crate::model::Step::Delay { .. }])
+        && key.state_display.as_ref().is_some_and(|display| {
+            !display.toggle
+                && matches!(
+                    display.condition,
+                    Condition::DeviceMuted { .. }
+                        | Condition::AppMuted { .. }
+                        | Condition::AudioDevicePresent { .. }
+                )
+        })
+}
+
+/// Touche qui ne fait qu'afficher un état : l'icône vient de la condition, pas de l'attente.
+fn condition_face(key: &Key) -> Option<AnimatedDefault> {
+    use crate::conditions::Condition;
+    if !follows_condition(key) {
+        return None;
+    }
+    let (icon, rest, press, on_rest, on_press) = match key.state_display.as_ref()?.condition {
+        Condition::DeviceMuted { input: true, .. } => (
+            "media/mic",
+            "rest-actif.png",
+            "mute.gif",
+            "rest-muet.png",
+            "unmute.gif",
+        ),
+        Condition::AudioDevicePresent { input: false, .. } => (
+            "audio/output-headphones",
+            "rest-disponible.png",
+            "select.gif",
+            "rest-selectionne.png",
+            "deselect.gif",
+        ),
+        Condition::AudioDevicePresent { .. } => return None,
+        _ => (
+            "media/sound",
+            "rest-actif.png",
+            "couper.gif",
+            "rest-muet.png",
+            "retablir.gif",
+        ),
+    };
+    Some(AnimatedDefault {
+        icon,
+        rest,
+        press,
+        on_rest: Some(on_rest),
+        on_press: Some(on_press),
+    })
+}
+
+/// Explicit action → catalog mapping: every native action has an animated face.
+/// No guessed state for external applications.
 pub fn animated_default(key: &Key) -> Option<AnimatedDefault> {
     use crate::model::Step;
     if let Some(binding) = key.plugin.as_ref() {
@@ -178,11 +268,32 @@ pub fn animated_default(key: &Key) -> Option<AnimatedDefault> {
         .then(|| ha::for_binding(binding))
         .flatten();
     }
-    if for_key(key).is_none() || key.audio_icon.is_some() {
+    const REST: &str = "rest-repos.png";
+    // Un commutateur audio garde cette icône jusqu'à la première lecture du périphérique actif.
+    if for_key(key).is_none()
+        || key.audio_icon.is_some() && !matches!(key.steps.as_slice(), [Step::AudioSwitch { .. }])
+    {
         return None;
     }
-    let (icon, rest, press, on_rest, on_press) = match key.steps.as_slice() {
-        [Step::Media { command }] => match command.as_str() {
+    if let Some(face) = condition_face(key) {
+        return Some(face);
+    }
+    let step = match key.steps.as_slice() {
+        [] => return None,
+        [step] => step.active(),
+        _ => {
+            return Some(AnimatedDefault {
+                icon: "system/macro",
+                rest: REST,
+                press: "send.gif",
+                on_rest: None,
+                on_press: None,
+            })
+        }
+    };
+    // Match exhaustif : une nouvelle action doit choisir son icône animée.
+    let (icon, rest, press, on_rest, on_press) = match step {
+        Step::Media { command } => match command.as_str() {
             "play_pause" => (
                 "media/play-pause",
                 "rest-lecture.png",
@@ -203,110 +314,140 @@ pub fn animated_default(key: &Key) -> Option<AnimatedDefault> {
                 Some("rest-muet.png"),
                 Some("retablir.gif"),
             ),
-            _ => return None,
+            "stop" => ("media/stop", REST, "arreter.gif", None, None),
+            "volume_down" => ("media/volume", "rest-faible.png", "baisser.gif", None, None),
+            _ => ("media/volume", "rest-fort.png", "monter.gif", None, None),
         },
-        [Step::Hotkey { keys }] => {
-            let (icon, rest, press) = shortcut_face(keys)?;
+        Step::AppVolume { action, .. } => return Some(volume_face(key, false, action)),
+        Step::DeviceVolume { input, action, .. } => return Some(volume_face(key, *input, action)),
+        Step::AudioSwitch { input: true, .. } => {
+            ("media/mic", "rest-actif.png", "level.gif", None, None)
+        }
+        Step::AudioSwitch { .. } => (
+            "media/audio-output",
+            "rest-casque.png",
+            "to-speaker.gif",
+            None,
+            None,
+        ),
+        Step::Hotkey { keys } => {
+            let (icon, rest, press) =
+                shortcut_face(keys).unwrap_or(("system/keyboard", REST, "taper.gif"));
             (icon, rest, press, None, None)
         }
-        [Step::ObsRecord { .. }] => (
+        Step::ObsRecord { .. } => (
             "media/obs-rec",
             "rest-arret.png",
             "start.gif",
             Some("rest-enregistrement.png"),
             Some("stop.gif"),
         ),
-        [Step::ObsStream { .. }] => (
+        Step::ObsStream { .. } => (
             "media/obs-live",
             "rest-hors-ligne.png",
             "go-live.gif",
             Some("rest-en-direct.png"),
             Some("end-live.gif"),
         ),
-        [Step::ObsVirtualCam { .. }] => (
+        Step::ObsVirtualCam { .. } => (
             "media/obs-vcam",
             "rest-arretee.png",
             "start.gif",
             Some("rest-active.png"),
             Some("stop.gif"),
         ),
-        [Step::ObsReplay { .. }] => (
+        Step::ObsReplay { .. } => (
             "media/obs-replay",
             "rest-actif.png",
             "saved.gif",
             Some("rest-inactif.png"),
             Some("enable.gif"),
         ),
-        [Step::ObsMute { .. }] => (
+        Step::ObsMute { .. } => (
             "media/mic",
             "rest-actif.png",
             "mute.gif",
             Some("rest-muet.png"),
             Some("unmute.gif"),
         ),
-        [Step::ObsSourceVisibility { .. }] => (
+        Step::ObsSourceVisibility { .. } => (
             "media/obs-source",
             "rest-visible.png",
             "hide.gif",
             Some("rest-masquee.png"),
             Some("show.gif"),
         ),
-        [Step::Notify { .. }] => ("comms/bell", "rest-notif.png", "sonner.gif", None, None),
-        [Step::PagePrevious] => (
-            "system/page-previous",
-            "rest-repos.png",
-            "navigate.gif",
-            None,
-            None,
-        ),
-        [Step::PageNext] => (
-            "system/page-next",
-            "rest-repos.png",
-            "navigate.gif",
-            None,
-            None,
-        ),
-        [Step::Back] => (
-            "system/folder-back",
-            "rest-repos.png",
-            "navigate.gif",
-            None,
-            None,
-        ),
-        [Step::Folder { .. }] => (
+        Step::Notify { .. } => ("comms/bell", "rest-notif.png", "sonner.gif", None, None),
+        Step::PagePrevious => ("system/page-previous", REST, "navigate.gif", None, None),
+        Step::PageNext => ("system/page-next", REST, "navigate.gif", None, None),
+        Step::Back => ("system/folder-back", REST, "navigate.gif", None, None),
+        Step::Folder { .. } => (
             "system/folder",
             "rest-ferme.png",
             "open.gif",
             Some("rest-ouvert.png"),
             Some("close.gif"),
         ),
-        [Step::Launch { .. }] => ("system/launch", "rest-repos.png", "launch.gif", None, None),
-        [Step::Url { .. }] => (
-            "system/browser",
-            "rest-repos.png",
-            "navigate.gif",
-            None,
-            None,
-        ),
-        [Step::Clipboard { .. }] => (
-            "system/clipboard",
-            "rest-repos.png",
-            "copied.gif",
-            None,
-            None,
-        ),
-        [Step::D6Sleep] => ("system/sleep", "rest-eveille.png", "sleep.gif", None, None),
-        [Step::D6Brightness { mode, .. }] if mode == "down" => (
+        Step::Launch { .. } => ("system/launch", REST, "launch.gif", None, None),
+        Step::Url { .. } => ("system/browser", REST, "navigate.gif", None, None),
+        Step::Clipboard { .. } => ("system/clipboard", REST, "copied.gif", None, None),
+        Step::D6Sleep => ("system/sleep", "rest-eveille.png", "sleep.gif", None, None),
+        Step::D6Brightness { mode, .. } if mode == "down" => (
             "system/brightness",
             "rest-haute.png",
             "down.gif",
             None,
             None,
         ),
-        [Step::D6Brightness { .. }] => {
-            ("system/brightness", "rest-basse.png", "up.gif", None, None)
+        Step::D6Brightness { .. } => ("system/brightness", "rest-basse.png", "up.gif", None, None),
+        Step::KeyHold { .. } => ("system/keyboard", REST, "taper.gif", None, None),
+        Step::Text { .. } | Step::TextOp { .. } => ("system/text", REST, "ecrire.gif", None, None),
+        Step::AutoHotkey { .. } => ("creative/terminal", REST, "lancer.gif", None, None),
+        Step::MouseClick { .. } => ("system/click", REST, "cliquer.gif", None, None),
+        Step::MouseMove { .. } => ("system/mouse-move", REST, "deplacer.gif", None, None),
+        Step::MouseScroll { .. } => ("system/scroll", REST, "defiler.gif", None, None),
+        Step::CloseWindow => ("system/close", REST, "fermer.gif", None, None),
+        Step::WindowOp { op, .. } => match op.as_str() {
+            "move_to_monitor" => ("system/display", REST, "changer.gif", None, None),
+            "toggle_always_on_top" | "always_on_top_on" | "always_on_top_off" => {
+                ("system/window-pin", REST, "epingler.gif", None, None)
+            }
+            "activate" => ("system/window-switch", REST, "changer.gif", None, None),
+            "close_others" => ("system/close", REST, "fermer.gif", None, None),
+            "minimize" | "minimize_others" => ("system/window", REST, "reduire.gif", None, None),
+            _ => ("system/window", REST, "agrandir.gif", None, None),
+        },
+        Step::Delay { .. } | Step::WaitWindow { .. } | Step::WaitUntil { .. } => {
+            ("system/timer", REST, "countdown.gif", None, None)
         }
-        _ => return None,
+        Step::IfCondition { .. } | Step::IfWindow { .. } | Step::IfVariable { .. } => {
+            ("system/condition", REST, "choisir.gif", None, None)
+        }
+        Step::Repeat { .. } => ("system/loop", REST, "boucler.gif", None, None),
+        Step::SetVariable { .. } => ("system/variable", REST, "definir.gif", None, None),
+        Step::Math { .. } => ("system/calc", REST, "compute.gif", None, None),
+        Step::Toggle { .. } => (
+            "system/toggle",
+            "rest-off.png",
+            "allumer.gif",
+            Some("rest-on.png"),
+            Some("eteindre.gif"),
+        ),
+        Step::Profile { .. } => ("system/profile", REST, "changer.gif", None, None),
+        Step::Page { .. } => ("system/page-jump", REST, "aller.gif", None, None),
+        Step::PlaySound { .. } => ("media/soundboard", REST, "jouer.gif", None, None),
+        Step::StopSounds => (
+            "media/equalizer",
+            "rest-joue.png",
+            "stopper.gif",
+            None,
+            None,
+        ),
+        Step::UdpSend { .. } => ("comms/send", REST, "envoyer.gif", None, None),
+        Step::HttpRequest { .. } => ("system/api", REST, "envoyer.gif", None, None),
+        Step::ObsScene { .. } => ("media/obs-scene", REST, "changer.gif", None, None),
+        Step::PluginAction { .. } => ("system/plugin", REST, "ajouter.gif", None, None),
+        Step::Disabled { .. } => return None,
     };
     Some(AnimatedDefault {
         icon,

@@ -70,7 +70,7 @@ def main():
         if entry is None:
             entry = {'id': name}
             lots[lot]['icons'].append(entry)
-        states = [s['id'] for s in entry.get('states', [])] or list(existing.ICONS[key][1])
+        states = list(dict.fromkeys([*(s['id'] for s in entry.get('states', [])), *existing.ICONS[key][1]]))
         fr, en, words_fr, words_en = label(key, entry, added.LABELS.get(key))
         entry.update(label_fr=fr, label_en=en, states=[
             {'id': s, 'file': f'{key}/rest-{s}.png', 'fr': state(key, s)[0], 'en': state(key, s)[1]}

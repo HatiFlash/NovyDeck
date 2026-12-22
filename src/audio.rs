@@ -1305,6 +1305,10 @@ fn present_state(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model::
         }
         if let Some(config) = &key.audio_icon {
             if config.variant == "switch" {
+                // Rien de choisi encore : la touche garde son icône, ce n'est pas une panne.
+                if first.is_empty() && second.is_empty() {
+                    return shown;
+                }
                 let active = if *input {
                     &snapshot.input
                 } else {
@@ -2219,6 +2223,14 @@ pub(crate) mod tests {
         let shown = present_key(&key, &empty_default);
         assert_ne!(shown.label, "Audio indisponible");
         assert_eq!(shown.label, key.label);
+        // La touche posée depuis la bibliothèque a déjà son icône animée, sans fausse panne.
+        let placed = crate::catalog::library_action(13, "Bureau");
+        let shown = present_key(&placed, &confirmed);
+        assert_ne!(shown.label, "Audio indisponible");
+        assert_eq!(
+            crate::key_icons::animated_default(&shown).unwrap().icon,
+            "media/audio-output"
+        );
     }
     #[test]
     fn input_microphone_switch_follows_confirmation_and_recovery_rules() {

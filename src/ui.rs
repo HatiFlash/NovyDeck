@@ -2117,6 +2117,7 @@ impl App {
             .state_display
             .as_ref()
             .is_some_and(|display| display.toggle)
+            || crate::key_icons::follows_condition(&key)
         {
             key.runtime_animated_on = self
                 .state_values
@@ -6508,7 +6509,7 @@ impl App {
                                 let item = if i == 12 {
                                     DragItem::NewFolder
                                 } else {
-                                    DragItem::Action(catalog::action(
+                                    DragItem::Action(catalog::library_action(
                                         i,
                                         &self.config.profiles[self.config.active].name,
                                     ))
@@ -6524,20 +6525,15 @@ impl App {
                                         _ => (Ico::Folder, 15),
                                     };
                                     // The library shows the artwork that a dropped key receives.
-                                    let logical = match &item {
-                                        DragItem::Action(key) => crate::key_icons::logical_for_key(key),
-                                        _ => crate::base_icons::name(Ico::Folder),
+                                    let folder;
+                                    let key = match &item {
+                                        DragItem::Action(key) => key,
+                                        _ => {
+                                            folder = Key { steps: vec![Step::Folder { id: String::new() }], ..Key::default() };
+                                            &folder
+                                        }
                                     };
-                                    let artwork = match &item {
-                                        DragItem::Action(key) => crate::key_icons::animated_default(key)
-                                            .and_then(|icon| icon.path(icon.rest(key.runtime_animated_on)))
-                                            .and_then(|path| path.to_str().and_then(|path| icon_ui::texture(ui.ctx(), path)))
-                                            .or_else(|| logical.and_then(|name| icon_ui::texture(ui.ctx(), &format!("base:{name}")))),
-                                        _ => logical.and_then(|name| icon_ui::texture(ui.ctx(), &format!("base:{name}"))),
-                                    };
-                                    if let Some(texture) = artwork {
-                                        ui.painter().image(texture.id(), badge, egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)), Color32::WHITE);
-                                    } else {
+                                    if !icon_ui::paint_key_artwork(ui, badge, key) {
                                         ui.painter().rect_filled(badge, 8.0, iconset::family_color(ui.ctx(), ico).gamma_multiply(0.18));
                                         iconset::paint(ui.painter(), badge.center(), 22.0, ico, ico.family(), 1.0, kind);
                                     }
@@ -6688,22 +6684,12 @@ impl App {
                                             r.left_center() + Vec2::new(24.0, 0.0),
                                             Vec2::splat(28.0),
                                         );
-                                        let ico = iconset::for_steps(&key.steps);
                                         let _ = color;
-                                        ui.painter().rect_filled(
-                                            badge,
-                                            9.0,
-                                            iconset::family_color(ui.ctx(), ico).gamma_multiply(0.16),
-                                        );
-                                        iconset::paint(
-                                            ui.painter(),
-                                            badge.center(),
-                                            22.0,
-                                            ico,
-                                            ico.family(),
-                                            1.0,
-                                            crate::icons::kind(key),
-                                        );
+                                        if !icon_ui::paint_key_artwork(ui, badge, key) {
+                                            let ico = iconset::for_steps(&key.steps);
+                                            ui.painter().rect_filled(badge, 9.0, iconset::family_color(ui.ctx(), ico).gamma_multiply(0.16));
+                                            iconset::paint(ui.painter(), badge.center(), 22.0, ico, ico.family(), 1.0, crate::icons::kind(key));
+                                        }
                                         let mut title =
                                             egui::text::LayoutJob::simple_singleline(
                                                 if self.catalog_tab == 1 { catalog::display_name(&key.label).to_owned() } else { key.label.clone() },
@@ -7784,7 +7770,7 @@ impl App {
                 let action = catalog::action(i,&names[active]);
                 self.config.keys_mut()[selected].long_steps.extend(action.steps);
                 self.edited();
-            }else{self.assign(DragItem::Action(catalog::action(i,&names[active])),self.selected);}}
+            }else{self.assign(DragItem::Action(catalog::library_action(i,&names[active])),self.selected);}}
 
         });
     }
@@ -10181,6 +10167,10 @@ impl App {
                 .plugin_image_bytes(index, self.plugin_face(index), &self.applied)
                 .is_some()
         {
+            return;
+        }
+        // Une jauge choisie pour cette touche a déjà sa propre animation.
+        if key.anim.is_some() {
             return;
         }
         let Some(icon) = crate::key_icons::animated_default(&key) else {
