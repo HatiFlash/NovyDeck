@@ -58,17 +58,25 @@ NovyDeck 0.23.4 adds **Monochrome** (default) and **iOS-style** base artwork alo
 | Device / platform | Status |
 |---|---|
 | FIFINE AmpliGame D6 (15 keys) | Supported and tested; primary device |
-| Elgato Stream Deck | Tested |
-| Other Mirabox-based decks | Possible, **not tested**; no specific model is announced |
+| Elgato Stream Deck (keys) | Tested in an earlier version; driver reworked in 0.23.5 |
+| Elgato Neo, Plus, Plus XL, Studio, Pedal; Corsair Galleon 100 SD | **Experimental**, not tested on hardware |
+| AJAZZ, Mirabox, Mars Gaming, Soomfon, Redragon, VSDinside and other Mirabox-based decks | **Experimental**, not tested on hardware |
+| Ulanzi D200; Loupedeck Live, Live S, CT; Razer Stream Controller and Controller X | **Experimental**, not tested on hardware |
 | Windows 10 / 11, 64-bit | Supported |
 | macOS / Linux | Not supported |
 | Encrypted Elgato plugins | Not supported |
 
 Close FIFINE Control Deck before connecting a D6: it can hold exclusive USB access. [Report an untested device](https://github.com/HatiFlash/NovyDeck/issues/new?template=hardware-report.yml); NovyDeck offers an anonymized report preview in the app.
 
+The [full deck list](docs/DECKS.md) (in French) gives the recognised USB identifiers, known limits and the public projects the information comes from. "Experimental" means the protocol follows those projects and has not been tried on the real device.
+
+![Deck mockups drawn by NovyDeck: the keys, screens, knobs, levers and buttons of each model](docs/images/decks-0235.png)
+
+<sub>Mockups rendered by the NovyDeck 0.23.5 interface with no deck connected. Settings → Device → Displayed deck lets you prepare a deck before plugging it in.</sub>
+
 ## Install and try it
 
-1. Get `NovyDeck-0.23.4-Setup.exe` from the [latest published release](https://github.com/HatiFlash/NovyDeck/releases/latest). Check the actual version there; a development branch is not an installer release. The `.sha256` and `.sig` assets allow authenticated in-app updates; GitHub also provides source archives for the tag.
+1. Get `NovyDeck-0.23.5-Setup.exe` from the [latest published release](https://github.com/HatiFlash/NovyDeck/releases/latest). Check the actual version there; a development branch is not an installer release. The `.sha256` and `.sig` assets allow authenticated in-app updates; GitHub also provides source archives for the tag.
 2. Install per-user without administrator rights. Your configuration, assets and plugins are preserved across installer updates.
 3. Open NovyDeck. To explore without changing existing profiles, use **Profiles → ••• → Demo profile (15 keys)**. Drag an action from the library onto a key, drop a `.exe`/`.lnk` onto a key, or open the Workshop.
 
