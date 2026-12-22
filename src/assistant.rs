@@ -175,6 +175,7 @@ impl Proposals {
                     color: a.color.unwrap_or(old.color),
                     background: a.background.unwrap_or(old.background),
                     label_overlay: old.label_overlay,
+                    show_label: old.show_label.filter(|_| a.label == old.label),
                     image: old.image.clone(),
                     anim: old.anim.clone(),
                     switch_direction_up: old.switch_direction_up,

@@ -155,6 +155,11 @@ icon('system/thermo', dict(froid=S(tile='mint', ring=.35, ring_c='sky', lv=.3),
       dict(allumer=A(1100, flow=lambda u: u * 2 if u < 1 else 0, w={'on': (.1, .5), 'c': (.05, .3)}),
            eteindre=A(700, w={'on': (.05, .7)}, flow=lambda u: u if u < 1 else 0)))
 def ac(g, p):
+    # Éteint, l'appareil est seul : il descend au centre.
+    g.group(lambda: ac_shape(g, p), tf=mv(0, 30 * (1 - p.on)))
+
+
+def ac_shape(g, p):
     g.rect(24, 60, 208, 76, 14, w=20)
     g.line(64, 106, 192, 106, w=14)
     for i, x in enumerate((76, 128, 180)):
@@ -285,6 +290,12 @@ def scene(g, p):
 def play_pause(g, p):
     m = p.m
     mix = lambda a, b: a + (b - a) * m
+    # Phosphor cale le triangle à droite ; seul sur une touche, il paraît décentré.
+    nudge = mv(mix(-14, 0))
+    g.group(lambda: play_pause_shape(g, m, mix), tf=nudge)
+
+
+def play_pause_shape(g, m, mix):
     # Le triangle se fend en deux moitiés qui deviennent les deux barres.
     a = (mix(72, 48), mix(40, 40)), (mix(150, 104), mix(88, 40)), (mix(150, 104), mix(168, 216)), (mix(72, 48), mix(216, 216))
     b = (mix(150, 152), mix(88, 40)), (mix(230, 208), mix(128, 40)), (mix(230, 208), mix(128, 216)), (mix(150, 152), mix(168, 216))
