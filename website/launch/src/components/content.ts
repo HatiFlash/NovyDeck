@@ -62,11 +62,11 @@ const fr = {
   appTabs: [
     { id: "add-action", title: "Glisse une action sur une touche", text: "84 modèles prêts à poser. Un .exe ou un raccourci déposé sur le deck marche aussi." },
     { id: "on-off", title: "Donne 2 actions à 1 touche", text: "Un clic sur Actions ON/OFF, puis tu choisis le 1er et le 2e appui." },
-    { id: "one-key", title: "Plus et moins sur la même touche", text: "1 case à cocher : l’appui court inverse le sens, le maintien ajuste." },
+    { id: "one-key", title: "Plus et moins sur la même touche", text: "Avant, il fallait 2 touches. Coche l’option et tu libères une place : maintiens pour ajuster, appuie brièvement pour passer de + à −." },
     { id: "workshop", title: "Réordonne une macro", text: "Chaque étape est un bloc que tu déplaces. Tu simules avant de lancer." },
     { id: "icon-style", title: "Change toutes les icônes d’un coup", text: "Monochrome ou style iOS. Tes propres images ne bougent pas." },
   ],
-  clipLabel: "Extrait de NovyDeck 0.23.5 :", clipNote: "Filmé dans l’interface de NovyDeck 0.23.5, sans deck branché.", play: "Lire", pause: "Pause",
+  clipLabel: "Extrait de NovyDeck 0.23.5 :", clipNote: "Filmé dans l’interface de NovyDeck 0.23.5, sans deck branché. Les bulles jaunes et le doigt sont ajoutés pour expliquer.", play: "Lire", pause: "Pause",
   workTitle: "Des macros en blocs. 0 script.",
   workLead: "Choisis un exemple, puis lance la simulation. Dans NovyDeck aussi, tu peux tout essayer avant que ça n’agisse pour de vrai.",
   macros: [
@@ -149,11 +149,11 @@ const en: Copy = {
   appTabs: [
     { id: "add-action", title: "Drag an action onto a key", text: "84 ready-made templates. Dropping an .exe or a shortcut on the deck works too." },
     { id: "on-off", title: "Give 1 key 2 actions", text: "Click ON/OFF actions, then choose the 1st and the 2nd press." },
-    { id: "one-key", title: "Up and down on the same key", text: "1 box to tick: a short press reverses the direction, holding adjusts." },
+    { id: "one-key", title: "Up and down on the same key", text: "It used to take 2 keys. Tick the option and free up a slot: hold to adjust, press briefly to switch from + to −." },
     { id: "workshop", title: "Reorder a macro", text: "Each step is a block you move. Simulate before you run it." },
     { id: "icon-style", title: "Change every icon at once", text: "Monochrome or iOS style. Your own images stay as they are." },
   ],
-  clipLabel: "NovyDeck 0.23.5 clip:", clipNote: "Filmed in the NovyDeck 0.23.5 interface, with no deck plugged in.", play: "Play", pause: "Pause",
+  clipLabel: "NovyDeck 0.23.5 clip:", clipNote: "Filmed in the NovyDeck 0.23.5 interface, with no deck plugged in. The yellow bubbles and the finger are added to explain.", play: "Play", pause: "Pause",
   workTitle: "Macros in blocks. 0 scripting.",
   workLead: "Pick an example, then run the simulation. NovyDeck also lets you try everything before it acts for real.",
   macros: [

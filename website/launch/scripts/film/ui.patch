@@ -1,0 +1,64 @@
+diff --git a/src/ui.rs b/src/ui.rs
+index 7da55c3e..5ca5c08a 100644
+--- a/src/ui.rs
++++ b/src/ui.rs
+@@ -6982,7 +6982,7 @@ impl App {
+                 if self.plugin_image_bytes(self.selected, Some(face), &self.config).is_none() { face.image_bytes = None; }
+             }
+             let header_preview = header_face.as_ref().map_or(header_preview.clone(), |face| self.plugin_render_key(self.selected, header_preview, face, &self.config));
+-            let header_texture = self.key_previews.texture(ctx, self.selected, &header_preview, self.config.image_size, header_face.as_ref());
++            let header_texture = self.key_previews.texture(ctx, self.selected, &header_preview, film_size(self.config.image_size), header_face.as_ref());
+             ui.horizontal(|ui| {
+                 let (mini, _) = ui.allocate_exact_size(Vec2::splat(28.0), egui::Sense::hover());
+                 ui.painter().rect_filled(mini, 6.0, p.raised);
+@@ -7049,7 +7049,7 @@ impl App {
+                 if self.plugin_image_bytes(self.selected, Some(face), &self.config).is_none() { face.image_bytes = None; }
+             }
+             let preview_key = preview_face.as_ref().map_or(preview_key.clone(), |face| self.plugin_render_key(self.selected, preview_key, face, &self.config));
+-            let preview = self.key_previews.texture(ctx, self.selected, &preview_key, self.config.image_size, preview_face.as_ref());
++            let preview = self.key_previews.texture(ctx, self.selected, &preview_key, film_size(self.config.image_size), preview_face.as_ref());
+             let long_editor = self.long_editor;
+             let active=self.config.active; let names=self.config.profiles.iter().map(|p|p.name.clone()).collect::<Vec<_>>();
+             let pages=self.config.profiles[active].pages.clone();let selected=self.selected;let page_id=self.config.page.clone();let dialog_tx=self.dialog_tx.clone();let image_size=self.config.image_size;
+@@ -7602,6 +7602,8 @@ impl App {
+         } else {
+             motion::bounce(phase)
+         };
++        #[cfg(test)]
++        let shrink = { let f = FILM_PRESS.lock().unwrap(); if f.0 == i { shrink * f.1 } else { shrink } };
+         let painted = egui::Rect::from_center_size(
+             r.center() - Vec2::new(0.0, 2.0 * hover * scale),
+             r.size() * shrink * (1.0 + 0.06 * magnetic) * pop,
+@@ -7669,7 +7671,7 @@ impl App {
+         if lcd.width() > 1.0 {
+             match self
+                 .key_previews
+-                .texture(ctx, cache, &key, self.config.image_size, face.as_ref())
++                .texture(ctx, cache, &key, film_size(self.config.image_size), face.as_ref())
+             {
+                 Ok(texture) => theme::rounded_image(ui.painter(), texture.id(), lcd, lcd_radius),
+                 Err(error) => {
+@@ -7692,9 +7694,9 @@ impl App {
+             }
+         }
+         match kind {
+-            Kind::Key => crate::deck_mockup::glass(ui.painter(), lcd, lcd_radius),
++            Kind::Key => {}
+             Kind::Screen(_) => {
+-                crate::deck_mockup::glass(ui.painter(), painted, lcd_radius);
++                let _ = painted;
+                 crate::deck_mockup::rim(ui.painter(), painted, lcd_radius, look);
+             }
+             _ => {}
+@@ -11050,6 +11052,11 @@ fn active_switch_direction(key: &Key) -> Option<bool> {
+ }
+ 
+ // Reverse only matching live keys; stale navigation or removed keys are ignored.
++fn film_size(n: u32) -> u32 { #[cfg(test)] if FILM_HD.load(std::sync::atomic::Ordering::Relaxed) { return n * 3; } n }
++#[cfg(test)]
++static FILM_HD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++#[cfg(test)]
++static FILM_PRESS: std::sync::Mutex<(usize, f32)> = std::sync::Mutex::new((999, 1.0));
+ fn reverse_single_key(config: &mut Config, applied: &mut Config, index: usize) -> bool {
+     let (Some(source), Some(target)) = (
+         config.profiles.get(config.active),
