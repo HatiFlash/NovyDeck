@@ -4,7 +4,7 @@ Ferme complètement Elgato Stream Deck, Stream Dock et FIFINE Control Deck (y co
 
 1. Branche le périphérique, ouvre NovyDeck puis **Réglages → Tester mon périphérique…**. Note le modèle détecté et le statut « expérimental » le cas échéant.
 2. Clique sur **Lancer le test** : les touches affichent leurs numéros. Vérifie leur orientation et réponds à « Les numéros sont-ils à l’endroit ? ».
-3. Appuie sur toutes les touches dans l'ordre indiqué, de 1 à N. Le logiciel enregistre le paquet brut, la touche décodée et celle attendue. Les macros restent suspendues ; ne les réactive pas avant d'avoir arrêté le test.
+3. Suis l'ordre indiqué : les touches de 1 à N, puis les écrans tactiles (S), les boutons (B), les molettes (M : appui, un cran à gauche, un cran à droite), les leviers (L) et les glissements. Le nom de la prochaine commande s'affiche en gras. Le logiciel enregistre le paquet brut, la touche décodée et celle attendue. Les macros restent suspendues ; ne les réactive pas avant d'avoir arrêté le test.
 4. Observe la variation de luminosité 30 % puis 100 % après la dernière touche. Le rapport confirme l'envoi des commandes, pas leur effet visuel : précise dans ton message si tu as vu la variation.
 5. Clique sur **Enregistrer** et envoie le fichier `rapport-test-novydeck.txt` au responsable du test (ou **Copier** et colle son texte). Le rapport contient le diagnostic HID et peut contenir des informations sur les périphériques USB présents : relis-le avant tout envoi.
 
