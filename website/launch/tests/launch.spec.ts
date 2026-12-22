@@ -1,11 +1,12 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
-const INSTALLER = "v0.19.5/NovyDeck-0.19.5-Setup.exe";
+const LATEST = "https://github.com/HatiFlash/NovyDeck/releases/latest";
+const INSTALLER = "https://github.com/HatiFlash/NovyDeck/releases/latest/download/NovyDeck-0.23.4-Setup.exe";
 const VIEW_COUNT = 8;
 
 for (const width of [320, 390, 768, 1024, 1440]) {
-  test(`responsive ${width}px: 7 sections, 4 story steps, 8 cards & views, stable height, table, no overflow or errors`, async ({ page }) => {
+  test(`responsive ${width}px: 8 sections, 4 story steps, 8 historical cards & views, 4 release tabs, stable height, table, no overflow or errors`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -25,24 +26,53 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     await expect(page.locator(".github-stars-hero")).toBeVisible();
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Piloter un stream deck");
     await expect(page.locator(".stage-caption")).toHaveCount(0);
-    await expect(page.locator("main section")).toHaveCount(7);
+    await expect(page.locator("main section")).toHaveCount(8);
     await expect(page.locator(".hero-badge")).toHaveCount(4);
     await expect.poll(() => page.locator(".hero-window img").evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
     await expect(page.locator(".story-step")).toHaveCount(4);
     await expect(page.locator(".feature-card")).toHaveCount(VIEW_COUNT);
-    await expect(page.locator("[role='tab']")).toHaveCount(VIEW_COUNT);
+    await expect(page.locator("#app [role='tab']")).toHaveCount(VIEW_COUNT);
     await expect(page.locator(".compat-table tbody tr")).toHaveCount(5);
     await expect(page.locator(".compat-table tbody tr").last()).toContainText("Non pris en charge pour l’instant");
     await expect(page.locator(".compat-table")).not.toContainText("Plugins Elgato chiffrés");
     await expect(page.locator("#faq details")).toHaveCount(5);
-    await expect(page.locator(`a[href*='${INSTALLER}']`)).toHaveCount(3);
+    // Download CTAs point directly to the 0.23.4 Setup.exe
+    expect(await page.locator(`a[href='${INSTALLER}']`).count()).toBeGreaterThanOrEqual(3);
+    expect(await page.locator(`a[href='${LATEST}']`).count()).toBeGreaterThanOrEqual(1);
 
-    for (const section of ["#top", "#story", "#features", "#app", "#compatibility", "#faq", "#download"]) {
+    for (const section of ["#top", "#story", "#new", "#features", "#app", "#compatibility", "#faq", "#download"]) {
       await page.locator(section).scrollIntoViewIfNeeded();
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
         `${width}px overflow at ${section}`
       ).toBe(true);
+    }
+
+    // 0.23.4 showcase: each tab fits and loads its media
+    await expect(page.locator("#new [role='tab']")).toHaveCount(4);
+    for (const id of ["styles", "animated", "drop", "weather"]) {
+      await page.locator(`#release-tab-${id}`).click();
+      await expect(page.locator("#release-panel")).toHaveAttribute("data-view", id);
+      await page.locator("#release-panel").scrollIntoViewIfNeeded();
+      await page.locator(".release-media").scrollIntoViewIfNeeded();
+      await expect
+        .poll(() =>
+          page.locator("#release-panel img").evaluateAll((nodes) =>
+            nodes.length > 0 && nodes.every((n) => (n as HTMLImageElement).naturalWidth > 0)
+          )
+        )
+        .toBe(true);
+      const clipped = await page.locator("#release-panel").evaluate((panel) => {
+        const limit = panel.getBoundingClientRect();
+        return Array.from(panel.querySelectorAll<HTMLElement>("button, p, li, h3, .release-key-label, .release-key-state"))
+          .filter((el) => {
+            const box = el.getBoundingClientRect();
+            return !el.closest(".release-key") && (el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 || box.right > limit.right + 1);
+          })
+          .map((el) => el.textContent);
+      });
+      expect(clipped, `${width}px clipped text in ${id}`).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
 
     // Clicking a feature card opens its carousel view
@@ -58,12 +88,12 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     for (let i = 0; i < VIEW_COUNT; i++) {
       await expect(page.locator(".app-step-counter")).toHaveText(`${i + 1} / ${VIEW_COUNT}`);
       if (i === 1 || i === 2) {
-        const video = page.locator("[role='tabpanel'] video").last();
+        const video = page.locator("#app [role='tabpanel'] video").last();
         await expect(video).toBeVisible();
         await expect(video).toHaveAttribute("preload", "none");
         expect(await video.evaluate((node) => getComputedStyle(node).objectFit)).toBe("contain");
       } else {
-        const img = page.locator("[role='tabpanel'] .app-shot-button img").last();
+        const img = page.locator("#app [role='tabpanel'] .app-shot-button img").last();
         await expect.poll(() => img.evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
         expect(await img.evaluate((node) => getComputedStyle(node).objectFit)).toBe("contain");
       }
@@ -135,7 +165,7 @@ test("language, step-by-step controls, keyboard tablist, lightbox, FAQ and axe",
   await expect(page.locator(".compat-table")).not.toContainText("Encrypted Elgato plugins");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Control a stream deck");
   await page.locator("#tab-onoff").click();
-  await expect(page.locator("[role='tabpanel'] video").last()).toHaveAttribute("poster", /v0195-onoff-fr\.webp/);
+  await expect(page.locator("#app [role='tabpanel'] video").last()).toHaveAttribute("poster", /v0195-onoff-fr\.webp/);
   await expect(page.locator(".app-provenance")).toContainText("Interface shown in French.");
 
   // Accessibility audit
@@ -560,4 +590,88 @@ test("hero motion: Save-Data keeps video and play button visible without autopla
     return page.locator(".hero-video.is-active").count();
   }, { timeout: 10_000 }).toBe(1);
   await expect(heroVideo).toHaveJSProperty("paused", false);
+});
+
+test("0.23.4 showcase: keyboard tabs, style switch, real transitions, drop demo, EN and axe", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/", { waitUntil: "networkidle" });
+  const panel = page.locator("#release-panel");
+  const audit = async () => {
+    const results = await new AxeBuilder({ page })
+      .include("#new")
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+      .analyze();
+    expect(results.violations.map((v) => `${v.id}: ${v.nodes[0]?.target}`)).toEqual([]);
+  };
+  await page.locator("#release-tab-styles").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(800);
+
+  // Style switch swaps every key
+  const layer = (style: string) => page.locator(`.release-style-grid [data-layer='${style}']`).last();
+  await expect(layer("mono")).toHaveCSS("opacity", "1");
+  await page.getByRole("button", { name: "iOS", exact: true }).click();
+  await expect(layer("ios")).toHaveCSS("opacity", "1");
+  await expect(layer("mono")).toHaveCSS("opacity", "0");
+  await audit();
+
+  // Arrow keys move between tabs and the chosen style carries over
+  await page.locator("#release-tab-styles").focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#release-tab-animated")).toBeFocused();
+  await expect(panel).toHaveAttribute("data-view", "animated");
+  const mic = page.locator(".release-anim-key[data-icon='mic']");
+  await expect(mic.locator("img")).toHaveAttribute("src", /anim\/ios\/mic-a\.webp$/);
+  const gif = page.waitForResponse(/anim\/ios\/mic-ab\.gif$/);
+  await mic.click();
+  expect((await gif).status()).toBe(200);
+  await expect(mic).toContainText("muet");
+  await expect(mic.locator("img")).toHaveAttribute("src", /anim\/ios\/mic-b\.webp$/);
+  await expect(page.locator(".release-preview video")).toHaveAttribute("preload", "none");
+  await page.waitForTimeout(400);
+  await audit();
+
+  // Drop demo: real drag, then click, then a key that is already set up (replaced, as in src/ui.rs)
+  await page.keyboard.press("Tab");
+  await page.locator("#release-tab-drop").click();
+  await page.locator(".release-drop-status").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(600); // smooth scroll + panel entrance
+  const keys = page.locator(".release-drop-keys > li");
+  await page.getByRole("button", { name: "Montage.lnk" }).dragTo(keys.nth(3));
+  await expect(keys.nth(3).getByRole("img", { name: "Montage.lnk" })).toBeVisible();
+  await expect(page.locator(".release-drop [role='status']")).toHaveText("Montage.lnk est prêt sur la touche 4.");
+  await page.getByRole("button", { name: "Jeu.url" }).click();
+  await expect(keys.nth(1).getByRole("img", { name: "Jeu.url" })).toBeVisible();
+  await page.getByRole("button", { name: "Outil.exe" }).dragTo(keys.nth(0));
+  await expect(page.locator(".release-drop [role='status']")).toContainText("a remplacé le contenu de la touche 1");
+  await expect(keys.nth(0).getByRole("img", { name: "Outil.exe" })).toBeVisible();
+  await page.waitForTimeout(400);
+  await audit();
+  await page.getByRole("button", { name: "Recommencer" }).click();
+  await expect(page.locator(".release-drop-keys img.is-dropped")).toHaveCount(0);
+
+  await page.getByRole("button", { name: /Passer en anglais/ }).click();
+  await page.locator("#release-tab-weather").click();
+  await expect(panel).toContainText("not in the catalogue yet");
+  await expect(panel.getByRole("link", { name: /Open-Meteo/ })).toBeVisible();
+  await page.waitForTimeout(400);
+  await audit();
+});
+
+test("0.23.4 showcase under reduced motion: no GIF, no autoplay, states still change", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const heavy: string[] = [];
+  page.on("request", (request) => {
+    if (/v0234\/.*\.(gif|webm|mp4)$/.test(request.url())) heavy.push(request.url());
+  });
+  await page.goto("/", { waitUntil: "networkidle" });
+  await page.locator("#release-tab-animated").click();
+  const plug = page.locator(".release-anim-key[data-icon='plug']");
+  await plug.click();
+  await expect(plug.locator("img")).toHaveAttribute("src", /plug-b\.webp$/);
+  await page.locator(".release-preview").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
+  await expect(page.locator(".release-preview video")).toHaveJSProperty("paused", true);
+  expect(await page.locator(".release-copy").evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+  expect(heavy).toEqual([]);
 });
