@@ -7199,6 +7199,7 @@ impl App {
                         });
                         changed |= theme::checkbox(ui, &mut key.label_overlay, tr("Fond et ombre derrière le titre")).changed();
                         changed|=appearance::color(ui,key);
+                        changed|=appearance::icon_tile(ui,key);
                         ui.add_space(10.0);
                         ui.separator();
                         ui.label(RichText::new(tr("Affichage selon l'état")).strong());
