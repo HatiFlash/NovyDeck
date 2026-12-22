@@ -1,48 +1,68 @@
-# Importer depuis Elgato Stream Deck
+# Importer ses profils depuis un autre logiciel
 
-Dans NovyDeck : **Réglages → Importer depuis Stream Deck…**. Choisis un export
-**.streamDeckProfile**, une action exportée dont le manifest est reconnu, ou un
-manifest JSON. Un aperçu affiche les conversions et les avertissements. Le bouton
-**Importer ce profil** ajoute un nouveau profil ; les touches restent en pause.
-Les profils existants ne sont pas remplacés.
+NovyDeck reprend les profils d'**Elgato Stream Deck** et des logiciels de la famille **Stream Dock** :
+FIFINE Control Deck, AJAZZ, Mirabox et les marques qui en dérivent.
 
-Dans le logiciel Elgato, l’export d’un profil est disponible dans les préférences
-des profils, menu contextuel **Export**. Voir [le guide officiel](https://docs.elgato.com/streamdeck/sdk/guides/profiles/).
+**Réglages → Importer depuis un autre logiciel…**
 
-## Ce qui est converti
+- Si le logiciel de la marque est installé sur ce PC, NovyDeck trouve ses profils : clique sur **Importer**.
+  Ils sont lus sur place, sans rien modifier chez lui.
+- Sinon, choisis un fichier exporté : `.streamDeckProfile`, `.StreamDeckProfilesBackup`, `.sdProfile`
+  compressé, `.streamDeckAction` ou un manifeste JSON.
 
-- Raccourcis Windows dont le code de touche est reconnu et cohérent.
-- Texte, avec entrée finale quand elle est indiquée.
-- Sites HTTP/HTTPS ; applications désignées par un chemin .exe sans arguments incorporés.
-- Pages, dossiers et retour quand leurs identifiants sont résolus.
-- Certaines multi-actions et pauses, uniquement si toutes les étapes sont convertibles.
-- Images PNG/JPEG valides : réencodées en PNG local, sans charger de code.
+Un aperçu montre ce qui est repris, ce qui est déplacé et ce qui manquera, avant de toucher à quoi que ce
+soit. Tes profils actuels ne changent pas, et les touches restent en pause après l'import.
 
-Les manifests historiques et les manifests à contrôleurs Keypad sont reconnus.
-Un profil de plus de 15 touches signale les positions hors de la grille 5×3.
-Si les identifiants de pages ne peuvent pas être résolus, les contenus sont
-conservés comme pages indépendantes et leur ordre doit être vérifié.
+## Adaptation à ton deck
 
-## Ce qui demande une adaptation
+La disposition suit le deck branché, ou celui choisi dans **Réglages → Périphérique → Deck affiché**.
 
-Les plugins Elgato/FIFINE ne sont pas chargés. Les fichiers .streamDeckPlugin,
-leurs connexions OAuth, les plugins OBS/Wave Link/Discord, les dials, les toggles,
-les scripts embarqués et les raccourcis macOS ne sont pas exécutés directement.
-Les actions incompatibles restent vides avec leur titre et un avertissement.
-Une multi-action partiellement compatible est laissée entièrement vide.
-Les fichiers SVG portant une extension PNG sont signalés et remplacés par l’icône NovyDeck.
+- Une touche garde sa colonne et sa rangée quand elles existent sur ton deck.
+- Les touches en trop remplissent les places libres, puis des dossiers « suite » avec leur touche Retour.
+- Une molette devient une molette si ton deck en a une, sinon trois touches (moins, appui, plus).
 
-Les images importées sont dans **assets/import-…/** près de l’exécutable.
-Conserve ce dossier avec config.json pour garder leurs chemins utilisables.
-Les exports JSON personnels de NovyDeck n’embarquent pas les images.
+## Ce qui est repris
 
-Validation locale : le profil Notion 15 touches de
-[danewrx/Streamdeck-Profiles](https://github.com/danewrx/Streamdeck-Profiles)
-a donné **27 actions et 29 icônes** sur deux contenus ; le rapport demande une
-vérification de l’ordre et signale notamment un raccourci incohérent et un chemin
-d’ouverture non convertible. Le fichier de référence et ses icônes ne sont pas redistribués.
-Des fixtures synthétiques couvrent pages/dossiers, actions inconnues et refus
-d’une multi-action partielle. Ce test ne garantit pas tous les exports Elgato.
+- Raccourcis, y compris plusieurs combinaisons à la suite, et alternance entre deux raccourcis.
+- Texte, sites, applications avec leurs arguments, dossiers et documents.
+- Lecture, volume, micro, sons, luminosité et veille.
+- Pages, dossiers, retour et changement de profil.
+- Multi-actions, pauses et multi-actions à deux états.
+- Les principales commandes OBS des plugins Elgato et Stream Dock, que NovyDeck fait lui-même.
+- Les images PNG, JPEG, BMP et GIF de tes touches. Un titre s'affiche seulement si tu l'avais écrit.
 
-L’import lit une archive bornée, sans extraction générale : taille, nombre de
-fichiers et chemins sont contrôlés. Aucun exécutable du profil n’est extrait ou lancé.
+## Les plugins
+
+| Dans l'aperçu | Ce que NovyDeck fait |
+| --- | --- |
+| Déjà installé | La touche garde ses réglages et marche tout de suite. |
+| Sera importé | Le plugin est copié depuis le logiciel de la marque. Case à décocher pour ne pas le faire. |
+| Équivalent NovyDeck | Météo, horloge, chronomètre, minuteur ou note : la touche utilise notre plugin, à installer depuis le magasin s'il manque. Ses réglages sont à vérifier. |
+| À installer | Le plugin n'est pas sur ce PC. La touche marchera s'il est installé dans NovyDeck. |
+| Non importable | Plugin chiffré ou réservé au logiciel de la marque. La touche garde son titre, sans action. |
+
+Un plugin copié peut encore dépendre d'une fonction propre au logiciel de la marque : essaie ses touches.
+
+## Ce qui n'est pas repris
+
+- Les plugins protégés d'Elgato, comme Discord ou Wave Link.
+- Une molette pilotée par un plugin.
+- Un mot de passe enregistré dans une touche, par sécurité.
+- Une multi-action dont une étape est impossible : elle est laissée vide plutôt qu'à moitié faite.
+- Les applications enregistrées sur un Mac, dont le chemin n'existe pas sous Windows.
+
+Chaque cas est listé avec sa raison dans **Ce qui manquera**.
+
+## Fichiers et vérifications
+
+Les images importées sont dans `assets/import-…/`, près de l'exécutable. Garde ce dossier avec
+`config.json`.
+
+L'import est borné en taille, en nombre de fichiers et en profondeur ; les chemins sont contrôlés. Aucun
+programme contenu dans un profil n'est extrait ni lancé.
+
+La conversion est testée sur des profils synthétiques, et a été essayée sur des manifestes publics de
+profils Elgato pour quatre dispositions (15 touches, 6 touches, Stream Deck +, N4). La lecture d'un
+logiciel réellement installé n'a pas encore été essayée sur un PC. Les formats ont été relevés dans des
+projets publics, sans reprise de code : Portfifine-Deck, LiteDock, FreeDock, OpenDeck et
+StreamDock-Plugins.

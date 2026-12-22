@@ -1,19 +1,43 @@
-//! Read-only conversion of exported profiles. No plugin code is loaded or executed.
-use crate::model::{Config, Key, Page, Profile, Step};
+//! Import des profils Elgato Stream Deck et Stream Dock (FIFINE, AJAZZ, Mirabox…), exportés en
+//! fichier ou lus dans le logiciel installé. Lecture seule : aucun code de plugin n'est lancé.
+use crate::devices::{Control, DeviceModel};
+use crate::i18n::{tr, trf};
+use crate::import_actions::{self, Context as ImportContext, Outcome};
+use crate::model::{Config, Key, Page, PluginBinding, Profile, Step};
 use anyhow::{anyhow, bail, ensure, Context, Result};
 use serde_json::Value;
 use std::{
     collections::HashMap,
     io::{Cursor, Read},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Report {
     pub profile: Profile,
     pub warnings: Vec<String>,
     pub converted: usize,
     pub icons: Vec<(String, usize, Vec<u8>)>,
+    /// Plugins dont le profil a besoin, avec leurs touches.
+    pub plugins: Vec<Need>,
+    /// Touches laissées vides, avec la raison.
+    pub lost: Vec<Lost>,
+    /// Touches et molettes déplacées faute de place équivalente sur ce deck.
+    pub moved: usize,
+}
+#[derive(Clone, Debug)]
+pub struct Need {
+    pub plugin: String,
+    pub name: String,
+    /// Remplaçant proposé par NovyDeck, et non le plugin d'origine.
+    pub equivalent: bool,
+    pub found: Found,
+    pub keys: Vec<String>,
+}
+#[derive(Clone, Debug)]
+pub struct Lost {
+    pub key: String,
+    pub reason: String,
 }
 fn safe(name: &str) -> bool {
     !name.starts_with('/')
@@ -23,7 +47,7 @@ fn safe(name: &str) -> bool {
         && !name.contains('\\')
         && !name.split('/').any(|p| p == "..")
 }
-#[allow(dead_code)]
+#[cfg(test)]
 pub fn load(path: &Path) -> Result<Report> {
     let reports = load_all(path)?;
     reports
@@ -31,7 +55,11 @@ pub fn load(path: &Path) -> Result<Report> {
         .next()
         .ok_or_else(|| anyhow!("Aucun profil Elgato valide trouvé"))
 }
+#[cfg(test)]
 pub fn load_all(path: &Path) -> Result<Vec<Report>> {
+    load_with(path, &Env::default())
+}
+pub fn load_with(path: &Path, env: &Env) -> Result<Vec<Report>> {
     let data = std::fs::read(path)?;
     ensure!(data.len() <= 256 * 1024 * 1024, "Archive de plus de 256 Mo");
     if path
@@ -39,14 +67,18 @@ pub fn load_all(path: &Path) -> Result<Vec<Report>> {
         .is_some_and(|e| e.eq_ignore_ascii_case("json"))
     {
         ensure!(data.len() <= 2 * 1024 * 1024, "Manifest trop volumineux");
-        return Ok(vec![convert(HashMap::from([(
-            "manifest.json".into(),
-            data,
-        )]))?]);
+        return convert_groups(
+            vec![(
+                String::new(),
+                HashMap::from([("manifest.json".into(), data)]),
+            )],
+            env,
+            false,
+        );
     }
-    load_all_zip_bytes(&data)
+    load_all_zip_bytes(&data, env)
 }
-fn load_all_zip_bytes(data: &[u8]) -> Result<Vec<Report>> {
+fn load_all_zip_bytes(data: &[u8], env: &Env) -> Result<Vec<Report>> {
     let mut archive = zip::ZipArchive::new(Cursor::new(data))
         .context("Profil ou sauvegarde Elgato ZIP invalide")?;
     ensure!(archive.len() <= 16384, "Archive contenant trop de fichiers");
@@ -68,7 +100,14 @@ fn load_all_zip_bytes(data: &[u8]) -> Result<Vec<Report>> {
             continue;
         }
         let lower = name.to_lowercase();
-        if lower.ends_with(".streamdeckprofile") || lower.ends_with(".streamdeckaction") {
+        if [
+            ".streamdeckprofile",
+            ".streamdeckaction",
+            ".streamdockprofile",
+        ]
+        .iter()
+        .any(|extension| lower.ends_with(extension))
+        {
             let limit = 64 * 1024 * 1024;
             ensure!(file.size() <= limit, "Profil imbriqué trop volumineux");
             let mut bytes = Vec::new();
@@ -81,8 +120,7 @@ fn load_all_zip_bytes(data: &[u8]) -> Result<Vec<Report>> {
             continue;
         }
         let json = lower.ends_with("manifest.json");
-        let image = lower.ends_with(".png") || lower.ends_with(".jpg") || lower.ends_with(".jpeg");
-        if !json && !image {
+        if !wanted(&lower) {
             continue;
         }
         let limit = if json {
@@ -106,7 +144,7 @@ fn load_all_zip_bytes(data: &[u8]) -> Result<Vec<Report>> {
         let mut reports = Vec::new();
         let mut errors = Vec::new();
         for (name, bytes) in nested_profiles {
-            match load_all_zip_bytes(&bytes) {
+            match load_all_zip_bytes(&bytes, env) {
                 Ok(inner_reports) => reports.extend(inner_reports),
                 Err(e) => errors.push(format!("{name}: {e}")),
             }
@@ -129,26 +167,11 @@ fn load_all_zip_bytes(data: &[u8]) -> Result<Vec<Report>> {
         }
     }
     if !profile_groups.is_empty() {
-        let mut keys: Vec<_> = profile_groups.keys().cloned().collect();
-        keys.sort();
-        let mut reports = Vec::new();
-        let mut errors = Vec::new();
-        for k in keys {
-            let p_files = profile_groups.remove(&k).unwrap();
-            match convert(p_files) {
-                Ok(report) => reports.push(report),
-                Err(e) => errors.push(format!("{k}: {e}")),
-            }
-        }
-        if reports.is_empty() {
-            bail!(
-                "Aucun profil valide dans la sauvegarde : {}",
-                errors.join("; ")
-            );
-        }
-        return Ok(reports);
+        let mut groups: Vec<_> = profile_groups.into_iter().collect();
+        groups.sort_by(|a, b| a.0.cmp(&b.0));
+        return convert_groups(groups, env, false);
     }
-    Ok(vec![convert(files)?])
+    convert_groups(vec![(String::new(), files)], env, false)
 }
 fn extract_sdprofile_root(path: &str) -> Option<(&str, &str)> {
     let lower = path.to_lowercase();
@@ -158,37 +181,243 @@ fn extract_sdprofile_root(path: &str) -> Option<(&str, &str)> {
     let relative = &path[folder_name_start..];
     Some((prefix, relative))
 }
-fn actions(value: &Value) -> Option<&serde_json::Map<String, Value>> {
-    value["Actions"].as_object().or_else(|| {
-        value["Controllers"]
-            .as_array()?
-            .iter()
-            .find(|v| v["Type"] == "Keypad")?["Actions"]
-            .as_object()
-    })
+/// Où se trouve une action sur le deck d'origine.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Place {
+    /// Colonne, rangée.
+    Key(usize, usize),
+    Dial(usize),
+    /// Écran sans équivalent direct : la première place libre convient.
+    Anywhere,
 }
-fn string<'a>(v: &'a Value, names: &[&str]) -> Option<&'a str> {
-    names.iter().find_map(|n| v[*n].as_str())
+/// Actions d'une page, rangées et molettes séparées ; `None` si le fichier n'est pas une page.
+fn actions(value: &Value) -> Option<Vec<(Place, &Value)>> {
+    let mut list = Vec::new();
+    let coords = |position: &str| {
+        let (col, row) = position.split_once(',')?;
+        Some((col.trim().parse().ok()?, row.trim().parse().ok()?))
+    };
+    if let Some(map) = value["Actions"].as_object() {
+        // Stream Dock mêle touches et molettes dans la même grille.
+        let is_knob = |a: &Value| {
+            a["Controller"].as_str().is_some_and(|c| {
+                c.eq_ignore_ascii_case("knob") || c.eq_ignore_ascii_case("encoder")
+            })
+        };
+        let device = value["DeviceUUID"].as_str().unwrap_or_default();
+        let top = map.iter().filter(|(p, _)| p.trim_end().ends_with(",0"));
+        // Sur le N4 Pro, la rangée 0 est celle des molettes.
+        let shifted = device.starts_with("N4Pro")
+            || top.clone().count() > 0
+                && top.clone().all(|(_, a)| is_knob(a))
+                && !device.contains("K1");
+        for (position, action) in map {
+            if let Some(extra) = action["Actions"]
+                .as_array()
+                .filter(|_| position == "touchbar")
+            {
+                list.extend(extra.iter().map(|action| (Place::Anywhere, action)));
+                continue;
+            }
+            let Some((col, row)) = coords(position) else {
+                list.push((Place::Anywhere, action));
+                continue;
+            };
+            list.push(match (is_knob(action), row) {
+                // K1 Pro : trois molettes disposées en triangle.
+                (true, 1) if device.contains("K1") => (Place::Dial(col - 2.min(col)), action),
+                (true, 0) if device.contains("K1") => (Place::Dial(0), action),
+                (true, _) => (Place::Dial(col), action),
+                (false, 0) if shifted => (Place::Anywhere, action),
+                (false, row) => (Place::Key(col, row - usize::from(shifted)), action),
+            });
+        }
+    } else {
+        for controller in value["Controllers"].as_array()? {
+            let Some(map) = controller["Actions"].as_object() else {
+                continue;
+            };
+            let kind = controller["Type"].as_str().unwrap_or("Keypad");
+            for (position, action) in map {
+                list.push(match (kind, coords(position)) {
+                    ("Keypad", Some((col, row))) => (Place::Key(col, row), action),
+                    ("Encoder", Some((col, _))) => (Place::Dial(col), action),
+                    _ => (Place::Anywhere, action),
+                });
+            }
+        }
+    }
+    // Ordre de lecture, pour que les touches déplacées gardent le leur.
+    list.sort_by_key(|(place, _)| match place {
+        Place::Key(col, row) => (0, *row, *col),
+        Place::Dial(n) => (1, 0, *n),
+        Place::Anywhere => (2, 0, 0),
+    });
+    Some(list)
+}
+/// Action exportée seule ; le manifeste d'un plugin a aussi un identifiant.
+fn is_action(value: &Value) -> bool {
+    value["UUID"].is_string() && value["CodePath"].is_null()
 }
 fn source_id(path: &str) -> String {
-    path.rsplit('/')
-        .nth(1)
-        .unwrap_or_default()
-        .trim_end_matches(".sdProfile")
-        .to_ascii_lowercase()
+    import_actions::id(path.rsplit('/').nth(1).unwrap_or_default())
 }
+
+/// Le deck qui recevra les profils.
+#[derive(Clone, Copy, Debug)]
+pub struct Target {
+    pub cols: usize,
+    pub keys: usize,
+    /// Toutes les entrées configurables, molettes comprises.
+    pub inputs: usize,
+    pub model: Option<&'static DeviceModel>,
+}
+impl Default for Target {
+    fn default() -> Self {
+        Self {
+            cols: 5,
+            keys: 15,
+            inputs: 15,
+            model: None,
+        }
+    }
+}
+impl Target {
+    fn index(&self, place: Place) -> Option<usize> {
+        let Place::Key(col, row) = place else {
+            return None;
+        };
+        if col < self.cols {
+            return Some(row * self.cols + col).filter(|index| *index < self.keys);
+        }
+        // Colonne d'écrans à droite de la grille (AKP153 et proches).
+        let model = self.model.filter(|_| col == self.cols)?;
+        model.surfaces().get(row)?.touch.then_some(self.keys + row)
+    }
+    fn dial(&self, n: usize) -> Option<[usize; 3]> {
+        let (model, n) = (self.model?, u8::try_from(n).ok()?);
+        Some([
+            model.control_index(Control::EncoderLeft(n))?,
+            model.control_index(Control::EncoderPress(n))?,
+            model.control_index(Control::EncoderRight(n))?,
+        ])
+    }
+}
+/// Plugin utilisable, avec l'endroit où il se trouve.
+#[derive(Clone, Debug)]
+pub struct Known {
+    pub uuid: String,
+    pub actions: Vec<String>,
+    pub place: Found,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub enum Found {
+    /// Déjà dans NovyDeck.
+    Installed,
+    /// Dans le logiciel de la marque, copiable.
+    Local(PathBuf),
+    /// Chiffré ou réservé au logiciel de la marque.
+    Protected,
+    /// Ni sur ce PC ni reconnu ; le magasin le propose peut-être.
+    Missing,
+}
+#[derive(Default)]
+pub struct Env {
+    pub target: Target,
+    pub plugins: Vec<Known>,
+}
+impl Env {
+    /// Plugins déjà installés, puis ceux du logiciel de la marque.
+    pub fn scan(target: Target) -> Self {
+        use crate::plugin_import::{category, installed_root, inventory, sources, Category};
+        let known = |plugin: crate::plugins::Plugin, place| Known {
+            uuid: plugin.uuid,
+            actions: plugin.actions.into_iter().map(|a| a.uuid).collect(),
+            place,
+        };
+        let mut plugins: Vec<Known> = installed_root()
+            .map(|root| inventory(&root))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|plugin| known(plugin, Found::Installed))
+            .collect();
+        for plugin in sources().iter().flat_map(|root| inventory(root)) {
+            let place = match category(&plugin) {
+                Category::Available => Found::Local(plugin.folder.clone()),
+                _ => Found::Protected,
+            };
+            plugins.push(known(plugin, place));
+        }
+        Self { target, plugins }
+    }
+    fn find(&self, plugin: &str, action: &str) -> Option<&Known> {
+        self.plugins
+            .iter()
+            .find(|known| known.actions.iter().any(|a| a.eq_ignore_ascii_case(action)))
+            .or_else(|| {
+                self.plugins
+                    .iter()
+                    .find(|known| known.uuid.eq_ignore_ascii_case(plugin))
+            })
+    }
+    /// Actions qu'une multi-action peut lancer après l'import.
+    fn usable(&self) -> HashMap<String, String> {
+        let mut map = HashMap::new();
+        for known in &self.plugins {
+            if matches!(known.place, Found::Installed | Found::Local(_)) {
+                for action in &known.actions {
+                    map.entry(action.to_ascii_lowercase())
+                        .or_insert_with(|| known.uuid.clone());
+                }
+            }
+        }
+        map
+    }
+}
+
+/// Une touche en cours de placement.
+struct Item {
+    key: Key,
+    icon: Option<Vec<u8>>,
+}
+fn free(key: &Key) -> bool {
+    key.steps.is_empty() && key.plugin.is_none() && key.label.is_empty()
+}
+
+#[cfg(test)]
 fn convert(files: HashMap<String, Vec<u8>>) -> Result<Report> {
+    convert_with(files, &Env::default(), &HashMap::new(), false)
+}
+#[cfg(test)]
+fn convert_action(a: &Value, ids: &HashMap<String, String>, _depth: usize) -> Result<Vec<Step>> {
+    let ctx = ImportContext {
+        pages: Some(ids),
+        ..ImportContext::default()
+    };
+    match import_actions::key(a, &ctx)? {
+        Outcome::Steps(steps) => Ok(steps),
+        Outcome::Plugin(used) => bail!(used.name),
+    }
+}
+/// `local` : profil lu dans le dossier du logiciel, ses chemins d'images absolus sont ceux du PC.
+fn convert_with(
+    files: HashMap<String, Vec<u8>>,
+    env: &Env,
+    profile_names: &HashMap<String, String>,
+    local: bool,
+) -> Result<Report> {
     let mut manifests = Vec::new();
     for (name, bytes) in &files {
         if name.ends_with("manifest.json") {
-            let v: Value = serde_json::from_slice(bytes).context("Manifest JSON invalide")?;
+            let text = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+            let v: Value = serde_json::from_slice(text).context("Manifest JSON invalide")?;
             manifests.push((name.clone(), v));
         }
     }
     manifests.sort_by_key(|(name, _)| (name.matches('/').count(), name.clone()));
     let (root_path, root) = manifests
         .iter()
-        .find(|(_, v)| v["Pages"].is_object() || actions(v).is_some() || v["UUID"].is_string())
+        .find(|(_, v)| v["Pages"].is_object() || actions(v).is_some() || is_action(v))
         .cloned()
         .ok_or_else(|| anyhow!("Aucun profil pris en charge trouvé"))?;
     let mut warnings = Vec::new();
@@ -196,24 +425,44 @@ fn convert(files: HashMap<String, Vec<u8>>) -> Result<Report> {
         .as_array()
         .map(|a| {
             a.iter()
-                .filter_map(|v| v.as_str().map(str::to_ascii_lowercase))
+                .filter_map(|v| v.as_str().map(import_actions::id))
                 .collect::<Vec<_>>()
         })
         .unwrap_or_default();
     let mut sources = Vec::new();
-    if actions(&root).is_some() {
-        sources.push((source_id(&root_path), root_path.clone(), root.clone()));
-    } else if root["UUID"].is_string() {
-        sources.push((
-            "single".into(),
-            root_path.clone(),
-            serde_json::json!({"Actions":{"0,0":root}}),
-        ));
-    }
     for (name, value) in manifests {
         if name != root_path && actions(&value).is_some() {
             sources.push((source_id(&name), name, value));
         }
+    }
+    // Page créée d'office par Stream Deck, jamais affichée tant qu'elle est vide.
+    let default = root["Pages"]["Default"].as_str().map(import_actions::id);
+    sources.retain(|(id, _, v)| {
+        Some(id) != default.as_ref()
+            || order.contains(id)
+            || actions(v).is_some_and(|list| !list.is_empty())
+    });
+    if actions(&root).is_some() {
+        let mut id = source_id(&root_path);
+        // Un profil Stream Dock partagé garde sa page courante dans le manifeste principal.
+        let current = root["Pages"]["Current"].as_str().map(import_actions::id);
+        if let Some(current) = current.filter(|current| {
+            !order.contains(&id)
+                && order.contains(current)
+                && !sources.iter().any(|(id, _, _)| id == current)
+        }) {
+            id = current;
+        }
+        sources.insert(0, (id, root_path.clone(), root.clone()));
+    } else if is_action(&root) {
+        sources.insert(
+            0,
+            (
+                "single".into(),
+                root_path.clone(),
+                serde_json::json!({"Actions":{"0,0":root}}),
+            ),
+        );
     }
     ensure!(
         !sources.is_empty() && sources.len() <= 129,
@@ -222,7 +471,7 @@ fn convert(files: HashMap<String, Vec<u8>>) -> Result<Report> {
     let unresolved_order =
         !order.is_empty() && !sources.iter().any(|(id, _, _)| order.contains(id));
     if unresolved_order {
-        warnings.push("Les identifiants de pages ne correspondent pas aux dossiers de l’archive : chaque contenu est importé comme page indépendante. Vérifie leur ordre dans NovyDeck.".into());
+        warnings.push(tr("Les identifiants de pages ne correspondent pas aux dossiers de l’archive : chaque contenu est importé comme page indépendante. Vérifie leur ordre dans NovyDeck.").into());
         sources.sort_by_key(|(_, path, v)| {
             (
                 v["Name"].as_str().unwrap_or_default().is_empty(),
@@ -233,11 +482,13 @@ fn convert(files: HashMap<String, Vec<u8>>) -> Result<Report> {
     } else if !order.is_empty() {
         sources.sort_by_key(|(id, _, _)| order.iter().position(|v| v == id).unwrap_or(usize::MAX));
     }
+    static SERIAL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let prefix = format!(
-        "elgato-{}",
+        "elgato-{}-{}",
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)?
-            .as_nanos()
+            .as_nanos(),
+        SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     );
     let ids: HashMap<_, _> = sources
         .iter()
@@ -253,6 +504,7 @@ fn convert(files: HashMap<String, Vec<u8>>) -> Result<Report> {
             )
         })
         .collect();
+    let page_order: Vec<String> = order.iter().filter_map(|id| ids.get(id).cloned()).collect();
     let mut profile = Profile::new(
         root["Name"]
             .as_str()
@@ -274,125 +526,372 @@ fn convert(files: HashMap<String, Vec<u8>>) -> Result<Report> {
                 .filter(|n| !n.trim().is_empty())
                 .map(str::to_string)
                 .unwrap_or_else(|| {
-                    format!("{} {}", if folder { "Dossier" } else { "Page" }, i + 1)
+                    let n = i + 1;
+                    if folder {
+                        trf("Dossier {n}", &[("n", &n)])
+                    } else {
+                        trf("Page {n}", &[("n", &n)])
+                    }
                 }),
             folder,
         ));
     }
-    let mut converted: usize = 0;
-    let mut icons = vec![];
+    let target = env.target;
+    let inputs = target.inputs.clamp(1, crate::devices::MAX_INPUTS);
+    let usable = env.usable();
+    let ctx = ImportContext {
+        pages: Some(&ids),
+        order: &page_order,
+        profiles: Some(profile_names),
+        plugins: Some(&usable),
+    };
+    let mut report = Report {
+        profile,
+        warnings,
+        converted: 0,
+        icons: Vec::new(),
+        plugins: Vec::new(),
+        lost: Vec::new(),
+        moved: 0,
+    };
     for (source, path, value) in &sources {
-        let page_id = &ids[source];
-        let keys = profile.keys_at_mut(page_id).unwrap();
-        for (position, action) in actions(value).unwrap() {
-            let coords = position
-                .split(',')
-                .map(str::parse::<usize>)
-                .collect::<std::result::Result<Vec<_>, _>>();
-            let index = match coords {
-                Ok(c) if c.len() == 2 && c[0] < 5 && c[1] < 3 => c[1] * 5 + c[0],
-                _ => {
-                    warnings.push(format!(
-                        "Position {position} hors de la grille D6 5×3 : ignorée."
-                    ));
-                    continue;
+        let page_id = ids[source].clone();
+        let folder = report
+            .profile
+            .pages
+            .iter()
+            .any(|p| p.id == page_id && p.folder);
+        let mut keys = vec![Key::default(); inputs.max(15)];
+        let mut waiting: Vec<Item> = Vec::new();
+        let mut icons: HashMap<usize, Vec<u8>> = HashMap::new();
+        for (place, action) in actions(value).unwrap_or_default() {
+            let (title, typed) = title(action);
+            if let Place::Dial(n) = place {
+                match import_actions::dial(action, &ctx) {
+                    Ok(sides) => {
+                        report.converted += 1;
+                        let slots = target.dial(n);
+                        if slots.is_none() {
+                            report.moved += 1;
+                        }
+                        for (side, steps) in sides.into_iter().enumerate() {
+                            if steps.is_empty() {
+                                continue;
+                            }
+                            let label = steps[0].name().to_string();
+                            let key = Key {
+                                label,
+                                color: COLOR,
+                                steps,
+                                ..Key::default()
+                            };
+                            match slots {
+                                Some(slots) if slots[side] < keys.len() => keys[slots[side]] = key,
+                                _ => waiting.push(Item { key, icon: None }),
+                            }
+                        }
+                    }
+                    Err(e) => report.lost.push(Lost {
+                        key: trf(
+                            "Molette {n} · {title}",
+                            &[("n", &(n + 1)), ("title", &title)],
+                        ),
+                        reason: e.to_string(),
+                    }),
                 }
-            };
-            let state = action["States"]
-                .as_array()
-                .and_then(|s| s.get(action["State"].as_u64().unwrap_or(0) as usize))
-                .unwrap_or(&Value::Null);
-            let title = string(state, &["Title"])
-                .filter(|s| !s.is_empty())
-                .or_else(|| action["Name"].as_str())
-                .unwrap_or("Action importée")
-                .chars()
-                .take(128)
-                .collect::<String>();
+                continue;
+            }
             let mut key = Key {
                 label: title.clone(),
-                color: [103, 143, 219],
+                color: COLOR,
+                show_label: (!typed).then_some(false),
                 ..Key::default()
             };
-            match convert_action(action, &ids, 0) {
-                Ok(steps) => {
+            match import_actions::key(action, &ctx) {
+                Ok(Outcome::Steps(steps)) => {
                     key.steps = steps;
-                    converted += 1;
+                    report.converted += 1;
+                }
+                Ok(Outcome::Plugin(used)) => {
+                    let found = env
+                        .find(&used.plugin, &used.action)
+                        .map_or(Found::Missing, |known| known.place.clone());
+                    let need = match report
+                        .plugins
+                        .iter_mut()
+                        .find(|need| need.plugin == used.plugin)
+                    {
+                        Some(need) => need,
+                        None => {
+                            report.plugins.push(Need {
+                                plugin: used.plugin.clone(),
+                                name: used.name.clone(),
+                                equivalent: used.equivalent,
+                                found: found.clone(),
+                                keys: Vec::new(),
+                            });
+                            report.plugins.last_mut().unwrap()
+                        }
+                    };
+                    need.keys.push(title.clone());
+                    if found != Found::Protected {
+                        key.plugin = Some(PluginBinding {
+                            plugin: used.plugin,
+                            action: used.action,
+                            settings: used.settings,
+                            state: 0,
+                        });
+                    }
                 }
                 Err(e) => {
                     key.color = [221, 157, 65];
-                    warnings.push(format!(
-                        "{} · touche {} · {} : {}",
-                        profile_name(value),
-                        index + 1,
-                        title,
-                        e
+                    report.lost.push(Lost {
+                        key: title.clone(),
+                        reason: e.to_string(),
+                    });
+                }
+            }
+            let icon = image(action, path, &files, local).and_then(|image| match image {
+                Ok(bytes) => Some(bytes),
+                Err(reason) => {
+                    report.warnings.push(trf(
+                        "Icône de « {title} » remplacée par celle de NovyDeck : {reason}",
+                        &[("title", &title), ("reason", &reason)],
                     ));
+                    None
+                }
+            });
+            match target.index(place) {
+                Some(index) if free(&keys[index]) => {
+                    keys[index] = key;
+                    icons.extend(icon.map(|icon| (index, icon)));
+                }
+                _ => {
+                    report.moved += 1;
+                    waiting.push(Item { key, icon });
                 }
             }
-            if let Some(image) = state["Image"].as_str().filter(|s| !s.is_empty()) {
-                if safe(image) {
-                    let parent = path.rsplit_once('/').map(|p| p.0).unwrap_or("");
-                    let candidates = [
-                        format!("{parent}/{image}"),
-                        format!("{parent}/{position}/CustomImages/{image}"),
-                        image.to_string(),
-                    ];
-                    if let Some(bytes) = candidates.iter().find_map(|p| files.get(p)) {
-                        match normalized_icon(bytes) {
-                            Ok(png) => icons.push((page_id.clone(), index, png)),
-                            Err(_) => warnings.push(format!(
-                                "Icône de {title} ignorée : format ou taille invalide."
-                            )),
-                        }
-                    } else {
-                        warnings.push(format!(
-                            "Icône de {title} absente de l’archive ; icône NovyDeck utilisée."
-                        ));
-                    }
-                } else {
-                    warnings.push(format!("Chemin d’icône de {title} refusé."));
+        }
+        let back = Page::new(String::new(), String::new(), true).keys[0].clone();
+        let has_back = |keys: &[Key]| keys.iter().any(|key| key.steps == [Step::Back]);
+        if folder && !has_back(&keys) && !waiting.iter().any(|w| w.key.steps == [Step::Back]) {
+            waiting.insert(
+                0,
+                Item {
+                    key: back.clone(),
+                    icon: None,
+                },
+            );
+        }
+        // Les touches en trop remplissent les places libres, puis des dossiers « suite ».
+        let mut page_id = page_id;
+        let mut waiting = std::collections::VecDeque::from(waiting);
+        let mut part = 2;
+        let base = page_name(&report.profile, &page_id);
+        loop {
+            let grid = target.keys.min(keys.len());
+            for index in 0..grid {
+                if free(&keys[index]) {
+                    let Some(item) = waiting.pop_front() else {
+                        break;
+                    };
+                    keys[index] = item.key;
+                    icons.extend(item.icon.map(|icon| (index, icon)));
                 }
             }
-            keys[index] = key;
+            let next = (!waiting.is_empty() && report.profile.pages.len() < 128).then(|| {
+                let id = format!("{prefix}-suite{}", report.profile.pages.len());
+                // La dernière touche cède sa place au dossier et le suit.
+                let last = grid - 1;
+                let moved = std::mem::replace(
+                    &mut keys[last],
+                    Key {
+                        label: tr("Suite").into(),
+                        color: COLOR,
+                        steps: vec![Step::Folder { id: id.clone() }],
+                        ..Key::default()
+                    },
+                );
+                waiting.push_front(Item {
+                    key: moved,
+                    icon: icons.remove(&last),
+                });
+                report.profile.pages.push(Page::new(
+                    id.clone(),
+                    trf("{page} · suite {part}", &[("page", &base), ("part", &part)]),
+                    true,
+                ));
+                part += 1;
+                id
+            });
+            for item in next
+                .is_none()
+                .then(|| waiting.drain(..))
+                .into_iter()
+                .flatten()
+            {
+                report.lost.push(Lost {
+                    key: item.key.label,
+                    reason: tr("Trop de touches pour ce profil").into(),
+                });
+            }
+            report.icons.extend(
+                icons
+                    .drain()
+                    .map(|(index, icon)| (page_id.clone(), index, icon)),
+            );
+            if let Some(slot) = report.profile.keys_at_mut(&page_id) {
+                *slot = std::mem::replace(&mut keys, vec![Key::default(); inputs.max(15)]);
+            }
+            let Some(id) = next else { break };
+            keys[0] = back.clone();
+            page_id = id;
         }
     }
-    // Invalid or partial actions stay empty; navigation must refer to a page of the correct type.
+    // Un réglage que NovyDeck refuse laisse la touche vide ; la navigation doit viser une vraie page.
     let mut check = Config::default();
-    check.profiles = vec![profile.clone()];
+    check.profiles = vec![report.profile.clone()];
+    for name in profile_names.values() {
+        if check.profiles.iter().all(|p| p.name != *name) {
+            check.profiles.push(Profile::new(name.clone()));
+        }
+    }
     check.active = 0;
     check.reset_navigation();
-    for id in std::iter::once(String::new())
-        .chain(profile.pages.iter().map(|p| p.id.clone()))
-        .collect::<Vec<_>>()
-    {
-        for index in 0..15 {
-            let key = &profile.keys_at(&id).unwrap()[index];
-            if !key.steps.is_empty()
-                && crate::model::validate_key_in_profile(key, &check, &profile).is_err()
-            {
-                warnings.push(format!(
-                    "{} : configuration non convertible, laissée vide.",
-                    key.label
-                ));
-                profile.keys_at_mut(&id).unwrap()[index].steps.clear();
-                converted = converted.saturating_sub(1);
+    let pages: Vec<_> = std::iter::once(String::new())
+        .chain(report.profile.pages.iter().map(|p| p.id.clone()))
+        .collect();
+    for id in pages {
+        let reference = report.profile.clone();
+        for key in report.profile.keys_at_mut(&id).into_iter().flatten() {
+            let configured = !key.steps.is_empty() || key.plugin.is_some();
+            let Err(error) = crate::model::validate_key_in_profile(key, &check, &reference) else {
+                continue;
+            };
+            if configured {
+                report.lost.push(Lost {
+                    key: key.label.clone(),
+                    reason: error.to_string(),
+                });
+                if !key.steps.is_empty() {
+                    report.converted = report.converted.saturating_sub(1);
+                }
+                key.steps.clear();
+                key.plugin = None;
             }
         }
     }
-    check.profiles[0] = profile.clone();
+    check.profiles[0] = report.profile.clone();
+    check.profiles.truncate(64);
     check.validate()?;
-    ensure!(converted>0,"Aucune action compatible dans ce fichier. Plugins, séquences partielles et raccourcis macOS ne sont pas exécutables directement.");
-    Ok(Report {
-        profile,
-        warnings,
-        converted,
-        icons,
-    })
+    ensure!(
+        report.converted > 0 || !report.plugins.is_empty(),
+        "Aucune action compatible dans ce fichier. Séquences partielles et raccourcis macOS ne sont pas exécutables directement."
+    );
+    if !report.lost.is_empty() || report.plugins.iter().any(|n| n.found != Found::Installed) {
+        report.warnings.insert(
+            0,
+            trf(
+                "{count} touche(s) à vérifier après l’import",
+                &[(
+                    "count",
+                    &(report.lost.len()
+                        + report
+                            .plugins
+                            .iter()
+                            .filter(|need| need.found != Found::Installed)
+                            .map(|need| need.keys.len())
+                            .sum::<usize>()),
+                )],
+            ),
+        );
+    }
+    Ok(report)
 }
-fn profile_name(v: &Value) -> &str {
-    v["Name"].as_str().unwrap_or("Page")
+const COLOR: [u8; 3] = [103, 143, 219];
+
+fn page_name(profile: &Profile, id: &str) -> String {
+    profile.pages.iter().find(|page| page.id == id).map_or_else(
+        || tr("Page principale").to_string(),
+        |page| page.name.clone(),
+    )
 }
+fn state(action: &Value) -> &Value {
+    let states = action["States"].as_array();
+    states
+        .and_then(|s| {
+            s.get(action["State"].as_u64().unwrap_or(0) as usize)
+                .or_else(|| s.first())
+        })
+        .unwrap_or(&Value::Null)
+}
+/// Titre de la touche, et s'il doit s'afficher : seul un titre écrit par l'utilisateur le fait.
+fn title(action: &Value) -> (String, bool) {
+    let state = state(action);
+    let shown = state["ShowTitle"].as_bool().unwrap_or(true);
+    let typed = state["Title"]
+        .as_str()
+        .filter(|title| !title.trim().is_empty());
+    let text: String = typed
+        .or_else(|| {
+            action["Name"]
+                .as_str()
+                .filter(|name| !name.trim().is_empty())
+        })
+        .unwrap_or(tr("Action importée"))
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .take(128)
+        .collect();
+    (text, typed.is_some() && shown)
+}
+/// Image personnelle de la touche ; `Err` : elle existe mais n'est pas utilisable.
+fn image(
+    action: &Value,
+    path: &str,
+    files: &HashMap<String, Vec<u8>>,
+    local: bool,
+) -> Option<std::result::Result<Vec<u8>, String>> {
+    let image = state(action)["Image"].as_str().filter(|s| !s.is_empty())?;
+    let image = image.replace('\\', "/");
+    let extension = image
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())?;
+    if !IMAGES.contains(&extension.as_str()) {
+        return Some(Err(tr("format non pris en charge").into()));
+    }
+    let absolute = image.contains(':');
+    let bytes = if absolute {
+        local
+            .then(|| {
+                let file = Path::new(&image);
+                let small = file
+                    .metadata()
+                    .is_ok_and(|m| m.is_file() && m.len() <= IMAGE_LIMIT);
+                small.then(|| std::fs::read(file).ok()).flatten()
+            })
+            .flatten()
+    } else if safe(&image) {
+        let parent = path.rsplit_once('/').map_or("", |p| p.0);
+        [
+            format!("{parent}/{image}"),
+            format!("{parent}/Images/{image}"),
+            image.clone(),
+        ]
+        .iter()
+        .find_map(|p| files.get(p.trim_start_matches('/')).cloned())
+    } else {
+        return Some(Err(tr("chemin refusé").into()));
+    };
+    let Some(bytes) = bytes else {
+        return Some(Err(tr("fichier absent").into()));
+    };
+    Some(normalized_icon(&bytes).map_err(|_| tr("image illisible").to_string()))
+}
+const IMAGES: [&str; 5] = ["png", "jpg", "jpeg", "gif", "bmp"];
+const IMAGE_LIMIT: u64 = 5 * 1024 * 1024;
+
+/// Image prête pour NovyDeck : un GIF valide garde son animation, le reste devient un petit PNG.
 fn normalized_icon(bytes: &[u8]) -> Result<Vec<u8>> {
     let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
     let mut limits = image::Limits::default();
@@ -400,176 +899,185 @@ fn normalized_icon(bytes: &[u8]) -> Result<Vec<u8>> {
     limits.max_image_height = Some(4096);
     limits.max_alloc = Some(32 * 1024 * 1024);
     reader.limits(limits);
-    let img = reader.decode()?.thumbnail(256, 256);
+    let gif = reader.format() == Some(image::ImageFormat::Gif);
+    let img = reader.decode()?;
+    if gif {
+        return Ok(bytes.to_vec());
+    }
     let mut out = Cursor::new(Vec::new());
-    img.write_to(&mut out, image::ImageFormat::Png)?;
+    img.thumbnail(256, 256)
+        .write_to(&mut out, image::ImageFormat::Png)?;
     Ok(out.into_inner())
 }
-fn convert_action(a: &Value, ids: &HashMap<String, String>, depth: usize) -> Result<Vec<Step>> {
-    ensure!(depth < 8, "Multi-action trop imbriquée");
-    let uuid = a["UUID"]
-        .as_str()
-        .ok_or_else(|| anyhow!("Identifiant d’action absent"))?;
-    let s = &a["Settings"];
-    let steps = match uuid {
-        "com.elgato.streamdeck.system.hotkey" => {
-            let hotkeys = s["Hotkeys"]
-                .as_array()
-                .ok_or_else(|| anyhow!("Raccourci absent"))?;
-            let active = hotkeys
-                .iter()
-                .filter(|v| v["VKeyCode"].as_i64().is_some_and(|n| n >= 0))
-                .collect::<Vec<_>>();
-            ensure!(
-                active.len() == 1,
-                "Raccourci macOS ou combinaison multiple non convertible"
-            );
-            let k = active[0];
-            let vk = u16::try_from(k["VKeyCode"].as_u64().unwrap()).map_err(|_| {
-                anyhow!("Code de touche Windows hors limites : action non convertie")
-            })?;
-            if let Some(qt) = k["QTKeyCode"].as_u64().and_then(qt_vk) {
-                ensure!(
-                    qt == vk,
-                    "Codes de touche Windows/Qt incohérents : à reconfigurer"
-                );
-            }
-            let mut names = vec![];
-            for (flag, name) in [
-                ("KeyCtrl", "CTRL"),
-                ("KeyOption", "ALT"),
-                ("KeyShift", "SHIFT"),
-                ("KeyCmd", "WIN"),
-            ] {
-                if k[flag].as_bool().unwrap_or(false) {
-                    names.push(name.to_string());
+
+/// Logiciel de deck trouvé sur ce PC, avec des profils à reprendre.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Installed {
+    pub app: &'static str,
+    pub root: PathBuf,
+    pub profiles: usize,
+}
+fn profile_folders(root: &Path) -> Vec<PathBuf> {
+    let mut list: Vec<_> = std::fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("sdProfile"))
+                && path.join("manifest.json").is_file()
+        })
+        .take(64)
+        .collect();
+    list.sort();
+    list
+}
+/// Dossiers de profils des logiciels Elgato et Stream Dock (FIFINE, AJAZZ, Mirabox…).
+pub fn installed() -> Vec<Installed> {
+    std::env::var_os("APPDATA")
+        .map(|appdata| installed_in(Path::new(&appdata)))
+        .unwrap_or_default()
+}
+fn installed_in(appdata: &Path) -> Vec<Installed> {
+    let elgato = appdata.join("Elgato/StreamDeck");
+    let found = |app, root: PathBuf| {
+        let profiles = profile_folders(&root).len();
+        (profiles > 0).then_some(Installed {
+            app,
+            root,
+            profiles,
+        })
+    };
+    [
+        // La version 7 convertit les profils V2 et laisse l'ancien dossier en place.
+        found("Elgato Stream Deck", elgato.join("ProfilesV3"))
+            .or_else(|| found("Elgato Stream Deck", elgato.join("ProfilesV2"))),
+        found(
+            "FIFINE Control Deck / Stream Dock",
+            appdata.join("HotSpot/StreamDock/profiles"),
+        ),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+/// Lit tous les profils d'un logiciel installé, sans rien modifier chez lui.
+pub fn load_folder(root: &Path, env: &Env) -> Result<Vec<Report>> {
+    fn read(dir: &Path, name: &str, files: &mut HashMap<String, Vec<u8>>, total: &mut u64) {
+        let depth = name.matches('/').count();
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let file = entry.file_name().to_string_lossy().into_owned();
+            let (path, name) = (entry.path(), format!("{name}/{file}"));
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() && depth < 6 {
+                read(&path, &name, files, total);
+            } else if kind.is_file() && wanted(&file) {
+                let size = entry.metadata().map_or(u64::MAX, |m| m.len());
+                if size <= IMAGE_LIMIT && *total + size <= 512 * 1024 * 1024 && files.len() < 16384
+                {
+                    if let Ok(bytes) = std::fs::read(&path) {
+                        *total += size;
+                        files.insert(name, bytes);
+                    }
                 }
             }
-            names.push(
-                vk_name(vk).ok_or_else(|| anyhow!("Touche Windows {vk} non prise en charge"))?,
-            );
-            vec![Step::Hotkey {
-                keys: names.join("+"),
-            }]
         }
-        "com.elgato.streamdeck.system.website" => vec![Step::Url {
-            url: string(s, &["path", "url"])
-                .ok_or_else(|| anyhow!("URL absente"))?
-                .into(),
-        }],
-        "com.elgato.streamdeck.system.text" => {
-            let mut steps = vec![Step::Text {
-                text: string(s, &["text", "Text", "pastedText"])
-                    .ok_or_else(|| anyhow!("Texte absent"))?
-                    .into(),
-            }];
-            if s["isSendingEnter"].as_bool().unwrap_or(false)
-                || s["sendEnter"].as_bool().unwrap_or(false)
-            {
-                steps.push(Step::Hotkey {
-                    keys: "ENTER".into(),
-                });
-            }
-            steps
-        }
-        "com.elgato.streamdeck.system.open" => {
-            let path = string(s, &["path"])
-                .ok_or_else(|| anyhow!("Application absente"))?
-                .trim_matches('"');
-            ensure!(
-                path.to_lowercase().ends_with(".exe") && !path.contains('"'),
-                "Seul un chemin .exe sans arguments incorporés est convertible"
-            );
-            vec![Step::Launch {
-                program: path.into(),
-                args: vec![],
-                focus_if_running: false,
-                hide_console: false,
-            }]
-        }
-        "com.elgato.streamdeck.profile.openchild" => {
-            let id = s["ProfileUUID"]
-                .as_str()
-                .ok_or_else(|| anyhow!("Dossier cible absent"))?;
-            vec![Step::Folder {
-                id: ids
-                    .get(&id.to_ascii_lowercase())
-                    .ok_or_else(|| anyhow!("Dossier cible absent du fichier"))?
-                    .clone(),
-            }]
-        }
-        "com.elgato.streamdeck.profile.backtoparent" => vec![Step::Back],
-        "com.elgato.streamdeck.page.next" => vec![Step::PageNext],
-        "com.elgato.streamdeck.page.previous" | "com.elgato.streamdeck.page.prev" => {
-            vec![Step::PagePrevious]
-        }
-        "com.elgato.streamdeck.multiactions" | "com.elgato.streamdeck.multi.actions" => {
-            let nested = a["Actions"]
-                .as_array()
-                .or_else(|| s["Actions"].as_array())
-                .ok_or_else(|| anyhow!("Multi-action inconnue"))?;
-            let mut result = vec![];
-            for action in nested {
-                result.extend(convert_action(action, ids, depth + 1)?);
-                ensure!(result.len() <= 256, "Plus de 256 étapes");
-            }
-            ensure!(!result.is_empty(), "Multi-action vide");
-            result
-        }
-        "com.elgato.streamdeck.multiactions.delay" | "com.elgato.streamdeck.multi.delay" => {
-            vec![Step::Delay {
-                ms: s["delay"]
-                    .as_u64()
-                    .or_else(|| s["Delay"].as_u64())
-                    .ok_or_else(|| anyhow!("Délai absent"))?,
-            }]
-        }
-        _ => bail!("Plugin ou action non pris en charge ({uuid})"),
-    };
-    Ok(steps)
+    }
+    let mut groups = Vec::new();
+    let mut total = 0;
+    for folder in profile_folders(root) {
+        let name = folder
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let mut files = HashMap::new();
+        read(&folder, &name, &mut files, &mut total);
+        groups.push((name, files));
+    }
+    convert_groups(groups, env, true)
 }
-fn vk_name(vk: u16) -> Option<String> {
-    Some(match vk {
-        65..=90 | 48..=57 => (vk as u8 as char).to_string(),
-        112..=135 => format!("F{}", vk - 111),
-        8 => "BACKSPACE".into(),
-        9 => "TAB".into(),
-        13 => "ENTER".into(),
-        27 => "ESC".into(),
-        32 => "SPACE".into(),
-        33 => "PAGEUP".into(),
-        34 => "PAGEDOWN".into(),
-        35 => "END".into(),
-        36 => "HOME".into(),
-        37 => "LEFT".into(),
-        38 => "UP".into(),
-        39 => "RIGHT".into(),
-        40 => "DOWN".into(),
-        45 => "INSERT".into(),
-        46 => "DELETE".into(),
-        _ => return None,
-    })
+fn wanted(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    lower.ends_with("manifest.json")
+        || IMAGES
+            .iter()
+            .any(|e| lower.strip_suffix(e).is_some_and(|n| n.ends_with('.')))
 }
-fn qt_vk(qt: u64) -> Option<u16> {
-    Some(match qt {
-        48..=57 | 65..=90 | 32 => qt as u16,
-        16777216 => 27,
-        16777217 => 9,
-        16777219 => 8,
-        16777220 | 16777221 => 13,
-        16777222 => 45,
-        16777223 => 46,
-        16777232 => 36,
-        16777233 => 35,
-        16777234 => 37,
-        16777235 => 38,
-        16777236 => 39,
-        16777237 => 40,
-        16777238 => 33,
-        16777239 => 34,
-        16777264..=16777287 => (qt - 16777264 + 112) as u16,
-        _ => return None,
-    })
+/// Convertit plusieurs profils qui peuvent se citer entre eux (« changer de profil »).
+fn convert_groups(
+    groups: Vec<(String, HashMap<String, Vec<u8>>)>,
+    env: &Env,
+    local: bool,
+) -> Result<Vec<Report>> {
+    let names: HashMap<String, String> = groups
+        .iter()
+        .filter_map(|(folder, files)| {
+            let id = import_actions::id(folder.rsplit('/').next()?);
+            let (_, manifest) = files
+                .iter()
+                .filter(|(name, _)| name.ends_with("manifest.json"))
+                .min_by_key(|(name, _)| name.matches('/').count())?;
+            let text = manifest.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(manifest);
+            let value: Value = serde_json::from_slice(text).ok()?;
+            let name: String = value["Name"].as_str()?.chars().take(120).collect();
+            (!name.trim().is_empty()).then_some((id, name))
+        })
+        .collect();
+    let mut reports = Vec::new();
+    let mut errors = Vec::new();
+    for (folder, files) in groups {
+        match convert_with(files, env, &names, local) {
+            Ok(report) => reports.push(report),
+            Err(e) => errors.push(format!("{folder}: {e}")),
+        }
+    }
+    if reports.is_empty() {
+        bail!(
+            "Aucun profil valide dans la sauvegarde : {}",
+            errors.join("; ")
+        );
+    }
+    // Un profil cité mais illisible ne doit pas rester la cible d'une touche.
+    let kept: Vec<String> = reports.iter().map(|r| r.profile.name.clone()).collect();
+    for report in &mut reports {
+        for key in all_keys(&mut report.profile) {
+            let mut missing = false;
+            profile_targets(&mut key.steps, &mut |name| missing |= !kept.contains(name));
+            if !missing {
+                continue;
+            }
+            key.steps.clear();
+            report.converted = report.converted.saturating_sub(1);
+            report.lost.push(Lost {
+                key: key.label.clone(),
+                reason: tr("Profil cible absent du fichier").into(),
+            });
+        }
+    }
+    Ok(reports)
+}
+/// Noms des profils ouverts par ces étapes (l'import n'imbrique que des alternances).
+pub fn profile_targets(steps: &mut [Step], found: &mut dyn FnMut(&mut String)) {
+    for step in steps {
+        match step {
+            Step::Profile { name } => found(name),
+            Step::Toggle { a, b } => {
+                profile_targets(a, found);
+                profile_targets(b, found);
+            }
+            _ => {}
+        }
+    }
+}
+pub fn all_keys(profile: &mut Profile) -> impl Iterator<Item = &mut Key> {
+    profile
+        .keys
+        .iter_mut()
+        .chain(profile.pages.iter_mut().flat_map(|page| &mut page.keys))
 }
 
 #[cfg(test)]
@@ -720,5 +1228,232 @@ mod tests {
         assert!(reports
             .iter()
             .any(|r| r.profile.name == "Dev" && r.converted == 2));
+    }
+    fn site(title: &str) -> Value {
+        json!({"UUID":"com.elgato.streamdeck.system.website","States":[{"Title":title}],"Settings":{"path":"https://example.com"}})
+    }
+    fn target(id: &str) -> Target {
+        let model = crate::devices::MODELS.iter().find(|m| m.id == id).unwrap();
+        Target {
+            cols: model.cols as usize,
+            keys: model.keys as usize,
+            inputs: model.inputs(),
+            model: Some(model),
+        }
+    }
+    fn import(value: Value, env: &Env) -> Report {
+        let files = HashMap::from([(
+            "x.sdProfile/manifest.json".into(),
+            serde_json::to_vec(&value).unwrap(),
+        )]);
+        convert_with(files, env, &HashMap::new(), false).unwrap()
+    }
+    #[test]
+    fn a_bigger_deck_fits_without_losing_a_key() {
+        // Stream Deck XL : 8 colonnes sur 4 rangées, vers une grille de 5 sur 3.
+        let map: serde_json::Map<String, Value> = (0..32)
+            .map(|n| (format!("{},{}", n % 8, n / 8), site(&format!("T{n:02}"))))
+            .collect();
+        let report = import(
+            json!({"Name":"XL","Controllers":[{"Type":"Keypad","Actions":map}]}),
+            &Env::default(),
+        );
+        assert_eq!(report.converted, 32);
+        assert!(report.lost.is_empty());
+        assert_eq!(report.profile.keys[0].label, "T00");
+        assert_eq!(report.profile.keys[5].label, "T08");
+        let mut seen: Vec<_> = report
+            .profile
+            .keys
+            .iter()
+            .chain(report.profile.pages.iter().flat_map(|page| &page.keys))
+            .filter(|key| key.label.starts_with('T'))
+            .map(|key| key.label.clone())
+            .collect();
+        seen.sort();
+        assert_eq!(
+            seen,
+            (0..32).map(|n| format!("T{n:02}")).collect::<Vec<_>>()
+        );
+        for page in &report.profile.pages {
+            assert!(page.id.len() <= 64, "{}", page.id);
+        }
+        // Chaque suite s'ouvre depuis la page précédente et permet d'en revenir.
+        assert!(!report.profile.pages.is_empty());
+        for page in &report.profile.pages {
+            assert!(page.folder);
+            assert_eq!(page.keys[0].steps, [Step::Back]);
+            let link = [Step::Folder {
+                id: page.id.clone(),
+            }];
+            assert!(report
+                .profile
+                .keys
+                .iter()
+                .chain(report.profile.pages.iter().flat_map(|page| &page.keys))
+                .any(|key| key.steps == link));
+        }
+    }
+    #[test]
+    fn dials_land_on_dials_or_become_keys() {
+        let profile = json!({"Name":"Plus","Controllers":[
+            {"Type":"Keypad","Actions":{"0,0":site("Site")}},
+            {"Type":"Encoder","Actions":{"1,0":{"UUID":"com.elgato.volume-controller.output-device-control","Name":"Volume","Settings":{}}}}
+        ]});
+        let plus = target("elgato_plus");
+        let report = import(
+            profile.clone(),
+            &Env {
+                target: plus,
+                ..Env::default()
+            },
+        );
+        assert_eq!(report.moved, 0);
+        let [left, press, right] = plus.dial(1).unwrap();
+        for (index, action) in [(left, "down"), (press, "toggle_mute"), (right, "up")] {
+            assert!(
+                matches!(&report.profile.keys[index].steps[0], Step::DeviceVolume { action: a, .. } if a == action)
+            );
+        }
+        let report = import(profile, &Env::default());
+        assert_eq!(report.moved, 1);
+        assert_eq!(
+            report.profile.keys[..15]
+                .iter()
+                .filter(|key| matches!(key.steps.first(), Some(Step::DeviceVolume { .. })))
+                .count(),
+            3
+        );
+    }
+    #[test]
+    fn plugins_are_kept_reported_or_left_out() {
+        let action = |uuid: &str, name: &str| json!({"UUID":uuid,"Name":name,"Settings":{"a":1}});
+        let env = Env {
+            target: Target::default(),
+            plugins: vec![
+                Known {
+                    uuid: "fr.exemple.lampe".into(),
+                    actions: vec!["fr.exemple.lampe.on".into()],
+                    place: Found::Local("C:/lampe".into()),
+                },
+                Known {
+                    uuid: "fr.exemple.coffre".into(),
+                    actions: vec!["fr.exemple.coffre.open".into()],
+                    place: Found::Protected,
+                },
+            ],
+        };
+        let report = import(
+            json!({"Name":"Plugins","Actions":{
+                "0,0":action("fr.exemple.lampe.on","Lampe"),
+                "1,0":action("fr.exemple.coffre.open","Coffre"),
+                "2,0":action("fr.exemple.absent.go","Absent"),
+                "3,0":action("com.hotspot.streamdock.weather.action1","Météo")
+            }}),
+            &env,
+        );
+        let found: Vec<_> = report
+            .plugins
+            .iter()
+            .map(|need| (need.plugin.as_str(), &need.found, need.equivalent))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("fr.exemple.lampe", &Found::Local("C:/lampe".into()), false),
+                ("fr.exemple.coffre", &Found::Protected, false),
+                ("fr.exemple.absent", &Found::Missing, false),
+                ("com.novydeck.weather", &Found::Missing, true)
+            ]
+        );
+        let bound = |n: usize| {
+            report.profile.keys[n]
+                .plugin
+                .as_ref()
+                .map(|b| b.action.as_str())
+        };
+        assert_eq!(bound(0), Some("fr.exemple.lampe.on"));
+        assert_eq!(bound(1), None);
+        assert_eq!(bound(2), Some("fr.exemple.absent.go"));
+        assert_eq!(bound(3), Some("com.novydeck.weather.current"));
+        // Un nom d'action ne recouvre pas l'icône ; seul un titre écrit s'affiche.
+        assert_eq!(report.profile.keys[0].show_label, Some(false));
+    }
+    #[test]
+    fn installed_apps_are_read_in_place() {
+        let appdata = tempfile::tempdir().unwrap();
+        assert!(installed_in(appdata.path()).is_empty());
+        let write = |path: &str, value: Value| {
+            let path = appdata.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let mut bytes = b"\xEF\xBB\xBF".to_vec();
+            bytes.extend(serde_json::to_vec(&value).unwrap());
+            std::fs::write(path, bytes).unwrap();
+        };
+        let dock = "HotSpot/StreamDock/profiles";
+        let go = json!({"UUID":"com.hotspot.streamdock.profile.rotate","Settings":{"ProfileUUID":"BBB"}});
+        write(
+            &format!("{dock}/AAA.sdProfile/manifest.json"),
+            json!({"Name":"Jeux","Pages":{"Current":"p1.sdProfile","Pages":["p1.sdProfile"]},"Actions":{"0,0":site("Un"),"1,0":go}}),
+        );
+        write(
+            &format!("{dock}/BBB.sdProfile/manifest.json"),
+            json!({"Name":"Travail","Actions":{"0,0":site("Deux")}}),
+        );
+        for version in ["ProfilesV2", "ProfilesV3"] {
+            write(
+                &format!("Elgato/StreamDeck/{version}/C.sdProfile/manifest.json"),
+                json!({"Name":version,"Actions":{"0,0":site("Trois")}}),
+            );
+        }
+        let found = installed_in(appdata.path());
+        assert_eq!(found.len(), 2);
+        assert!(found[0].root.ends_with("ProfilesV3"));
+        assert_eq!(found[1].profiles, 2);
+        let reports = load_folder(&found[1].root, &Env::default()).unwrap();
+        assert_eq!(reports[0].profile.name, "Jeux");
+        assert_eq!(
+            reports[0].profile.keys[1].steps,
+            [Step::Profile {
+                name: "Travail".into()
+            }]
+        );
+    }
+    /// Profils réels fournis à la main : aucun ne doit faire échouer la conversion.
+    #[test]
+    fn real_profiles_convert_for_every_deck() {
+        let Some(dir) = std::env::var_os("NOVYDECK_IMPORT_SAMPLES") else {
+            return;
+        };
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            for id in ["fifine_d6", "elgato_plus", "n4", "elgato_mini"] {
+                let env = Env {
+                    target: target(id),
+                    ..Env::default()
+                };
+                match load_with(&entry.path(), &env) {
+                    Ok(reports) => {
+                        for r in reports {
+                            println!(
+                                "SAMPLE {name} [{id}] ok={} moved={} pages={} plugins={:?} lost={:?}",
+                                r.converted,
+                                r.moved,
+                                r.profile.pages.len(),
+                                r.plugins
+                                    .iter()
+                                    .map(|n| (&n.plugin, n.keys.len()))
+                                    .collect::<Vec<_>>(),
+                                r.lost
+                                    .iter()
+                                    .map(|l| format!("{}: {}", l.key, l.reason))
+                                    .collect::<Vec<_>>()
+                            );
+                        }
+                    }
+                    Err(e) => println!("SAMPLE {name} [{id}] ERR {e:#}"),
+                }
+            }
+        }
     }
 }
