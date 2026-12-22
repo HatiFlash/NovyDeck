@@ -1,4 +1,4 @@
-//! Volume des maquettes : plaques en dégradé, biseaux éclairés, creux, disques et reflets.
+//! Volume des maquettes : plaques en dégradé, biseaux éclairés, creux et disques.
 //! Tout est en triangles colorés, sans texture : net à toutes les tailles et peu coûteux.
 //! La lumière vient toujours d'en haut, légèrement à gauche.
 use eframe::egui::{self, Color32, CornerRadius, Mesh, Pos2, Rect, Shape, Vec2};
@@ -157,41 +157,6 @@ pub fn block(
     plate(painter, r, radius, top, bottom);
     let edge = (r.width().min(r.height()) * 0.05).clamp(1.2, 9.0);
     bevel(painter, r, radius, edge, 0.85, true);
-}
-/// Reflet d'une vitre : un pan clair coupé en biais, qui laisse le contenu lisible.
-pub fn gloss(painter: &egui::Painter, r: Rect, radius: f32, strength: f32) {
-    if !r.is_positive() {
-        return;
-    }
-    let ring = outline(r, radius, painter.ctx().pixels_per_point());
-    // Droite de coupe : du haut à droite vers le milieu du bord gauche.
-    let from = Pos2::new(r.left() + r.width() * 0.78, r.top());
-    let to = Pos2::new(r.left(), r.top() + r.height() * 0.62);
-    let axis = to - from;
-    let side = |pos: Pos2| axis.x * (pos.y - from.y) - axis.y * (pos.x - from.x);
-    let mut kept = Vec::new();
-    for (i, &(pos, _)) in ring.iter().enumerate() {
-        let (next, _) = ring[(i + 1) % ring.len()];
-        let (a, b) = (side(pos), side(next));
-        if a >= 0.0 {
-            kept.push(pos);
-        }
-        if (a >= 0.0) != (b >= 0.0) {
-            kept.push(pos + (next - pos) * (a / (a - b)));
-        }
-    }
-    if kept.len() < 3 {
-        return;
-    }
-    let mut mesh = Mesh::default();
-    for &pos in &kept {
-        let t = ((pos.y - r.top()) / (r.height() * 0.62)).clamp(0.0, 1.0);
-        mesh.colored_vertex(pos, white(40.0 * strength * (1.0 - t * 0.85)));
-    }
-    for i in 1..kept.len() as u32 - 1 {
-        mesh.add_triangle(0, i, i + 1);
-    }
-    painter.add(Shape::mesh(mesh));
 }
 /// Disque de métal brossé : la lumière tourne autour du centre.
 pub fn metal(painter: &egui::Painter, center: Pos2, radius: f32, base: Color32, strength: f32) {
