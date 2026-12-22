@@ -3049,13 +3049,15 @@ impl App {
                 if self.wanted {
                     self.upload(false);
                 }
-                self.log(if self.config.binding_errors().is_empty() {
+                self.log(if !self.config.binding_errors().is_empty() {
+                    tr("Brouillons enregistrés. Synchronisation des touches valides…").into()
+                } else if self.device_model.is_none() {
+                    tr("Modifications enregistrées.").into()
+                } else {
                     trf(
                         "Modifications enregistrées, envoi au {device}…",
                         &[("device", &self.device_name())],
                     )
-                } else {
-                    tr("Brouillons enregistrés. Synchronisation des touches valides…").into()
                 });
             }
             Err(e) => {
@@ -5565,11 +5567,17 @@ impl App {
                     card_resp.on_hover_text(tr("Cliquer pour connecter le périphérique"))
                 } else {
                     card_resp
-                };
-                if !self.gate.connected && !self.wanted && card_resp.clicked() {
-                    self.connect();
                 }
-                ui.painter().rect_filled(card_r, 10.0, p.card);
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+                if card_resp.clicked() {
+                    if !self.gate.connected && !self.wanted {
+                        self.connect();
+                    } else {
+                        self.settings = true;
+                        self.settings_tab = 1;
+                    }
+                }
+                ui.painter().rect_filled(card_r, 10.0, if card_resp.hovered() { p.hover } else { p.card });
                 if compact {
                     motion::status_dot(ui.painter(), card_r.center() - Vec2::new(0.0, 7.0), status_color, self.wanted && !self.gate.connected, self.animations());
                     ui.painter().text(
@@ -5600,7 +5608,11 @@ impl App {
                     ui.painter().text(
                         egui::pos2(dot_center.x + 8.0, dot_center.y),
                         egui::Align2::LEFT_CENTER,
-                        status_label,
+                        if !self.gate.connected && !self.wanted {
+                            tr("Cliquer pour connecter")
+                        } else {
+                            status_label
+                        },
                         egui::FontId::proportional(10.5),
                         p.muted,
                     );
@@ -6423,13 +6435,15 @@ impl App {
                 theme::search_field(ui, &mut self.catalog_search, tr("Rechercher une action…"));
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 5.0;
+                    let tab_width = ((ui.available_width() - 15.0) / 4.0).floor();
                     let mut active_pill = None;
                     for (i, label) in [tr("Actions"), tr("Modèles"), tr("Enregistrés"), tr("Plugins")]
                         .iter()
                         .enumerate()
                     {
                         let (r, response) =
-                            ui.allocate_exact_size(Vec2::new(62.0, 48.0), egui::Sense::click());
+                            ui.allocate_exact_size(Vec2::new(tab_width, 48.0), egui::Sense::click());
                         let selected = i == self.catalog_tab;
                         if selected { active_pill = Some(r); }
                         ui.painter().rect_filled(
@@ -6795,6 +6809,238 @@ impl App {
                 motion::end_slide(ui, library_slide);
             });
     }
+    /// Onglet Général : une carte par sujet, libellés à gauche et réglages alignés à droite.
+    fn general_settings(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
+        let p = theme::palette(&ctx);
+        let group = |ui: &mut egui::Ui, ico, title: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
+            theme::card_frame(p).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                // Boutons et listes restent visibles sur le fond de la carte.
+                ui.visuals_mut().widgets.inactive.weak_bg_fill = p.hover;
+                iconset::heading(ui, ico, RichText::new(title).size(15.0).strong());
+                ui.add_space(2.0);
+                add(ui);
+            });
+            ui.add_space(4.0);
+        };
+        let row = |ui: &mut egui::Ui, label: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
+            ui.horizontal(|ui| {
+                ui.set_min_height(28.0);
+                ui.label(label);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    add(ui)
+                });
+            });
+        };
+        group(ui, Ico::Palette, tr("Apparence"), &mut |ui| {
+            let mut theme_changed = false;
+            row(ui, tr("Thème de l'interface"), &mut |ui| {
+                let current = theme::SCHEMES
+                    .iter()
+                    .find(|s| s.0 == self.preferences.scheme)
+                    .or_else(|| theme::SCHEMES.iter().find(|s| s.2 == self.preferences.dark))
+                    .map_or(tr("Bleu nuit"), |s| theme::display_color_name(s.1));
+                egui::ComboBox::from_id_salt("theme_scheme")
+                    .selected_text(current)
+                    .show_ui(ui, |ui| {
+                        for (id, label, dark) in theme::SCHEMES {
+                            let mode = if dark {
+                                tr(" (sombre)")
+                            } else {
+                                tr(" (clair)")
+                            };
+                            let label = format!("{}{mode}", theme::display_color_name(label));
+                            if ui
+                                .selectable_label(self.preferences.scheme == id, label)
+                                .clicked()
+                            {
+                                self.preferences.scheme = id.into();
+                                self.preferences.dark = dark;
+                                theme_changed = true;
+                            }
+                        }
+                    });
+            });
+            row(ui, tr("Accent"), &mut |ui| {
+                for (id, label, color) in theme::ACCENTS.iter().rev() {
+                    let chosen = self.preferences.accent == *id
+                        || (self.preferences.accent.is_empty() && *id == "bleu");
+                    let (r, response) =
+                        ui.allocate_exact_size(Vec2::splat(26.0), egui::Sense::click());
+                    ui.painter().circle_filled(r.center(), 10.0, *color);
+                    if chosen {
+                        ui.painter().circle_stroke(
+                            r.center(),
+                            12.5,
+                            egui::Stroke::new(2.0_f32, p.ink),
+                        );
+                    }
+                    if response
+                        .on_hover_text(theme::display_color_name(label))
+                        .clicked()
+                    {
+                        self.preferences.accent = (*id).into();
+                        theme_changed = true;
+                    }
+                }
+            });
+            if theme_changed {
+                theme::set_theme(&self.preferences.scheme, &self.preferences.accent);
+                theme::apply(&ctx, self.preferences.dark);
+                self.save_preferences();
+            }
+            row(ui, tr("Couleur du deck affiché"), &mut |ui| {
+                let name_of = |name| match name {
+                    "Noir actuel" => tr("Noir actuel"),
+                    "Graphite" => tr("Graphite"),
+                    "Blanc" => tr("Blanc"),
+                    "Argent" => tr("Argent"),
+                    "Bleu nuit" => tr("Bleu nuit"),
+                    "Rouge" => tr("Rouge"),
+                    "Vert" => tr("Vert"),
+                    "Rose" => tr("Rose"),
+                    _ => tr("Couleur libre"),
+                };
+                let current = crate::deck_chassis::COLORS
+                    .iter()
+                    .find(|(_, color)| *color == self.preferences.deck_color)
+                    .map_or(tr("Couleur libre"), |(name, _)| name_of(name));
+                egui::ComboBox::from_id_salt("deck_color")
+                    .selected_text(current)
+                    .show_ui(ui, |ui| {
+                        for (name, color) in crate::deck_chassis::COLORS {
+                            if ui
+                                .selectable_label(
+                                    self.preferences.deck_color == color,
+                                    name_of(name),
+                                )
+                                .clicked()
+                            {
+                                self.preferences.deck_color = color;
+                                self.save_preferences();
+                            }
+                        }
+                    });
+                let mut rgb = self.preferences.deck_color.unwrap_or([65, 85, 120]);
+                if ui
+                    .color_edit_button_srgb(&mut rgb)
+                    .on_hover_text(tr("Couleur libre"))
+                    .changed()
+                {
+                    self.preferences.deck_color = Some(rgb);
+                    self.save_preferences();
+                }
+            });
+            row(ui, tr("Style d'icônes"), &mut |ui| {
+                use crate::model::IconStyle;
+                let previous = self.config.icon_style;
+                egui::ComboBox::from_id_salt("base_icon_style")
+                    .selected_text(if previous == IconStyle::Ios {
+                        tr("iOS")
+                    } else {
+                        tr("Monochrome")
+                    })
+                    .show_ui(ui, |ui| {
+                        let style = &mut self.config.icon_style;
+                        ui.selectable_value(style, IconStyle::Monochrome, tr("Monochrome"));
+                        ui.selectable_value(style, IconStyle::Ios, tr("iOS"));
+                    });
+                crate::base_icons::set_style(self.config.icon_style);
+                if previous != self.config.icon_style {
+                    self.reload_icons();
+                    self.edited();
+                }
+            });
+        });
+        group(ui, Ico::Settings, tr("Application"), &mut |ui| {
+            row(ui, tr("Langue"), &mut |ui| {
+                let current = crate::i18n::languages()
+                    .into_iter()
+                    .find(|(code, _)| *code == self.preferences.language)
+                    .map_or(tr("Langue de Windows"), |(_, name)| name);
+                let mut changed = false;
+                egui::ComboBox::from_id_salt("settings_language")
+                    .selected_text(current)
+                    .show_ui(ui, |ui| {
+                        let language = &mut self.preferences.language;
+                        changed |= ui
+                            .selectable_value(language, String::new(), tr("Langue de Windows"))
+                            .changed();
+                        for (code, name) in crate::i18n::languages() {
+                            changed |= ui
+                                .selectable_value(language, code.to_owned(), name)
+                                .changed();
+                        }
+                    });
+                if changed {
+                    crate::i18n::set_language(crate::i18n::resolve(&self.preferences.language));
+                    self.save_preferences();
+                }
+                if ui
+                    .link(format!("{} ↗", tr("Aider à traduire NovyDeck")))
+                    .clicked()
+                {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(
+                        "https://github.com/HatiFlash/NovyDeck/blob/main/docs/TRANSLATING.md",
+                    ));
+                }
+            });
+            row(ui, tr("Assistant IA"), &mut |ui| {
+                let help = tr(
+                    "IA locale sur ce PC et IA connectée (Claude, ChatGPT…) se règlent au même endroit.",
+                );
+                if ui.button(tr("Configurer…")).on_hover_text(help).clicked() {
+                    self.assistant_tab = 0;
+                    self.assistant_settings = true;
+                }
+                let status = self.ai_status_label();
+                ui.label(RichText::new(status).size(12.0).color(p.muted));
+            });
+            let mut check = self.preferences.update_check.unwrap_or(false);
+            if theme::checkbox(ui, &mut check, tr("Vérifier les mises à jour au démarrage"))
+                .changed()
+            {
+                self.preferences.update_check = Some(check);
+                self.save_preferences();
+            }
+        });
+        group(ui, Ico::Actions, tr("Animations"), &mut |ui| {
+            let prefs = &mut self.preferences;
+            let mut changed = false;
+            egui::Grid::new("settings_animations")
+                .num_columns(2)
+                .spacing([28.0, 8.0])
+                .show(ui, |ui| {
+                    changed |= theme::checkbox(
+                        ui,
+                        &mut prefs.interface_animations,
+                        tr("Animations de l'interface"),
+                    )
+                    .changed();
+                    changed |=
+                        theme::checkbox(ui, &mut prefs.reduce_motion, tr("Réduire les animations"))
+                            .on_hover_text(tr(
+                                "Affiche directement l'état final, sans images intermédiaires.",
+                            ))
+                            .changed();
+                    ui.end_row();
+                    changed |= theme::checkbox(
+                        ui,
+                        &mut prefs.boot_animation,
+                        tr("Animation de démarrage"),
+                    )
+                    .changed();
+                    changed |= theme::checkbox(ui, &mut prefs.plugin_ok_animation, tr("Signal OK"))
+                        .on_hover_text(tr("Confirmation visuelle des plugins (signal OK)"))
+                        .changed();
+                    ui.end_row();
+                });
+            if changed {
+                self.save_preferences();
+            }
+        });
+    }
     fn footer(&mut self, ctx: &egui::Context) {
         let p = theme::palette(ctx);
         let validation = if !self.gate.invalid {
@@ -7109,7 +7355,7 @@ impl App {
                     }
                 });
                 ui.separator();
-                ui.allocate_ui_with_layout(Vec2::new((width-preview_width_column-32.0).max(100.0),body_height),egui::Layout::top_down(egui::Align::Min),|ui| {
+                ui.allocate_ui_with_layout(Vec2::new((width-preview_width_column-18.0-6.0-3.0*ui.spacing().item_spacing.x).max(100.0),body_height),egui::Layout::top_down(egui::Align::Min),|ui| {
                     if tab == 2 {
                         egui::ScrollArea::vertical().id_salt("inspector_advanced").max_height(body_height).show(ui,|ui|{
                             ui.label(RichText::new(tr("Comportement")).strong());
@@ -7439,7 +7685,7 @@ impl App {
                     });
                     let mut remove=None;let mut movement=None;
                     egui::ScrollArea::vertical().id_salt("step_list").auto_shrink([false, false]).max_height((body_height-40.0).max(100.0)).show(ui,|ui| {
-                        if steps.is_empty(){ui.add_space(8.0);if let Some(image)=iconset::image(ui.ctx(), Ico::Actions, 20.0){ui.add(image);}ui.label(RichText::new(tr("Glisse une action ou un raccourci sur cette touche.")).font(theme::strong(15.0)));ui.add_sized([ui.available_width().min(580.0), 0.0], egui::Label::new(RichText::new(tr("La bibliothèque à droite propose des raccourcis prêts à l’emploi. Tu peux ensuite combiner et modifier leurs actions ici.")).color(p.text_tertiary)).wrap());}
+                        if steps.is_empty(){ui.add_space(8.0);if let Some(image)=iconset::image(ui.ctx(), Ico::Actions, 20.0){ui.add(image);}ui.label(RichText::new(tr("Glisse une action ou un raccourci sur cette touche.")).font(theme::strong(15.0)));ui.scope(|ui| {ui.set_max_width(ui.available_width().min(580.0));ui.add(egui::Label::new(RichText::new(tr("La bibliothèque à droite propose des raccourcis prêts à l’emploi. Tu peux ensuite combiner et modifier leurs actions ici.")).color(p.text_tertiary)).wrap());});ui.add_space(6.0);}
                         if steps.is_empty(){ui.horizontal_wrapped(|ui| {if ui.add(theme::ghost_button(tr("Ouvrir l’Atelier de blocs"))).clicked(){open_workflow=true;}if ui.add(theme::ghost_button(tr("Partir d’un modèle"))).clicked(){open_model=true;}if ui.add(theme::ghost_button(tr("Demander à l’IA"))).clicked(){open_assistant=true;}});}
                         let count=steps.len();
                         for(i,step) in steps.iter_mut().enumerate(){ui.push_id(i,|ui|{
@@ -7692,13 +7938,9 @@ impl App {
                 }
             }
         }
-        match kind {
-            Kind::Key => crate::deck_mockup::glass(ui.painter(), lcd, lcd_radius),
-            Kind::Screen(_) => {
-                crate::deck_mockup::glass(ui.painter(), painted, lcd_radius);
-                crate::deck_mockup::rim(ui.painter(), painted, lcd_radius, look);
-            }
-            _ => {}
+        // Rien par-dessus l'image : icônes et titres restent nets.
+        if matches!(kind, Kind::Screen(_)) {
+            crate::deck_mockup::rim(ui.painter(), painted, lcd_radius, look);
         }
         // Editing hints never alter the image sent to the LCD.
         if !key.long_steps.is_empty() && kind.has_screen() {
@@ -7911,7 +8153,9 @@ impl App {
                 };
                 // En-tête de la scène : titre et aide à gauche, pagination groupée à droite,
                 // le tout dans la marge intérieure de la carte (rien ne déborde du cadre).
-                let show_help = ctx.screen_rect().width() >= 1200.0 && ctx.screen_rect().height() >= 700.0;
+                let show_help = ctx.screen_rect().width() >= 1200.0
+                    && ctx.screen_rect().height() >= 700.0
+                    && self.config.keys().iter().all(|key| key.steps.is_empty() && key.plugin.is_none());
                 // Fenêtre basse : en-tête resserré pour laisser la hauteur au deck.
                 let compact = ctx.screen_rect().height() < 700.0;
                 egui::Frame::new()
@@ -8897,12 +9141,17 @@ impl App {
         if self.settings {
             let mut open = true;
             let d6 = self.is_d6();
-            let settings_window = theme::fixed_window(trf("Réglages — {device}", &[("device", &self.device_name())])).id(egui::Id::new("device_settings"))
+            let title = if self.device_model.is_some() {
+                trf("Réglages — {device}", &[("device", &self.device_name())])
+            } else {
+                tr("Réglages").to_owned()
+            };
+            let settings_window = theme::fixed_window(title).id(egui::Id::new("device_settings"))
                 .open(&mut open)
                 .collapsible(false)
                 .resizable(false)
-                .default_width(460.0)
-                .default_height(540.0)
+                .default_width(560.0)
+                .default_height(590.0)
                 .vscroll(true)
                 .show(ctx, |ui| {
                     let appear = motion::progress(ui.ctx(), egui::Id::new("settings_visibility"), self.settings, 0.22, self.animations());
@@ -8920,143 +9169,7 @@ impl App {
                     motion::fade(ui, "settings_tab", self.settings_tab, 0.0, self.animations());
                     let help = |text: &str| RichText::new(text).size(12.0).color(p.muted);
                     match self.settings_tab {
-                        0 => {
-                            iconset::heading(ui, Ico::Palette, RichText::new(tr("Thème de l'interface")).size(17.0).strong());
-                            ui.add_space(4.0);
-                            let mut theme_changed = false;
-                            egui::Grid::new("settings_theme").num_columns(2).spacing([14.0, 10.0]).show(ui, |ui| {
-                                ui.label(tr("Style"));
-                                let current = theme::SCHEMES.iter().find(|s| s.0 == self.preferences.scheme)
-                                    .or_else(|| theme::SCHEMES.iter().find(|s| s.2 == self.preferences.dark))
-                                    .map_or(tr("Bleu nuit"), |s| theme::display_color_name(s.1));
-                                egui::ComboBox::from_id_salt("theme_scheme").selected_text(current).show_ui(ui, |ui| {
-                                    for (id, label, dark) in theme::SCHEMES {
-                                        if ui.selectable_label(self.preferences.scheme == id, format!("{}{}", theme::display_color_name(label), if dark { tr(" (sombre)") } else { tr(" (clair)") })).clicked() {
-                                            self.preferences.scheme = id.into();
-                                            self.preferences.dark = dark;
-                                            theme_changed = true;
-                                        }
-                                    }
-                                });
-                                ui.end_row();
-                                ui.label(tr("Accent"));
-                                ui.horizontal(|ui| {
-                                    for (id, label, color) in theme::ACCENTS {
-                                        let chosen = self.preferences.accent == id || (self.preferences.accent.is_empty() && id == "bleu");
-                                        let (r, response) = ui.allocate_exact_size(Vec2::splat(26.0), egui::Sense::click());
-                                        ui.painter().circle_filled(r.center(), 10.0, color);
-                                        if chosen { ui.painter().circle_stroke(r.center(), 12.5, egui::Stroke::new(2.0_f32, p.ink)); }
-                                        if response.on_hover_text(theme::display_color_name(label)).clicked() {
-                                            self.preferences.accent = id.into();
-                                            theme_changed = true;
-                                        }
-                                    }
-                                });
-                                ui.end_row();
-                            });
-                            ui.horizontal(|ui| {
-                                ui.label(RichText::new(tr("Animations")).strong());
-                                if theme::checkbox(ui, &mut self.preferences.interface_animations, tr("Animations de l'interface")).changed() {
-                                    self.save_preferences();
-                                }
-                            });
-                            ui.horizontal(|ui| {
-                                if theme::checkbox(ui, &mut self.preferences.reduce_motion, tr("Réduire les animations"))
-                                    .on_hover_text(tr("Affiche directement l'état final, sans images intermédiaires."))
-                                    .changed() { self.save_preferences(); }
-                                if theme::checkbox(ui, &mut self.preferences.plugin_ok_animation, tr("Signal OK"))
-                                    .on_hover_text(tr("Confirmation visuelle des plugins (signal OK)"))
-                                    .changed() { self.save_preferences(); }
-                                if theme::checkbox(ui, &mut self.preferences.boot_animation, tr("Animation de démarrage"))
-                                    .changed() { self.save_preferences(); }
-                            });
-                            if theme_changed {
-                                theme::set_theme(&self.preferences.scheme, &self.preferences.accent);
-                                theme::apply(ctx, self.preferences.dark);
-                                self.save_preferences();
-                            }
-                            ui.separator();
-                            let mut check = self.preferences.update_check.unwrap_or(false);
-                            if theme::checkbox(ui, &mut check, tr("Vérifier les mises à jour au démarrage")).changed() {
-                                self.preferences.update_check = Some(check);
-                                self.save_preferences();
-                            }
-                            ui.separator();
-                            ui.horizontal(|ui| {
-                                ui.label(tr("Langue"));
-                                let current = crate::i18n::languages().into_iter()
-                                    .find(|(code, _)| *code == self.preferences.language)
-                                    .map(|(_, name)| name).unwrap_or(tr("Langue de Windows"));
-                                egui::ComboBox::from_id_salt("settings_language")
-                                    .selected_text(current).show_ui(ui, |ui| {
-                                        if ui.selectable_value(&mut self.preferences.language, String::new(), tr("Langue de Windows")).changed() {
-                                            crate::i18n::set_language(crate::i18n::resolve(&self.preferences.language));
-                                            self.save_preferences();
-                                        }
-                                        for (code, name) in crate::i18n::languages() {
-                                            if ui.selectable_value(&mut self.preferences.language, code.to_owned(), name).changed() {
-                                                crate::i18n::set_language(crate::i18n::resolve(&self.preferences.language));
-                                                self.save_preferences();
-                                            }
-                                        }
-                                    });
-                            });
-                            if ui.link(format!("{} ↗", tr("Aider à traduire NovyDeck"))).clicked() {
-                                ui.ctx().open_url(egui::OpenUrl::new_tab("https://github.com/HatiFlash/NovyDeck/blob/main/docs/TRANSLATING.md"));
-                            }
-                            ui.separator();
-                            let deck_color_name = |name| match name {
-                                "Noir actuel" => tr("Noir actuel"), "Graphite" => tr("Graphite"),
-                                "Blanc" => tr("Blanc"), "Argent" => tr("Argent"),
-                                "Bleu nuit" => tr("Bleu nuit"), "Rouge" => tr("Rouge"),
-                                "Vert" => tr("Vert"), "Rose" => tr("Rose"), _ => tr("Couleur libre"),
-                            };
-                            let current = crate::deck_chassis::COLORS.iter().find(|(_, color)| *color == self.preferences.deck_color)
-                                .map_or(tr("Couleur libre"), |(name, _)| deck_color_name(name));
-                            // Une seule ligne : la section Assistant IA doit rester visible sur un portable 1366×768.
-                            ui.horizontal(|ui| {
-                                ui.label(RichText::new(tr("Couleur du deck affiché")).strong());
-                                egui::ComboBox::from_id_salt("deck_color").selected_text(current).show_ui(ui, |ui| {
-                                    for (name, color) in crate::deck_chassis::COLORS {
-                                        if ui.selectable_label(self.preferences.deck_color == color, deck_color_name(name)).clicked() {
-                                            self.preferences.deck_color = color;
-                                            self.save_preferences();
-                                        }
-                                    }
-                                });
-                                let mut rgb = self.preferences.deck_color.unwrap_or([65, 85, 120]);
-                                if ui.color_edit_button_srgb(&mut rgb).on_hover_text(tr("Couleur libre")).changed() {
-                                    self.preferences.deck_color = Some(rgb);
-                                    self.save_preferences();
-                                }
-                            });
-                            ui.separator();
-                            iconset::heading(ui, Ico::Robot, RichText::new(tr("Assistant IA")).size(17.0).strong());
-                            ui.label(help(tr("IA locale sur ce PC et IA connectée (Claude, ChatGPT…) se règlent au même endroit.")));
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label(RichText::new(self.ai_status_label()).strong());
-                                if ui.button(tr("Configurer…")).clicked() {
-                                    self.assistant_tab = 0;
-                                    self.assistant_settings = true;
-                                }
-                            });
-                            ui.separator();
-                            ui.horizontal(|ui| {
-                                ui.label(tr("Style d'icônes"));
-                                let previous_style = self.config.icon_style;
-                                egui::ComboBox::from_id_salt("base_icon_style")
-                                    .selected_text(if self.config.icon_style == crate::model::IconStyle::Ios { tr("iOS") } else { tr("Monochrome") })
-                                    .show_ui(ui, |ui| {
-                                        ui.selectable_value(&mut self.config.icon_style, crate::model::IconStyle::Monochrome, tr("Monochrome"));
-                                        ui.selectable_value(&mut self.config.icon_style, crate::model::IconStyle::Ios, tr("iOS"));
-                                    });
-                                crate::base_icons::set_style(self.config.icon_style);
-                                if previous_style != self.config.icon_style {
-                                    self.reload_icons();
-                                    self.edited();
-                                }
-                            });
-                        }
+                        0 => self.general_settings(ui),
                         1 => {
                             self.preview_deck_picker(ui);
                             iconset::heading(ui, Ico::Brightness, RichText::new(tr("Affichage")).size(17.0).strong());

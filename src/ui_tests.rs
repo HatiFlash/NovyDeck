@@ -4673,7 +4673,8 @@ fn market_opens_offline_and_displays_localized_detail() {
         );
     }
     assert!(text_position(&grid.shapes, "Plugin témoin").is_some());
-    let details = text_position(&grid.shapes, "Voir la fiche").unwrap();
+    // Toute la carte ouvre la fiche.
+    let details = text_position(&grid.shapes, "Plugin témoin").unwrap();
     h.click(size, details);
     let detail = h.warm(size);
     if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
@@ -5226,6 +5227,16 @@ fn readme_captures_plugin_store_workshop_and_startup() {
                     super::plugin_market_ui::test_image_png(&h.ctx, icon, &bytes);
                 }
             }
+            for icon in entry.actions.iter().filter_map(|a| a.icon.as_ref()) {
+                let mut parts = icon.rsplit('/');
+                let (file, plugin) = (parts.next().unwrap(), parts.nth(1).unwrap());
+                let path = fixtures.join("actions").join(format!("{plugin}-{file}"));
+                super::plugin_market_ui::test_image_png(
+                    &h.ctx,
+                    icon,
+                    &std::fs::read(path).unwrap(),
+                );
+            }
             for shot in &entry.screenshots {
                 let name = shot.rsplit('/').nth(1).unwrap_or("");
                 if let Ok(bytes) = std::fs::read(fixtures.join("shots").join(format!("{name}.png")))
@@ -5248,12 +5259,20 @@ fn readme_captures_plugin_store_workshop_and_startup() {
         super::plugin_market_ui::test_view(None);
         let grid = h.warm(size);
         h.png(size, grid, &out.join(format!("readme-store-{lang}.png")));
-        super::plugin_market_ui::test_view(Some("com.novydeck.clock"));
+        super::plugin_market_ui::test_view(Some("com.novydeck.homeassistant"));
         let detail = h.warm(size);
         h.png(
             size,
             detail,
             &out.join(format!("readme-store-detail-{lang}.png")),
+        );
+        // La fiche entière, sans défilement.
+        let tall = vec2(1600.0, 2350.0);
+        let detail = h.warm(tall);
+        h.png(
+            tall,
+            detail,
+            &out.join(format!("store-detail-full-{lang}.png")),
         );
         super::plugin_market_ui::test_view(None);
         {
