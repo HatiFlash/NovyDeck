@@ -2,7 +2,7 @@
 $ErrorActionPreference='Stop'
 $packageDir=$PSScriptRoot
 if ([string]::IsNullOrWhiteSpace($packageDir)) { $packageDir=$env:NOVYDECK_UPDATE_DIR }
-if ([string]::IsNullOrWhiteSpace($packageDir)) { $packageDir=$env:DECKFORGE_UPDATE_DIR }
+if ([string]::IsNullOrWhiteSpace($packageDir)) { $packageDir=$env:NOVYDECK_UPDATE_DIR }
 try {
     if ([string]::IsNullOrWhiteSpace($packageDir)) { throw 'Dossier de mise à jour introuvable.' }
     $packageDir=[IO.Path]::GetFullPath($packageDir)
@@ -12,7 +12,7 @@ try {
     [string[]]$binaryNames=if ($ApplicationOnly) { @('novydeck.exe') } else { @('novydeck.exe','novydeck-mcp.exe') }
     [string[]]$processNames=if ($ApplicationOnly) { @('DeckForge','novydeck') } else { @('DeckForge','novydeck','deckforge-mcp','novydeck-mcp') }
     $running=Get-Process -Name $processNames -ErrorAction SilentlyContinue
-    if ($running) { throw "NovyDeck, DeckForge ou leur connecteur MCP tourne encore. Quitte l’application et déconnecte le client MCP avant la mise à jour." }
+    if ($running) { throw "NovyDeck ou son connecteur MCP tourne encore. Quitte l’application et déconnecte le client MCP avant la mise à jour." }
     if ([string]::IsNullOrWhiteSpace($DestinationDirectory)) {
         $savedTarget=Join-Path $packageDir 'install-target.txt'
         if (Test-Path -LiteralPath $savedTarget -PathType Leaf) { $DestinationDirectory=(Get-Content -LiteralPath $savedTarget -Raw).Trim() }
@@ -20,7 +20,7 @@ try {
     if ([string]::IsNullOrWhiteSpace($DestinationDirectory)) {
         Add-Type -AssemblyName System.Windows.Forms
         $picker=New-Object System.Windows.Forms.FolderBrowserDialog
-        $picker.Description='Choisis le dossier contenant NovyDeck ou son ancienne installation DeckForge.'
+        $picker.Description='Choisis le dossier contenant NovyDeck.'
         if ($picker.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { return }
         $DestinationDirectory=$picker.SelectedPath
         $picker.Dispose()
@@ -45,7 +45,7 @@ try {
     New-Item -ItemType Directory -Path $docs -Force | Out-Null
     foreach ($file in Get-ChildItem -LiteralPath (Join-Path $packageDir 'docs') -File) { Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $docs $file.Name) -Force }
     Write-Host 'NovyDeck 0.9.3 est prêt. Tes profils, préférences et icônes sont conservés.' -ForegroundColor Green
-    if ($ApplicationOnly) { Write-Host 'Le connecteur DeckForge existant est conservé pour les fonctions déjà disponibles. Certaines fonctions nécessitent une mise à jour complète du connecteur NovyDeck 0.9.3.' }
+    if ($ApplicationOnly) { Write-Host 'Le connecteur existant est conservé pour les fonctions déjà disponibles. Certaines fonctions nécessitent une mise à jour complète du connecteur NovyDeck 0.9.3.' }
     Write-Host "Tu peux ouvrir NovyDeck depuis son dossier habituel quand tu veux. Rien n’est lancé automatiquement."
 } catch { Write-Host $_.Exception.Message -ForegroundColor Yellow }
 Read-Host 'Appuie sur Entrée pour fermer'

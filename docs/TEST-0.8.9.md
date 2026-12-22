@@ -12,7 +12,7 @@
 ## Installateur (VM uniquement)
 
 - Construction Inno Setup 0.8.9 : succès.
-- Ancien installateur DeckForge 0.8.8 téléchargé depuis sa release, SHA-256 vérifié.
+- Ancien installateur NovyDeck 0.8.8 téléchargé depuis sa release, SHA-256 vérifié.
 - Installation 0.8.8 en répertoire de banc ; ajout de cinq fichiers témoins (`config.json`, préférences, variables, média, plugin).
 - Mise à jour 0.8.9 **sans préciser un nouveau répertoire** : emplacement précédent retrouvé, cinq empreintes conservées, versions des binaires et alias 0.8.9 vérifiées, démarrage Windows réorienté vers NovyDeck, ancien raccourci remplacé.
 - Désinstallation gérée : cinq fichiers témoins conservés.

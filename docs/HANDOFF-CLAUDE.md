@@ -1,8 +1,8 @@
 > **Reprise la plus récente : lire d'abord [ETAT-0.5.md](ETAT-0.5.md)** (0.5 en développement : plugins Stream Dock, OBS, actions natives, problèmes ouverts).
 
-# Reprise de DeckForge — 0.4.3, 17 octobre 2026
+# Reprise de NovyDeck — 0.4.3, 17 octobre 2026
 
-DeckForge remplace le logiciel FIFINE pour un AmpliGame D6 sous Windows. L’utilisateur privilégie une interface française simple et soignée, les macros avancées, les pages/dossiers et les automatisations modifiables. L’app fonctionne indépendamment du logiciel FIFINE ; les binaires propriétaires ne sont pas intégrés.
+NovyDeck remplace le logiciel FIFINE pour un AmpliGame D6 sous Windows. L’utilisateur privilégie une interface française simple et soignée, les macros avancées, les pages/dossiers et les automatisations modifiables. L’app fonctionne indépendamment du logiciel FIFINE ; les binaires propriétaires ne sont pas intégrés.
 
 ## État actuel
 
@@ -23,7 +23,7 @@ La synchronisation, les appuis physiques, le basculement audio et les blocs ont 
 | `audio.rs`, `desktop.rs`, `recorder.rs` | Core Audio Windows, arrière-plan/hotkeys globaux, enregistrement clavier |
 | `catalog.rs`, `assets.rs`, `elgato.rs` | Binds, packs locaux, import de profils et ressources |
 | `assistant.rs`, `mcp_server.rs` | Propositions à valider et pont local authentifié |
-| `mcp_protocol.rs`, `bin/deckforge-mcp.rs`, `bin/mcp_http.rs` | Schémas MCP, stdio et HTTP local |
+| `mcp_protocol.rs`, `bin/novydeck-mcp.rs`, `bin/mcp_http.rs` | Schémas MCP, stdio et HTTP local |
 | `ui_tests.rs`, `tests/*.cjs` | Widgets sans fenêtre native, intégration MCP et transports |
 
 ## Contrats à conserver
@@ -38,7 +38,7 @@ La synchronisation, les appuis physiques, le basculement audio et les blocs ont 
 
 Utiliser les tests Rust et le rendu logiciel existant. Les configurations de test sont temporaires ; le matériel, l’audio réel et les fenêtres natives ne sont pas nécessaires. L’utilisateur travaille parfois sur le même écran : ne pas ouvrir/relancer l’application ni lancer une macro simplement pour vérifier une mise en page.
 
-Pour compiler sur Windows, voir le README et le script de construction du dossier de reprise. `DECKFORGE_MCP_EXE` pointe sur le connecteur release pour activer le test de bout en bout. Le scénario AutoHotkey installé est conditionnel ; ne pas confondre son retour anticipé avec une vérification d’un interpréteur réel.
+Pour compiler sur Windows, voir le README et le script de construction du dossier de reprise. `NOVYDECK_MCP_EXE` pointe sur le connecteur release pour activer le test de bout en bout. Le scénario AutoHotkey installé est conditionnel ; ne pas confondre son retour anticipé avec une vérification d’un interpréteur réel.
 
 ## Limites et pistes prioritaires
 

@@ -248,7 +248,7 @@ type Shared = Arc<Mutex<Cache>>;
 
 fn cache(ctx: &egui::Context) -> Shared {
     ctx.data_mut(|d| {
-        d.get_temp_mut_or_default::<Shared>(egui::Id::new("deckforge_iconset"))
+        d.get_temp_mut_or_default::<Shared>(egui::Id::new("novydeck_iconset"))
             .clone()
     })
 }
@@ -630,11 +630,11 @@ mod tests {
         );
     }
 
-    /// Planche de contrôle : `DECKFORGE_UI_OUTPUT=dossier cargo test iconset -- --ignored`.
+    /// Planche de contrôle : `NOVYDECK_UI_OUTPUT=dossier cargo test iconset -- --ignored`.
     #[test]
     #[ignore = "écrit une planche PNG de toutes les icônes"]
     fn contact_sheet() {
-        let dir = std::env::var_os("DECKFORGE_UI_OUTPUT").expect("DECKFORGE_UI_OUTPUT");
+        let dir = std::env::var_os("NOVYDECK_UI_OUTPUT").expect("NOVYDECK_UI_OUTPUT");
         for (dark, bg, name) in [
             (true, [16u8, 24, 39], "iconset-sombre.png"),
             (false, [244, 246, 250], "iconset-clair.png"),

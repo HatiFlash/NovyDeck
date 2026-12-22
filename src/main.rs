@@ -13,11 +13,12 @@ mod catalog;
 mod community_plugins;
 mod conditions;
 mod control;
+mod deck;
 mod deck_chassis;
+mod deck_mockup;
 mod demo_profile;
 mod desktop;
 mod device;
-#[allow(dead_code)] // Catalogue M1 : branchement HID dans un lot ulterieur.
 mod devices;
 mod elgato;
 mod engine;
@@ -29,6 +30,8 @@ mod https_get;
 mod i18n;
 mod icons;
 mod iconset;
+mod import_actions;
+mod ios_tile;
 mod key_anim;
 mod key_icons;
 mod key_render;
@@ -69,7 +72,9 @@ mod plugin_validation_proxy;
 #[allow(dead_code)]
 mod plugins;
 mod recorder;
+mod relief;
 mod secrets;
+mod serial;
 mod signing;
 mod soundboard;
 mod state_display;
@@ -151,6 +156,10 @@ pub enum Event {
     Device(bool, String),
     HardwareTestPress(String, usize),
     HardwareTestStatus(String),
+    /// Rapport que le pilote ne sait pas lire, reçu pendant le test.
+    HardwareTestUnknown(Vec<u8>),
+    /// Identifiants USB du deck ouvert, annoncés avant son modèle.
+    DeviceUsb(u16, u16),
     DeviceModel {
         name: String,
         keys: u8,
@@ -196,6 +205,7 @@ fn main() -> eframe::Result<()> {
         return Ok(());
     }
     // One device owner per Windows session, including copies in other folders.
+    // Nom gardé d'une version à l'autre : une mise à jour doit voir l'ancienne application ouverte.
     let name = "Local\\DeckForgeD6\0".encode_utf16().collect::<Vec<_>>();
     let handle = unsafe {
         windows_sys::Win32::System::Threading::CreateMutexW(std::ptr::null(), 0, name.as_ptr())
@@ -218,7 +228,7 @@ fn main() -> eframe::Result<()> {
         if desktop::show_existing() {
             return Ok(());
         }
-        let message = "NovyDeck (ou DeckForge) est déjà ouvert dans cette session.\0"
+        let message = "NovyDeck est déjà ouvert dans cette session.\0"
             .encode_utf16()
             .collect::<Vec<_>>();
         let title = "NovyDeck\0".encode_utf16().collect::<Vec<_>>();

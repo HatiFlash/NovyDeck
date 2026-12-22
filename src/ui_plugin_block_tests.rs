@@ -102,7 +102,7 @@ fn two_draft_blocks_click_properties_route_without_action_and_persist() {
                 matches!(&saved.keys()[0].steps[i],Step::PluginAction {settings,..} if settings["count"]==value)
             );
         }
-        assert_eq!(action, "org.deckforge.counter.increment");
+        assert_eq!(action, "org.novydeck.counter.increment");
     }
 }
 

@@ -20,7 +20,7 @@ fn main() {
         .map(|hash| hash.trim().to_string())
         .filter(|hash| !hash.is_empty())
         .unwrap_or_else(|| "inconnu".into());
-    println!("cargo:rustc-env=DECKFORGE_GIT_HASH={hash}");
+    println!("cargo:rustc-env=NOVYDECK_GIT_HASH={hash}");
     // UTC calendar date, without a dependency or an external date command.
     let days = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -39,7 +39,7 @@ fn main() {
     if month <= 2 {
         year += 1;
     }
-    println!("cargo:rustc-env=DECKFORGE_BUILD_DATE={year:04}-{month:02}-{day:02}");
+    println!("cargo:rustc-env=NOVYDECK_BUILD_DATE={year:04}-{month:02}-{day:02}");
 }
 
 /// Ressources Windows de l'exécutable : icône, VERSIONINFO (éditeur, produit, version, copyright)

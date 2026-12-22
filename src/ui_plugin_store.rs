@@ -86,7 +86,7 @@ impl App {
      ui.label(crate::i18n::tr("Actions disponibles (placer sur une touche peut lancer le plugin) :"));
      for action in &plugin.actions{
       let name=plugin_import::action_name(&plugin,action);
-      let mut key=Key{label:name.clone(),..Key::default()};
+      let mut key=Key{label:name.clone(),show_label:Some(false),..Key::default()};
       key.image=action.states.first().and_then(|p|p.as_ref()).or(action.icon.as_ref()).map(|p|p.to_string_lossy().into_owned()).unwrap_or_default();
       key.plugin=Some(PluginBinding{plugin:plugin.uuid.clone(),action:action.uuid.clone(),settings:serde_json::json!({}),state:0});
       let response=ui.button(format!("+ {name}"));
@@ -163,15 +163,21 @@ impl App {
      for action in &plugin.actions {ui.add(egui::Label::new(crate::i18n::trf("Action : {action}", &[("action", &(plugin_import::action_name(plugin,action)))] )).wrap());}
     });
    }));}
-   ui.collapsing(crate::i18n::trf("Intégrés à FIFINE, à recréer nativement ({count})", &[("count", &(built_in.len()))] ),|ui|{
+   if !built_in.is_empty() {
+   ui.collapsing(crate::i18n::trf("Intégrés à FIFINE ({count})", &[("count", &(built_in.len()))] ),|ui|{
     for plugin in &built_in{ui.label(plugin.display_name());}
    });
+   }
+   if !unavailable.is_empty() {
    ui.collapsing(crate::i18n::trf("Non exécutables ({count})", &[("count", &(unavailable.len()))] ),|ui|{
     for plugin in &unavailable{ui.label(plugin.display_name());}
    });
+   }
+   if !protected.is_empty() {
    ui.collapsing(crate::i18n::trf("Protégés ({count})", &[("count", &(protected.len()))] ),|ui|{
     for plugin in &protected{ui.label(plugin.display_name());}
    });
+   }
    // Le catalogue communautaire s'ouvre dans une fenêtre dédiée.
   });
         self.community_confirmation(ui);
@@ -695,6 +701,11 @@ mod tests {
             actions: vec![],
             tags: vec![],
             requires: None,
+            requires_fr: None,
+            highlights: Vec::new(),
+            highlights_fr: Vec::new(),
+            setup: Vec::new(),
+            setup_fr: Vec::new(),
             tested_by_novydeck: None,
             compatible: true,
         };

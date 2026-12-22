@@ -52,6 +52,9 @@ pub fn connector(app_config: &Path) -> Result<PathBuf, String> {
     Ok(exe)
 }
 
+/// Nom de l'entrée ajoutée aux clients, puis celui des anciennes versions, remplacé à la configuration.
+const NAMES: [&str; 2] = ["novydeck", "deckforge"];
+
 pub fn configured(client: Client, locations: &Locations) -> bool {
     let Ok(text) = std::fs::read_to_string(locations.path(client)) else {
         return false;
@@ -61,8 +64,7 @@ pub fn configured(client: Client, locations: &Locations) -> bool {
     }
     serde_json::from_str::<Value>(&text).ok().is_some_and(|v| {
         v.get("mcpServers")
-            .and_then(|v| v.get("deckforge"))
-            .is_some()
+            .is_some_and(|v| NAMES.iter().any(|name| v.get(name).is_some()))
     })
 }
 
@@ -74,7 +76,7 @@ fn atomic_save(path: &Path, content: &str) -> Result<(), String> {
         std::fs::copy(
             path,
             path.with_file_name(format!(
-                "{}.bak-deckforge",
+                "{}.bak-novydeck",
                 path.file_name().unwrap().to_string_lossy()
             )),
         )
@@ -94,7 +96,10 @@ fn codex_block(text: &str) -> Option<(usize, usize)> {
             if let Some(begin) = start {
                 return Some((begin, offset));
             }
-            if trimmed == "[mcp_servers.deckforge]" {
+            if NAMES
+                .iter()
+                .any(|name| trimmed == format!("[mcp_servers.{name}]"))
+            {
                 start = Some(offset);
             }
         }
@@ -120,14 +125,14 @@ pub fn configure(
     };
     let next = if client == Client::Codex {
         let mut text = old.clone();
-        if let Some((start, end)) = codex_block(&text) {
+        while let Some((start, end)) = codex_block(&text) {
             text.replace_range(start..end, "");
         }
         if !remove {
             if !text.is_empty() && !text.ends_with('\n') {
                 text.push('\n');
             }
-            text.push_str("[mcp_servers.deckforge]\ncommand = ");
+            text.push_str("[mcp_servers.novydeck]\ncommand = ");
             text.push_str(&format!("{}\n", toml_literal(&exe.to_string_lossy())));
         }
         text
@@ -148,14 +153,17 @@ pub fn configure(
             let map = servers
                 .as_object_mut()
                 .ok_or("mcpServers invalide, fichier préservé")?;
-            if remove {
-                map.remove("deckforge");
-            } else {
+            for name in NAMES {
+                if remove || name != NAMES[0] {
+                    map.remove(name);
+                }
+            }
+            if !remove {
                 let mut value = json!({"command":exe.to_string_lossy(),"args":[]});
                 if client == Client::Code {
                     value["type"] = json!("stdio");
                 }
-                map.insert("deckforge".into(), value);
+                map.insert("novydeck".into(), value);
             }
         }
         format!(
@@ -180,7 +188,7 @@ pub fn configure(
             format!(
                 "Sauvegarde : {}.",
                 path.with_file_name(format!(
-                    "{}.bak-deckforge",
+                    "{}.bak-novydeck",
                     path.file_name().unwrap().to_string_lossy()
                 ))
                 .display()
@@ -262,26 +270,40 @@ fn claude_cli(cli: &Path, args: &[&str]) -> Result<String, String> {
         Err(format!("Claude Code : {}", message.trim()))
     }
 }
+/// Entrées de NovyDeck présentes dans la configuration de Claude Code.
+fn known_names(locations: &Locations) -> Vec<&'static str> {
+    let config = std::fs::read_to_string(locations.path(Client::Code)).unwrap_or_default();
+    let config: Value = serde_json::from_str(&config).unwrap_or_default();
+    let mut names = NAMES.to_vec();
+    names.retain(|name| config["mcpServers"].get(name).is_some());
+    names
+}
 pub fn configure_code(locations: &Locations, exe: &Path, remove: bool) -> Result<String, String> {
     if let Some(cli) = find_claude(locations, std::env::var_os("PATH").as_deref()) {
         let config = locations.path(Client::Code);
         if config.exists() {
-            std::fs::copy(&config, config.with_file_name(".claude.json.bak-deckforge"))
+            std::fs::copy(&config, config.with_file_name(".claude.json.bak-novydeck"))
                 .map_err(|e| e.to_string())?;
         }
+        let known = known_names(locations);
+        let forget = |name: &str| claude_cli(&cli, &["mcp", "remove", "--scope", "user", name]);
         if remove {
-            return claude_cli(&cli, &["mcp", "remove", "--scope", "user", "deckforge"]);
+            let mut message = "Claude Code : rien à retirer".to_string();
+            for name in known {
+                message = forget(name)?;
+            }
+            return Ok(message);
         }
         if !exe.is_file() {
             return Err("Connecteur introuvable".into());
         }
-        if configured(Client::Code, locations) {
-            let _ = claude_cli(&cli, &["mcp", "remove", "--scope", "user", "deckforge"])?;
+        for name in known {
+            forget(name)?;
         }
         let path = exe.to_str().ok_or("Chemin du connecteur invalide")?;
         let output = claude_cli(
             &cli,
-            &["mcp", "add", "--scope", "user", "deckforge", "--", path],
+            &["mcp", "add", "--scope", "user", "novydeck", "--", path],
         )?;
         Ok(format!(
             "Claude Code configuré : {output}. Redémarre Claude Code."
@@ -320,7 +342,7 @@ pub fn test_connection(app_config: &Path) -> Result<String, String> {
     });
     let result = (|| {
         let input = child.stdin.as_mut().ok_or("Entrée stdio indisponible")?;
-        writeln!(input,"{}",serde_json::json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"DeckForge","version":"0.5"}}})).map_err(|e|e.to_string())?;
+        writeln!(input,"{}",serde_json::json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"NovyDeck","version":"0.5"}}})).map_err(|e|e.to_string())?;
         writeln!(
             input,
             "{}",
@@ -374,23 +396,24 @@ mod tests {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(
                 &path,
-                r#"{"other":42,"mcpServers":{"existing":{"command":"elsewhere"}}}"#,
+                r#"{"other":42,"mcpServers":{"existing":{"command":"elsewhere"},"deckforge":{"command":"old"}}}"#,
             )
             .unwrap();
+            assert!(configured(client, &loc), "ancienne entrée reconnue");
             configure(client, &loc, &exe, false).unwrap();
             let first = std::fs::read_to_string(&path).unwrap();
             configure(client, &loc, &exe, false).unwrap();
             assert_eq!(first, std::fs::read_to_string(&path).unwrap());
-            assert!(first.contains("deckforge"));
+            assert!(first.contains("\"novydeck\"") && !first.contains("deckforge"));
             assert!(first.contains("existing"));
             configure(client, &loc, &exe, true).unwrap();
             let v: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
             assert_eq!(v["other"], 42);
-            assert!(v["mcpServers"]["deckforge"].is_null());
+            assert!(v["mcpServers"]["novydeck"].is_null());
             assert_eq!(v["mcpServers"]["existing"]["command"], "elsewhere");
             assert!(path
                 .with_file_name(format!(
-                    "{}.bak-deckforge",
+                    "{}.bak-novydeck",
                     path.file_name().unwrap().to_string_lossy()
                 ))
                 .exists());
@@ -411,7 +434,7 @@ mod tests {
     }
     #[test]
     fn connector_responds_with_eleven_tools_when_available() {
-        let Ok(exe) = std::env::var("DECKFORGE_MCP_EXE") else {
+        let Ok(exe) = std::env::var("NOVYDECK_MCP_EXE") else {
             return;
         };
         let dir = tempfile::tempdir().unwrap();
@@ -438,6 +461,8 @@ mod tests {
         .unwrap();
         configure(Client::Codex, &loc, &exe, false).unwrap();
         let s = std::fs::read_to_string(&path).unwrap();
+        assert!(!s.contains("deckforge"), "ancienne entrée remplacée");
+        assert!(s.contains("[mcp_servers.novydeck]"));
         assert!(s.contains("[other]\na = 1"));
         assert!(s.contains("[tail]\nb = 2"));
         configure(Client::Codex, &loc, &exe, false).unwrap();
@@ -445,6 +470,6 @@ mod tests {
         configure(Client::Codex, &loc, &exe, true).unwrap();
         assert!(!std::fs::read_to_string(&path)
             .unwrap()
-            .contains("deckforge]"));
+            .contains("novydeck]"));
     }
 }

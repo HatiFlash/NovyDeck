@@ -27,7 +27,7 @@ Prérequis : Python 3.11+, `pip install playwright imageio-ffmpeg`, `python -m p
 three.js 0.186.1 décompressé dans `three/` (`npm pack three@0.186.1`), et les ressources dans `assets/` :
 
 ```bash
-cargo test --bin novydeck -- demo_video_keyframes --ignored   # DECKFORGE_VIDEO_OUTPUT=…/video
+cargo test --bin novydeck -- demo_video_keyframes --ignored   # NOVYDECK_VIDEO_OUTPUT=…/video
 cp -r …/video/keys assets/keys
 cp ../../../docs/images/novydeck-{main,block-editor,assistant}.png assets/shots/
 cp ../../../res/branding/novydeck-logo.png assets/

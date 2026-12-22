@@ -603,7 +603,7 @@ mod tests {
         let mono = Path::new(env!("CARGO_MANIFEST_DIR")).join("res/animated-icons");
         let ios = root_for_style(mono.clone(), crate::model::IconStyle::Ios);
         assert_eq!(files(&mono), files(&ios));
-        assert_eq!(files(&mono).len(), 640);
+        assert_eq!(files(&mono).len(), 875);
         let mono_catalog: serde_json::Value =
             serde_json::from_slice(&std::fs::read(mono.join("catalog.json")).unwrap()).unwrap();
         let ios_catalog: serde_json::Value =

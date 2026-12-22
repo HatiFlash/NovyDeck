@@ -18,7 +18,7 @@ $env:NOVYDECK_VIDEO_OUTPUT = "C:\chemin\frames"
 cargo test --locked --bin novydeck demo_video_keyframes -- --ignored --test-threads=1
 ```
 
-Le dossier `keys/` contient les 15 écrans LCD rendus par `key_render` (252 px) et les 12 photogrammes de la touche animée. Les recopier dans `remotion/public/keys/`. Les anciennes variables d'environnement `DECKFORGE_*_OUTPUT` restent acceptées.
+Le dossier `keys/` contient les 15 écrans LCD rendus par `key_render` (252 px) et les 12 photogrammes de la touche animée. Les recopier dans `remotion/public/keys/`. Les anciennes variables d'environnement `NOVYDECK_*_OUTPUT` restent acceptées.
 
 ## Logo transparent
 

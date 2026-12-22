@@ -814,6 +814,9 @@ pub struct Key {
     pub background: bool,
     #[serde(default = "default_background", skip_serializing_if = "is_true")]
     pub label_overlay: bool,
+    /// Titre dessiné sur la touche ; `None` : seulement s'il n'est pas le nom automatique de l'action.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_label: Option<bool>,
     pub image: String,
     pub repeat: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -830,6 +833,9 @@ pub struct Key {
         skip_serializing_if = "is_default_icon_scale"
     )]
     pub icon_scale: u8,
+    /// Couleur de tuile choisie pour les icônes iOS ; `None` garde celle de l'icône.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_tile: Option<[u8; 3]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin: Option<PluginBinding>,
     pub steps: Vec<Step>,
@@ -882,12 +888,14 @@ impl Default for Key {
             color: [35, 44, 60],
             background: true,
             label_overlay: true,
+            show_label: None,
             image: String::new(),
             repeat: 1,
             run_mode: None,
             debounce_ms: 0,
             title_size: 14,
             icon_scale: 100,
+            icon_tile: None,
             plugin: None,
             steps: vec![],
             automatic_steps: None,
@@ -974,6 +982,8 @@ impl StateDisplay {
         let face = if active { &self.on } else { &self.off };
         if let Some(label) = &face.label {
             result.label.clone_from(label);
+            // Un titre écrit pour cet état s'affiche même si le nom de l'action est masqué.
+            result.show_label = Some(true);
         }
         if let Some(image) = &face.image {
             if let Some(kind) = crate::audio::builtin_kind(image) {
@@ -1036,6 +1046,18 @@ fn keys_same(a: &[Key], b: &[Key]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.same_persisted(y))
 }
 impl Key {
+    /// Titre dessiné sur la touche, vide quand l'icône suffit.
+    pub fn title(&self) -> &str {
+        if self.title_shown() {
+            &self.label
+        } else {
+            ""
+        }
+    }
+    pub fn title_shown(&self) -> bool {
+        self.show_label
+            .unwrap_or_else(|| !crate::catalog::is_automatic_name(&self.label, &self.steps))
+    }
     /// Égalité des champs persistés (les champs `runtime_*` et `display_kind` sont ignorés).
     /// Destructuration exhaustive : tout nouveau champ de `Key` casse la compilation ici et force à
     /// décider s'il est persisté (comparé) ou `#[serde(skip)]` (ignoré explicitement).
@@ -1045,12 +1067,14 @@ impl Key {
             color,
             background,
             label_overlay,
+            show_label,
             image,
             repeat,
             run_mode,
             debounce_ms,
             title_size,
             icon_scale,
+            icon_tile,
             plugin,
             steps,
             automatic_steps,
@@ -1074,12 +1098,14 @@ impl Key {
             color: o_color,
             background: o_background,
             label_overlay: o_label_overlay,
+            show_label: o_show_label,
             image: o_image,
             repeat: o_repeat,
             run_mode: o_run_mode,
             debounce_ms: o_debounce_ms,
             title_size: o_title_size,
             icon_scale: o_icon_scale,
+            icon_tile: o_icon_tile,
             plugin: o_plugin,
             steps: o_steps,
             automatic_steps: o_automatic_steps,
@@ -1102,12 +1128,14 @@ impl Key {
             && color == o_color
             && background == o_background
             && label_overlay == o_label_overlay
+            && show_label == o_show_label
             && image == o_image
             && repeat == o_repeat
             && run_mode == o_run_mode
             && debounce_ms == o_debounce_ms
             && title_size == o_title_size
             && icon_scale == o_icon_scale
+            && icon_tile == o_icon_tile
             && plugin == o_plugin
             && steps == o_steps
             && automatic_steps == o_automatic_steps
@@ -1183,9 +1211,26 @@ impl Profile {
             && pages.iter().zip(o_pages).all(|(a, b)| a.same_as(b))
     }
 }
+#[cfg(test)]
+mod rev2_legacy_profile_tests {
+    use super::*;
+
+    #[test]
+    fn legacy_fifteen_key_profile_grows_for_side_screens() {
+        let mut config = Config::default();
+        assert_eq!(config.keys().len(), 15);
+        let original = serde_json::to_value(config.keys()).unwrap();
+        extend_for_device(&mut config, 18);
+        assert_eq!(
+            serde_json::to_value(&config.keys()[..15]).unwrap(),
+            original
+        );
+        assert_eq!(config.keys().len(), 18);
+    }
+}
 /// Les pages gardent leur contenu lors d'un changement de périphérique.
 pub fn extend_for_device(config: &mut Config, count: usize) {
-    let count = count.clamp(1, 32);
+    let count = count.clamp(1, crate::devices::MAX_INPUTS);
     for profile in &mut config.profiles {
         if profile.keys.len() < count {
             profile.keys.resize_with(count, Key::default);
@@ -1600,6 +1645,7 @@ impl Config {
                         key.image.clear();
                         key.color = [110, 44, 49];
                         key.label = "À compléter".into();
+                        key.show_label = Some(true);
                     }
                 }
             }
@@ -1656,8 +1702,11 @@ impl Config {
                 }
             }
             for keys in std::iter::once(&p.keys).chain(p.pages.iter().map(|page| &page.keys)) {
-                if !(1..=32).contains(&keys.len()) {
-                    bail!("Chaque page doit contenir entre 1 et 32 touches");
+                if !(1..=crate::devices::MAX_INPUTS).contains(&keys.len()) {
+                    bail!(
+                        "Chaque page doit contenir entre 1 et {} touches",
+                        crate::devices::MAX_INPUTS
+                    );
                 }
                 for key in keys {
                     validate_key_in_profile(key, self, p)?;
@@ -2567,6 +2616,8 @@ mod device_page_tests {
         c.validate_structure().unwrap();
         let roundtrip: Config = serde_json::from_value(serde_json::to_value(&c).unwrap()).unwrap();
         assert_eq!(roundtrip.keys().len(), 32);
+        extend_for_device(&mut c, crate::devices::MAX_INPUTS);
+        c.validate_structure().unwrap();
         c.keys_mut().push(Key::default());
         assert!(c.validate_structure().is_err());
         c.keys_mut().clear();
@@ -3063,7 +3114,7 @@ mod tests {
     #[test]
     fn focus_audio_launches_become_native_app_volume() {
         let legacy = |args: &[&str]| Step::Launch {
-            program: "C:\\DeckForge\\assets\\automations-codex\\module\\FocusAudio.exe".into(),
+            program: "C:\\NovyDeck\\assets\\automations-codex\\module\\FocusAudio.exe".into(),
             args: args.iter().map(|a| a.to_string()).collect(),
             focus_if_running: false,
             hide_console: false,
@@ -4144,6 +4195,7 @@ mod same_as_guard_tests {
                 |k| k.label_overlay = !k.label_overlay,
                 false,
             ),
+            kc("show_label", |k| k.show_label = Some(false), false),
             kc("image", |k| k.image = "i.png".into(), false),
             kc("repeat", |k| k.repeat += 1, false),
             kc(
@@ -4164,6 +4216,7 @@ mod same_as_guard_tests {
                 true,
             ),
             kc("icon_scale", |k| k.icon_scale = 50, false),
+            kc("icon_tile", |k| k.icon_tile = Some([1, 2, 3]), false),
             kc(
                 "plugin None->Some",
                 |k| {

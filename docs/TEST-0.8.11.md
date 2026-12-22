@@ -4,7 +4,7 @@
 
 - Nouveau test UI `visible_chassis_brand_is_novydeck`, utilisant le harnais réel en 1380 × 900 sur une configuration de test, sans profil personnel ni action locale.
 - Avec le code de la 0.8.10 : échec attendu, texte NOVYDECK absent.
-- Après remplacement du libellé peint : test réussi ; galley NOVYDECK présent et DECKFORGE absent.
+- Après remplacement du libellé peint : test réussi ; galley NOVYDECK présent et ancien nom absent.
 - La position SVG (700,783), la police, la couleur et la géométrie du pavé sont inchangées. Le nom accessible du SVG est actualisé.
 
 ## Contrôles Windows

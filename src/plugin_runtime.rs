@@ -252,6 +252,21 @@ pub struct Device {
     pub rows: usize,
     pub kind: u8,
 }
+/// `deviceInfo.type` du SDK Stream Deck : la forme de deck la plus proche.
+fn sdk_type(model: &crate::devices::DeviceModel) -> u8 {
+    use crate::devices::Layout;
+    match model.layout {
+        Layout::ElgatoPedal => 5,
+        Layout::ElgatoPlus => 7,
+        Layout::ElgatoNeo => 9,
+        Layout::ElgatoStudio => 10,
+        _ => match model.keys {
+            6 => 1,
+            32 => 2,
+            _ => 0,
+        },
+    }
+}
 impl Device {
     pub fn virtual_device() -> Self {
         let model = &crate::devices::MODELS[0];
@@ -267,11 +282,7 @@ impl Device {
         let kind = crate::devices::MODELS
             .iter()
             .find(|m| m.name == name && m.cols as usize == columns && m.rows as usize == rows)
-            .map_or(0, |m| match m.keys {
-                6 => 1,
-                32 => 2,
-                _ => 0,
-            });
+            .map_or(0, |m| sdk_type(m));
         Self {
             id: format!("deckforge-{}x{}", columns, rows),
             name,
@@ -1042,7 +1053,7 @@ impl Manager {
     pub fn open_virtual_inspector(&self, v: Visible) -> Result<(), String> {
         if !v.context.starts_with("novydeck-inspector-block-")
             || v.context.len() < "novydeck-inspector-block-".len() + 1
-            || v.index >= Device::virtual_device().columns * Device::virtual_device().rows
+            || v.index >= crate::devices::MAX_INPUTS
         {
             return Err("Contexte d'inspecteur de bloc invalide".into());
         }
@@ -1239,7 +1250,7 @@ fn run(
             Ok(Request::OpenVirtualInspector(mut v)) => {
                 if !v.context.starts_with("novydeck-inspector-block-")
                     || v.context.len() < "novydeck-inspector-block-".len() + 1
-                    || v.index >= device.columns * device.rows
+                    || v.index >= crate::devices::MAX_INPUTS
                     || current.contains_key(&v.context) && !drafts.contains_key(&v.context)
                 {
                     let _ = reply.send(Reply::Error(
@@ -2775,7 +2786,7 @@ ws.onmessage=e=>{const m=JSON.parse(e.data);
         )
         .unwrap();
         let mut other = ha.clone();
-        other.uuid = "test.deckforge.unrelated".into();
+        other.uuid = "test.novydeck.unrelated".into();
         let dir = tempfile::tempdir().unwrap();
         let script = dir.path().join("ha-options.js");
         std::fs::write(&script, r#"
@@ -2842,7 +2853,7 @@ ws.onmessage=e=>{const m=JSON.parse(e.data);
         assert!(!registry
             .lock()
             .unwrap()
-            .is_connected("test.deckforge.unrelated"));
+            .is_connected("test.novydeck.unrelated"));
         assert!(registry.lock().unwrap().is_connected(&id));
         manager.control().pause_plugin(&id).unwrap();
         assert!(!registry.lock().unwrap().is_connected(&id));

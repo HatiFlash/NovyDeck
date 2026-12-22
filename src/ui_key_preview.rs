@@ -9,6 +9,7 @@ struct Signature {
     runtime_badge: Option<String>,
     title_size: u8,
     icon_scale: u8,
+    icon_tile: Option<[u8; 3]>,
     color: [u8; 3],
     background: bool,
     label_overlay: bool,
@@ -23,10 +24,11 @@ impl Signature {
     fn new(key: &Key, size: u32, face: Option<&PluginFace>) -> Self {
         Self {
             face_version: face.map_or(0, |f| f.version),
-            label: key.label.clone(),
+            label: key.title().to_owned(),
             runtime_badge: key.runtime_badge.clone(),
             title_size: key.title_size,
             icon_scale: key.icon_scale,
+            icon_tile: key.icon_tile,
             color: key.color,
             background: key.background,
             label_overlay: key.label_overlay,

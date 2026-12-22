@@ -45,7 +45,7 @@ pub fn window_icon() -> egui::IconData {
 /// Header logo, uploaded once and kept by egui.
 /// Logo net en grand (intro du démarrage), décodé une seule fois.
 pub fn intro_logo_texture(ctx: &egui::Context) -> egui::TextureHandle {
-    let id = egui::Id::new("deckforge_intro_logo_texture");
+    let id = egui::Id::new("novydeck_intro_logo_texture");
     if let Some(texture) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
         return texture;
     }
@@ -54,13 +54,13 @@ pub fn intro_logo_texture(ctx: &egui::Context) -> egui::TextureHandle {
         [icon.width as usize, icon.height as usize],
         &icon.rgba,
     );
-    let texture = ctx.load_texture("deckforge-intro-logo", image, egui::TextureOptions::LINEAR);
+    let texture = ctx.load_texture("novydeck-intro-logo", image, egui::TextureOptions::LINEAR);
     ctx.data_mut(|d| d.insert_temp(id, texture.clone()));
     texture
 }
 
 pub fn logo_texture(ctx: &egui::Context) -> egui::TextureHandle {
-    let id = egui::Id::new("deckforge_logo_texture");
+    let id = egui::Id::new("novydeck_logo_texture");
     if let Some(texture) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
         return texture;
     }
@@ -69,7 +69,7 @@ pub fn logo_texture(ctx: &egui::Context) -> egui::TextureHandle {
         [icon.width as usize, icon.height as usize],
         &icon.rgba,
     );
-    let texture = ctx.load_texture("deckforge-logo", image, egui::TextureOptions::LINEAR);
+    let texture = ctx.load_texture("novydeck-logo", image, egui::TextureOptions::LINEAR);
     ctx.data_mut(|d| d.insert_temp(id, texture.clone()));
     texture
 }
@@ -386,7 +386,7 @@ pub fn accent() -> Color32 {
         .min(ACCENTS.len() - 1)]
     .2
 }
-fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
+pub fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
     let f = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
     Color32::from_rgb(f(a.r(), b.r()), f(a.g(), b.g()), f(a.b(), b.b()))
 }

@@ -1,4 +1,4 @@
-# DeckForge 0.8.2 — IA locale facultative pour l'assistant de l'atelier
+# NovyDeck 0.8.2 — IA locale facultative pour l'assistant de l'atelier
 
 ## Nouveauté : IA locale (facultative, désactivée par défaut)
 L'assistant de l'atelier comprend désormais des demandes libres que ses règles intégrées ne reconnaissent pas (« garde cette fenêtre toujours au-dessus », « rappelle-moi de boire de l'eau », « chanson suivante stp »…). Les règles restent prioritaires ; l'IA locale n'est consultée qu'en repli.
@@ -7,7 +7,7 @@ L'assistant de l'atelier comprend désormais des demandes libres que ses règles
 - **Aucune exécution automatique** : la réponse du modèle est contrainte par un schéma JSON, filtrée par une liste blanche de blocs (attendre, raccourci, texte, site web, lancer un programme, média, fenêtre, notification), puis montrée en **aperçu** ; rien n'est inséré sans ta validation. Aucun script, aucune commande ni requête réseau ne peut être proposé.
 - **Garde-fous** : une fermeture de fenêtre n'est acceptée que si la demande parle de fermer, « le reste / les autres » n'autorise jamais la fermeture de la fenêtre active, un site n'est ouvert que si son nom figure dans la demande, les blocs répétés sont fusionnés.
 - **Deux moteurs au choix** (Réglages → IA locale de l'assistant → Configurer…) :
-  - **Intégré à DeckForge** : bouton « Installer le moteur et le modèle (≈1,2 Go) ». Téléchargement unique, sur clic uniquement, de llama.cpp b11751 (GitHub) et de Qwen2.5 1,5B Instruct Q4_K_M (Hugging Face, Apache 2.0), versions épinglées et vérifiées par empreinte SHA-256, installés dans `%LOCALAPPDATA%\DeckForge\ai` (conservés par les mises à jour). Le moteur démarre à la première demande, sans fenêtre, et s'arrête avec DeckForge.
+  - **Intégré à NovyDeck** : bouton « Installer le moteur et le modèle (≈1,2 Go) ». Téléchargement unique, sur clic uniquement, de llama.cpp b11751 (GitHub) et de Qwen2.5 1,5B Instruct Q4_K_M (Hugging Face, Apache 2.0), versions épinglées et vérifiées par empreinte SHA-256, installés dans `%LOCALAPPDATA%\NovyDeck\ai` (conservés par les mises à jour). Le moteur démarre à la première demande, sans fenêtre, et s'arrête avec NovyDeck.
   - **Ollama** déjà installé : `ollama pull qwen2.5:1.5b`, adresse `http://127.0.0.1:11434`.
 - Mémoire : environ 1,2 Go de mémoire vidéo, ou de RAM sans carte graphique compatible Vulkan.
 

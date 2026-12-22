@@ -6,7 +6,7 @@
 //! 2. les faces des touches, dessinées par egui exactement dans les emplacements du SVG
 //!    (sélection, survol, glisser-déposer, flash d'appui) ;
 //! 3. le contenu des touches (aperçu LCD : icônes, images, GIF, vidéos, titres), inchangé.
-use eframe::egui::{self, Color32, Rect, Stroke, Vec2};
+use eframe::egui::{self, Color32, Rect, Vec2};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -27,7 +27,6 @@ pub const FACE_SIZE: Vec2 = Vec2::new(
 );
 const FACE_ORIGIN: Vec2 = Vec2::new(INNER_MIN.x + GRID_PADDING.x, INNER_MIN.y + GRID_PADDING.y);
 const FACE_PITCH: Vec2 = Vec2::new(FACE_SIZE.x + GRID_GAP.x, FACE_SIZE.y + GRID_GAP.y);
-const FACE_RADIUS: f32 = 18.0;
 
 /// Le châssis SVG ne sert qu'au format 5 × 3 (FIFINE D6 et équivalents).
 pub fn applies(cols: usize, rows: usize) -> bool {
@@ -67,12 +66,6 @@ pub fn face(chassis: Rect, index: usize) -> Rect {
 pub fn lcd(face: Rect, scale: f32) -> Rect {
     let side = (face.width().min(face.height()) - 16.0 * scale).max(8.0);
     Rect::from_center_size(face.center(), Vec2::splat(side))
-}
-
-/// Rayon de l'écran d'une touche : concentrique à l'arrondi de la face (même centre de courbure).
-pub fn lcd_radius(face: Rect, scale: f32) -> f32 {
-    let inset = (face.height() - lcd(face, scale).height()) * 0.5;
-    (FACE_RADIUS * scale - inset).max(4.0 * scale)
 }
 
 fn rasterize(width_px: u32) -> Option<Arc<egui::ColorImage>> {
@@ -186,19 +179,11 @@ pub fn paint(painter: &egui::Painter, chassis: Rect, color: Option<[u8; 3]>) -> 
         Color32::WHITE,
     );
     // Neutral case above the cached geometry: same SVG coordinate system, no blue rim.
-    let p = crate::theme::palette(ctx);
     let s = scale(chassis);
     let outer = Rect::from_min_max(
         svg_point(chassis, egui::pos2(31.0, 20.0)),
         svg_point(chassis, egui::pos2(1369.0, 818.0)),
     );
-    for (spread, opacity) in [(12.0, 9), (7.0, 13), (3.0, 17)] {
-        painter.rect_filled(
-            outer.translate(Vec2::new(0.0, 8.0 * s)).expand(spread * s),
-            80.0 * s,
-            Color32::from_black_alpha(opacity),
-        );
-    }
     let base = color.map(|[r, g, b]| Color32::from_rgb(r, g, b));
     let shell_top = base.map_or(
         if ctx.style().visuals.dark_mode {
@@ -211,136 +196,16 @@ pub fn paint(painter: &egui::Painter, chassis: Rect, color: Option<[u8; 3]>) -> 
     let shell_bottom = base.map_or(Color32::from_rgb(22, 25, 30), |c| {
         mix(c, Color32::BLACK, 0.28)
     });
-    crate::theme::rounded_gradient(painter, outer, 80.0 * s, shell_top, shell_bottom);
-    painter.rect_stroke(
-        outer,
-        80.0 * s,
-        Stroke::new(
-            (1.0 * s).max(0.8),
-            base.map_or(p.border_strong, |c| {
-                mix(
-                    c,
-                    if light(color) {
-                        Color32::BLACK
-                    } else {
-                        Color32::WHITE
-                    },
-                    0.25,
-                )
-            }),
-        ),
-        egui::StrokeKind::Inside,
-    );
+    crate::deck_mockup::case(painter, outer, 80.0 * s, (shell_top, shell_bottom));
     let inset = Rect::from_min_max(
         svg_point(chassis, egui::pos2(65.0, 54.0)),
         svg_point(chassis, egui::pos2(1335.0, 784.0)),
     );
-    painter.rect_filled(
-        inset,
-        63.0 * s,
-        base.map_or(Color32::from_rgb(18, 21, 26), |c| {
-            mix(c, Color32::BLACK, 0.36)
-        }),
-    );
-    painter.line_segment(
-        [
-            svg_point(chassis, egui::pos2(108.0, 60.0)),
-            svg_point(chassis, egui::pos2(1290.0, 60.0)),
-        ],
-        Stroke::new(
-            (1.0 * s).max(0.5),
-            if light(color) {
-                Color32::from_black_alpha(38)
-            } else {
-                Color32::from_white_alpha(32)
-            },
-        ),
-    );
+    let glass = base.map_or(Color32::from_rgb(18, 21, 26), |c| {
+        mix(c, Color32::BLACK, 0.36)
+    });
+    crate::relief::recess(painter, inset, 63.0 * s, glass, 12.0 * s);
     true
-}
-
-/// Face 3D dynamique : ombre intérieure dans le dégradé, un unique contour et un reflet discret.
-pub fn paint_face(
-    painter: &egui::Painter,
-    face: Rect,
-    scale: f32,
-    selected: bool,
-    fade: f32,
-    flashing: bool,
-    color: Option<[u8; 3]>,
-) {
-    let p = crate::theme::palette(painter.ctx());
-    let radius = 10.0;
-    let glow = if flashing {
-        crate::theme::GREEN
-    } else {
-        p.accent_ring
-    };
-    if selected || flashing {
-        painter.rect_filled(face.expand(2.0), radius + 2.0, glow.gamma_multiply(0.14));
-    }
-    // La géométrie reçue est déjà transformée uniquement pour le dessin ; le layout reste fixe.
-    // Les faces sont posées sur le châssis graphite dans les deux thèmes : teintes fixes,
-    // sinon la surface claire du thème clair dessine un liseré blanc autour des touches.
-    let (rest, lit) = color.map_or(
-        (Color32::from_rgb(36, 40, 47), Color32::from_rgb(48, 53, 62)),
-        |[r, g, b]| {
-            let base = Color32::from_rgb(r, g, b);
-            (
-                mix(base, Color32::BLACK, 0.22),
-                mix(base, Color32::WHITE, 0.13),
-            )
-        },
-    );
-    let top = if flashing {
-        Color32::from_rgb(22, 68, 62)
-    } else {
-        let blend = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * fade).round() as u8;
-        Color32::from_rgb(
-            blend(rest.r(), lit.r()),
-            blend(rest.g(), lit.g()),
-            blend(rest.b(), lit.b()),
-        )
-    };
-    let bottom = if flashing {
-        Color32::from_rgb(15, 46, 44)
-    } else {
-        color.map_or(Color32::from_rgb(24, 27, 32), |[r, g, b]| {
-            mix(Color32::from_rgb(r, g, b), Color32::BLACK, 0.38)
-        })
-    };
-    crate::theme::rounded_gradient(painter, face, radius, top, bottom);
-    let stroke = if flashing {
-        crate::theme::GREEN
-    } else if selected {
-        p.accent_ring
-    } else if light(color) {
-        Color32::from_black_alpha(100)
-    } else {
-        Color32::from_white_alpha(38)
-    };
-    painter.rect_stroke(
-        face,
-        radius,
-        Stroke::new(if selected || flashing { 2.0 } else { 1.0 }, stroke),
-        egui::StrokeKind::Inside,
-    );
-    {
-        painter.line_segment(
-            [
-                face.left_top() + Vec2::new(20.0, 2.0) * scale,
-                face.right_top() + Vec2::new(-20.0, 2.0) * scale,
-            ],
-            Stroke::new(
-                1.0,
-                if light(color) {
-                    Color32::from_black_alpha(45)
-                } else {
-                    Color32::from_white_alpha(25)
-                },
-            ),
-        );
-    }
 }
 
 #[cfg(test)]

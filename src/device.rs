@@ -1,29 +1,28 @@
-use crate::devices::elgato;
+use crate::deck::{output_report, vendor_conflict, vendor_running, Deck};
 use crate::devices::report::{self, Report};
-use crate::devices::{self, Detection, DeviceModel, Family, ImageFormat, Protocol};
-use crate::key_render::for_device as render_key_or_default;
+use crate::devices::{DeckFix, InputEvent, MAX_INPUTS};
 #[cfg(test)]
 use crate::key_render::jpeg as render_key;
 use crate::{model::Config, Event};
 #[cfg(test)]
 use ab_glyph::FontArc;
-use anyhow::{Context, Result};
-use hidapi::{HidApi, HidDevice};
-use std::{cell::Cell, path::PathBuf, sync::Arc};
+use anyhow::Result;
+use hidapi::HidApi;
+use std::{path::PathBuf, sync::Arc};
 use std::{
     sync::mpsc::{self, Receiver, Sender, TryRecvError},
     time::{Duration, Instant},
 };
 
 /// Pure decision: no upload during apply, one frame per turn, fair round-robin.
-fn next_animation_frame(
+fn next_animation_frame<const N: usize>(
     now: Instant,
     applying: bool,
     enabled: bool,
     fps: u8,
-    lengths: &[usize; 15],
-    due: &[Instant; 15],
-    last_per_key: &[Instant; 15],
+    lengths: &[usize; N],
+    due: &[Instant; N],
+    last_per_key: &[Instant; N],
     last_global: Instant,
     cursor: usize,
 ) -> Option<usize> {
@@ -38,7 +37,7 @@ fn next_animation_frame(
         return None;
     }
     let interval = Duration::from_millis(1000 / fps.max(1) as u64);
-    (0..15).map(|n| (cursor + n) % 15).find(|&i| {
+    (0..N).map(|n| (cursor + n) % N).find(|&i| {
         lengths[i] > 1
             && now >= due[i]
             && now.saturating_duration_since(last_per_key[i]) >= interval
@@ -63,6 +62,8 @@ pub enum Command {
     TestStart,
     TestStop,
     TestBrightness,
+    /// Corrections du diagnostic guidé, appliquées tout de suite.
+    Fixes(Vec<DeckFix>),
 }
 pub fn spawn(
     tx: Sender<Event>,
@@ -278,7 +279,7 @@ fn test_and_update_never_restore_pop_faces() {
     assert!(faces.is_none());
 }
 
-fn initialization_images(images: Vec<Vec<u8>>, pop: bool) -> Result<Vec<Vec<u8>>> {
+pub fn initialization_images(images: Vec<Vec<u8>>, pop: bool) -> Result<Vec<Vec<u8>>> {
     if !pop {
         return Ok(images);
     }
@@ -312,6 +313,21 @@ fn pop_initialization_never_uploads_final_faces_and_static_path_is_unchanged() {
         initialization_images(originals, true).unwrap(),
         vec![blank; 2]
     );
+}
+
+/// Numérote chaque écran du deck pour le test matériel.
+fn show_test_images(d: &Deck) -> Result<()> {
+    let font = crate::key_render::font()?;
+    for idx in 0..d.model.displays() {
+        let mut key = crate::model::Key::default();
+        key.label = d.model.badge(idx).trim_start_matches('0').to_owned();
+        key.title_size = 46;
+        key.color = [20, 56, 90];
+        key.background = true;
+        let image = crate::key_render::jpeg(&key, d.model.image.width.max(60) as u32, &font)?;
+        d.set_key_image(idx, &image)?;
+    }
+    Ok(())
 }
 
 fn worker(
@@ -349,19 +365,22 @@ fn worker(
     let mut last_pop_batch_at: Option<Instant> = None;
     let mut first_pop_delay: Option<(u64, u128)> = None;
     let mut deck: Option<Deck> = None;
+    let mut fixes: Vec<DeckFix> = Vec::new();
     let mut retry = Instant::now();
     let mut beat = Instant::now();
-    let mut last_press = [Instant::now() - Duration::from_secs(1); 32];
+    let mut vendor_check = Instant::now();
+    let mut last_press = [Instant::now() - Duration::from_secs(1); MAX_INPUTS];
+    let mut first_side_press = 0u64;
     let (animation_tx, animation_rx) =
         mpsc::channel::<(u64, Vec<Vec<crate::key_render::AnimatedFrame>>)>();
     let mut animation_generation = 0u64;
     let mut animations: Vec<Vec<crate::key_render::AnimatedFrame>> = Vec::new();
-    let mut next_frame = [1usize; 15];
-    let mut due = [Instant::now(); 15];
+    let mut next_frame = [1usize; MAX_INPUTS];
+    let mut due = [Instant::now(); MAX_INPUTS];
     let mut last_frame = Instant::now() - Duration::from_secs(1);
-    let mut last_per_key = [Instant::now() - Duration::from_secs(1); 15];
+    let mut last_per_key = [Instant::now() - Duration::from_secs(1); MAX_INPUTS];
     let mut cursor = 0usize;
-    let mut key_images: [Option<Vec<u8>>; 32] = std::array::from_fn(|_| None);
+    let mut key_images: [Option<Vec<u8>>; MAX_INPUTS] = std::array::from_fn(|_| None);
     let mut boot_batch: Option<(u64, usize, Vec<(usize, Vec<u8>)>)> = None;
     let mut page_batch: Option<(u64, usize, Vec<(usize, Vec<u8>)>)> = None;
     let mut page_generation = 0u64;
@@ -380,23 +399,7 @@ fn worker(
                             &mut last_pop_batch_at,
                         );
                         test_brightness_at = None;
-                        let result = (|| -> Result<()> {
-                            let font = crate::key_render::font()?;
-                            for idx in 0..d.driver.model().keys as usize {
-                                let mut key = crate::model::Key::default();
-                                key.label = (idx + 1).to_string();
-                                key.title_size = 46;
-                                key.color = [20, 56, 90];
-                                key.background = true;
-                                let image = crate::key_render::jpeg(
-                                    &key,
-                                    d.driver.model().image_w.max(60) as u32,
-                                    &font,
-                                )?;
-                                d.set_key_image(idx, &image, frame_end())?;
-                            }
-                            Ok(())
-                        })();
+                        let result = show_test_images(d);
                         match result {
                             Ok(()) => {
                                 let _ = tx.send(Event::HardwareTestStatus(
@@ -437,9 +440,48 @@ fn worker(
                         }
                     }
                 }
+                Ok(Command::Fixes(list)) => {
+                    fixes = list;
+                    let Some(d) = &deck else {
+                        retry = Instant::now();
+                        continue;
+                    };
+                    let fix = fixes
+                        .iter()
+                        .find(|fix| (fix.vid, fix.pid) == d.usb)
+                        .cloned()
+                        .unwrap_or_default();
+                    let model = fix
+                        .forced()
+                        .map_or_else(|| fix.model.clone(), |forced| forced.id.to_owned());
+                    let forced_before = !d.fix.borrow().model.is_empty();
+                    if !model.is_empty() && model != d.model.id || model.is_empty() && forced_before
+                    {
+                        // Autre pilote : le deck est rouvert avec lui.
+                        test_running = false;
+                        deck = None;
+                        key_images.fill(None);
+                        retry = Instant::now();
+                        continue;
+                    }
+                    let redraw = fix.turned != d.fix.borrow().turned
+                        || fix.mirrored != d.fix.borrow().mirrored;
+                    d.note(&format!("Correction du diagnostic : {fix:?}"));
+                    *d.fix.borrow_mut() = fix;
+                    if redraw && test_running {
+                        if let Err(e) = show_test_images(d) {
+                            d.note(&format!("Images du test après correction : {e}"));
+                        }
+                    } else if redraw {
+                        update = true;
+                    }
+                }
                 Ok(Command::TestStop) => {
                     if test_running {
                         test_running = false;
+                        if let Some(d) = &deck {
+                            d.state.clear();
+                        }
                         test_brightness_at = None;
                         update = true;
                         initialize_for_pop = false;
@@ -477,14 +519,14 @@ fn worker(
                 }
                 Ok(Command::Brightness(value)) => brightness = Some(value.min(100)),
                 Ok(Command::KeyImage(index, jpeg)) => {
-                    if index < 32 && jpeg.len() <= 100_000 {
+                    if index < MAX_INPUTS && jpeg.len() <= 100_000 {
                         key_images[index] = Some(jpeg);
                     }
                 }
                 Ok(Command::BootBatch(generation, frame, images)) => {
                     if deck
                         .as_ref()
-                        .is_some_and(|d| valid_boot_batch(&images, d.driver.model().keys as usize))
+                        .is_some_and(|d| valid_boot_batch(&images, d.model.keys as usize))
                     {
                         boot_batch = Some((generation, frame, images));
                     } else {
@@ -582,25 +624,26 @@ fn worker(
             } else {
                 None
             };
-            let result = if vendor_running() {
-                if let Some(r) = &report {
-                    match HidApi::new() {
-                        Ok(api) => r.inventory(&api),
-                        Err(e) => r.log(&format!("Inventaire impossible : {e}")),
-                    }
-                }
-                Err(anyhow::anyhow!(
-                    "Ferme FIFINE Control Deck, y compris son icône près de l’horloge"
-                ))
-            } else {
-                Deck::open_with_report(report.clone())
-            };
+            let result = Deck::open_with_report(report.clone(), &fixes);
             match result {
                 Ok(d) => {
                     if let Some(r) = &report {
-                        r.log(&format!("Ouverture {} OK ; version firmware non disponible via le protocole connu", d.driver.model().name));
+                        r.log(&format!("Ouverture {} OK ; version firmware non disponible via le protocole connu", d.model.name));
                     }
-                    let model = d.driver.model();
+                    let model = d.model;
+                    crate::model::extend_for_device(&mut config, model.inputs());
+                    first_side_press = 0;
+                    if model.inputs() > model.keys as usize {
+                        d.note(&format!(
+                            "Commandes au-delà de la grille : {} écran(s) annexe(s), {} commande(s) sans écran",
+                            model.surfaces().len(),
+                            model.controls().len()
+                        ));
+                    }
+                    if model.press_only() {
+                        d.note("Ce deck n’annonce pas les relâchements : appui long indisponible");
+                    }
+                    let _ = tx.send(Event::DeviceUsb(d.usb.0, d.usb.1));
                     let _ = tx.send(Event::DeviceModel {
                         name: model.name.to_owned(),
                         keys: model.keys,
@@ -614,6 +657,7 @@ fn worker(
                     initialize_for_pop = false;
                     update = true;
                     beat = Instant::now();
+                    vendor_check = Instant::now();
                 }
                 Err(e) => {
                     if let Some(r) = &report {
@@ -635,6 +679,9 @@ fn worker(
         }
         if let Some(d) = &deck {
             if update && !test_running {
+                if config.keys().len() < d.model.inputs() {
+                    crate::model::extend_for_device(&mut config, d.model.inputs());
+                }
                 let pop = take_pop_initialization(&mut initialize_for_pop);
                 match d.apply_with_pop(&config, pop) {
                     Ok((warnings, first_delay, final_faces)) => {
@@ -650,15 +697,15 @@ fn worker(
                             true,
                             format!(
                                 "{}{} connecté · {} touches ({} × {}) · rapports {} octets",
-                                d.driver.model().name,
-                                if d.driver.model().verified {
+                                d.model.name,
+                                if d.model.verified {
                                     ""
                                 } else {
                                     " (expérimental)"
                                 },
-                                d.driver.model().keys,
-                                d.driver.model().rows,
-                                d.driver.model().cols,
+                                d.model.keys,
+                                d.model.rows,
+                                d.model.cols,
                                 d.packet
                             ),
                         ));
@@ -671,7 +718,7 @@ fn worker(
                         {
                             let generation = animation_generation;
                             let c = config.clone();
-                            let keys = d.driver.model().keys as usize;
+                            let keys = d.model.displays();
                             let reply = animation_tx.clone();
                             std::thread::spawn(move || {
                                 let rendered = crate::key_render::font()
@@ -711,8 +758,8 @@ fn worker(
             while let Ok((generation, rendered)) = animation_rx.try_recv() {
                 if generation == animation_generation {
                     animations = rendered;
-                    next_frame = [1; 15];
-                    due = [Instant::now(); 15];
+                    next_frame = [1; MAX_INPUTS];
+                    due = [Instant::now(); MAX_INPUTS];
                 }
             }
             if failed.is_none() && test_running {
@@ -728,25 +775,30 @@ fn worker(
                     }
                 }
             }
-            if failed.is_none() && beat.elapsed() >= Duration::from_secs(8) {
-                if vendor_running() {
-                    failed = Some(
-                        "FIFINE a été relancé : connexion suspendue pour éviter les conflits"
-                            .into(),
-                    );
-                } else if d.driver.model().family == Family::Mirabox {
-                    if let Err(e) = d.keepalive() {
-                        failed = Some(e.to_string());
-                    }
+            if failed.is_none() && vendor_check.elapsed() >= Duration::from_secs(8) {
+                if let Some(app) = vendor_conflict(d.model) {
+                    failed = Some(format!(
+                        "{} a été relancé : connexion suspendue pour éviter les conflits",
+                        app.name()
+                    ));
+                }
+                vendor_check = Instant::now();
+            }
+            if failed.is_none()
+                && d.keepalive_every()
+                    .is_some_and(|every| beat.elapsed() >= every)
+            {
+                if let Err(e) = d.keepalive() {
+                    failed = Some(e.to_string());
                 }
                 beat = Instant::now();
             }
             if failed.is_none() {
                 let mut data = [0u8; 2048];
                 let read_timeout_ms = if config.animation_fps > 15 { 2 } else { 30 };
-                match d.hid.read_timeout(&mut data, read_timeout_ms) {
+                match d.read(&mut data, read_timeout_ms) {
                     Ok(n) if n > 0 => {
-                        if let Some(r) = &d.report {
+                        if let Some(r) = &d.log {
                             if d.inputs.get() < 20 {
                                 r.log(&format!(
                                     "Entrée HID #{}{} : {}",
@@ -761,53 +813,61 @@ fn worker(
                                 d.inputs.set(d.inputs.get() + 1);
                             }
                         }
-                        if d.driver.model().id == "elgato_plus"
-                            && data.get(1).is_some_and(|tag| *tag == 2 || *tag == 3)
-                        {
-                            d.note(&format!(
-                                "Stream Deck Plus : écran/molette ignoré (type {})",
-                                data[1]
-                            ));
-                        }
                         if test_running && !data.starts_with(b"ACK") && !data.starts_with(b"\0ACK")
                         {
                             d.note(&format!("Test entrée brute : {}", report::hex(&data[..n])));
                         }
-                        for event in d.decode_input(&data[..n]) {
-                            match event {
-                                InputEvent::Key(mut k, down)
-                                    if k < d.driver.model().keys as usize
-                                        && k < config.keys().len() =>
-                                {
-                                    if config.flip_input_rows && d.driver.model().id == "fifine_d6"
-                                    {
-                                        k = display_index(k);
-                                    }
-                                    if down && test_running {
-                                        d.note(&format!(
-                                            "Test appui : brut={} ; index décodé={}",
-                                            report::hex(&data[..n]),
-                                            k + 1
-                                        ));
-                                        send_input(
-                                            &tx,
-                                            &ctx,
-                                            Event::HardwareTestPress(report::hex(&data[..n]), k),
-                                        );
-                                    } else if test_running { /* Relâchement ignoré pendant le test. */
-                                    } else if down {
-                                        if last_press[k].elapsed() >= Duration::from_millis(150) {
-                                            last_press[k] = Instant::now();
-                                            send_input(&tx, &ctx, Event::Key(k, Instant::now()));
-                                        }
-                                    } else {
-                                        send_input(&tx, &ctx, Event::KeyRelease(k, Instant::now()));
-                                    }
+                        let events = d.decode(&data[..n], test_running);
+                        if test_running
+                            && events.is_empty()
+                            && crate::devices::mirabox::unknown_input(d.model, &data[..n])
+                        {
+                            let raw = crate::devices::fix::code(&data[..n]).to_vec();
+                            send_input(&tx, &ctx, Event::HardwareTestUnknown(raw));
+                        }
+                        for InputEvent(mut k, down) in events {
+                            if k >= d.model.inputs() || k >= config.keys().len() {
+                                continue;
+                            }
+                            if config.flip_input_rows && d.model.is_d6() {
+                                k = display_index(k);
+                            }
+                            if down && first_side_press & (1 << k) == 0 {
+                                first_side_press |= 1 << k;
+                                if k >= d.model.keys as usize {
+                                    d.note(&format!(
+                                        "Premier appui {} : {}",
+                                        d.model.badge(k),
+                                        report::hex(&data[..n.min(16)])
+                                    ));
                                 }
-                                InputEvent::Encoder(i, direction) => d.note(&format!(
-                                    "Molette {i} : {direction:+} (action non configurée)"
-                                )),
-                                _ => {}
+                            }
+                            // Un cran de molette n'est jamais un rebond.
+                            let momentary = d
+                                .model
+                                .control(k)
+                                .is_some_and(|control| control.is_momentary());
+                            if down && test_running {
+                                d.note(&format!(
+                                    "Test appui : brut={} ; index décodé={}",
+                                    report::hex(&data[..n]),
+                                    k + 1
+                                ));
+                                send_input(
+                                    &tx,
+                                    &ctx,
+                                    Event::HardwareTestPress(report::hex(&data[..n]), k),
+                                );
+                            } else if test_running { /* Relâchement ignoré pendant le test. */
+                            } else if down {
+                                if momentary
+                                    || last_press[k].elapsed() >= Duration::from_millis(150)
+                                {
+                                    last_press[k] = Instant::now();
+                                    send_input(&tx, &ctx, Event::Key(k, Instant::now()));
+                                }
+                            } else {
+                                send_input(&tx, &ctx, Event::KeyRelease(k, Instant::now()));
                             }
                         }
                     }
@@ -831,7 +891,7 @@ fn worker(
                 first_pop_delay = None;
                 page_batch = None;
                 if let Some(faces) = pop_final_faces.take() {
-                    if let Err(e) = upload_batch(d, faces) {
+                    if let Err(e) = d.upload(faces) {
                         failed = Some(e.to_string());
                     }
                 }
@@ -839,7 +899,7 @@ fn worker(
             // Pending runtime faces are replayed after a complete apply, never interleaved.
             if failed.is_none() && !update && !test_running {
                 if let Some((generation, frame, images)) = boot_batch.take() {
-                    if let Err(e) = upload_batch(d, images) {
+                    if let Err(e) = d.upload(images) {
                         failed = Some(e.to_string());
                     } else {
                         send_input(&tx, &ctx, Event::BootBatchSent(generation, frame));
@@ -852,7 +912,7 @@ fn worker(
                         if let Err(e) = if already_initialized {
                             Ok(())
                         } else {
-                            upload_batch(d, images)
+                            d.upload(images)
                         } {
                             failed = Some(e.to_string());
                         } else {
@@ -863,7 +923,7 @@ fn worker(
                 if failed.is_none() && pop_init_at.is_none() {
                     if let Some(index) = key_images.iter().position(Option::is_some) {
                         if let Some(jpeg) = key_images[index].take() {
-                            if let Err(e) = d.set_key_image(index, &jpeg, frame_end()) {
+                            if let Err(e) = d.set_key_image(index, &jpeg) {
                                 failed = Some(e.to_string());
                             }
                         }
@@ -886,7 +946,7 @@ fn worker(
             ) {
                 let frames = &animations[index];
                 let frame = &frames[next_frame[index] % frames.len()];
-                match d.set_key_image(index, &frame.jpeg, frame_end()) {
+                match d.set_key_image(index, &frame.jpeg) {
                     Ok(()) => {
                         let sent = Instant::now();
                         due[index] = sent
@@ -895,7 +955,7 @@ fn worker(
                             ));
                         last_per_key[index] = sent;
                         next_frame[index] += 1;
-                        cursor = (index + 1) % 15;
+                        cursor = (index + 1) % MAX_INPUTS;
                         last_frame = sent;
                     }
                     Err(e) => failed = Some(e.to_string()),
@@ -983,7 +1043,7 @@ fn page_batch_from_ui_accepts_first_early_exit_and_animated_folder() {
 
 fn valid_boot_batch(images: &[(usize, Vec<u8>)], keys: usize) -> bool {
     keys > 0
-        && keys <= 32
+        && keys <= MAX_INPUTS
         && images.len() == keys
         && valid_page_batch(images)
         && images
@@ -999,11 +1059,11 @@ fn boot_batch_accepts_other_grids_but_not_partial_or_invalid_batches() {
     assert!(!valid_boot_batch(&[(0, vec![1])], 2));
     assert!(!valid_boot_batch(&[(1, vec![1]), (0, vec![2])], 2));
     assert!(!valid_boot_batch(&[(0, vec![1]), (0, vec![2])], 2));
-    assert!(!valid_boot_batch(&[(0, vec![1])], 33));
+    assert!(!valid_boot_batch(&[(0, vec![1])], MAX_INPUTS + 1));
 }
 
 fn valid_page_batch(images: &[(usize, Vec<u8>)]) -> bool {
-    let mut seen = [false; 32];
+    let mut seen = [false; MAX_INPUTS];
     !images.is_empty()
         && images.iter().all(|(index, jpeg)| {
             if *index >= seen.len() || jpeg.len() > 100_000 || seen[*index] {
@@ -1014,44 +1074,6 @@ fn valid_page_batch(images: &[(usize, Vec<u8>)]) -> bool {
         })
 }
 
-fn upload_batch(d: &Deck, images: Vec<(usize, Vec<u8>)>) -> Result<()> {
-    for (index, jpeg) in images {
-        d.set_key_image(index, &jpeg, frame_end())?;
-    }
-    Ok(())
-}
-
-pub fn vendor_running() -> bool {
-    use windows_sys::Win32::{
-        Foundation::{CloseHandle, INVALID_HANDLE_VALUE},
-        System::Diagnostics::ToolHelp::*,
-    };
-    unsafe {
-        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if snap == INVALID_HANDLE_VALUE {
-            return false;
-        }
-        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
-        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
-        let mut ok = Process32FirstW(snap, &mut entry);
-        let mut found = false;
-        while ok != 0 {
-            let n = entry
-                .szExeFile
-                .iter()
-                .position(|&u| u == 0)
-                .unwrap_or(entry.szExeFile.len());
-            let name = String::from_utf16_lossy(&entry.szExeFile[..n]).to_lowercase();
-            if name.contains("fifine") && name.contains("deck") {
-                found = true;
-                break;
-            }
-            ok = Process32NextW(snap, &mut entry);
-        }
-        CloseHandle(snap);
-        found
-    }
-}
 pub fn display_index(k: usize) -> usize {
     (2 - k / 5) * 5 + k % 5
 }
@@ -1073,568 +1095,6 @@ pub fn decode_input(data: &[u8]) -> Option<(usize, bool)> {
         return None;
     }
     Some((d[9] as usize - 1, d[10] == 1))
-}
-// Reconstruct packet length from the actual HID descriptor; never guess 512/1024.
-fn output_report(desc: &[u8]) -> Result<(usize, u8)> {
-    let (mut size, mut count, mut rid) = (0usize, 0usize, 0u8);
-    let mut globals = Vec::new();
-    let mut outputs = std::collections::BTreeMap::<u8, usize>::new();
-    let mut i = 0;
-    while i < desc.len() {
-        let prefix = desc[i];
-        i += 1;
-        if prefix == 0xFE {
-            anyhow::ensure!(i + 2 <= desc.len(), "Descripteur HID tronqué");
-            let len = desc[i] as usize;
-            i += 2 + len;
-            continue;
-        }
-        let len = match prefix & 3 {
-            3 => 4,
-            n => n as usize,
-        };
-        anyhow::ensure!(i + len <= desc.len(), "Descripteur HID tronqué");
-        let mut value = 0usize;
-        for j in 0..len {
-            value |= (desc[i + j] as usize) << (8 * j);
-        }
-        i += len;
-        match prefix & 0xFC {
-            0x74 => size = value,
-            0x94 => count = value,
-            0x84 => rid = value as u8,
-            0xA4 => globals.push((size, count, rid)),
-            0xB4 => {
-                if let Some(g) = globals.pop() {
-                    (size, count, rid) = g;
-                }
-            }
-            0x90 => {
-                *outputs.entry(rid).or_default() +=
-                    size.checked_mul(count).context("Rapport HID trop long")?;
-            }
-            _ => {}
-        }
-    }
-    let (&rid, &bits) = outputs
-        .iter()
-        .max_by_key(|(_, bits)| **bits)
-        .context("Aucun rapport de sortie HID")?;
-    let length = bits.div_ceil(8);
-    anyhow::ensure!(
-        [512, 1024].contains(&length),
-        "Taille de rapport non prise en charge : {length}"
-    );
-    Ok((length, rid))
-}
-struct Deck {
-    hid: HidDevice,
-    packet: usize,
-    rid: u8,
-    report: Option<Arc<Report>>,
-    inputs: Cell<u8>,
-    driver: Driver,
-    // For non-D6 Mirabox models the same tag can represent alternating edges.
-    transitions: Cell<u64>,
-}
-#[derive(Clone, Copy)]
-enum Driver {
-    Mirabox(&'static DeviceModel),
-}
-impl Driver {
-    fn model(self) -> &'static DeviceModel {
-        match self {
-            Self::Mirabox(model) => model,
-        }
-    }
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum InputEvent {
-    Key(usize, bool),
-    Encoder(usize, i8),
-}
-
-// Pure transformations and packet construction: no HID handle and no hardware in tests.
-fn mirabox_key(model: &DeviceModel, index: usize) -> Result<u8> {
-    anyhow::ensure!(
-        index < model.keys as usize && index < 15,
-        "Touche hors grille : {index}"
-    );
-    let index = if model.id == "fifine_d6" {
-        display_index(index)
-    } else {
-        index
-    };
-    Ok(index as u8 + 1)
-}
-fn bat_tail(model: &DeviceModel, index: usize, len: usize) -> Result<[u8; 8]> {
-    anyhow::ensure!(len <= 65535, "Image trop lourde");
-    Ok([
-        b'B',
-        b'A',
-        b'T',
-        0,
-        0,
-        (len >> 8) as u8,
-        len as u8,
-        mirabox_key(model, index)?,
-    ])
-}
-fn canonical_image(jpeg: &[u8], model: &DeviceModel) -> Result<Vec<u8>> {
-    if model.id == "fifine_d6" {
-        return Ok(jpeg.to_vec());
-    }
-    // key_render produces D6-oriented pixels (180 degrees). Undo that transform,
-    // then apply the catalogue orientation; no re-encoding on the D6 path.
-    let source = image::load_from_memory(jpeg)?.to_rgb8();
-    let source = image::imageops::rotate180(&source);
-    let mut out = image::imageops::resize(
-        &source,
-        model.image_w.into(),
-        model.image_h.into(),
-        image::imageops::FilterType::Lanczos3,
-    );
-    out = match model.rotation {
-        0 => out,
-        90 => image::imageops::rotate90(&out),
-        180 => image::imageops::rotate180(&out),
-        270 => image::imageops::rotate270(&out),
-        _ => anyhow::bail!("Rotation non prise en charge"),
-    };
-    if model.mirror_x {
-        out = image::imageops::flip_horizontal(&out);
-    }
-    if model.mirror_y {
-        out = image::imageops::flip_vertical(&out);
-    }
-    let mut bytes = Vec::new();
-    match model.image_format {
-        ImageFormat::Jpeg => image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 88)
-            .encode(
-                &out,
-                out.width(),
-                out.height(),
-                image::ExtendedColorType::Rgb8,
-            )?,
-        ImageFormat::Bmp => image::codecs::bmp::BmpEncoder::new(&mut bytes).encode(
-            &out,
-            out.width(),
-            out.height(),
-            image::ExtendedColorType::Rgb8,
-        )?,
-    }
-    Ok(bytes)
-}
-fn decode_model_input(
-    model: &DeviceModel,
-    data: &[u8],
-    transitions: &Cell<u64>,
-) -> Vec<InputEvent> {
-    if model.id == "fifine_d6" {
-        return decode_input(data)
-            .map(|(k, down)| vec![InputEvent::Key(k, down)])
-            .unwrap_or_default();
-    }
-    if model.family == Family::Elgato {
-        if let Some(states) = elgato::keys(model, data) {
-            let mut events = Vec::new();
-            for (index, down) in states {
-                let mask = 1u64 << index;
-                if (transitions.get() & mask != 0) != down {
-                    transitions.set(transitions.get() ^ mask);
-                    events.push(InputEvent::Key(index, down));
-                }
-            }
-            return events;
-        }
-        return Vec::new();
-    }
-    let d = if data.starts_with(b"\0ACK") {
-        &data[1..]
-    } else {
-        data
-    };
-    if d.len() < 11 || !(d.starts_with(b"ACK\0\0OK") || d[..9].iter().all(|&byte| byte == 0)) {
-        return Vec::new();
-    }
-    let tag = d[9];
-    if (1..=model.keys).contains(&tag) {
-        let mask = 1u64 << (tag - 1);
-        let down = transitions.get() & mask == 0;
-        transitions.set(transitions.get() ^ mask);
-        return vec![InputEvent::Key(tag as usize - 1, down)];
-    }
-    let encoder = match tag {
-        0x90 => Some((0, -1)),
-        0x91 => Some((0, 1)),
-        0x50 => Some((1, -1)),
-        0x51 => Some((1, 1)),
-        0x60 => Some((2, -1)),
-        0x61 => Some((2, 1)),
-        _ => None,
-    };
-    encoder
-        .filter(|(index, _)| *index < model.encoders as usize)
-        .map(|(index, direction)| vec![InputEvent::Encoder(index, direction)])
-        .unwrap_or_default()
-}
-
-// Hardware hypothesis: a single BAT upload ends with STP, without CLE.
-// Change this constant to UlendStp if the D6 firmware requires the full terminator.
-#[derive(Clone, Copy)]
-enum FrameEnd {
-    Stp,
-    UlendStp,
-}
-fn frame_end() -> FrameEnd {
-    if std::env::var_os("DECKFORGE_D6_FRAME_ULEND").is_some() {
-        FrameEnd::UlendStp
-    } else {
-        FrameEnd::Stp
-    }
-}
-impl Deck {
-    fn send_frame(&self, idx: usize, jpeg: &[u8], end: FrameEnd) -> Result<()> {
-        let started = Instant::now();
-        let data = canonical_image(jpeg, self.driver.model())?;
-        if self.driver.model().family == Family::Elgato {
-            for page in elgato::image_reports(self.driver.model(), idx, &data)? {
-                self.report(&page)?;
-            }
-            self.note(&format!(
-                "Image Elgato touche {} : {} octets",
-                idx + 1,
-                data.len()
-            ));
-            return Ok(());
-        }
-        self.command(&bat_tail(self.driver.model(), idx, data.len())?)?;
-        for chunk in data.chunks(self.packet) {
-            self.report(chunk)?;
-        }
-        self.await_ack()?;
-        if matches!(end, FrameEnd::UlendStp) {
-            self.command(b"ULEND")?;
-        }
-        let result = self.command(b"STP");
-        self.note(&format!(
-            "Image touche {} : {} octets en {} ms ; résultat {:?}",
-            idx + 1,
-            jpeg.len(),
-            started.elapsed().as_millis(),
-            result.as_ref().err().map(ToString::to_string)
-        ));
-        result
-    }
-    fn set_key_image(&self, idx: usize, image: &[u8], end: FrameEnd) -> Result<()> {
-        self.send_frame(idx, image, end)
-    }
-    fn set_brightness(&self, value: u8) -> Result<()> {
-        if self.driver.model().family == Family::Elgato {
-            self.feature(&elgato::brightness(self.driver.model(), value))
-        } else {
-            self.command(&[b'L', b'I', b'G', 0, 0, value.min(100)])
-        }
-    }
-    fn clear(&self) -> Result<()> {
-        if self.driver.model().family == Family::Elgato {
-            self.feature(&elgato::reset(self.driver.model()))
-        } else {
-            self.command(&[b'C', b'L', b'E', 0, 0, 0, 0xFF])
-        }
-    }
-    fn feature(&self, bytes: &[u8]) -> Result<()> {
-        self.hid
-            .send_feature_report(bytes)
-            .context("Rapport de fonctionnalité Elgato refusé")
-    }
-    fn sleep(&self) -> Result<()> {
-        self.report(b"HAN")
-    }
-    fn wake(&self) -> Result<()> {
-        self.command(b"DIS")
-    }
-    fn keepalive(&self) -> Result<()> {
-        self.command(b"CONNECT")
-    }
-    fn decode_input(&self, data: &[u8]) -> Vec<InputEvent> {
-        decode_model_input(self.driver.model(), data, &self.transitions)
-    }
-    fn await_ack(&self) -> Result<()> {
-        if self.driver.model().id == "fifine_d6" {
-            return Ok(());
-        } // Never change D6 timing.
-        let mut data = [0u8; 2048];
-        for _ in 0..4 {
-            let n = self.hid.read_timeout(&mut data, 50)?;
-            if n == 0 {
-                continue;
-            }
-            if data[..n].starts_with(b"ACK\0\0OK") || data[..n].starts_with(b"\0ACK\0\0OK") {
-                self.note("ACK image reçu");
-                return Ok(());
-            }
-            self.note(&format!(
-                "Entrée pendant attente ACK : {}",
-                report::hex(&data[..n.min(32)])
-            ));
-        }
-        anyhow::bail!(
-            "ACK image absent après 200 ms pour {}",
-            self.driver.model().name
-        )
-    }
-    fn open() -> Result<Self> {
-        Self::open_with_report(None)
-    }
-    fn open_with_report(report: Option<Arc<Report>>) -> Result<Self> {
-        let api = HidApi::new()?;
-        if let Some(r) = &report {
-            r.inventory(&api);
-        }
-        let infos: Vec<_> = api.device_list().collect();
-        let candidates: Vec<_> = infos
-            .iter()
-            .map(|d| devices::HidInfo {
-                vid: d.vendor_id(),
-                pid: d.product_id(),
-                usage_page: d.usage_page(),
-                usage: d.usage(),
-                interface: d.interface_number(),
-                product: d.product_string().map(str::to_owned),
-                manufacturer: d.manufacturer_string().map(str::to_owned),
-                path: d.path().to_string_lossy().into_owned(),
-            })
-            .collect();
-        let mut matches: Vec<_> = devices::detect(&candidates)
-            .into_iter()
-            .filter_map(|item| {
-                if let Detection::Matched { info, model } = item {
-                    Some((info, model))
-                } else {
-                    None
-                }
-            })
-            .collect();
-        // Verified devices take priority regardless of HID enumeration order.
-        matches.sort_by_key(|(_, model)| {
-            (
-                !model.verified,
-                !(model.family == Family::Mirabox
-                    && matches!(model.protocol, Protocol::MiraboxV1 | Protocol::MiraboxV2)),
-            )
-        });
-        if let Some(r) = &report {
-            for (info, model) in matches.iter().skip(1) {
-                r.log(&format!(
-                    "Autre périphérique compatible ignoré : {} {:04X}:{:04X}{}",
-                    model.name,
-                    info.vid,
-                    info.pid,
-                    if model.verified {
-                        ""
-                    } else {
-                        " (expérimental)"
-                    }
-                ));
-            }
-        }
-        let (chosen, model) = matches
-            .first()
-            .context("Aucun périphérique compatible détecté")?;
-        anyhow::ensure!(
-            model.family == Family::Elgato
-                || model.family == Family::Mirabox
-                    && matches!(model.protocol, Protocol::MiraboxV1 | Protocol::MiraboxV2),
-            "{} reconnu (expérimental) : pilote de ce protocole non disponible",
-            model.name
-        );
-        let info = infos
-            .iter()
-            .find(|d| d.path().to_string_lossy() == chosen.path)
-            .context("Interface HID disparue pendant la détection")?;
-        if let Some(r) = &report {
-            r.log(&format!(
-                "Pilote sélectionné : {}{} ; {} touches {}×{} ; protocole {:?}",
-                model.name,
-                if model.verified {
-                    ""
-                } else {
-                    " expérimental, non vérifié sur matériel"
-                },
-                model.keys,
-                model.rows,
-                model.cols,
-                model.protocol
-            ));
-        }
-        let hid = info
-            .open_device(&api)
-            .map_err(|e| {
-                if let Some(r) = &report {
-                    r.log(&format!(
-                        "Ouverture HID refusée : {e} ; code Windows {:?}",
-                        std::io::Error::last_os_error().raw_os_error()
-                    ));
-                }
-                e
-            })
-            .context("Accès au périphérique impossible")?;
-        let mut descriptor = [0u8; 4096];
-        let n = hid.get_report_descriptor(&mut descriptor)?;
-        let (packet, rid) = if model.family == Family::Elgato {
-            (model.packet_len as usize, 0)
-        } else {
-            output_report(&descriptor[..n])?
-        };
-        if let Some(r) = &report {
-            r.log(&format!("Rapport sortie={} octets, ID={rid} ; tampon entrée=2048 octets ; descripteur={} octets", packet, n));
-        }
-        if model.id != "fifine_d6" {
-            anyhow::ensure!(
-                packet == model.packet_len as usize,
-                "{} : rapport HID {} octets, {} attendus ; abandon prudent",
-                model.name,
-                packet,
-                model.packet_len
-            );
-        }
-        if model.family == Family::Elgato {
-            let (id, len, _) = elgato::firmware_layout(model);
-            let mut buf = vec![0; len];
-            buf[0] = id;
-            match hid.get_feature_report(&mut buf) {
-                Ok(n) => {
-                    if let Some(r) = &report {
-                        r.log(&format!(
-                            "Firmware Elgato : {}",
-                            elgato::firmware(model, &buf[..n])
-                                .unwrap_or_else(|| "réponse non décodable".into())
-                        ));
-                    }
-                }
-                Err(e) => {
-                    if let Some(r) = &report {
-                        r.log(&format!("Firmware Elgato indisponible : {e}"));
-                    }
-                }
-            }
-        }
-        Ok(Self {
-            hid,
-            packet,
-            rid,
-            report,
-            inputs: Cell::new(0),
-            driver: Driver::Mirabox(model),
-            transitions: Cell::new(0),
-        })
-    }
-    fn note(&self, line: &str) {
-        if let Some(r) = &self.report {
-            r.log(line);
-        }
-    }
-    fn report(&self, payload: &[u8]) -> Result<()> {
-        anyhow::ensure!(payload.len() <= self.packet, "Rapport trop long");
-        // Elgato reports already start with their report ID (0x02) and fill the whole output
-        // report: Windows rejects any other length (error 87), so they are written as-is.
-        let data = if self.driver.model().family == Family::Elgato {
-            let mut data = vec![0u8; self.packet];
-            data[..payload.len()].copy_from_slice(payload);
-            data
-        } else {
-            let mut data = vec![0u8; self.packet + 1];
-            data[0] = self.rid;
-            data[1..1 + payload.len()].copy_from_slice(payload);
-            data
-        };
-        // windows-native reports 0 for a synchronously completed WriteFile.
-        let n = self.hid.write(&data).map_err(|e| {
-            self.note(&format!(
-                "Erreur écriture HID : {e} ; code Windows {:?}",
-                std::io::Error::last_os_error().raw_os_error()
-            ));
-            e
-        })?;
-        anyhow::ensure!(
-            n == 0 || n == data.len(),
-            "Rapport HID partiellement envoyé"
-        );
-        Ok(())
-    }
-    fn command(&self, tail: &[u8]) -> Result<()> {
-        let mut data = b"CRT\0\0".to_vec();
-        data.extend(tail);
-        self.note(&format!(
-            "Commande {} : {}",
-            String::from_utf8_lossy(&tail[..tail.len().min(3)]),
-            report::hex(&data[..data.len().min(16)])
-        ));
-        self.report(&data)
-    }
-    fn apply(&self, c: &Config) -> Result<Vec<String>> {
-        self.apply_with_pop(c, false)
-            .map(|(warnings, _, _)| warnings)
-    }
-    fn apply_with_pop(
-        &self,
-        c: &Config,
-        pop: bool,
-    ) -> Result<(Vec<String>, Option<u128>, Option<Vec<(usize, Vec<u8>)>>)> {
-        c.validate()?;
-        // Prepare all images first; one broken file falls back to its built-in icon.
-        let font = crate::key_render::font()?;
-        let rendered = c
-            .keys()
-            .iter()
-            .take(self.driver.model().keys as usize)
-            .map(|k| render_key_or_default(k, c.image_size, &font))
-            .collect::<Result<Vec<_>>>()?;
-        let (images, warnings): (Vec<_>, Vec<_>) = rendered.into_iter().unzip();
-        if self.driver.model().family == Family::Elgato {
-            self.set_brightness(c.brightness)?;
-            for (idx, jpeg) in images.iter().enumerate() {
-                self.send_frame(idx, jpeg, FrameEnd::Stp)?;
-            }
-            return Ok((warnings.into_iter().flatten().collect(), None, None));
-        }
-        let pop = pop && self.driver.model().id == "fifine_d6";
-        let final_faces = pop.then(|| images.iter().cloned().enumerate().collect());
-        let images = initialization_images(images, pop)?;
-        self.wake()?;
-        self.set_brightness(c.brightness)?;
-        self.note("Commande HAN : 48 41 4E");
-        self.sleep()?;
-        self.clear()?;
-        for (idx, jpeg) in images.iter().enumerate() {
-            let data = canonical_image(jpeg, self.driver.model())?;
-            self.command(&bat_tail(self.driver.model(), idx, data.len())?)?;
-            let started = Instant::now();
-            for chunk in data.chunks(self.packet) {
-                self.report(chunk)?;
-            }
-            self.await_ack()?;
-            self.note(&format!(
-                "Image initialisation touche {} : {} octets en {} ms",
-                idx + 1,
-                jpeg.len(),
-                started.elapsed().as_millis()
-            ));
-        }
-        self.command(b"ULEND")?;
-        self.command(b"STP")?;
-        let initialized = Instant::now();
-        if pop {
-            // Dispatch the zero-scale batch before waiting for UI's Applied event.
-            upload_batch(self, images.into_iter().enumerate().collect())?;
-        }
-        Ok((
-            warnings.into_iter().flatten().collect(),
-            pop.then(|| initialized.elapsed().as_millis()),
-            final_faces,
-        ))
-    }
 }
 pub fn diagnostic() {
     let result = (|| -> Result<serde_json::Value> {
@@ -1705,7 +1165,7 @@ pub fn hardware_test() {
         let mut beat = Instant::now();
         while start.elapsed() < Duration::from_secs(180) {
             let mut data = [0u8; 2048];
-            let n = deck.hid.read_timeout(&mut data, 50)?;
+            let n = deck.read(&mut data, 50)?;
             if n > 0 {
                 if report["packets"].as_array().unwrap().len() < 100 {
                     report["packets"]
@@ -1725,7 +1185,7 @@ pub fn hardware_test() {
                 }
             }
             if beat.elapsed() > Duration::from_secs(8) {
-                deck.command(b"CONNECT")?;
+                deck.keepalive()?;
                 beat = Instant::now();
             }
         }
@@ -1827,94 +1287,6 @@ mod tests {
         data[9] = 16;
         assert_eq!(decode_press(&data), None);
         assert_eq!(decode_press(&[0]), None);
-    }
-    #[test]
-    fn generic_mirabox_packets_preserve_legacy_d6_bytes() {
-        let d6 = &devices::MODELS[0];
-        for idx in 0..15 {
-            for len in [0, 1, 511, 512, 65535] {
-                let old = [
-                    b'B',
-                    b'A',
-                    b'T',
-                    0,
-                    0,
-                    (len >> 8) as u8,
-                    len as u8,
-                    display_index(idx) as u8 + 1,
-                ];
-                assert_eq!(bat_tail(d6, idx, len).unwrap(), old);
-            }
-        }
-        assert!(bat_tail(d6, 15, 1).is_err());
-        assert!(bat_tail(d6, 0, 65536).is_err());
-        let other = devices::MODELS.iter().find(|m| m.id == "n3").unwrap();
-        assert_eq!(
-            bat_tail(other, 0, 0x1234).unwrap(),
-            [b'B', b'A', b'T', 0, 0, 0x12, 0x34, 1]
-        );
-        assert!(bat_tail(other, 6, 1).is_err());
-        let jpeg = crate::key_render::jpeg(
-            &Config::default().keys()[0],
-            126,
-            &crate::key_render::font().unwrap(),
-        )
-        .unwrap();
-        assert_eq!(canonical_image(&jpeg, d6).unwrap(), jpeg);
-        let converted = canonical_image(&jpeg, other).unwrap();
-        let img = image::load_from_memory(&converted).unwrap();
-        assert_eq!((img.width(), img.height()), (60, 60));
-    }
-    #[test]
-    fn input_events_are_pure_and_d6_release_is_unchanged() {
-        let d6 = &devices::MODELS[0];
-        let mut data = [0u8; 12];
-        data[..7].copy_from_slice(b"ACK\0\0OK");
-        data[9] = 1;
-        data[10] = 1;
-        let state = Cell::new(0);
-        assert_eq!(
-            decode_model_input(d6, &data, &state),
-            vec![InputEvent::Key(0, true)]
-        );
-        data[10] = 0;
-        assert_eq!(
-            decode_model_input(d6, &data, &state),
-            vec![InputEvent::Key(0, false)]
-        );
-        let other = devices::MODELS.iter().find(|m| m.id == "n3").unwrap();
-        assert_eq!(
-            decode_model_input(other, &data, &state),
-            vec![InputEvent::Key(0, true)]
-        );
-        assert_eq!(
-            decode_model_input(other, &data, &state),
-            vec![InputEvent::Key(0, false)]
-        );
-        data[..9].fill(0); // Some Mirabox models report raw zero-prefixed key transitions.
-        assert_eq!(
-            decode_model_input(other, &data, &state),
-            vec![InputEvent::Key(0, true)]
-        );
-        data[9] = 0x91;
-        assert_eq!(
-            decode_model_input(other, &data, &state),
-            vec![InputEvent::Encoder(0, 1)]
-        );
-        data[9] = 0xff;
-        assert!(decode_model_input(other, &data, &state).is_empty());
-    }
-    #[test]
-    fn descriptor_sizes_are_not_hardcoded() {
-        assert_eq!(
-            output_report(&[0x75, 8, 0x96, 0, 2, 0x91, 2]).unwrap(),
-            (512, 0)
-        );
-        assert_eq!(
-            output_report(&[0x85, 1, 0x75, 8, 0x96, 0, 4, 0x91, 2]).unwrap(),
-            (1024, 1)
-        );
-        assert!(output_report(&[0x75]).is_err());
     }
 }
 

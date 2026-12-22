@@ -1,4 +1,4 @@
-# DeckForge 0.8.3 — interface allégée et IA locale plus sûre
+# NovyDeck 0.8.3 — interface allégée et IA locale plus sûre
 
 ## Interface
 - **Un seul « Assistant IA »** : les boutons « Connecter une IA » et « IA : … » de la barre supérieure sont remplacés par un bouton unique qui affiche l'état (« IA : désactivée », « locale », « connectée », « locale + connectée »). La fenêtre Assistant IA a deux onglets : *IA locale (sur ce PC)* et *IA connectée (Claude, ChatGPT…)*.
@@ -9,7 +9,7 @@
 ## IA locale
 - **Mémoire libérée automatiquement** après 10 minutes sans demande (jamais pendant une réponse) ; bouton « Libérer maintenant ». Le moteur redémarre en quelques secondes à la demande suivante.
 - **Repli sur le processeur** si le démarrage sur la carte graphique échoue (mémoire vidéo insuffisante, pilote Vulkan absent) ; le mode utilisé est affiché, et un journal `llama-server.log` aide au diagnostic.
-- **Installation annulable et reprise** là où elle s'est arrêtée ; l'espace disque est vérifié avant de télécharger ; le téléchargement s'arrête si DeckForge est fermé.
+- **Installation annulable et reprise** là où elle s'est arrêtée ; l'espace disque est vérifié avant de télécharger ; le téléchargement s'arrête si NovyDeck est fermé.
 - **« Pas ça ? Demander plutôt à l'IA locale »** : quand les règles intégrées ont répondu (ou posent une question), un clic envoie la demande à l'IA locale.
 - Règles enrichies : « colle sans mise en forme » utilise le bloc fiable du catalogue, « une demi-seconde », « deux secondes », « appuie sur Entrée / Échap » sont compris.
 

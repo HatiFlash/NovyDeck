@@ -4,7 +4,7 @@ pub const MAX_FRAME: usize = 2_000_000;
 
 pub fn tools() -> Value {
     let profile = json!({"type":"string","minLength":1,"maxLength":128});
-    let position = json!({"type":"integer","minimum":1,"maximum":32,"description":"La limite effective est le nombre de touches du périphérique actif (15 sans périphérique)"});
+    let position = json!({"type":"integer","minimum":1,"maximum":64,"description":"La limite effective est le nombre de touches du périphérique actif (15 sans périphérique)"});
     let mut step_schema = json!({"oneOf":[
         {"type":"object","properties":{"type":{"const":"delay"},"ms":{"type":"integer","minimum":0,"maximum":3600000}},"required":["type","ms"],"additionalProperties":false},
         {"type":"object","properties":{"type":{"const":"hotkey"},"keys":{"type":"string"}},"required":["type","keys"],"additionalProperties":false},
@@ -73,20 +73,20 @@ pub fn tools() -> Value {
     step_schema["oneOf"].as_array_mut().unwrap().push(json!({"type":"object","properties":{"type":{"const":"disabled"},"step":{"$ref":"#/$defs/step"}},"required":["type","step"],"additionalProperties":false}));
     let key_args = json!({"type":"object","properties":{"profile":profile,"page":{"type":"string","maxLength":160},"key":position},"required":["profile","key"],"additionalProperties":false});
     let mut list=vec![
-        tool("deckforge_get_state","Read connection state and current profiles; pending_request appears only after explicit Atelier consent and expires after 10 minutes. Available only when Assistant IA is enabled.",json!({"type":"object","properties":{},"additionalProperties":false}),true),
-        tool("deckforge_get_profile","Read one profile including its key bindings.",json!({"type":"object","properties":{"profile":profile},"required":["profile"],"additionalProperties":false}),true),
-        tool("deckforge_create_profile","Propose a new empty profile. Requires approval in NovyDeck; never overwrites an existing profile.",json!({"type":"object","properties":{"name":profile},"required":["name"],"additionalProperties":false}),false),
-        tool("deckforge_configure_key","Propose a complete binding for a key. The user must review and apply it in NovyDeck. Key positions are 1 through the connected device key count (15 by default), top to bottom, left to right. No arbitrary shell API is exposed; a launch step runs a configured program only after approval and a later user action.",json!({"type":"object","properties":{"profile":profile,"page":{"type":"string","maxLength":160},"key":position,"label":{"type":"string","maxLength":128},"background":{"type":"boolean","description":"true uses the saved RGB color; false uses a black LCD background while preserving the color"},"color":{"type":"array","items":{"type":"integer","minimum":0,"maximum":255},"minItems":3,"maxItems":3},"repeat":{"type":"integer","minimum":1,"maximum":1000},"run_mode":{"enum":["ignore","restart","queue"]},"debounce_ms":{"type":"integer","minimum":0,"maximum":60000,"default":0},"icon_scale":{"type":"integer","minimum":20,"maximum":200},"state_display":{"type":"object","properties":{"condition":{"$ref":"#/$defs/condition"},"on":{"$ref":"#/$defs/state_face"},"off":{"$ref":"#/$defs/state_face"},"poll_ms":{"type":"integer","minimum":250,"maximum":600000,"default":1000},"toggle":{"type":"boolean","default":false}},"additionalProperties":false},"plugin":{"type":"object","properties":{"plugin":{"type":"string","minLength":1},"action":{"type":"string","minLength":1},"settings":{},"state":{"type":"integer","minimum":0,"maximum":255}},"required":["plugin","action"],"additionalProperties":false},"steps":{"type":"array","items":step_schema.clone(),"maxItems":256},"long_steps":{"type":"array","items":step_schema,"maxItems":256}},"required":["profile","key","label","steps"],"additionalProperties":false}),false),
-        tool("deckforge_simulate_macro","Simulate one iteration without keyboard, application, timing or profile side effects. Does not require approval.",key_args.clone(),true),
-        tool("deckforge_request_run","Ask the user in NovyDeck to execute an already configured macro. Returns a proposal id; it does not execute until approved. Approval starts a 3-second delay.",key_args,false),
-        tool("deckforge_stop_macro","Immediately cancel the current macro and pause physical keys.",json!({"type":"object","properties":{},"additionalProperties":false}),false),
-        tool("deckforge_proposal_status","Read whether a proposal is pending, approved, rejected or stale.",json!({"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false}),true),
+        tool("novydeck_get_state","Read connection state and current profiles; pending_request appears only after explicit Atelier consent and expires after 10 minutes. Available only when Assistant IA is enabled.",json!({"type":"object","properties":{},"additionalProperties":false}),true),
+        tool("novydeck_get_profile","Read one profile including its key bindings.",json!({"type":"object","properties":{"profile":profile},"required":["profile"],"additionalProperties":false}),true),
+        tool("novydeck_create_profile","Propose a new empty profile. Requires approval in NovyDeck; never overwrites an existing profile.",json!({"type":"object","properties":{"name":profile},"required":["name"],"additionalProperties":false}),false),
+        tool("novydeck_configure_key","Propose a complete binding for a key. The user must review and apply it in NovyDeck. Key positions are 1 through the connected device key count (15 by default), top to bottom, left to right. No arbitrary shell API is exposed; a launch step runs a configured program only after approval and a later user action.",json!({"type":"object","properties":{"profile":profile,"page":{"type":"string","maxLength":160},"key":position,"label":{"type":"string","maxLength":128},"background":{"type":"boolean","description":"true uses the saved RGB color; false uses a black LCD background while preserving the color"},"color":{"type":"array","items":{"type":"integer","minimum":0,"maximum":255},"minItems":3,"maxItems":3},"repeat":{"type":"integer","minimum":1,"maximum":1000},"run_mode":{"enum":["ignore","restart","queue"]},"debounce_ms":{"type":"integer","minimum":0,"maximum":60000,"default":0},"icon_scale":{"type":"integer","minimum":20,"maximum":200},"state_display":{"type":"object","properties":{"condition":{"$ref":"#/$defs/condition"},"on":{"$ref":"#/$defs/state_face"},"off":{"$ref":"#/$defs/state_face"},"poll_ms":{"type":"integer","minimum":250,"maximum":600000,"default":1000},"toggle":{"type":"boolean","default":false}},"additionalProperties":false},"plugin":{"type":"object","properties":{"plugin":{"type":"string","minLength":1},"action":{"type":"string","minLength":1},"settings":{},"state":{"type":"integer","minimum":0,"maximum":255}},"required":["plugin","action"],"additionalProperties":false},"steps":{"type":"array","items":step_schema.clone(),"maxItems":256},"long_steps":{"type":"array","items":step_schema,"maxItems":256}},"required":["profile","key","label","steps"],"additionalProperties":false}),false),
+        tool("novydeck_simulate_macro","Simulate one iteration without keyboard, application, timing or profile side effects. Does not require approval.",key_args.clone(),true),
+        tool("novydeck_request_run","Ask the user in NovyDeck to execute an already configured macro. Returns a proposal id; it does not execute until approved. Approval starts a 3-second delay.",key_args,false),
+        tool("novydeck_stop_macro","Immediately cancel the current macro and pause physical keys.",json!({"type":"object","properties":{},"additionalProperties":false}),false),
+        tool("novydeck_proposal_status","Read whether a proposal is pending, approved, rejected or stale.",json!({"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false}),true),
     ];
-    list.push(tool("deckforge_get_audio_devices","Read available Windows audio endpoints and their active IDs. No audio settings are changed.",json!({"type":"object","properties":{},"additionalProperties":false}),true));
-    list.push(tool("deckforge_get_icons","Search locally installed icon packs (no file contents returned). Audio icons accept builtin:headphones, builtin:speakers, builtin:microphone, or a returned PNG/JPEG/SVG path. Empty first_icon/second_icon use distinct default icons.",json!({"type":"object","properties":{"query":{"type":"string","maxLength":128},"limit":{"type":"integer","minimum":1,"maximum":50}},"additionalProperties":false}),true));
-    list.push(tool("deckforge_create_page","Propose a new page or folder in a profile. Requires approval in NovyDeck. Folders have a Back key; use configure_key to link a folder after approval.",json!({"type":"object","properties":{"profile":profile,"id":{"type":"string","minLength":1,"maxLength":160},"name":{"type":"string","minLength":1,"maxLength":128},"folder":{"type":"boolean"}},"required":["profile","id","name","folder"],"additionalProperties":false}),false));
+    list.push(tool("novydeck_get_audio_devices","Read available Windows audio endpoints and their active IDs. No audio settings are changed.",json!({"type":"object","properties":{},"additionalProperties":false}),true));
+    list.push(tool("novydeck_get_icons","Search locally installed icon packs (no file contents returned). Audio icons accept builtin:headphones, builtin:speakers, builtin:microphone, or a returned PNG/JPEG/SVG path. Empty first_icon/second_icon use distinct default icons.",json!({"type":"object","properties":{"query":{"type":"string","maxLength":128},"limit":{"type":"integer","minimum":1,"maximum":50}},"additionalProperties":false}),true));
+    list.push(tool("novydeck_create_page","Propose a new page or folder in a profile. Requires approval in NovyDeck. Folders have a Back key; use configure_key to link a folder after approval.",json!({"type":"object","properties":{"profile":profile,"id":{"type":"string","minLength":1,"maxLength":160},"name":{"type":"string","minLength":1,"maxLength":128},"folder":{"type":"boolean"}},"required":["profile","id","name","folder"],"additionalProperties":false}),false));
     for tool in &mut list {
-        if tool["name"] == "deckforge_configure_key" {
+        if tool["name"] == "novydeck_configure_key" {
             tool["inputSchema"]["$defs"] = json!({"step":step_schema,"condition":condition_schema,"state_face":{"type":"object","properties":{"label":{"type":"string","maxLength":128},"image":{"type":"string","maxLength":1024},"color":{"type":"array","items":{"type":"integer","minimum":0,"maximum":255},"minItems":3,"maxItems":3}},"additionalProperties":false}});
         }
     }
@@ -173,9 +173,9 @@ mod tests {
     fn device_key_schema_allows_xl_but_runtime_checks_active_model() {
         let list = tools();
         for name in [
-            "deckforge_configure_key",
-            "deckforge_simulate_macro",
-            "deckforge_request_run",
+            "novydeck_configure_key",
+            "novydeck_simulate_macro",
+            "novydeck_request_run",
         ] {
             let tool = list["tools"]
                 .as_array()
@@ -183,14 +183,14 @@ mod tests {
                 .iter()
                 .find(|t| t["name"] == name)
                 .unwrap();
-            assert_eq!(tool["inputSchema"]["properties"]["key"]["maximum"], 32);
+            assert_eq!(tool["inputSchema"]["properties"]["key"]["maximum"], 64);
         }
     }
     #[test]
     fn tools_have_strict_structured_inputs() {
         for tool in tools()["tools"].as_array().unwrap() {
             assert_eq!(tool["inputSchema"]["additionalProperties"], false);
-            assert!(tool["name"].as_str().unwrap().starts_with("deckforge_"));
+            assert!(tool["name"].as_str().unwrap().starts_with("novydeck_"));
         }
     }
     #[test]
@@ -200,7 +200,7 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .find(|tool| tool["name"] == "deckforge_configure_key")
+            .find(|tool| tool["name"] == "novydeck_configure_key")
             .unwrap();
         let variants = configure["inputSchema"]["$defs"]["step"]["oneOf"]
             .as_array()
@@ -240,7 +240,7 @@ mod key_hold_schema_tests {
             .as_array()
             .unwrap()
             .iter()
-            .find(|t| t["name"] == "deckforge_configure_key")
+            .find(|t| t["name"] == "novydeck_configure_key")
             .unwrap();
         let steps = configure["inputSchema"]["$defs"]["step"]["oneOf"]
             .as_array()
@@ -264,7 +264,7 @@ mod clipboard_schema_tests {
             .as_array()
             .unwrap()
             .iter()
-            .find(|t| t["name"] == "deckforge_configure_key")
+            .find(|t| t["name"] == "novydeck_configure_key")
             .unwrap();
         let steps = configure["inputSchema"]["$defs"]["step"]["oneOf"]
             .as_array()
