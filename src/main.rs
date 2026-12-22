@@ -205,6 +205,7 @@ fn main() -> eframe::Result<()> {
         return Ok(());
     }
     // One device owner per Windows session, including copies in other folders.
+    // Nom gardé d'une version à l'autre : une mise à jour doit voir l'ancienne application ouverte.
     let name = "Local\\DeckForgeD6\0".encode_utf16().collect::<Vec<_>>();
     let handle = unsafe {
         windows_sys::Win32::System::Threading::CreateMutexW(std::ptr::null(), 0, name.as_ptr())
@@ -227,7 +228,7 @@ fn main() -> eframe::Result<()> {
         if desktop::show_existing() {
             return Ok(());
         }
-        let message = "NovyDeck (ou DeckForge) est déjà ouvert dans cette session.\0"
+        let message = "NovyDeck est déjà ouvert dans cette session.\0"
             .encode_utf16()
             .collect::<Vec<_>>();
         let title = "NovyDeck\0".encode_utf16().collect::<Vec<_>>();

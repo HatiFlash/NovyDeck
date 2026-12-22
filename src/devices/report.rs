@@ -150,7 +150,7 @@ impl Report {
         report.log(&format!(
             "NovyDeck {} git {} | Windows {}",
             env!("CARGO_PKG_VERSION"),
-            env!("DECKFORGE_GIT_HASH"),
+            env!("NOVYDECK_GIT_HASH"),
             windows_version()
         ));
         Ok(report)

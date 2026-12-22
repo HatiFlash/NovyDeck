@@ -397,7 +397,7 @@ mod tests {
 
     #[test]
     fn installed_ahk_runs_a_local_script_and_cancellation_stops_it() {
-        let Some(executable) = std::env::var_os("DECKFORGE_TEST_AHK") else {
+        let Some(executable) = std::env::var_os("NOVYDECK_TEST_AHK") else {
             return;
         };
         let d = tempfile::tempdir().unwrap();
@@ -405,12 +405,12 @@ mod tests {
         let cancel = std::sync::atomic::AtomicBool::new(false);
         run_script(
             &executable.to_string_lossy(),
-            "#Requires AutoHotkey v2.0\nFileAppend(\"deckforge-ok\", A_Args[1])\n",
+            "#Requires AutoHotkey v2.0\nFileAppend(\"novydeck-ok\", A_Args[1])\n",
             &[target.to_string_lossy().into_owned()],
             &cancel,
         )
         .unwrap();
-        assert_eq!(std::fs::read_to_string(&target).unwrap(), "deckforge-ok");
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "novydeck-ok");
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let c = cancel.clone();
         let thread = std::thread::spawn(move || {

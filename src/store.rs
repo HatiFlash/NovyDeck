@@ -65,7 +65,7 @@ pub fn load(path: &Path) -> Result<Config> {
                 let _ = fs::OpenOptions::new()
                     .create(true)
                     .append(true)
-                    .open(path.with_file_name("deckforge-error.log"))
+                    .open(path.with_file_name("novydeck-error.log"))
                     .and_then(|mut file| file.write_all(message.as_bytes()));
                 return Ok(config);
             }

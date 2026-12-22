@@ -84,7 +84,7 @@ mod tests {
     use super::*;
     #[test]
     fn missing_sound_never_opens_a_player() {
-        assert!(play("Z:\\\\deckforge-no-such-sound.wav", 50).is_err());
+        assert!(play("Z:\\\\novydeck-no-such-sound.wav", 50).is_err());
         assert!(players().lock().unwrap().active.is_empty());
         stop();
     }

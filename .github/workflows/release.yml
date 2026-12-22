@@ -24,7 +24,7 @@ jobs:
       - name: Rust and headless MCP tests
         timeout-minutes: 20
         env:
-          DECKFORGE_MCP_EXE: ${{ github.workspace }}\target\release\novydeck-mcp.exe
+          NOVYDECK_MCP_EXE: ${{ github.workspace }}\target\release\novydeck-mcp.exe
         shell: pwsh
         run: ./tools/ci-test.ps1
       - name: Set release version

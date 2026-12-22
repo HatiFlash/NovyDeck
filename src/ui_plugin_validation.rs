@@ -319,8 +319,8 @@ pub(crate) fn validate_oracle(
     if !app.gate.applied(revision) {
         return Err("Configuration virtuelle non appliquée".into());
     }
-    let settings = if action == "org.deckforge.counter.write_file"
-        && plugin.uuid == "org.deckforge.counter"
+    let settings = if action == "org.novydeck.counter.write_file"
+        && plugin.uuid == "org.novydeck.counter"
         && matches!(&plugin.runtime,crate::plugins::Runtime::Node(p) if std::fs::read_to_string(p).ok().is_some_and(|s|s.replace("\r\n","\n")==include_str!("../tests/fixtures/counter.sdPlugin/plugin.js").replace("\r\n","\n")))
     {
         if let crate::plugin_validation::Observation::File {
@@ -445,7 +445,7 @@ fn isolated_open_url_is_recorded_without_browser_launch() {
     let dir = tempfile::tempdir().unwrap();
     let app_path = dir.path().join("config.json");
     let mut app = App::init_with(&egui::Context::default(), Some(app_path), false);
-    let url = "https://example.invalid/deckforge-open-url-test";
+    let url = "https://example.invalid/novydeck-open-url-test";
     app.plugin_message(
         "test.plugin",
         &json!({"event":"openUrl","payload":{"url":url}}),
@@ -484,7 +484,7 @@ fn validation_bench_never_runs_default_macros_or_media_keys() {
 #[ignore = "requires audited local Elgato data-sources sample, VM interactive desktop and UI click"]
 fn real_property_inspector_setting_persists_in_virtual_app() {
     let folder = std::path::PathBuf::from(
-        std::env::var("DECKFORGE_TEST_PI_FOLDER").expect("local SDK sample path"),
+        std::env::var("NOVYDECK_TEST_PI_FOLDER").expect("local SDK sample path"),
     );
     let plugin = crate::plugins::parse(
         &folder,

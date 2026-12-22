@@ -168,7 +168,7 @@ enum FrameEnd {
     UlendStp,
 }
 fn frame_end() -> FrameEnd {
-    if std::env::var_os("DECKFORGE_D6_FRAME_ULEND").is_some() {
+    if std::env::var_os("NOVYDECK_D6_FRAME_ULEND").is_some() {
         FrameEnd::UlendStp
     } else {
         FrameEnd::Stp

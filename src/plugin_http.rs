@@ -41,7 +41,7 @@ fn percent_decode(s: &str) -> Option<String> {
 }
 /// Habillage NovyDeck des pages de réglages (Property Inspector) : mêmes couleurs que l'application,
 /// champs plus lisibles. Purement visuel, injecté après les styles du plugin.
-const PI_THEME: &str = r#"<style id="deckforge-pi-theme">
+const PI_THEME: &str = r#"<style id="novydeck-pi-theme">
 :root{color-scheme:dark}
 html,body{background:#171a21!important;color:#e7e9ee!important;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif!important;font-size:14px!important}
 body{padding:14px 16px!important;margin:0!important}
@@ -275,8 +275,8 @@ const SDPI_V3: &[u8] = include_bytes!("../third_party/sdpi-components/v3/sdpi-co
 const SDPI_V4: &[u8] = include_bytes!("../third_party/sdpi-components/v4/sdpi-components.js");
 fn vendored(target: &str) -> Option<&'static [u8]> {
     match target {
-        "/__deckforge/sdpi-components-v3.js" => Some(SDPI_V3),
-        "/__deckforge/sdpi-components-v4.js" => Some(SDPI_V4),
+        "/__novydeck/sdpi-components-v3.js" => Some(SDPI_V3),
+        "/__novydeck/sdpi-components-v4.js" => Some(SDPI_V4),
         _ => None,
     }
 }
@@ -290,7 +290,7 @@ fn rewrite_known_libraries(html: &str) -> String {
         ] {
             out = out.replace(
                 &format!("{prefix}/releases/{v}/sdpi-components.js"),
-                &format!("/__deckforge/sdpi-components-{v}.js"),
+                &format!("/__novydeck/sdpi-components-{v}.js"),
             );
         }
     }
@@ -322,7 +322,7 @@ fn with_default_colors(info: &str) -> String {
     value.to_string()
 }
 fn diag_enabled() -> bool {
-    cfg!(debug_assertions) && std::env::var_os("DECKFORGE_PI_DIAG").is_some()
+    cfg!(debug_assertions) && std::env::var_os("NOVYDECK_PI_DIAG").is_some()
 }
 fn serve(
     mut stream: TcpStream,
@@ -633,11 +633,11 @@ mod tests {
             r#"<script src="https://sdpi-components.dev/releases/v4/sdpi-components.js"></script><script src="https://sdpi-components.dev/releases/v3/sdpi-components.js"></script>"#,
         );
         assert!(!html.contains("sdpi-components.dev"));
-        assert!(html.contains("/__deckforge/sdpi-components-v4.js"));
+        assert!(html.contains("/__novydeck/sdpi-components-v4.js"));
         assert!(
-            vendored("/__deckforge/sdpi-components-v4.js").is_some_and(|b| b.starts_with(b"/**!"))
+            vendored("/__novydeck/sdpi-components-v4.js").is_some_and(|b| b.starts_with(b"/**!"))
         );
-        assert!(vendored("/__deckforge/../x").is_none());
+        assert!(vendored("/__novydeck/../x").is_none());
         let info: serde_json::Value =
             serde_json::from_str(&with_default_colors(r#"{"application":{},"colors":{}}"#))
                 .unwrap();

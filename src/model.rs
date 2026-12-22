@@ -3114,7 +3114,7 @@ mod tests {
     #[test]
     fn focus_audio_launches_become_native_app_volume() {
         let legacy = |args: &[&str]| Step::Launch {
-            program: "C:\\DeckForge\\assets\\automations-codex\\module\\FocusAudio.exe".into(),
+            program: "C:\\NovyDeck\\assets\\automations-codex\\module\\FocusAudio.exe".into(),
             args: args.iter().map(|a| a.to_string()).collect(),
             focus_if_running: false,
             hide_console: false,

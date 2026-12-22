@@ -16,6 +16,6 @@ Compilation Windows et 383 tests locaux réussis, tests MCP stdio/HTTP passés. 
 
 ## Compatibilité
 
-Aucun changement du fonctionnement des actions, macros, profils, plugins ou du rendu des touches personnelles. Les identifiants de compatibilité DeckForge restent inchangés. La release 0.8.9 et son tag sont conservés ; cette correction est publiée dans une nouvelle version.
+Aucun changement du fonctionnement des actions, macros, profils, plugins ou du rendu des touches personnelles. Les identifiants de compatibilité restent inchangés. La release 0.8.9 et son tag sont conservés ; cette correction est publiée dans une nouvelle version.
 
 Le MP4 est également disponible séparément dans les fichiers de cette release.

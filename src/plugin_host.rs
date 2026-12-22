@@ -138,7 +138,7 @@ fn working_dir(plugin: &Plugin) -> std::path::PathBuf {
 }
 fn launch_info(plugin: &Plugin, device: &crate::plugin_runtime::Device) -> Value {
     let platform_version =
-        std::env::var("DECKFORGE_PLATFORM_VERSION").unwrap_or_else(|_| "10.0".into());
+        std::env::var("NOVYDECK_PLATFORM_VERSION").unwrap_or_else(|_| "10.0".into());
     json!({"application":{"font":"","language":crate::i18n::current(),"platform":"windows","platformVersion":platform_version,"version":env!("CARGO_PKG_VERSION")},"plugin":{"uuid":plugin.uuid,"version":plugin.version},"devicePixelRatio":1,"colors":{},"devices":[device.info()]})
 }
 /// Le handle n'est qu'une indication de présentation ; l'enfant vérifie son processus propriétaire.
@@ -171,10 +171,10 @@ struct Trace {
 }
 impl Trace {
     fn open(uuid: &str) -> Option<Self> {
-        if std::env::var("DECKFORGE_PLUGIN_TRACE_UUID").ok().as_deref() != Some(uuid) {
+        if std::env::var("NOVYDECK_PLUGIN_TRACE_UUID").ok().as_deref() != Some(uuid) {
             return None;
         }
-        let path = std::env::temp_dir().join("deckforge-plugin-traces");
+        let path = std::env::temp_dir().join("novydeck-plugin-traces");
         std::fs::create_dir_all(&path).ok()?;
         let name = uuid
             .chars()
@@ -230,7 +230,7 @@ fn supported_command(message: &Value) -> bool {
     )
 }
 pub fn unsupported_events(uuid: &str) -> Vec<String> {
-    if std::env::var("DECKFORGE_PLUGIN_TRACE_UUID").ok().as_deref() != Some(uuid) {
+    if std::env::var("NOVYDECK_PLUGIN_TRACE_UUID").ok().as_deref() != Some(uuid) {
         return Vec::new();
     }
     let name = uuid
@@ -245,7 +245,7 @@ pub fn unsupported_events(uuid: &str) -> Vec<String> {
         .take(128)
         .collect::<String>();
     let path = std::env::temp_dir()
-        .join("deckforge-plugin-traces")
+        .join("novydeck-plugin-traces")
         .join(format!("{name}-{}.jsonl", std::process::id()));
     let Ok(data) = std::fs::read(path) else {
         return Vec::new();
@@ -548,7 +548,7 @@ fn session_url(server: u16, uuid: &str, path: &str, id: &str) -> String {
 }
 fn inspector_exe() -> anyhow::Result<std::path::PathBuf> {
     #[cfg(test)]
-    if let Some(exe) = std::env::var_os("DECKFORGE_TEST_APP_EXE") {
+    if let Some(exe) = std::env::var_os("NOVYDECK_TEST_APP_EXE") {
         return Ok(exe.into());
     }
     Ok(std::env::current_exe()?)
@@ -1608,10 +1608,10 @@ mod tests {
     }
     #[cfg(windows)]
     #[test]
-    #[ignore = "requires DECKFORGE_TEST_PI_FOLDER (HTML plugin) and interactive Windows WebView2"]
+    #[ignore = "requires NOVYDECK_TEST_PI_FOLDER (HTML plugin) and interactive Windows WebView2"]
     fn html_runtime_plugin_registers() {
         let root = std::path::PathBuf::from(
-            std::env::var("DECKFORGE_TEST_PI_FOLDER").expect("plugin folder"),
+            std::env::var("NOVYDECK_TEST_PI_FOLDER").expect("plugin folder"),
         );
         let plugin =
             crate::plugins::parse(&root, &std::fs::read(root.join("manifest.json")).unwrap())
@@ -2207,7 +2207,7 @@ mod tests {
     #[ignore = "requires explicit offline SDK sample and interactive Windows session"]
     fn property_inspector_offline_sample_connects_in_webview2() {
         let root = std::path::PathBuf::from(
-            std::env::var("DECKFORGE_TEST_PI_FOLDER").expect("explicit offline sample folder"),
+            std::env::var("NOVYDECK_TEST_PI_FOLDER").expect("explicit offline sample folder"),
         );
         let plugin =
             crate::plugins::parse(&root, &std::fs::read(root.join("manifest.json")).unwrap())
@@ -2296,7 +2296,7 @@ mod tests {
             query && answer,
             "PI data-source SDK did not exchange with its native Node plugin"
         );
-        if std::env::var_os("DECKFORGE_TEST_PI_CLICK").is_some() {
+        if std::env::var_os("NOVYDECK_TEST_PI_CLICK").is_some() {
             let mut changed = false;
             for _ in 0..24 {
                 if let Ok(msg) = host.incoming.recv_timeout(Duration::from_millis(500)) {
@@ -2311,7 +2311,7 @@ mod tests {
                     }
                 }
             }
-            assert!(changed, "PI dropdown did not send setSettings to DeckForge");
+            assert!(changed, "PI dropdown did not send setSettings to NovyDeck");
         } else {
             std::thread::sleep(Duration::from_secs(12));
         }
@@ -2321,15 +2321,15 @@ mod tests {
     /// plugin backend and network access stays confined, so no plugin action is triggered.
     #[cfg(windows)]
     #[test]
-    #[ignore = "requires DECKFORGE_TEST_PI_FOLDER and interactive Windows WebView2"]
+    #[ignore = "requires NOVYDECK_TEST_PI_FOLDER and interactive Windows WebView2"]
     fn external_property_inspector_registers() {
         let root = std::path::PathBuf::from(
-            std::env::var("DECKFORGE_TEST_PI_FOLDER").expect("plugin folder"),
+            std::env::var("NOVYDECK_TEST_PI_FOLDER").expect("plugin folder"),
         );
         let plugin =
             crate::plugins::parse(&root, &std::fs::read(root.join("manifest.json")).unwrap())
                 .unwrap();
-        let wanted = std::env::var("DECKFORGE_TEST_PI_ACTION").ok();
+        let wanted = std::env::var("NOVYDECK_TEST_PI_ACTION").ok();
         let action = plugin
             .actions
             .iter()
@@ -2367,7 +2367,7 @@ mod tests {
         );
         assert!(appeared, "PI did not complete the SDK handshake");
         // Optional hold for documentation screenshots of the live window.
-        let hold = std::env::var("DECKFORGE_TEST_PI_HOLD_MS")
+        let hold = std::env::var("NOVYDECK_TEST_PI_HOLD_MS")
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(1500u64)
@@ -2379,7 +2379,7 @@ mod tests {
     #[ignore = "requires explicit offline SDK sample and interactive Windows WebView2"]
     fn property_inspector_denies_popup_navigation_and_external_resources() {
         let source = std::path::PathBuf::from(
-            std::env::var("DECKFORGE_TEST_PI_FOLDER").expect("local SDK sample path"),
+            std::env::var("NOVYDECK_TEST_PI_FOLDER").expect("local SDK sample path"),
         );
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
@@ -2401,7 +2401,7 @@ mod tests {
         );
         let page = root.join("ui/open-product-page.html");
         let source = std::fs::read_to_string(&page).unwrap();
-        let mode = std::env::var("DECKFORGE_TEST_PI_ATTACK").unwrap_or_else(|_| "all".into());
+        let mode = std::env::var("NOVYDECK_TEST_PI_ATTACK").unwrap_or_else(|_| "all".into());
         let js=match mode.as_str(){"popup"=>format!("window.open('{url}')"),"nav"=>format!("setTimeout(()=>location.assign('{url}'), 300)"),"fetch"=>format!("fetch('{url}').catch(()=>{{}})"),"image"=>format!("new Image().src='{url}'"),"css"=>format!("document.body.style.backgroundImage=\"url('{url}')\""),_=>format!("window.open('{url}');location.assign('{url}');fetch('{url}').catch(()=>{{}});new Image().src='{url}'")};
         let attack = format!("<script>{js}</script>");
         std::fs::write(
@@ -2452,8 +2452,8 @@ mod tests {
     fn imported_openaction_counter_executes_key_up() {
         use sha2::{Digest, Sha256};
         let path = std::path::PathBuf::from(
-            std::env::var_os("DECKFORGE_TEST_OACOUNTER_ZIP")
-                .expect("set DECKFORGE_TEST_OACOUNTER_ZIP to the v1.0.1 release ZIP"),
+            std::env::var_os("NOVYDECK_TEST_OACOUNTER_ZIP")
+                .expect("set NOVYDECK_TEST_OACOUNTER_ZIP to the v1.0.1 release ZIP"),
         );
         let bytes = std::fs::read(&path).unwrap();
         assert_eq!(
@@ -2516,13 +2516,13 @@ mod tests {
     /// Matrice de compatibilité : un plugin tiers extrait doit s'enregistrer puis réagir à un appui
     /// (titre, image, état, alerte/OK ou réglages) pour le contexte visé. Jamais lancé par défaut.
     #[test]
-    #[ignore = "set DECKFORGE_TEST_PLUGIN_DIR and DECKFORGE_TEST_PLUGIN_ACTION; starts third-party code"]
+    #[ignore = "set NOVYDECK_TEST_PLUGIN_DIR and NOVYDECK_TEST_PLUGIN_ACTION; starts third-party code"]
     fn external_plugin_folder_reacts_to_key_press() {
         let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
-        let action = var("DECKFORGE_TEST_PLUGIN_ACTION");
+        let action = var("NOVYDECK_TEST_PLUGIN_ACTION");
         let imported = tempfile::tempdir().unwrap();
-        // DECKFORGE_TEST_PLUGIN_ARCHIVE : même chemin que le bouton d'import (.streamDeckPlugin/.zip), dans un dossier temporaire.
-        let plugin = if let Ok(archive) = std::env::var("DECKFORGE_TEST_PLUGIN_ARCHIVE") {
+        // NOVYDECK_TEST_PLUGIN_ARCHIVE : même chemin que le bouton d'import (.streamDeckPlugin/.zip), dans un dossier temporaire.
+        let plugin = if let Ok(archive) = std::env::var("NOVYDECK_TEST_PLUGIN_ARCHIVE") {
             assert!(crate::plugin_import::import_archive(
                 std::path::Path::new(&archive),
                 imported.path()
@@ -2533,7 +2533,7 @@ mod tests {
                 .find(|p| p.actions.iter().any(|a| a.uuid == action))
                 .expect("imported plugin with this action")
         } else {
-            let folder = std::path::PathBuf::from(var("DECKFORGE_TEST_PLUGIN_DIR"));
+            let folder = std::path::PathBuf::from(var("NOVYDECK_TEST_PLUGIN_DIR"));
             crate::plugins::parse(
                 &folder,
                 &std::fs::read(folder.join("manifest.json")).unwrap(),
@@ -2600,15 +2600,15 @@ mod tests {
     }
     /// Banc local uniquement : vrai hôte + plugin externe, faux HA sur loopback.
     #[test]
-    #[ignore = "requires isolated Windows lab, local fake HA and DECKFORGE_TEST_PLUGIN_* variables"]
+    #[ignore = "requires isolated Windows lab, local fake HA and NOVYDECK_TEST_PLUGIN_* variables"]
     fn external_plugin_lab_press() {
         let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
-        let folder = std::path::PathBuf::from(var("DECKFORGE_TEST_PLUGIN_DIR"));
-        let action = var("DECKFORGE_TEST_PLUGIN_ACTION");
-        let settings: Value = serde_json::from_str(&var("DECKFORGE_TEST_PLUGIN_SETTINGS_JSON"))
+        let folder = std::path::PathBuf::from(var("NOVYDECK_TEST_PLUGIN_DIR"));
+        let action = var("NOVYDECK_TEST_PLUGIN_ACTION");
+        let settings: Value = serde_json::from_str(&var("NOVYDECK_TEST_PLUGIN_SETTINGS_JSON"))
             .expect("settings JSON");
         assert!(settings.is_object(), "settings must be an object");
-        let plan = var("DECKFORGE_TEST_PRESS_PLAN");
+        let plan = var("NOVYDECK_TEST_PRESS_PLAN");
         let presses: Vec<Duration> = plan
             .split(',')
             .map(|part| {
@@ -2697,7 +2697,7 @@ mod tests {
         // Home Assistant 1.1 stores connection + DPAPI token via the normal inspector command.
         // A sandboxed APPDATA must be set by the lab runner before the plugin starts.
         let payload: Value =
-            serde_json::from_str(&var("DECKFORGE_TEST_PLUGIN_GLOBAL_JSON")).expect("global JSON");
+            serde_json::from_str(&var("NOVYDECK_TEST_PLUGIN_GLOBAL_JSON")).expect("global JSON");
         assert_eq!(payload["op"], "saveConnection");
         assert_eq!(payload["url"], "http://127.0.0.1:8123", "loopback only");
         assert!(payload["token"].as_str().is_some_and(|s| !s.is_empty()));
@@ -2716,7 +2716,7 @@ mod tests {
             eprintln!("LAB {} host->plugin keyUp index={index}", stamp());
             host.send(crate::plugin_runtime::event("keyUp", &visible, &device))
                 .unwrap();
-            if std::env::var("DECKFORGE_TEST_FOLDER_SELECT").as_deref() == Ok("1") {
+            if std::env::var("NOVYDECK_TEST_FOLDER_SELECT").as_deref() == Ok("1") {
                 let message = drain(Duration::from_secs(2)).expect("no novydeckOpenFolder");
                 let folder_id = &message["payload"]["folderId"];
                 assert!(message["payload"]["items"]
@@ -2736,12 +2736,12 @@ mod tests {
     }
     /// Strict matrix: drain willAppear until idle before pressing the virtual key.
     #[test]
-    #[ignore = "set DECKFORGE_TEST_PLUGIN_DIR and DECKFORGE_TEST_PLUGIN_ACTION; starts third-party code"]
+    #[ignore = "set NOVYDECK_TEST_PLUGIN_DIR and NOVYDECK_TEST_PLUGIN_ACTION; starts third-party code"]
     fn external_plugin_folder_reacts_after_key_press() {
         let var = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("set {name}"));
-        let action = var("DECKFORGE_TEST_PLUGIN_ACTION");
+        let action = var("NOVYDECK_TEST_PLUGIN_ACTION");
         let imported = tempfile::tempdir().unwrap();
-        let plugin = if let Ok(archive) = std::env::var("DECKFORGE_TEST_PLUGIN_ARCHIVE") {
+        let plugin = if let Ok(archive) = std::env::var("NOVYDECK_TEST_PLUGIN_ARCHIVE") {
             assert!(crate::plugin_import::import_archive(
                 std::path::Path::new(&archive),
                 imported.path()
@@ -2752,7 +2752,7 @@ mod tests {
                 .find(|p| p.actions.iter().any(|a| a.uuid == action))
                 .expect("imported plugin with this action")
         } else {
-            let folder = std::path::PathBuf::from(var("DECKFORGE_TEST_PLUGIN_DIR"));
+            let folder = std::path::PathBuf::from(var("NOVYDECK_TEST_PLUGIN_DIR"));
             crate::plugins::parse(
                 &folder,
                 &std::fs::read(folder.join("manifest.json")).unwrap(),
@@ -2864,7 +2864,7 @@ mod tests {
         let register = host.incoming.recv_timeout(Duration::from_secs(15)).unwrap();
         assert_eq!(register["event"], "registerPlugin");
         let payload = json!({"settings":{},"coordinates":{"column":0,"row":0},"state":0,"isInMultiAction":false,"controller":"Keypad"});
-        let event = |name| json!({"event":name,"action":"test.deckforge.fixture.action","context":"ctx-1","device":"deckforge-virtual","payload":payload});
+        let event = |name| json!({"event":name,"action":"test.novydeck.fixture.action","context":"ctx-1","device":"deckforge-virtual","payload":payload});
         host.send(json!({"event":"deviceDidConnect","device":"deckforge-virtual","deviceInfo":crate::plugin_runtime::Device::virtual_device().info()})).unwrap();
         host.send(event("willAppear")).unwrap();
         host.send(event("keyDown")).unwrap();
@@ -2900,11 +2900,11 @@ mod tests {
     fn plugin_host_capabilities_and_state_protocol_with_node_fixture() {
         let dir = tempfile::tempdir().unwrap();
         let manifest = json!({
-            "UUID": "test.deckforge.states",
+            "UUID": "test.novydeck.states",
             "Name": "Test States",
             "Version": "1.0.0",
             "CodePath": "plugin.js",
-            "Actions": [{"UUID": "test.deckforge.states.action", "Name": "Test"}],
+            "Actions": [{"UUID": "test.novydeck.states.action", "Name": "Test"}],
             "novydeckStates": [
                 {
                     "key": "ha.entity",

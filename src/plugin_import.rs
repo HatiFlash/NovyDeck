@@ -210,7 +210,7 @@ fn import_folder_with_hash(
     );
     if let Some(hash) = sha256 {
         fs::write(
-            copy.join(".deckforge-import.json"),
+            copy.join(".novydeck-import.json"),
             serde_json::to_vec(
                 &serde_json::json!({"schema_version":1,"origin":"local","archive_sha256":hash,"compatibility":"unverified","active":false}),
             )?,
@@ -418,7 +418,7 @@ mod tests {
         let dest = d.path().join("plugins");
         assert!(import_archive(&archive, &dest).unwrap());
         let metadata =
-            fs::read_to_string(dest.join("example.sdPlugin/.deckforge-import.json")).unwrap();
+            fs::read_to_string(dest.join("example.sdPlugin/.novydeck-import.json")).unwrap();
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&metadata).unwrap()["archive_sha256"]
                 .as_str()

@@ -149,7 +149,7 @@ fn packaged(path: &Path) -> bool {
     name == "manifest.json"
         || name == "package.json"
         || name == "package-lock.json"
-        || name == ".deckforge-import.json"
+        || [".novydeck-import.json", ".deckforge-import.json"].contains(&name.as_str())
         || ["readme.md", "changelog.md", "license"].contains(&name.as_str())
         || name.starts_with("i18n.")
         || name.starts_with("schema.")

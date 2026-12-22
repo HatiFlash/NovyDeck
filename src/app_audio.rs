@@ -117,7 +117,7 @@ pub fn capture(target: &str, include_children: bool) -> Result<Target> {
             }
         }
     }
-    // Explicit targets must never select DeckForge itself, even as a child.
+    // Explicit targets must never select NovyDeck itself, even as a child.
     pids.remove(&std::process::id());
     pids.retain(|pid| {
         !list

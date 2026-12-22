@@ -1,7 +1,7 @@
-# DeckForge 0.5 — fiabilité (lot 1)
+# NovyDeck 0.5 — fiabilité (lot 1)
 
 - Dialogues de fichiers et dossiers déplacés hors du verrou de l’application ; les résultats reviennent au frame suivant via un canal. La lecture Stream Deck et l’analyse des packs d’icônes sont également faites sur le thread de dialogue. Les sélections d’étapes sont appliquées à la touche/page d’origine, si elle existe encore.
-- Sauvegarde `config.json.bak` par fichier temporaire puis remplacement atomique. Un `config.json` invalide peut être récupéré depuis la sauvegarde sans détruire celle-ci ; récupération et erreur de sauvegarde à la fermeture consignées dans `deckforge-error.log`.
+- Sauvegarde `config.json.bak` par fichier temporaire puis remplacement atomique. Un `config.json` invalide peut être récupéré depuis la sauvegarde sans détruire celle-ci ; récupération et erreur de sauvegarde à la fermeture consignées dans `novydeck-error.log`.
 - Import Stream Deck : rejet des codes de touche Windows dépassant `u16`. Jetons MCP comparés à durée indépendante du préfixe commun. HTTP MCP limité à huit connexions actives, avec réponse 503 en cas de saturation et délais existants.
 - Bouton renommé « Arrêter les macros en cours » : il n’arrête pas les applications déjà ouvertes.
 
@@ -32,7 +32,7 @@ Tests exécutés : Build-Windows.ps1 -Action All : 81 tests application, 5 tests
 - Palette de blocs par catégories avec recherche ; ajout par clic ; + Insérer ici entre deux blocs.
 - Cartes repliables avec résumé lisible (ex. Attendre 250 ms, Mémoriser mode = travail), barre de couleur par catégorie, boutons ↑ ↓ Dupliquer Désactiver Retirer.
 - Bloc désactivé : conservé mais ignoré à l'exécution, en simulation, à la validation et à l'export AutoHotkey. Sérialisé comme {"type":"disabled","step":{...}}.
-  ATTENTION retour arrière : DeckForge 0.4.3 ne connaît pas ce type et refusera une configuration contenant un bloc désactivé. Réactiver les blocs ou garder config.json.bak avant de revenir en 0.4.3.
+  ATTENTION retour arrière : NovyDeck 0.4.3 ne connaît pas ce type et refusera une configuration contenant un bloc désactivé. Réactiver les blocs ou garder config.json.bak avant de revenir en 0.4.3.
 - Bloc invalide signalé localement (bordure orange + message).
 - Simuler les blocs est le bouton principal.
 
@@ -49,19 +49,19 @@ Tests exécutés : Build-Windows.ps1 -Action All : 86 tests application, 5 tests
 - Le D6 envoie aussi les relâchements : ils sont maintenant décodés. Nouveau champ par touche `long_steps` et réglage global `long_press_ms` (250 à 2000, défaut 500).
 - Sans `long_steps` : exécution immédiate à l'appui, aucune latence ajoutée. Avec : relâchement avant le seuil = actions courtes ; seuil atteint = actions longues une seule fois ; le relâchement ensuite ne déclenche rien. Révision synchronisée et filtre de rebond respectés.
 - Si un firmware n'envoyait jamais de relâchement, une touche avec appui long déclencherait toujours l'action longue au seuil (à vérifier sur le D6).
-- Inspecteur : sélecteur Appui court / Appui long ; MCP `deckforge_configure_key` accepte `long_steps`.
+- Inspecteur : sélecteur Appui court / Appui long ; MCP `novydeck_configure_key` accepte `long_steps`.
 - Taille du titre par touche (`title_size`), appliquée au rendu canonique partagé aperçu / D6.
 
 ## Lot 4b - Profil automatique et veille
 
-- `Profile.apps` (exécutables associés, ex. `obs64.exe`) et `Config.auto_profile` : bascule selon l'application au premier plan, retour au profil choisi manuellement, pas de bascule pendant une macro, fenêtre DeckForge ignorée.
+- `Profile.apps` (exécutables associés, ex. `obs64.exe`) et `Config.auto_profile` : bascule selon l'application au premier plan, retour au profil choisi manuellement, pas de bascule pendant une macro, fenêtre NovyDeck ignorée.
 - Veille : `sleep_after_min` (0 = jamais) et `sleep_brightness` ; luminosité envoyée seule (LIG) sans redessiner ; l'appui de réveil n'exécute pas la macro.
 
 ## Lot 4c - Icônes animées et taille d'icône
 
 - `icon_scale` (20 à 200 %, défaut 100 = rendu 0.4.3) avec curseur et réinitialisation ; mouvements regroupés dans l'historique ; MCP `configure_key` accepte `icon_scale`.
 - GIF animés bornés (10 s, 150 images, 20 Mo) pré-rendus image par image par le rendu canonique ; aperçu animé à partir des mêmes JPEG.
-- D6 : mise à jour d'une seule touche par trame (BAT + données + STP), débit global ≤ 30 images/s, cadence par touche ≤ `animation_fps` (défaut réglable, 1 à 15), jamais pendant un envoi complet, appuis lus entre les trames. Réglages `d6_animations` et `animation_fps`. Variante de terminaison BAT + ULEND + STP via la variable d'environnement `DECKFORGE_D6_FRAME_ULEND` si le firmware l'exige.
+- D6 : mise à jour d'une seule touche par trame (BAT + données + STP), débit global ≤ 30 images/s, cadence par touche ≤ `animation_fps` (défaut réglable, 1 à 15), jamais pendant un envoi complet, appuis lus entre les trames. Réglages `d6_animations` et `animation_fps`. Variante de terminaison BAT + ULEND + STP via la variable d'environnement `NOVYDECK_D6_FRAME_ULEND` si le firmware l'exige.
 - Vidéos MP4 / WebM / MOV / MKV / AVI converties en GIF dans `assets/mes-icones` via FFmpeg (PATH, à côté de l'exe ou installation winget Gyan.FFmpeg), hors du fil d'interface, sans console, délai 60 s ; message clair si FFmpeg est absent. Badge « GIF » dans la galerie.
 - Dépendance ajoutée : feature `gif` du crate `image`.
 
