@@ -58,7 +58,7 @@ function buildNeo(){const B=$('neob'),X=$('neot'),mid=`left:0;width:${W}px;text-
    G.solo(t,N,{src:(c,w)=>c.drawImage(ph,x,y,S,S,0,0,w,w),t0:34,press:[34.9,35.55],x:.56,y:-.02,vy:.36,vk:2.15,spin:.8,scale:1.05})}
   const Z=is(40,44);show(wb,Z);show(wp,Z);w1.at(t,40.03,Z?43.6:-9,.02,.5);
   if(Z){const u=P(t,40,4),q=ei(P(t,43.62,.38));wg.style.transform=`rotateX(${lerp(20,4,oc(u))}deg) rotateY(${lerp(-10,5,u)}deg) translateZ(${lerp(-120,10,oc(u))+q*1500}px)`;wg.style.opacity=1-P(t,43.8,.2);
-   wt.forEach((d,i)=>{const s=40+i*.125,f=P(t,s-.16,.16),b=t>s?Math.exp(-9*(t-s)):0,sw=t>42.25?Math.exp(-Math.pow((t-42.25)*4.2-(i%nc+Math.floor(i/nc))*(v?.42:.62),2)*3):0;d.style.opacity=f;d.style.transform=`translateZ(${(1-f*f)*700+b*Math.sin((t-s)*32)*22+sw*60}px)`;d.style.borderColor=`rgba(${b>.1||sw>.1?'130,180,255':'44,56,80'},1)`;d.style.filter=`brightness(${1+b*.9+sw*.45})`})}
+   wt.forEach((d,i)=>{const s=40+i*.125,f=P(t,s-.16,.16),b=t>s?Math.exp(-9*(t-s)):0,sw=t>42.25?Math.exp(-Math.pow((t-42.25)*4.2-(i%nc+Math.floor(i/nc))*(v?.42:.62),2)*3):0;d.style.opacity=f;d.style.transform=`translateY(${(1-f*f)*46}px) translateZ(${b*Math.sin((t-s)*32)*22+sw*60}px) scale(${.84+.16*f*f})`;d.style.borderColor=`rgba(${b>.1||sw>.1?'130,180,255':'44,56,80'},1)`;d.style.filter=`brightness(${1+b*.9+sw*.45})`})}
   return wait
  }}
 function build(){
