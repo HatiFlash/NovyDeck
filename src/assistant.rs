@@ -184,6 +184,7 @@ impl Proposals {
                     debounce_ms: a.debounce_ms.unwrap_or(old.debounce_ms),
                     title_size: old.title_size,
                     icon_scale: a.icon_scale.unwrap_or(old.icon_scale),
+                    icon_tile: old.icon_tile,
                     plugin: a.plugin.or_else(|| old.plugin.clone()),
                     plugin_state: old.plugin_state.clone(),
                     steps: a.steps,

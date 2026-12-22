@@ -968,6 +968,19 @@ fn jpeg_with_overlay_frame(
             None => crate::assets::decode_image(&std::fs::read(source_path)?, 512)
                 .with_context(|| format!("Image invalide pour {}", k.label))?,
         };
+        // Une image fournie par un plugin ou un GIF arrive ici déjà prête.
+        let source = match k.icon_tile.filter(|_| frame.is_none()) {
+            Some(color) => {
+                let mut tile = source.into_rgba8();
+                crate::ios_tile::Painter::new(color)
+                    .always_on(
+                        source_path.ends_with("obs.png") || source_path.ends_with("steam.png"),
+                    )
+                    .paint(&mut tile);
+                image::DynamicImage::ImageRgba8(tile)
+            }
+            None => source,
+        };
         let icon = fill_square(&source, size).into_rgba8();
         // Automatic catalog icons are artwork, not a replacement for the user's LCD color.
         // Keep their opaque tile inside the face so the configured background reaches its edges.
@@ -1670,6 +1683,7 @@ pub fn animated(key: &crate::model::Key, size: u32, font: &FontArc) -> Result<Ve
     let mut frames = Vec::new();
     let mut elapsed = 0u32;
     let mut sampled = 0u32;
+    let mut painter = key.icon_tile.map(crate::ios_tile::Painter::new);
     for frame in decoder.into_frames().take(151) {
         let frame = frame?;
         anyhow::ensure!(
@@ -1684,12 +1698,16 @@ pub fn animated(key: &crate::model::Key, size: u32, font: &FontArc) -> Result<Ve
         elapsed = elapsed.saturating_add(duration);
         if frames.is_empty() || elapsed.saturating_sub(sampled) >= 50 {
             sampled = elapsed;
+            let mut face = frame.into_buffer();
+            if let Some(painter) = &mut painter {
+                painter.paint(&mut face);
+            }
             frames.push(AnimatedFrame {
                 jpeg: jpeg_with_options(
                     key,
                     size,
                     font,
-                    Some(&image::DynamicImage::ImageRgba8(frame.into_buffer())),
+                    Some(&image::DynamicImage::ImageRgba8(face)),
                     None,
                 )?,
                 delay: std::time::Duration::from_millis(duration.max(50) as u64),
