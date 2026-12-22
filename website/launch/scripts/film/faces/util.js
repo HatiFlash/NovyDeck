@@ -1,0 +1,9 @@
+export const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+export const P=(t,a,d)=>clamp((t-a)/d);
+export const eo=x=>x>=1?1:1-Math.pow(2,-10*x);
+export const ei=x=>x<=0?0:Math.pow(2,10*x-10);
+export const io=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+export const oc=x=>1-Math.pow(1-x,3);
+export const back=(x,s=1.9)=>1+(s+1)*Math.pow(x-1,3)+s*Math.pow(x-1,2);
+export const lerp=(a,b,x)=>a+(b-a)*x;
+export const spring=(t,f=3.2,d=6)=>t<=0?0:1-Math.exp(-d*t)*Math.cos(2*Math.PI*f*t);

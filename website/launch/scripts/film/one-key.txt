@@ -1,24 +1,93 @@
 full
-ios
 names|Démo|Bureau
-key|2|{"label":"Volume","color":[108,135,236],"background":false,"image":"","repeat":1,"audio_icon":{"variant":"master-speaker-ring"},"steps":[{"type":"device_volume","input":false,"device":"default","action":"up","step":5,"level":50}]}
-key|3|{"label":"Musique","color":[108,135,236],"background":false,"image":"","repeat":1,"audio_icon":{"variant":"app-music-ring"},"steps":[{"type":"app_volume","target":"spotify.exe","action":"down","step":5,"level":50}]}
+hd
+key|0|{"label":"","color":[108,135,236],"background":false,"repeat":1,"image":"@faces/live.png","steps":[{"type":"hotkey","keys":"CTRL+ALT+L"}]}
+key|1|{"label":"","color":[108,135,236],"background":false,"repeat":1,"image":"@faces/cam.png","steps":[{"type":"hotkey","keys":"CTRL+ALT+C"}]}
+key|2|{"label":"","color":[108,135,236],"background":false,"repeat":1,"image":"@faces/thermo.png","steps":[{"type":"url","url":"http://homeassistant.local:8123"}]}
+key|3|{"label":"","color":[108,135,236],"background":false,"repeat":1,"image":"@faces/bulb.png","steps":[{"type":"hotkey","keys":"CTRL+ALT+B"}]}
+key|4|{"label":"","color":[108,135,236],"background":false,"repeat":1,"image":"@faces/mic.png","steps":[{"type":"device_volume","input":true,"device":"default","action":"toggle_mute","step":5,"level":50}]}
+key|5|{"label":"","color":[108,135,236],"background":false,"repeat":1,"image":"@faces/pad.png","steps":[{"type":"launch","program":"steam.exe","args":[]}]}
+key|6|{"label":"","color":[108,135,236],"background":false,"repeat":1,"image":"@faces/rec.png","steps":[{"type":"hotkey","keys":"CTRL+ALT+R"}]}
+key|7|{"label":"","color":[108,135,236],"background":false,"repeat":1,"image":"@faces/play.png","steps":[{"type":"media","command":"play_pause"}]}
+key|8|{"label":"","color":[108,135,236],"background":false,"repeat":1,"image":"@faces/photo.png","steps":[{"type":"url","url":"https://github.com/HatiFlash/NovyDeck"}]}
+key|9|{"label":"","color":[108,135,236],"background":false,"repeat":1,"image":"@faces/eq.gif","steps":[{"type":"launch","program":"spotify.exe","args":[]}]}
+key|10|{"label":"","color":[108,135,236],"background":false,"repeat":1,"image":"@faces/chat.png","steps":[{"type":"launch","program":"discord.exe","args":[]}]}
+key|11|{"label":"","color":[108,135,236],"background":false,"repeat":1,"image":"@faces/code.png","steps":[{"type":"launch","program":"code.exe","args":[]}]}
+key|12|{"label":"","color":[108,135,236],"background":false,"repeat":1,"image":"@faces/timer.png","steps":[{"type":"notify","title":"NovyDeck","message":"OK"}]}
+key|13|{"label":"","color":[108,135,236],"background":false,"repeat":1,"image":"@faces/cpu.png","steps":[{"type":"hotkey","keys":"CTRL+SHIFT+ESC"}]}
+key|14|{"label":"","color":[108,135,236],"background":false,"repeat":1,"image":"@faces/next.png","steps":[{"type":"page_next"}]}
+key|2|{"label":"","color":[108,135,236],"background":false,"repeat":1,"image":"","audio_icon":{"variant":"master-speaker-ring"},"steps":[{"type":"device_volume","input":false,"device":"default","action":"up","step":5,"level":50}]}
+key|3|{"label":"","color":[108,135,236],"background":false,"repeat":1,"image":"","audio_icon":{"variant":"master-speaker-ring"},"steps":[{"type":"device_volume","input":false,"device":"default","action":"down","step":5,"level":50}]}
+select|2
+vol|2|50
+vol|3|50
 warm|1.5
-at|p:700,430
+at|p:780,470
 rec
-wait|0.3
-go|k:2
+wait|0.2
+cap|Avant : 2 touches pour le volume|p:592,112
+spot|2|3
+zoom|p:592,260|1.35|1
+dump|1
+wait|0.8
+cap|
+spot
+gozoom|k:2|p:592,330|1.35|0.9
 click
 wait|0.4
-gozoom|t:Touche unique : appui court inverse le sens, maintien ajuste+-181,0|p:560,560|1.55|1.1
+gozoom|t:Touche unique : appui court inverse le sens, maintien ajuste+-181,0|p:560,560|1.5|1
+cap|1 option à cocher|t:Touche unique : appui court inverse le sens, maintien ajuste+0,-58
 click
 wait|0.9
-dump|coche
-gozoom|k:3|p:592,330|1.35|1
-click
-wait|0.4
-gozoom|t:Touche unique : appui court inverse le sens, maintien ajuste+-181,0|p:560,560|1.55|1
+dump|2
+cap|
+gozoom|k:3|p:640,330|1.35|1
+cap|La 2e touche ne sert plus|p:560,122
+rclick
+wait|0.6
+go|t:Vider
+wait|0.1
+dump|3
 click
 wait|0.8
-dump|fin
+cap|
+gozoom|t:Piste suivante|p:820,360|1.25|0.9
+wait|0.1
+down
+wait|0.12
+go|k:3|1
+wait|0.1
+up
+cap|1 place gagnée pour un autre raccourci|p:640,112
+go|p:905,430|0.6
+wait|0.7
+dump|4
+cap|
+finger|k:2+0,42
+mouse|off
+zoom|k:2|2|1
+spot|2
+vol|2|50|k:2+14,-72
+cap|Maintien : le volume monte|k:2+0,-116
+wait|0.7
+press|2|2.4
+dump|5
+wait|0.5
+cap|Appui court : + devient −|k:2+0,-116
+wait|0.7
+press|2|0.15
+wait|0.9
+dump|6
+cap|Maintien : le volume baisse|k:2+0,-116
+wait|0.6
+press|2|2.4
+wait|0.6
+dump|7
+cap|1 seule touche, 2 fonctions|k:2+0,-116
+wait|1.2
+dump|8
+cap|
+finger
+spot
+vol|2|50
 zoom|p:640,400|1|0.9
