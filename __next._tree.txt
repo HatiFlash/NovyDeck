@@ -1,6 +1,6 @@
-:HL["/NovyDeck/_next/static/chunks/1gzasmgdmi283.css","style"]
+:HL["/NovyDeck/_next/static/chunks/2bh9ytxw95ce2.css","style"]
 :HL["/NovyDeck/_next/static/media/InterDisplay_Bold-s.p.1u44n0kuknc28.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/NovyDeck/_next/static/media/Inter_Regular-s.p.0re9gl1zgdvd9.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 :HL["/NovyDeck/_next/static/media/Inter_SemiBold-s.p.24p1xgjdzik11.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
 1:[["children",{"s":"__PAGE__","h":160}]]
-0:{"b":"M92LxuWchnxk_OTm_sZ-q","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"NUyVkXQq7nrLz5IliWLZ6","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
