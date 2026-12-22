@@ -189,6 +189,44 @@ fn root_for_exe(exe: &Path) -> Option<PathBuf> {
         .find(|candidate| candidate.is_dir())
 }
 
+/// Détoure une icône de base : le pictogramme seul en monochrome, la tuile arrondie en iOS.
+pub fn cut_out(mut icon: image::RgbaImage, style: IconStyle) -> image::RgbaImage {
+    let size = icon.width().max(1) as f32;
+    if style == IconStyle::Ios {
+        // Géométrie des fichiers : tuile de 135 px sur 144, coins de 32 px.
+        let (half, radius) = (size * 0.469, size * 0.222);
+        let source = icon.clone();
+        for (x, y, pixel) in icon.enumerate_pixels_mut() {
+            let (dx, dy) = (x as f32 + 0.5 - size / 2.0, y as f32 + 0.5 - size / 2.0);
+            let corner = |d: f32| (d.abs() - half + radius).max(0.0);
+            let outside = corner(dx).hypot(corner(dy)) - radius;
+            if outside > -1.5 {
+                // La couleur du bord est prolongée : aucun liseré noir après réduction.
+                let inner = |d: f32| ((d * 0.93 + size / 2.0) as u32).min(icon_last(size));
+                *pixel = *source.get_pixel(inner(dx), inner(dy));
+            }
+            pixel[3] = ((0.5 - outside).clamp(0.0, 1.0) * 255.0) as u8;
+        }
+    } else {
+        const BLACK: f32 = 10.0;
+        for pixel in icon.pixels_mut() {
+            let high = pixel.0[..3].iter().copied().max().unwrap_or(0) as f32;
+            let alpha = ((high - BLACK) / (255.0 - BLACK)).clamp(0.0, 1.0);
+            for channel in &mut pixel.0[..3] {
+                *channel = if alpha > 0.0 {
+                    ((f32::from(*channel) - BLACK * (1.0 - alpha)) / alpha).clamp(0.0, 255.0) as u8
+                } else {
+                    255
+                };
+            }
+            pixel[3] = (alpha * 255.0).round() as u8;
+        }
+    }
+    icon
+}
+fn icon_last(size: f32) -> u32 {
+    size as u32 - 1
+}
 pub fn path(logical: &str, selected: IconStyle) -> Option<PathBuf> {
     let variant = if selected == IconStyle::Ios {
         "ios"
@@ -231,6 +269,23 @@ pub fn image_path(image: &str, selected: IconStyle) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cut_out_removes_the_black_margin_and_keeps_the_pictogram() {
+        for name in ALL {
+            for style in [IconStyle::Monochrome, IconStyle::Ios] {
+                let file = path(name, style).unwrap();
+                let icon = cut_out(image::open(&file).unwrap().to_rgba8(), style);
+                for (x, y) in [(0, 0), (143, 0), (0, 143), (143, 143), (6, 6)] {
+                    assert_eq!(icon.get_pixel(x, y)[3], 0, "{} {x},{y}", file.display());
+                }
+                let opaque = icon.pixels().filter(|p| p[3] > 200).count();
+                assert!(opaque > 300, "{} : {opaque}", file.display());
+                if style == IconStyle::Ios {
+                    assert_eq!(icon.get_pixel(72, 8)[3], 255, "{}", file.display());
+                }
+            }
+        }
+    }
     #[test]
     fn matching_opaque_assets() {
         use std::collections::HashSet;
