@@ -27,31 +27,11 @@ jobs:
           DECKFORGE_MCP_EXE: ${{ github.workspace }}\target\release\novydeck-mcp.exe
         shell: pwsh
         run: ./tools/ci-test.ps1
-      - name: Package
+      - name: Set release version
         shell: pwsh
         run: |
-          $version = "${{ github.ref_name }}".TrimStart('v')
-          $name = "NovyDeck-$version"
-          New-Item -ItemType Directory -Force dist/$name/docs | Out-Null
-          Copy-Item target/release/novydeck.exe, target/release/novydeck-mcp.exe, LICENSE, THIRD-PARTY-NOTICES.txt, README.md dist/$name/
-          # Compatibility aliases keep existing shortcuts / MCP clients working after a portable upgrade.
-          Copy-Item target/release/novydeck.exe dist/$name/deckforge.exe
-          Copy-Item target/release/novydeck-mcp.exe dist/$name/deckforge-mcp.exe
-          Copy-Item docs/MCP.md, docs/PLUGINS-COMPATIBILITE.md, docs/DESIGN.md dist/$name/docs/
-          Copy-Item docs/images -Destination dist/$name/docs/images -Recurse
-          Copy-Item docs/media -Destination dist/$name/docs/media -Recurse
-          New-Item -ItemType Directory -Force dist/$name/res | Out-Null
-          Copy-Item res/animated-icons -Destination dist/$name/res/animated-icons -Recurse
-          Copy-Item res/animated-icons-ios -Destination dist/$name/res/animated-icons-ios -Recurse
-          Copy-Item res/icon-packs -Destination dist/$name/res/icon-packs -Recurse
-          Copy-Item res/icons -Destination dist/$name/res/icons -Recurse
-          Compress-Archive -Path dist/$name/* -DestinationPath dist/$name-Windows.zip
-          git archive --format=zip --prefix="$name/" -o dist/$name-source.zip HEAD
-          Copy-Item docs/media/novydeck-demo.mp4 dist/$name-Presentation.mp4
-          $hashes = [ordered]@{}
-          foreach ($f in (Get-ChildItem dist -File | Where-Object { $_.Extension -in '.zip', '.mp4' })) { $hashes[$f.Name] = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower() }
-          $hashes | ConvertTo-Json | Set-Content -Encoding utf8 dist/$name-sha256.json
-          "VERSION=$version" >> $env:GITHUB_ENV
+          "VERSION=$("${{ github.ref_name }}".TrimStart('v'))" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force dist | Out-Null
       - name: Windows installer (Inno Setup)
         shell: pwsh
         run: |

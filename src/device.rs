@@ -1848,7 +1848,7 @@ mod tests {
         }
         assert!(bat_tail(d6, 15, 1).is_err());
         assert!(bat_tail(d6, 0, 65536).is_err());
-        let other = devices::MODELS.iter().find(|m| m.id == "akp03").unwrap();
+        let other = devices::MODELS.iter().find(|m| m.id == "n3").unwrap();
         assert_eq!(
             bat_tail(other, 0, 0x1234).unwrap(),
             [b'B', b'A', b'T', 0, 0, 0x12, 0x34, 1]
@@ -1882,7 +1882,7 @@ mod tests {
             decode_model_input(d6, &data, &state),
             vec![InputEvent::Key(0, false)]
         );
-        let other = devices::MODELS.iter().find(|m| m.id == "akp03").unwrap();
+        let other = devices::MODELS.iter().find(|m| m.id == "n3").unwrap();
         assert_eq!(
             decode_model_input(other, &data, &state),
             vec![InputEvent::Key(0, true)]

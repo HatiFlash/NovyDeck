@@ -1,6 +1,5 @@
 //! Catalogue experimental de peripheriques, sans ouverture HID ni changement de transport.
-//! Sources de recherche : device-protocols/akp153.md, akp03.md,
-//! mirajazz-readme.md, elgato-info.rs et elgato-lib.rs (non copies ici).
+//! Sources de recherche : elgato-info.rs et elgato-lib.rs (non copies ici).
 //! La reconnaissance ne garantit pas la compatibilite du protocole sur materiel.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,13 +50,6 @@ pub struct DeviceModel {
 
 pub const MODELS: &[DeviceModel] = &[
     DeviceModel { id: "fifine_d6", name: "FIFINE D6", family: Family::Mirabox, vid: 0x3142, pid: 0x0060, rows: 3, cols: 5, keys: 15, image_w: 126, image_h: 126, image_format: ImageFormat::Jpeg, rotation: 180, mirror_x: true, mirror_y: true, packet_len: 512, protocol: Protocol::MiraboxV1, encoders: 0, verified: true, notes: "Taille de rapport mesuree sur le descripteur HID a la connexion ; 512 nominal." },
-    DeviceModel { id: "akp153", name: "AJAZZ AKP153 / Mirabox HSV293S / 293V3", family: Family::Mirabox, vid: 0x5548, pid: 0x6674, rows: 3, cols: 5, keys: 15, image_w: 85, image_h: 85, image_format: ImageFormat::Jpeg, rotation: 90, mirror_x: true, mirror_y: true, packet_len: 512, protocol: Protocol::MiraboxV1, encoders: 0, verified: false, notes: "Trois marques pour le meme VID:PID ; modele experimental." },
-    DeviceModel { id: "akp153e", name: "AJAZZ AKP153E", family: Family::Mirabox, vid: 0x0300, pid: 0x1010, rows: 3, cols: 5, keys: 15, image_w: 85, image_h: 85, image_format: ImageFormat::Jpeg, rotation: 90, mirror_x: true, mirror_y: true, packet_len: 512, protocol: Protocol::MiraboxV1, encoders: 0, verified: false, notes: "" },
-    DeviceModel { id: "akp153r", name: "AJAZZ AKP153R", family: Family::Mirabox, vid: 0x0300, pid: 0x1020, rows: 3, cols: 5, keys: 15, image_w: 85, image_h: 85, image_format: ImageFormat::Jpeg, rotation: 90, mirror_x: true, mirror_y: true, packet_len: 512, protocol: Protocol::MiraboxV1, encoders: 0, verified: false, notes: "" },
-    DeviceModel { id: "akp03", name: "AJAZZ AKP03", family: Family::Mirabox, vid: 0x0300, pid: 0x1001, rows: 2, cols: 3, keys: 6, image_w: 60, image_h: 60, image_format: ImageFormat::Jpeg, rotation: 0, mirror_x: false, mirror_y: false, packet_len: 1024, protocol: Protocol::MiraboxV2, encoders: 3, verified: false, notes: "Identifiant attribue a AKP153 dans un ancien registre contradictoire ; verifier sur materiel." },
-    DeviceModel { id: "akp03e", name: "AJAZZ AKP03E", family: Family::Mirabox, vid: 0x0300, pid: 0x3002, rows: 2, cols: 3, keys: 6, image_w: 60, image_h: 60, image_format: ImageFormat::Jpeg, rotation: 0, mirror_x: false, mirror_y: false, packet_len: 1024, protocol: Protocol::MiraboxV3, encoders: 3, verified: false, notes: "" },
-    DeviceModel { id: "akp03r", name: "AJAZZ AKP03R", family: Family::Mirabox, vid: 0x0300, pid: 0x1003, rows: 2, cols: 3, keys: 6, image_w: 60, image_h: 60, image_format: ImageFormat::Jpeg, rotation: 0, mirror_x: false, mirror_y: false, packet_len: 1024, protocol: Protocol::MiraboxV2, encoders: 3, verified: false, notes: "" },
-    DeviceModel { id: "akp03r_rev2", name: "AJAZZ AKP03R rev. 2", family: Family::Mirabox, vid: 0x0300, pid: 0x3003, rows: 2, cols: 3, keys: 6, image_w: 64, image_h: 64, image_format: ImageFormat::Jpeg, rotation: 90, mirror_x: false, mirror_y: false, packet_len: 1024, protocol: Protocol::MiraboxV3, encoders: 3, verified: false, notes: "" },
     DeviceModel { id: "n3", name: "Mirabox N3", family: Family::Mirabox, vid: 0x6602, pid: 0x1002, rows: 2, cols: 3, keys: 6, image_w: 60, image_h: 60, image_format: ImageFormat::Jpeg, rotation: 0, mirror_x: false, mirror_y: false, packet_len: 1024, protocol: Protocol::MiraboxV2, encoders: 3, verified: false, notes: "" },
     DeviceModel { id: "n3_rev3", name: "Mirabox N3 rev. 3", family: Family::Mirabox, vid: 0x6603, pid: 0x1002, rows: 2, cols: 3, keys: 6, image_w: 60, image_h: 60, image_format: ImageFormat::Jpeg, rotation: 0, mirror_x: false, mirror_y: false, packet_len: 1024, protocol: Protocol::MiraboxV3, encoders: 3, verified: false, notes: "Revision selon VID ; a confirmer." },
     DeviceModel { id: "n3en", name: "Mirabox N3EN", family: Family::Mirabox, vid: 0x6603, pid: 0x1003, rows: 2, cols: 3, keys: 6, image_w: 60, image_h: 60, image_format: ImageFormat::Jpeg, rotation: 0, mirror_x: false, mirror_y: false, packet_len: 1024, protocol: Protocol::MiraboxV3, encoders: 3, verified: false, notes: "" },
@@ -211,7 +203,7 @@ mod tests {
             Detection::Matched { .. }
         ));
         assert!(
-            matches!(detect(&[info(0x0300, 0x1001, 0xff00, 0)])[0], Detection::Matched { model, .. } if model.id == "akp03")
+            matches!(detect(&[info(0x6602, 0x1002, 0xff00, 0)])[0], Detection::Matched { model, .. } if model.id == "n3")
         );
     }
 }
