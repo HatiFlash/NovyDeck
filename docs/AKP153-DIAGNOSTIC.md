@@ -1,5 +1,7 @@
 # AJAZZ AKP153 : état et diagnostic (Windows)
 
+> Depuis la 0.23.5, toutes les variantes, rev. 2 comprises, ont un pilote expérimental : voir [DECKS.md](DECKS.md). Le texte ci-dessous décrit l'état de la 0.23.2 ; la méthode de collecte reste valable.
+
 NovyDeck v0.23.2 possède déjà une entrée expérimentale et un pilote MiraboxV1 pour AKP153 5548:6674, AKP153E 0300:1010 et AKP153R 0300:1020 (`src/devices/mod.rs`, catalogue et détection ; `src/device.rs`, transport). Ces trois appareils ne sont pas validés sur le matériel de Hatim. Le pilote D6 3142:0060 reste prioritaire. Les variantes AKP153E/R rev. 2 (0300:3010/3011) utilisent le protocole v3 selon OpenDeck : elles ne sont PAS activées par ce changement (le pilote NovyDeck ne pilote que MiraboxV1/V2). Les VID/PID ne suffisent pas à garantir la compatibilité des firmwares.
 
 Références indépendantes :

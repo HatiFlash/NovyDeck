@@ -58,17 +58,25 @@ NovyDeck 0.23.4 ajoute les styles de base **Monochrome** (par défaut) et **styl
 | Matériel / plateforme | État |
 |---|---|
 | FIFINE AmpliGame D6 (15 touches) | Pris en charge et testé ; périphérique principal |
-| Elgato Stream Deck | Testé |
-| Autres decks fondés sur Mirabox | Compatibilité possible, **non testée** ; aucun modèle particulier annoncé |
+| Elgato Stream Deck (touches) | Testé dans une version précédente ; pilote remanié en 0.23.5 |
+| Elgato Neo, Plus, Plus XL, Studio, Pedal ; Corsair Galleon 100 SD | **Expérimental**, non testé sur le matériel |
+| AJAZZ, Mirabox, Mars Gaming, Soomfon, Redragon, VSDinside et autres decks fondés sur Mirabox | **Expérimental**, non testé sur le matériel |
+| Ulanzi D200 ; Loupedeck Live, Live S, CT ; Razer Stream Controller et Controller X | **Expérimental**, non testé sur le matériel |
 | Windows 10 / 11, 64 bits | Pris en charge |
 | macOS / Linux | Non pris en charge |
 | Plugins Elgato chiffrés | Non pris en charge |
 
 Fermez FIFINE Control Deck avant de brancher un D6 : il peut garder l'accès USB exclusif. [Signaler un périphérique non testé](https://github.com/HatiFlash/NovyDeck/issues/new?template=hardware-report.yml) ; l'application propose un aperçu du rapport anonymisé.
 
+La [liste complète des decks](docs/DECKS.md) donne les identifiants USB reconnus, les limites connues et les projets publics d'où viennent les informations. « Expérimental » veut dire que le protocole suit ces projets, sans essai sur l'appareil réel.
+
+![Maquettes de decks dessinées par NovyDeck : touches, écrans, molettes, leviers et boutons de chaque modèle](docs/images/decks-0235.png)
+
+<sub>Maquettes rendues par l'interface de NovyDeck 0.23.5, sans deck branché. Réglages → Périphérique → Deck affiché permet de préparer un deck avant de le brancher.</sub>
+
 ## Installer et essayer
 
-1. Téléchargez `NovyDeck-0.23.4-Setup.exe` depuis la [dernière version publiée](https://github.com/HatiFlash/NovyDeck/releases/latest). Vérifiez la version réellement disponible : une branche de développement n'est pas une release installable. Les fichiers `.sha256` et `.sig` servent aux mises à jour authentifiées dans l'application ; GitHub fournit aussi les archives du code source du tag.
+1. Téléchargez `NovyDeck-0.23.5-Setup.exe` depuis la [dernière version publiée](https://github.com/HatiFlash/NovyDeck/releases/latest). Vérifiez la version réellement disponible : une branche de développement n'est pas une release installable. Les fichiers `.sha256` et `.sig` servent aux mises à jour authentifiées dans l'application ; GitHub fournit aussi les archives du code source du tag.
 2. Installez sans droits administrateur pour votre compte. Configuration, ressources et plugins sont conservés lors des mises à jour par l'installateur.
 3. Ouvrez NovyDeck. Pour essayer sans toucher aux autres profils : **Profils → ••• → Profil de démonstration (15 touches)**. Glissez une action de la bibliothèque sur une touche, déposez un `.exe`/`.lnk`, ou ouvrez l'Atelier.
 
