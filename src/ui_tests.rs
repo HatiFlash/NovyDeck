@@ -2467,6 +2467,82 @@ fn readme_captures_redesign_in_both_themes_and_languages() {
     }
     crate::i18n::set_language("fr");
 }
+fn sample_import() -> Vec<crate::elgato::Report> {
+    use crate::elgato::{Found, Lost, Need, Report};
+    let need = |plugin: &str, name: &str, equivalent, found, keys: &[&str]| Need {
+        plugin: plugin.into(),
+        name: name.into(),
+        equivalent,
+        found,
+        keys: keys.iter().map(|key| key.to_string()).collect(),
+    };
+    let mut profile = crate::model::Profile::new("Streaming".into());
+    profile.keys[0].label = "OBS".into();
+    profile.keys[0].steps = vec![Step::ObsScene {
+        name: "Caméra".into(),
+    }];
+    vec![Report {
+        profile,
+        warnings: Vec::new(),
+        converted: 21,
+        icons: Vec::new(),
+        plugins: vec![
+            need(
+                "fr.exemple.hue",
+                "Philips Hue",
+                false,
+                Found::Local("C:/hue".into()),
+                &["Bureau", "Salon"],
+            ),
+            need(
+                "com.novydeck.weather",
+                "NovyDeck Weather",
+                true,
+                Found::Missing,
+                &["Météo"],
+            ),
+            need(
+                "com.elgato.discord",
+                "Discord",
+                false,
+                Found::Protected,
+                &["Muet"],
+            ),
+        ],
+        lost: vec![Lost {
+            key: "Notes".into(),
+            reason: tr("Chemin macOS : application à choisir de nouveau").into(),
+        }],
+        moved: 3,
+    }]
+}
+#[test]
+fn import_adds_the_profile_then_lists_what_is_left() {
+    let mut h = Harness::new();
+    let before = h.app.config.profiles.len();
+    h.app.show_import(Ok(sample_import()));
+    let size = vec2(1600.0, 1000.0);
+    let out = settle(&mut h, size);
+    if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT").map(PathBuf::from) {
+        std::fs::create_dir_all(&dir).unwrap();
+        h.png(size, out, &dir.join("import-preview.png"));
+    }
+    // Sans plugin à copier : aucun fichier du vrai logiciel n'est touché par ce test.
+    let mut reports = sample_import();
+    reports[0].plugins.remove(0);
+    h.app.show_import(Ok(reports.clone()));
+    h.app.apply_import();
+    assert_eq!(h.app.config.profiles.len(), before + 1);
+    assert_eq!(h.app.config.active, before);
+    assert!(h.app.import.is_open());
+    let out = settle(&mut h, size);
+    if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT").map(PathBuf::from) {
+        h.png(size, out, &dir.join("import-done.png"));
+    }
+    h.app.show_import(Ok(reports));
+    h.app.apply_import();
+    assert_eq!(h.app.config.profiles[before + 1].name, "Streaming (2)");
+}
 #[test]
 fn readme_captures_from_the_demo_profile() {
     let Some(dir) =

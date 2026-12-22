@@ -22,6 +22,8 @@ struct Market {
     search: String,
     category: String,
     selected: Option<String>,
+    /// Plugin demandé ailleurs (identifiant, nom), à ouvrir dès que la liste est chargée.
+    wanted: Option<(String, String)>,
     enlarged: Option<String>,
     tab: Tab,
     shot: usize,
@@ -39,6 +41,15 @@ fn market() -> &'static Mutex<Market> {
 }
 pub(super) fn open() {
     market().lock().unwrap_or_else(|e| e.into_inner()).open = true;
+}
+/// Ouvre la fiche d'un plugin, ou la recherche de son nom s'il n'est pas au magasin.
+pub(super) fn look_for(uuid: &str, name: &str) {
+    let mut view = market().lock().unwrap_or_else(|e| e.into_inner());
+    *view = Market {
+        open: true,
+        wanted: Some((uuid.into(), name.into())),
+        ..Market::default()
+    };
 }
 /// Le magasin est une page de l'application (comme l'Atelier), pas une fenêtre flottante.
 pub(super) fn is_open() -> bool {
@@ -1304,6 +1315,22 @@ impl App {
             .map(|entry| Item::new(entry, &installed.installed, &state.scans, busy))
             .collect();
         items.sort_by_key(|item| item.entry.name.to_lowercase());
+        if !state.entries.is_empty() {
+            if let Some((uuid, name)) = view.wanted.take() {
+                view.selected = items
+                    .iter()
+                    .find(|item| {
+                        [Some(&item.entry.id), item.entry.uuid.as_ref()]
+                            .into_iter()
+                            .flatten()
+                            .any(|id| id.eq_ignore_ascii_case(&uuid))
+                    })
+                    .map(|item| item.entry.id.clone());
+                if view.selected.is_none() {
+                    view.search = name;
+                }
+            }
+        }
         let selected = view
             .selected
             .as_ref()

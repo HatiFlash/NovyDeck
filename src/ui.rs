@@ -34,6 +34,8 @@ mod key_preview;
 
 #[path = "ui_appearance.rs"]
 mod appearance;
+#[path = "ui_import.rs"]
+mod import_ui;
 
 #[path = "ui_plugin_management.rs"]
 mod plugin_management_ui;
@@ -1292,7 +1294,7 @@ pub struct App {
     main_hwnd: Option<isize>,
     recording: Option<(usize, String, usize, Vec<usize>, bool)>,
     recording_error: String,
-    import_reports: Vec<crate::elgato::Report>,
+    import: import_ui::Import,
     dialog_tx: Sender<Option<DialogEffect>>,
     dialog_rx: Receiver<Option<DialogEffect>>,
     dialog_pending: bool,
@@ -1814,7 +1816,7 @@ impl App {
             main_hwnd: None,
             recording: None,
             recording_error: String::new(),
-            import_reports: Vec::new(),
+            import: Default::default(),
             dialog_tx,
             dialog_rx,
             dialog_pending: false,
@@ -4927,7 +4929,8 @@ impl App {
     }
     fn import(&mut self) {
         self.stop_macros_and_pause();
-        self.start_dialog(|| {
+        let target = self.import_target();
+        self.start_dialog(move || {
             let path = rfd::FileDialog::new()
                 .add_filter(
                     tr("Configuration NovyDeck ou sauvegarde Stream Deck"),
@@ -4954,15 +4957,12 @@ impl App {
                 .extension()
                 .map(|ext| {
                     let s = ext.to_string_lossy().to_ascii_lowercase();
-                    s.contains("streamdeck")
+                    s.contains("streamdeck") || s.contains("streamdock")
                 })
                 .unwrap_or(false);
             if is_streamdeck {
-                let result = crate::elgato::load_all(&path);
-                return Some(Box::new(move |app| match result {
-                    Ok(reports) => app.import_reports = reports,
-                    Err(e) => app.fail(trf("Import Stream Deck impossible : {error}", &[("error", &e)])),
-                }));
+                let result = crate::elgato::load_with(&path, &crate::elgato::Env::scan(target));
+                return Some(Box::new(move |app| app.show_import(result)));
             }
             let loaded = store::load(&path);
             Some(Box::new(move |app| match loaded {
@@ -4978,8 +4978,9 @@ impl App {
                     if stripped { app.log(tr("Export sans secrets : réglages de plugin et mot de passe OBS à refaire.").into()); }
                 }
                 Err(e) => {
-                    if let Ok(reports) = crate::elgato::load_all(&path) {
-                        app.import_reports = reports;
+                    let env = crate::elgato::Env::scan(target);
+                    if let Ok(reports) = crate::elgato::load_with(&path, &env) {
+                        app.import.preview(reports);
                     } else {
                         app.fail(trf("Import impossible : {error}", &[("error", &e)]));
                     }
@@ -5697,7 +5698,7 @@ impl App {
                                 self.quitting = true;
                                 ui.close_menu();
                             }
-                            if ui.add(iconset::button(ctx, Ico::Install, tr("Importer depuis Stream Deck…"))).clicked() {
+                            if ui.add(iconset::button(ctx, Ico::Install, tr("Importer depuis un autre logiciel…"))).clicked() {
                                 self.import_elgato();
                                 ui.close_menu();
                             }
@@ -5881,7 +5882,7 @@ impl App {
                                 self.quitting = true;
                                 ui.close_menu();
                             }
-                            if ui.add(iconset::button(ctx, Ico::Install, tr("Importer depuis Stream Deck…"))).clicked() {
+                            if ui.add(iconset::button(ctx, Ico::Install, tr("Importer depuis un autre logiciel…"))).clicked() {
                                 self.import_elgato();
                                 ui.close_menu();
                             }
@@ -6243,109 +6244,6 @@ impl App {
             self.paste_key(self.selected);
         } else if ctx.input(|i| !i.modifiers.ctrl && i.key_pressed(egui::Key::Delete)) {
             self.assign(DragItem::Bind(Key::default()), self.selected);
-        }
-    }
-    fn import_elgato(&mut self) {
-        self.stop_macros_and_pause();
-        self.start_dialog(|| {
-            let path = rfd::FileDialog::new()
-                .add_filter(
-                    tr("Profil ou sauvegarde Stream Deck"),
-                    &[
-                        "StreamDeckProfilesBackup",
-                        "streamdeckprofilesbackup",
-                        "streamDeckProfile",
-                        "streamdeckprofile",
-                        "streamDeckAction",
-                        "streamdeckaction",
-                        "json",
-                    ],
-                )
-                .pick_file()?;
-            let result = crate::elgato::load_all(&path);
-            Some(Box::new(move |app| match result {
-                Ok(reports) => app.import_reports = reports,
-                Err(e) => app.fail(trf(
-                    "Import Stream Deck impossible : {error}",
-                    &[("error", &e)],
-                )),
-            }))
-        });
-    }
-    fn apply_elgato(&mut self) {
-        if self.import_reports.is_empty() {
-            return;
-        }
-        let reports = std::mem::take(&mut self.import_reports);
-        if self.config.profiles.len() + reports.len() > 64 {
-            self.fail(trf(
-                "64 profils maximum (actuels: {current}, importés: {imported}).",
-                &[
-                    ("current", &self.config.profiles.len()),
-                    ("imported", &reports.len()),
-                ],
-            ));
-            self.import_reports = reports;
-            return;
-        }
-        let mut total_converted = 0;
-        let mut total_warnings = 0;
-        let result = (|| -> anyhow::Result<()> {
-            let mut next = self.config.clone();
-            let base_time = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)?
-                .as_nanos();
-            for (r_idx, mut report) in reports.into_iter().enumerate() {
-                total_converted += report.converted;
-                total_warnings += report.warnings.len();
-                let original = report.profile.name.clone();
-                let mut suffix = 2;
-                while next
-                    .profiles
-                    .iter()
-                    .any(|p| p.name.eq_ignore_ascii_case(&report.profile.name))
-                {
-                    report.profile.name = format!("{original} ({suffix})");
-                    suffix += 1;
-                }
-                if !report.icons.is_empty() {
-                    let dir = self
-                        .path
-                        .parent()
-                        .unwrap()
-                        .join("assets")
-                        .join(format!("import-{base_time}-{r_idx}"));
-                    std::fs::create_dir_all(&dir)?;
-                    for (i, (page, key, bytes)) in report.icons.iter().enumerate() {
-                        let path = dir.join(format!("icon-{i}.png"));
-                        std::fs::write(&path, bytes)?;
-                        if let Some(keys) = report.profile.keys_at_mut(page) {
-                            if let Some(target_key) = keys.get_mut(*key) {
-                                target_key.image = path.to_string_lossy().into_owned();
-                            }
-                        }
-                    }
-                }
-                next.profiles.push(report.profile);
-            }
-            next.active = next.profiles.len() - 1;
-            next.reset_navigation();
-            next.validate()?;
-            store::save(&self.path, &next)?;
-            self.config = next;
-            self.selected = 0;
-            self.last_field = None;
-            self.gate.dirty = false;
-            if self.wanted {
-                self.upload(false);
-            }
-            Ok(())
-        })();
-        match result {
-            Ok(()) => self.log(trf("Import Stream Deck terminé : {total_converted} actions converties, {total_warnings} avertissements. Touches en pause.", &[("total_converted", &total_converted), ("total_warnings", &total_warnings)])),
-            Err(e) => {
-                self.fail(trf("Import non enregistré : {error}", &[("error", &e)]));
-            }
         }
     }
     fn open_crop_editor(
@@ -8491,74 +8389,7 @@ impl App {
                 self.delete_page = None;
             }
         }
-        if !self.import_reports.is_empty() {
-            let mut open = true;
-            let mut install = false;
-            theme::fixed_window(if self.import_reports.len() > 1 {
-                tr("Import Sauvegarde Stream Deck — aperçu")
-            } else {
-                tr("Import Stream Deck — aperçu")
-            })
-            .open(&mut open)
-            .collapsible(false)
-            .default_width(580.0)
-            .show(ctx, |ui| {
-                if self.import_reports.len() == 1 {
-                    let report = &self.import_reports[0];
-                    ui.label(RichText::new(&report.profile.name).size(22.0).strong());
-                    ui.label(trf(
-                        "{actions} actions converties · {pages} pages/dossiers · {icons} icônes",
-                        &[("actions", &report.converted), ("pages", &(report.profile.pages.len() + 1)), ("icons", &report.icons.len())]
-                    ));
-                } else {
-                    let total_actions: usize = self.import_reports.iter().map(|r| r.converted).sum();
-                    let total_icons: usize = self.import_reports.iter().map(|r| r.icons.len()).sum();
-                    ui.label(
-                        RichText::new(trf(
-                            "Sauvegarde complète : {profiles} profils détectés",
-                            &[("profiles", &self.import_reports.len())]
-                        ))
-                        .size(20.0)
-                        .strong(),
-                    );
-                    ui.label(trf("{total_actions} actions converties au total · {total_icons} icônes", &[("total_actions", &total_actions), ("total_icons", &total_icons)]));
-                }
-                ui.label(
-                    RichText::new(
-                        tr("Les nouveaux profils seront ajoutés à NovyDeck. Les actions non reconnues restent vides. Les touches restent en pause après l’import."),
-                    )
-                    .small()
-                    .color(p.muted),
-                );
-                egui::ScrollArea::vertical().max_height(340.0).show(ui, |ui| {
-                    for report in &self.import_reports {
-                        if self.import_reports.len() > 1 {
-                            ui.add_space(4.0);
-                            ui.heading(&report.profile.name);
-                        }
-                        for warning in &report.warnings {
-                            ui.colored_label(Color32::from_rgb(222, 165, 77), warning);
-                        }
-                        for key in report.profile.keys.iter().filter(|k| !k.label.is_empty()) {
-                            ui.label(trf("{name} · {count} action(s)", &[("name", &key.label), ("count", &key.steps.len())]));
-                        }
-                    }
-                });
-                let btn_text = if self.import_reports.len() > 1 {
-                    trf("Importer tous les profils ({profiles})", &[("profiles", &self.import_reports.len())])
-                } else {
-                    tr("Importer ce profil").to_string()
-                };
-                if ui.add(theme::primary(RichText::new(btn_text).color(Color32::WHITE))).clicked() {
-                    install = true;
-                }
-            });
-            if install {
-                self.apply_elgato();
-            } else if !open {
-                self.import_reports.clear();
-            }
-        }
+        self.import_windows(ctx);
         if let Some(mut session) = self.crop_session.take() {
             let mut open = true;
             let result = session.ui(ctx, &mut open);
@@ -9389,7 +9220,7 @@ impl App {
             || self.page_manager
             || self.delete_page.is_some()
             || self.recording.is_some()
-            || !self.import_reports.is_empty()
+            || self.import.is_open()
             || self.crop_session.is_some()
             || self.settings
             || self.show_hardware_test

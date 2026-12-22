@@ -14,6 +14,7 @@
 - Clearer main window: a larger deck, icons placed directly on the key color without a black square, no shine over the keys, settings grouped by topic, and a library whose text no longer runs off the edge.
 - Icons fill the key: an action's own name is no longer written on it, so the icon is centered and as large as the screen allows. Titles you typed stay. **Key → Appearance → Show** brings any title back.
 - Common shortcuts have their own animated icon (copy, paste, cut, undo, save, search, new tab, screenshot and more), and Mute shows a crossed-out speaker instead of a microphone.
+- Import from other software: NovyDeck finds the profiles of Elgato Stream Deck, FIFINE Control Deck and other Stream Dock apps on your PC, or reads an exported file. Keys, pages, folders, multi-actions, dials and icons are fitted to your deck. A preview lists every plugin (already installed, copied, replaced by a NovyDeck equivalent, or impossible to import) and every key that will be missing, with the reason.
 - NovyDeck tells you when the manufacturer's software is running and may write to the same deck.
 - **Only the FIFINE D6 has been validated on real hardware, and not again for this release.** All other decks except the Elgato models tested earlier are experimental: their protocol follows public projects and has not been tried on the devices.
 
@@ -31,5 +32,6 @@
 - Fenêtre principale plus claire : un deck plus grand, des icônes posées directement sur la couleur de la touche, sans carré noir, plus aucun reflet sur les touches, des réglages regroupés par sujet et une bibliothèque dont le texte ne déborde plus.
 - Les icônes remplissent la touche : le nom de l'action n'y est plus écrit, l'icône est donc centrée et aussi grande que l'écran le permet. Les titres que tu as écrits restent. **Touche → Apparence → Afficher** remet n'importe quel titre.
 - Les raccourcis courants ont chacun leur icône animée (copier, coller, couper, annuler, enregistrer, rechercher, nouvel onglet, capture et d'autres), et Muet montre un haut-parleur barré au lieu d'un micro.
+- Import depuis un autre logiciel : NovyDeck trouve sur ton PC les profils d'Elgato Stream Deck, de FIFINE Control Deck et des autres logiciels Stream Dock, ou lit un fichier exporté. Touches, pages, dossiers, multi-actions, molettes et icônes sont adaptés à ton deck. Un aperçu liste chaque plugin (déjà installé, copié, remplacé par un équivalent NovyDeck ou impossible à importer) et chaque touche qui manquera, avec la raison.
 - NovyDeck prévient quand le logiciel du fabricant est ouvert et peut écrire sur le même deck.
 - **Seul le FIFINE D6 a été validé sur le matériel, et pas de nouveau pour cette version.** Tous les autres decks, sauf les modèles Elgato testés auparavant, sont expérimentaux : leur protocole suit des projets publics, sans essai sur les appareils.
