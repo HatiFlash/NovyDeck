@@ -5,7 +5,7 @@ Site vitrine Next.js, exporté en statique pour GitHub Pages. Mis en ligne depui
 ## À chaque release
 
 1. Rien à changer pour le téléchargement : `useRelease.ts` demande à GitHub la dernière version publiée et prend le fichier qui finit par `-Setup.exe`. Garder ce nom de fichier. Sans réponse de GitHub, les boutons mènent à `releases/latest`.
-2. Vérifier `BRANDS` et les textes `brands` de `src/components/content.ts`. AJAZZ et Mirabox sont présentés comme compatibles à la demande de Hatim ; la prise en charge arrive avec la version qui suit la 0.23.4.
+2. Vérifier `BRANDS` et les textes `brands` de `src/components/content.ts`. Le site suit la 0.23.5 : près de 100 modèles (`docs/DECKS.md`), 203 icônes animées, 84 actions prêtes. `python3 scripts/anim-icons.py ../../res` recopie les icônes animées de la section « Icônes ».
 
 ## Fichiers
 

@@ -169,7 +169,7 @@ export function Icons({ t }: { t: Copy }) {
       </div>
       <div className="icons-grid">
         {Object.entries(t.icons).map(([id, [name, a, b]]) => {
-          const s = state[id] ?? { on: false, n: 0 }, root = `assets/v0234/anim/${style}/${id}`;
+          const s = state[id] ?? { on: false, n: 0 }, root = `assets/v0235/anim/${style}/${id}`;
           const src = s.n && !still ? `${root}-${s.on ? "ab" : "ba"}.gif?${s.n}` : `${root}-${s.on ? "b" : "a"}.webp`;
           return (
             <button key={id} type="button" onClick={() => setState((p) => ({ ...p, [id]: { on: !s.on, n: s.n + 1 } }))}>
