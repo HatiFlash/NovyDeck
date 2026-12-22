@@ -3,9 +3,9 @@ import http from 'http';import fs from 'fs';import path from 'path';import {spaw
 const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT||'playwright');
 const here=path.dirname(new URL(import.meta.url).pathname),root=path.resolve(here,'../../..');
 execFileSync(path.join(here,'node_modules/.bin/esbuild'),['src/main.js','--bundle','--outfile=out/bundle.js','--log-level=warning'],{cwd:here,stdio:'inherit'});
-const mt={html:'text/html',js:'text/javascript',svg:'image/svg+xml',png:'image/png',otf:'font/otf'};
+const mt={html:'text/html',js:'text/javascript',svg:'image/svg+xml',png:'image/png',jpg:'image/jpeg',otf:'font/otf'};
 const srv=http.createServer((q,r)=>{const f=path.join(root,decodeURI(q.url.split('?')[0]));if(!f.startsWith(root)||!fs.existsSync(f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':mt[f.split('.').pop()]||'application/octet-stream'});fs.createReadStream(f).pipe(r)}).listen(0,'127.0.0.1');
-await new Promise(r=>srv.once('listening',r));const [,,mode,fmt='fr',arg='']=process.argv,lang=fmt.slice(0,2),V=fmt.endsWith('-v'),FPS=60,TOTAL=52*FPS;
+await new Promise(r=>srv.once('listening',r));const [,,mode,fmt='fr',arg='']=process.argv,lang=fmt.slice(0,2),V=fmt.endsWith('-v'),FPS=60,TOTAL=72*FPS;
 const open=async()=>{const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});const p=await b.newPage({viewport:V?{width:1080,height:1920}:{width:1920,height:1080}});p.on('console',m=>m.type()==='error'&&console.log(m.text()));await p.goto(`http://127.0.0.1:${srv.address().port}/scripts/media/trailer/index.html?lang=${lang}&v=${V?1:0}&n=${process.env.N||10}`);await p.waitForFunction('window.ready||window.err',null,{timeout:120000});const e=await p.evaluate('window.err');if(e)throw Error(e);return{b,p}};
 const shot=async(p,t,o)=>{await p.evaluate(t=>render(t),t);return p.screenshot(o)};
 if(mode==='stills'){const{b,p}=await open();for(const t of arg.split(',')){const s=Date.now();await shot(p,+t,{path:`${process.env.OUT||here+'/out'}/s-${(+t).toFixed(2).padStart(5,'0')}.png`});console.log(t,Date.now()-s,'ms')}await b.close()}
