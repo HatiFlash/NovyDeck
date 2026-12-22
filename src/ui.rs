@@ -1,3 +1,5 @@
+use crate::deck_mockup::Kind;
+use crate::devices::MAX_INPUTS;
 use crate::i18n::{tr, trf};
 use crate::iconset::{self, Family, Ico};
 use crate::motion;
@@ -1028,14 +1030,22 @@ impl SleepState {
     }
 }
 
+/// Décalage, dans le cache des aperçus, des icônes dessinées sur les molettes et les boutons.
+const CONTROL_PREVIEWS: usize = 2000;
+/// Deck affiché : sa grille, ses autres entrées et sa maquette.
 #[derive(Clone)]
 struct DeviceGrid {
     name: String,
+    /// Touches de la grille.
     keys: usize,
+    /// Touches, écrans annexes, molettes et boutons.
+    inputs: usize,
     rows: usize,
     cols: usize,
     experimental: bool,
-    auxiliary: &'static [crate::devices::AuxiliaryDisplay],
+    model: Option<&'static crate::devices::DeviceModel>,
+    /// `None` : châssis du Fifine D6.
+    mockup: Option<std::sync::Arc<crate::deck_mockup::Mockup>>,
 }
 /// A video import that is waiting for FFmpeg to be installed.
 #[derive(Clone)]
@@ -1052,41 +1062,82 @@ impl Default for DeviceGrid {
         Self {
             name: "Aucun périphérique".into(),
             keys: 15,
+            inputs: 15,
             rows: 3,
             cols: 5,
             experimental: false,
-            auxiliary: &[],
+            model: None,
+            mockup: None,
         }
     }
 }
 impl DeviceGrid {
     fn new(name: String, keys: u8, rows: u8, cols: u8, experimental: bool) -> Option<Self> {
         let (keys, rows, cols) = (keys as usize, rows as usize, cols as usize);
-        let auxiliary =
-            crate::devices::by_name(&name).map_or(&[][..], |model| model.auxiliary_displays());
-        (keys > 0 && keys <= 32 && rows > 0 && cols > 0 && rows * cols == keys).then_some(Self {
+        let model = crate::devices::by_name(&name);
+        let complete = match model {
+            Some(model) => keys == model.keys as usize,
+            None => rows * cols == keys,
+        };
+        if keys == 0 || keys > crate::devices::MAX_INPUTS || !complete {
+            return None;
+        }
+        let mockup = match model {
+            Some(model) if model.is_d6() => None,
+            Some(model) => Some(crate::deck_mockup::of(model)),
+            None if crate::deck_chassis::applies(cols, rows) => None,
+            None => Some(crate::deck_mockup::generic(rows, cols)),
+        };
+        Some(Self {
             name,
             keys,
+            inputs: model.map_or(keys, |model| model.inputs()),
             rows,
             cols,
             experimental,
-            auxiliary,
+            model,
+            mockup: mockup.map(std::sync::Arc::new),
         })
     }
-    fn total_width(&self, width: f32) -> f32 {
-        width * self.cols as f32 + 14.0 * (self.cols - 1) as f32 + 48.0
+    fn of(model: &crate::devices::DeviceModel) -> Option<Self> {
+        Self::new(
+            model.name.into(),
+            model.keys,
+            model.rows,
+            model.cols,
+            !model.verified,
+        )
     }
-    fn total_height(&self, width: f32) -> f32 {
-        width * self.rows as f32 + 14.0 * (self.rows - 1) as f32 + 68.0
-    }
-    fn key_width(&self, available_width: f32, available_height: f32) -> f32 {
-        ((available_width - 48.0 - 14.0 * (self.cols - 1) as f32) / self.cols as f32)
-            .min(
-                (available_height - 68.0) / self.rows as f32
-                    - 14.0 * (self.rows - 1) as f32 / self.rows as f32,
-            )
-            .floor()
-            .clamp(40.0, 320.0)
+    /// Ce qu'il faut savoir pour lire la maquette et configurer ce deck.
+    fn hints(&self) -> Vec<&'static str> {
+        use crate::devices::Control;
+        let Some(model) = self.model else {
+            return Vec::new();
+        };
+        let has = |wanted: fn(&Control) -> bool| model.controls().iter().any(wanted);
+        let mut hints = Vec::new();
+        if has(|c| matches!(c, Control::EncoderPress(_))) {
+            hints.push(tr(
+                "Molette : appui au centre, une action par cran à gauche (−) et à droite (+)",
+            ));
+        } else if has(|c| matches!(c, Control::EncoderLeft(_))) {
+            hints.push(tr(
+                "Molette : une action par cran à gauche (−) et à droite (+)",
+            ));
+        }
+        if has(|c| matches!(c, Control::LeverPress(_))) {
+            hints.push(tr("Levier : appui au centre, une action de chaque côté"));
+        }
+        if has(|c| matches!(c, Control::SwipeLeft)) {
+            hints.push(tr("Flèches : glissement du doigt sur la bande"));
+        }
+        if model.surfaces().iter().any(|surface| !surface.touch) {
+            hints.push(tr("Écrans S : affichage seul"));
+        }
+        if model.press_only() {
+            hints.push(tr("Appui long indisponible sur ce modèle"));
+        }
+        hints
     }
 }
 pub struct App {
@@ -1098,31 +1149,32 @@ pub struct App {
     repaint_after_abort: bool,
     path: PathBuf,
     selected: usize,
-    selected_auxiliary: Option<usize>,
     engine: Engine,
     device: Sender<Command>,
     events: Receiver<Event>,
     state_monitor: Sender<crate::state_display::Command>,
     state_generation: u64,
-    state_values: [Option<bool>; 32],
+    state_values: [Option<bool>; MAX_INPUTS],
     toggle_faces: std::collections::HashMap<String, bool>,
     device_model: Option<DeviceGrid>,
+    /// Deck choisi dans les réglages, affiché tant qu'aucun n'est branché.
+    preview_grid: Option<DeviceGrid>,
     gate: InputGate,
     long_press: LongPress,
     /// Physical edges survive a page apply; a release must not trigger the new page.
-    physical_down: [bool; 32],
+    physical_down: [bool; MAX_INPUTS],
     app_holds: HashMap<usize, crate::volume_hold::Active>,
     brightness_holds: HashMap<usize, (crate::volume_hold::VolumeHold, Instant)>,
     switch_presses: HashMap<usize, Instant>,
     hold_events: Sender<Event>,
     had_focus: bool,
     /// Only release a plugin gesture to the same visible binding and applied generation.
-    plugin_presses: [Option<(u64, crate::plugin_runtime::Visible)>; 32],
+    plugin_presses: [Option<(u64, crate::plugin_runtime::Visible)>; MAX_INPUTS],
     /// Périphérique virtuel déjà annoncé aux plugins depuis le dernier « connecté ».
     virtual_announced: bool,
     plugin_generation: u64,
     folder_overlay: Option<(crate::plugin_runtime::Folder, usize)>,
-    folder_keys_down: [bool; 32],
+    folder_keys_down: [bool; MAX_INPUTS],
     closing_folder: Option<(String, u64)>,
     long_editor: bool,
     wanted: bool,
@@ -1621,18 +1673,18 @@ impl App {
             repaint_after_abort: false,
             path: path.clone(),
             selected: 0,
-            selected_auxiliary: None,
             engine,
             device,
             events,
             state_monitor,
             state_generation: 0,
-            state_values: [None; 32],
+            state_values: [None; MAX_INPUTS],
             toggle_faces: std::collections::HashMap::new(),
             device_model: None,
+            preview_grid: None,
             gate,
             long_press: LongPress::default(),
-            physical_down: [false; 32],
+            physical_down: [false; MAX_INPUTS],
             app_holds: HashMap::new(),
             brightness_holds: HashMap::new(),
             switch_presses: HashMap::new(),
@@ -1642,7 +1694,7 @@ impl App {
             virtual_announced: false,
             plugin_generation: 0,
             folder_overlay: None,
-            folder_keys_down: [false; 32],
+            folder_keys_down: [false; MAX_INPUTS],
             closing_folder: None,
             long_editor: false,
             wanted: false,
@@ -1850,6 +1902,7 @@ impl App {
                 app.log(trf("{count} touche(s) utilisent encore une condition Home Assistant retirée : utilise le plugin Home Assistant.", &[("count", &app.legacy_ha_keys.len())]));
             }
         }
+        app.show_preview_deck();
         app.refresh_hotkeys();
         app.sync_state_display();
         app
@@ -1924,7 +1977,7 @@ impl App {
     }
     fn sync_state_display(&mut self) {
         self.state_generation = self.state_generation.wrapping_add(1);
-        self.state_values = [None; 32];
+        self.state_values = [None; MAX_INPUTS];
         for index in 0..self.config.keys().len().min(self.state_values.len()) {
             if self.config.keys()[index].plugin_state.is_none()
                 && self.config.keys()[index]
@@ -3047,22 +3100,80 @@ impl App {
             .start(key, dry, if delayed { 3000 } else { 0 }, config.obs.clone());
     }
     fn grid(&self) -> DeviceGrid {
-        self.device_model
-            .clone()
-            .unwrap_or_else(DeviceGrid::default)
+        self.shown_grid().cloned().unwrap_or_default()
     }
+    /// Deck branché, sinon celui choisi pour l'aperçu.
+    fn shown_grid(&self) -> Option<&DeviceGrid> {
+        self.device_model.as_ref().or(self.preview_grid.as_ref())
+    }
+    /// Entrées configurables du deck affiché.
     fn device_keys(&self) -> usize {
-        let grid = self.grid();
-        grid.keys
-            + usize::from(grid.name == "AJAZZ AKP153E rev. 2 (0300:3010)") * grid.auxiliary.len()
+        self.shown_grid().map_or(15, |grid| grid.inputs)
+    }
+    fn shown_model(&self) -> Option<&'static crate::devices::DeviceModel> {
+        self.shown_grid().and_then(|grid| grid.model)
     }
     fn key_badge(&self, index: usize) -> String {
-        let grid = self.grid();
-        if index >= grid.keys && !grid.auxiliary.is_empty() {
-            format!("S{}", index - grid.keys + 1)
-        } else {
-            format!("{:02}", index + 1)
+        self.shown_model()
+            .map_or_else(|| format!("{:02}", index + 1), |model| model.badge(index))
+    }
+    /// Le deck annonce le relâchement de cette entrée : l'appui long y a un sens.
+    fn can_hold(&self, index: usize) -> bool {
+        self.shown_model().is_none_or(|model| {
+            !model.press_only() && model.control(index).is_none_or(|c| !c.is_momentary())
+        })
+    }
+    /// Nom complet d'un emplacement, pour l'inspecteur et les infobulles.
+    fn input_name(&self, index: usize) -> String {
+        use crate::devices::Control;
+        let Some(model) = self.shown_model() else {
+            return trf("Touche {key}", &[("key", &self.key_badge(index))]);
+        };
+        if model.surface(index).is_some() {
+            let n = index - model.keys as usize;
+            return trf("Écran annexe {n}", &[("n", &(n + 1))]);
         }
+        match model.control(index) {
+            None => trf("Touche {key}", &[("key", &self.key_badge(index))]),
+            Some(Control::Button(n)) => trf("Bouton {n}", &[("n", &(n + 1))]),
+            Some(Control::EncoderPress(n)) => trf("Molette {n} · appui", &[("n", &(n + 1))]),
+            Some(Control::EncoderLeft(n)) => {
+                trf("Molette {n} · vers la gauche", &[("n", &(n + 1))])
+            }
+            Some(Control::EncoderRight(n)) => {
+                trf("Molette {n} · vers la droite", &[("n", &(n + 1))])
+            }
+            Some(Control::LeverPress(n)) => trf("Levier {n} · appui", &[("n", &(n + 1))]),
+            Some(Control::LeverLeft(n)) => trf("Levier {n} · vers la gauche", &[("n", &(n + 1))]),
+            Some(Control::LeverRight(n)) => trf("Levier {n} · vers la droite", &[("n", &(n + 1))]),
+            Some(Control::Touch(n)) => trf("Zone tactile {n}", &[("n", &(n + 1))]),
+            Some(Control::SwipeLeft) => tr("Bande tactile · glissement à gauche").into(),
+            Some(Control::SwipeRight) => tr("Bande tactile · glissement à droite").into(),
+        }
+    }
+    /// Applique le choix « deck affiché » des réglages ; sans effet sur un deck branché.
+    fn show_preview_deck(&mut self) {
+        self.preview_grid = crate::devices::MODELS
+            .iter()
+            .find(|model| model.id == self.preferences.preview_deck)
+            .and_then(DeviceGrid::of);
+        if self.device_model.is_none() {
+            let count = self.device_keys();
+            crate::model::extend_for_device(&mut self.config, count);
+            crate::model::extend_for_device(&mut self.applied, count);
+            self.selected = self.selected.min(count - 1);
+            self.sync_state_display();
+            if let Some(plugins) = &self.plugins {
+                plugins.device(self.sdk_device());
+            }
+        }
+    }
+    /// Deck annoncé aux plugins : le vrai, ou l'aperçu choisi, ou le deck virtuel.
+    fn sdk_device(&self) -> crate::plugin_runtime::Device {
+        self.shown_grid()
+            .map_or_else(crate::plugin_runtime::Device::virtual_device, |d| {
+                crate::plugin_runtime::Device::from_grid(d.name.clone(), d.cols, d.rows)
+            })
     }
     /// Name of the connected model, or a neutral word when nothing is plugged in.
     fn device_name(&self) -> String {
@@ -3071,9 +3182,7 @@ impl App {
             .map_or_else(|| tr("périphérique").into(), |d| d.name.clone())
     }
     fn is_d6(&self) -> bool {
-        self.device_model
-            .as_ref()
-            .is_none_or(|d| d.name.contains("D6"))
+        self.shown_grid().is_none_or(|d| d.name.contains("D6"))
     }
     /// Animations d'interface actives si l'utilisateur et Windows les autorisent.
     fn animations(&self) -> bool {
@@ -3196,12 +3305,12 @@ impl App {
         let Some((folder, page)) = &self.folder_overlay else {
             return Vec::new();
         };
-        let mut view = crate::plugin_runtime::FolderPage::new(folder);
+        let mut view = crate::plugin_runtime::FolderPage::for_keys(folder, self.grid().keys);
         view.set_page(*page);
         let Ok(font) = crate::key_render::font() else {
             return Vec::new();
         };
-        (0..15.min(self.device_keys()))
+        (0..self.grid().keys)
             .map(|index| {
                 let label = match view.slot(index) {
                     Some(crate::plugin_runtime::FolderSlot::Back) => "← Retour".to_owned(),
@@ -3232,7 +3341,7 @@ impl App {
         let Some((folder, page)) = &self.folder_overlay else {
             return;
         };
-        let mut view = crate::plugin_runtime::FolderPage::new(folder);
+        let mut view = crate::plugin_runtime::FolderPage::for_keys(folder, self.grid().keys);
         view.set_page(*page);
         let page_count = view.page_count();
         let slot = view.slot(index);
@@ -3937,7 +4046,7 @@ impl App {
                     }
                 }
                 Event::StateDisplay(generation, index, active) => {
-                    if generation == self.state_generation && index < 15 {
+                    if generation == self.state_generation && index < self.state_values.len() {
                         self.state_values[index] = Some(active);
                         self.send_state_face(index);
                     }
@@ -4082,16 +4191,18 @@ impl App {
                     }
                 }
                 Event::HardwareTestPress(raw, index) => {
+                    let decoded = self.input_name(index);
+                    let expected = self.hardware_test.as_ref().and_then(|test| test.expected());
+                    let expected = expected.map_or("—".into(), |index| self.input_name(index));
                     if let Some(test) = &mut self.hardware_test {
                         test.press(&raw, index);
-                        let next = test.next;
                         let finished = test.next == test.keys;
                         self.log(trf(
                             "Test : brut [{raw}] ; décodé {decoded} ; attendu {expected}",
                             &[
                                 ("raw", &raw),
-                                ("decoded", &(index + 1)),
-                                ("expected", &next),
+                                ("decoded", &decoded),
+                                ("expected", &expected),
                             ],
                         ));
                         if finished {
@@ -4134,21 +4245,10 @@ impl App {
                     if let Some(grid) =
                         DeviceGrid::new(name.clone(), keys, rows, cols, experimental)
                     {
-                        let count = grid.keys
-                            + if grid.name == "AJAZZ AKP153E rev. 2 (0300:3010)" {
-                                3
-                            } else {
-                                0
-                            };
+                        let count = grid.inputs;
                         crate::model::extend_for_device(&mut self.config, count);
                         crate::model::extend_for_device(&mut self.applied, count);
                         self.selected = self.selected.min(count - 1);
-                        if self
-                            .selected_auxiliary
-                            .is_some_and(|idx| idx >= grid.auxiliary.len())
-                        {
-                            self.selected_auxiliary = None;
-                        }
                         if let Some(plugins) = &self.plugins {
                             plugins.device(crate::plugin_runtime::Device::from_grid(
                                 grid.name.clone(),
@@ -4190,12 +4290,9 @@ impl App {
                         let was_connected = self.gate.connected;
                         // Effets idempotents du premier événement non connecté (une fois).
                         if was_connected || !self.virtual_announced {
-                            if let Some(plugins) = &self.plugins {
-                                plugins.device(crate::plugin_runtime::Device::virtual_device());
-                            }
                             self.virtual_announced = true;
                             self.device_model = None;
-                            self.selected = self.selected.min(14);
+                            self.show_preview_deck();
                         }
                         // Nettoyage destructif + arrêt du moteur : seulement à la vraie
                         // transition connecté → déconnecté.
@@ -4262,7 +4359,6 @@ impl App {
                         // An audio notification may have arrived while an apply was
                         // pending. Correct its face after the HID generation completes.
                         self.refresh_audio_faces(None);
-                        self.push_auxiliary_images();
                         // Core Audio and process snapshots belong on an MTA worker, never
                         // on the STA UI thread. Discard replies from superseded applies.
                         let keys: Vec<_> = (0..self.device_keys().min(self.applied.keys().len()))
@@ -4593,10 +4689,14 @@ impl App {
         }
         let name = format!("{prefix} {number}");
         let mut page = crate::model::Page::new(id.clone(), name.clone(), folder);
-        if !folder {
+        let count = self.config.keys().len().max(page.keys.len());
+        page.keys.resize_with(count, Key::default);
+        // Les deux dernières touches de la grille ; un pédalier garde ses trois touches libres.
+        let keys = self.grid().keys;
+        if !folder && keys >= 6 {
             for (index, step, label) in [
-                (13, Step::PagePrevious, "Page précédente"),
-                (14, Step::PageNext, "Page suivante"),
+                (keys - 2, Step::PagePrevious, "Page précédente"),
+                (keys - 1, Step::PageNext, "Page suivante"),
             ] {
                 page.keys[index] = Key {
                     label: label.into(),
@@ -5481,13 +5581,20 @@ impl App {
                     );
                     card_resp.on_hover_text(format!("{} · {status_label}", self.device_label()));
                 } else {
-                    ui.painter().text(
-                        card_r.min + Vec2::new(12.0, 10.0),
-                        egui::Align2::LEFT_TOP,
-                        self.device_label(),
+                    // Les noms longs sont coupés au bord de la carte, entiers au survol.
+                    let label = self.device_label();
+                    let mut job = egui::text::LayoutJob::simple_singleline(
+                        label.clone(),
                         egui::FontId::proportional(11.0),
                         p.ink,
                     );
+                    job.wrap = egui::text::TextWrapping::truncate_at_width(card_r.width() - 24.0);
+                    let galley = ui.fonts(|fonts| fonts.layout_job(job));
+                    ui.painter()
+                        .galley(card_r.min + Vec2::new(12.0, 10.0), galley, p.ink);
+                    if self.gate.connected || self.wanted {
+                        card_resp.on_hover_text(label);
+                    }
                     let dot_center = card_r.min + Vec2::new(16.0, 36.0);
                     motion::status_dot(ui.painter(), dot_center, status_color, self.wanted && !self.gate.connected, self.animations());
                     ui.painter().text(
@@ -6842,222 +6949,7 @@ impl App {
                 });
         }
     }
-    fn push_auxiliary_image(&self, slot: usize) {
-        let Some(surface) = self
-            .device_model
-            .as_ref()
-            .and_then(|g| g.auxiliary.get(slot))
-        else {
-            return;
-        };
-        if surface.address.is_none() {
-            return;
-        }
-        let key = self.config.auxiliary_slot(slot).as_render_key();
-        if let Ok((jpeg, _)) = crate::key_render::font()
-            .and_then(|font| crate::key_render::for_device(&key, self.config.image_size, &font))
-        {
-            let _ = self.device.send(Command::AuxiliaryImage(slot, jpeg));
-        }
-    }
-    fn push_auxiliary_images(&self) {
-        // Rev.2 side slots are real keys 15..18, rendered in the normal HID apply.
-        if self
-            .device_model
-            .as_ref()
-            .is_some_and(|g| g.name == "AJAZZ AKP153E rev. 2 (0300:3010)")
-        {
-            return;
-        }
-        let count = self.device_model.as_ref().map_or(0, |g| g.auxiliary.len());
-        for slot in 0..count {
-            self.push_auxiliary_image(slot);
-        }
-    }
-    fn auxiliary_editor(
-        &mut self,
-        ctx: &egui::Context,
-        slot: usize,
-        surface: crate::devices::AuxiliaryDisplay,
-    ) {
-        let p = theme::palette(ctx);
-        let addressable = surface.address.is_some();
-        let current = self.config.auxiliary_slot(slot);
-        let render_key = current.as_render_key();
-        let preview = if addressable {
-            self.key_previews
-                .texture(ctx, 1000 + slot, &render_key, self.config.image_size, None)
-                .ok()
-        } else {
-            None
-        };
-        let mut changed = false;
-        let mut back_to_keys = false;
-        let mut clear_slot = false;
-        let mut pick_image = false;
-        let mut clear_image = false;
-        egui::TopBottomPanel::bottom("key_inspector")
-            .default_height(if ctx.screen_rect().height() < 700.0 {
-                (ctx.screen_rect().height() * 0.34).clamp(180.0, 240.0)
-            } else {
-                260.0
-            })
-            .height_range(120.0..=(ctx.screen_rect().height() * 0.5).max(140.0))
-            .resizable(true)
-            .frame(
-                egui::Frame::new()
-                    .fill(p.surface)
-                    .inner_margin(egui::Margin::symmetric(16, 12)),
-            )
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    let (mini, _) =
-                        ui.allocate_exact_size(Vec2::splat(28.0), egui::Sense::hover());
-                    ui.painter().rect_filled(mini, 6.0, p.raised);
-                    if let Some(texture) = &preview {
-                        theme::rounded_image(ui.painter(), texture.id(), mini.shrink(3.0), 4.0);
-                    }
-                    ui.label(
-                        RichText::new(trf(
-                            "Écran latéral {slot}",
-                            &[("slot", &format!("{:02}", slot + 1))],
-                        ))
-                        .font(theme::strong(15.0)),
-                    );
-                    let badge_text = if addressable {
-                        format!("{}×{} · {}", surface.width, surface.height, tr("Adressable"))
-                    } else {
-                        format!("{}×{} · {}", surface.width, surface.height, tr("Aperçu seulement"))
-                    };
-                    theme::status_badge(
-                        ui,
-                        &badge_text,
-                        if addressable { GREEN } else { p.text_tertiary },
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add(theme::ghost_button(tr("Retour aux touches"))).clicked() {
-                            back_to_keys = true;
-                        }
-                        if addressable
-                            && !current.is_empty()
-                            && ui.add(theme::danger_button(tr("Vider"))).clicked()
-                        {
-                            clear_slot = true;
-                        }
-                    });
-                });
-                ui.add_space(8.0);
-                if !addressable {
-                    ui.label(
-                        RichText::new(tr("Aperçu de la zone latérale uniquement : les adresses BAT et les entrées tactiles ne sont pas confirmées sur cet appareil. Aucune image n'est envoyée au périphérique."))
-                            .color(p.muted),
-                    );
-                    return;
-                }
-                let entry = self.config.auxiliary_slot_mut(slot);
-                ui.horizontal(|ui| {
-                    ui.label(tr("Texte"));
-                    if ui
-                        .add(
-                            egui::TextEdit::singleline(&mut entry.label)
-                                .desired_width(240.0)
-                                .hint_text(tr("Titre ou étiquette…")),
-                        )
-                        .changed()
-                    {
-                        changed = true;
-                    }
-                    ui.add_space(12.0);
-                    ui.label(tr("Taille"));
-                    if ui
-                        .add(egui::Slider::new(&mut entry.title_size, 10..=20).show_value(true))
-                        .changed()
-                    {
-                        changed = true;
-                    }
-                });
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    ui.label(tr("Fond"));
-                    let mut bg = entry.background.unwrap_or([22, 26, 34]);
-                    if ui.color_edit_button_srgb(&mut bg).changed() {
-                        entry.background = Some(bg);
-                        changed = true;
-                    }
-                    if entry.background.is_some()
-                        && ui.add(theme::ghost_button(tr("Par défaut"))).clicked()
-                    {
-                        entry.background = None;
-                        changed = true;
-                    }
-                    ui.add_space(12.0);
-                    if ui.add(theme::ghost_button(tr("Choisir une image…"))).clicked() {
-                        pick_image = true;
-                    }
-                    if !entry.image.is_empty()
-                        && ui.add(theme::ghost_button(tr("Retirer l'image"))).clicked()
-                    {
-                        clear_image = true;
-                    }
-                });
-            });
-        if back_to_keys {
-            self.selected_auxiliary = None;
-        }
-        if clear_slot {
-            *self.config.auxiliary_slot_mut(slot) = crate::model::AuxiliarySlot::default();
-            changed = true;
-        }
-        if clear_image {
-            self.config.auxiliary_slot_mut(slot).image.clear();
-            changed = true;
-        }
-        if pick_image {
-            let active = self.config.active;
-            let page = self.config.page.clone();
-            let tx = self.dialog_tx.clone();
-            std::thread::spawn(move || {
-                let path = rfd::FileDialog::new()
-                    .add_filter(tr("Image"), &["png", "jpg", "jpeg"])
-                    .pick_file();
-                if let Some(path) = path {
-                    let _ = tx.send(Some(Box::new(move |app: &mut App| {
-                        if app.config.active == active && app.config.page == page {
-                            app.config.auxiliary_slot_mut(slot).image =
-                                path.to_string_lossy().into_owned();
-                            app.edited();
-                            app.push_auxiliary_image(slot);
-                        }
-                    }) as DialogEffect));
-                }
-            });
-        }
-        if changed {
-            self.edited();
-            self.push_auxiliary_image(slot);
-        }
-    }
     fn editor(&mut self, ctx: &egui::Context) {
-        if self
-            .device_model
-            .as_ref()
-            .is_some_and(|g| g.name == "AJAZZ AKP153E rev. 2 (0300:3010)")
-        {
-            self.selected_auxiliary = None;
-        }
-        if let Some(aux_idx) = self.selected_auxiliary {
-            if let Some(surface) = self
-                .device_model
-                .as_ref()
-                .and_then(|g| g.auxiliary.get(aux_idx))
-                .copied()
-            {
-                self.auxiliary_editor(ctx, aux_idx, surface);
-                return;
-            } else {
-                self.selected_auxiliary = None;
-            }
-        }
         let p = theme::palette(ctx);
         if self.config.keys().get(self.selected).is_none() {
             egui::TopBottomPanel::bottom("key_inspector")
@@ -7095,7 +6987,7 @@ impl App {
                 let (mini, _) = ui.allocate_exact_size(Vec2::splat(28.0), egui::Sense::hover());
                 ui.painter().rect_filled(mini, 6.0, p.raised);
                 if let Ok(texture) = &header_texture { theme::rounded_image(ui.painter(), texture.id(), mini.shrink(3.0), 4.0); }
-                ui.label(RichText::new(trf("Touche {key}", &[("key", &self.key_badge(self.selected))])).font(theme::strong(15.0)));
+                ui.label(RichText::new(self.input_name(self.selected)).font(theme::strong(15.0)));
                 theme::status_badge(ui, if configured { tr("Action configurée") } else { tr("Touche vide") }, if configured { GREEN } else { p.text_tertiary });
                 if !two_rows {
                     ui.allocate_ui_with_layout(Vec2::new(actions_width, 28.0), egui::Layout::right_to_left(egui::Align::Center), |ui| actions(self, ui, &mut buttons));
@@ -7122,7 +7014,12 @@ impl App {
                 }
                 if tab == 0 {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let long = theme::segmented(ui, self.long_editor, tr("Appui long"));
+                        let holds = self.can_hold(self.selected);
+                        self.long_editor &= holds;
+                        let long = ui
+                            .add_enabled_ui(holds, |ui| theme::segmented(ui, self.long_editor, tr("Appui long")))
+                            .inner
+                            .on_disabled_hover_text(tr("Cette commande n’annonce que l’appui, jamais le relâchement."));
                         if long.clicked() { self.long_editor = true; }
                         let long_rect = long.rect;
                         let short = theme::segmented(ui, !self.long_editor, tr("Appui court"));
@@ -7637,8 +7534,8 @@ impl App {
         i: usize,
         r: egui::Rect,
         response: egui::Response,
-        width: f32,
-        chassis: Option<f32>,
+        kind: Kind,
+        scale: f32,
     ) {
         let p = theme::palette(ctx);
 
@@ -7654,7 +7551,7 @@ impl App {
             }
             key = rendered;
         }
-        let selected = i == self.selected && self.selected_auxiliary.is_none();
+        let selected = i == self.selected;
         let flashing = self
             .last_key
             .is_some_and(|(idx, t)| idx == i && t.elapsed() < Duration::from_millis(350));
@@ -7706,7 +7603,7 @@ impl App {
             motion::bounce(phase)
         };
         let painted = egui::Rect::from_center_size(
-            r.center() - Vec2::new(0.0, 2.0 * hover * chassis.unwrap_or(1.0)),
+            r.center() - Vec2::new(0.0, 2.0 * hover * scale),
             r.size() * shrink * (1.0 + 0.06 * magnetic) * pop,
         );
         let file_drop_hovered = ctx.input(|i| !i.raw.hovered_files.is_empty())
@@ -7730,49 +7627,80 @@ impl App {
                 egui::StrokeKind::Outside,
             );
         }
-        match chassis {
-            Some(s) => crate::deck_chassis::paint_face(
-                ui.painter(),
-                painted,
-                s,
-                selected,
-                hover,
-                flashing,
-                motion::deck_color(ctx, self.preferences.deck_color, enabled),
-            ),
-            None => theme::key_face(ui.painter(), painted, selected || hovering, flashing),
-        }
-        let lcd = chassis.map_or(painted.shrink(5.0), |s| {
-            crate::deck_chassis::lcd(painted, s)
-        });
-        let lcd_radius = chassis.map_or(theme::KEY_LCD_RADIUS, |s| {
-            crate::deck_chassis::lcd_radius(r, s)
-        });
-        match self
-            .key_previews
-            .texture(ctx, i, &key, self.config.image_size, face.as_ref())
-        {
-            Ok(texture) => theme::rounded_image(ui.painter(), texture.id(), lcd, lcd_radius),
-            Err(error) => {
-                ui.painter().text(
-                    lcd.center(),
-                    egui::Align2::CENTER_CENTER,
-                    tr("Aperçu indisponible"),
-                    egui::FontId::proportional(9.0),
-                    p.muted,
-                );
-                ui.painter().text(
-                    lcd.left_top(),
-                    egui::Align2::LEFT_TOP,
-                    "!",
-                    egui::FontId::proportional(12.0),
-                    Color32::LIGHT_RED,
-                );
-                let _ = error;
+        let color = motion::deck_color(ctx, self.preferences.deck_color, enabled);
+        let empty = key.steps.is_empty() && key.image.is_empty() && key.label.is_empty();
+        let configured = !empty || !key.long_steps.is_empty() || face.is_some();
+        let look = crate::deck_mockup::Look {
+            selected,
+            flashing,
+            hover,
+            configured,
+        };
+        let (lcd, lcd_radius) = match kind {
+            Kind::Key => crate::deck_mockup::paint_key(ui.painter(), painted, look, color),
+            Kind::Screen(_) => {
+                // Comme sur le deck : la touche entière au milieu, sur la couleur de son fond.
+                let [red, green, blue] = if key.background { key.color } else { [0; 3] };
+                let radius = (painted.width().min(painted.height()) * 0.07).max(2.0);
+                let back = Color32::from_rgb(red, green, blue);
+                crate::deck_mockup::paint_screen(ui.painter(), painted, radius, back, look);
+                let side = painted.width().min(painted.height());
+                (
+                    egui::Rect::from_center_size(painted.center(), Vec2::splat(side)),
+                    radius,
+                )
+            }
+            _ => {
+                let icon =
+                    crate::deck_mockup::paint_control(ui.painter(), painted, kind, look, color);
+                (icon, icon.width() * 0.24)
+            }
+        };
+        // Sur une commande, l'icône seule reste lisible ; elle a son propre cache, car
+        // l'inspecteur montre la même touche avec son titre.
+        let label = key.label.clone();
+        let mut cache = i;
+        if !kind.has_screen() {
+            cache += CONTROL_PREVIEWS;
+            if !key.steps.is_empty() || !key.image.is_empty() {
+                key.label.clear();
             }
         }
+        if lcd.width() > 1.0 {
+            match self
+                .key_previews
+                .texture(ctx, cache, &key, self.config.image_size, face.as_ref())
+            {
+                Ok(texture) => theme::rounded_image(ui.painter(), texture.id(), lcd, lcd_radius),
+                Err(error) => {
+                    ui.painter().text(
+                        lcd.center(),
+                        egui::Align2::CENTER_CENTER,
+                        tr("Aperçu indisponible"),
+                        egui::FontId::proportional(9.0),
+                        p.muted,
+                    );
+                    ui.painter().text(
+                        lcd.left_top(),
+                        egui::Align2::LEFT_TOP,
+                        "!",
+                        egui::FontId::proportional(12.0),
+                        Color32::LIGHT_RED,
+                    );
+                    let _ = error;
+                }
+            }
+        }
+        match kind {
+            Kind::Key => crate::deck_mockup::glass(ui.painter(), lcd, lcd_radius),
+            Kind::Screen(_) => {
+                crate::deck_mockup::glass(ui.painter(), painted, lcd_radius);
+                crate::deck_mockup::rim(ui.painter(), painted, lcd_radius, look);
+            }
+            _ => {}
+        }
         // Editing hints never alter the image sent to the LCD.
-        if !key.long_steps.is_empty() {
+        if !key.long_steps.is_empty() && kind.has_screen() {
             ui.painter().rect_filled(
                 egui::Rect::from_min_size(
                     lcd.right_top() - Vec2::new(17.0, 0.0),
@@ -7789,7 +7717,7 @@ impl App {
                 p.ink,
             );
         }
-        if key.steps.is_empty() && key.image.is_empty() && key.label.is_empty() {
+        if empty && kind.has_screen() {
             theme::symbol(
                 ui.painter(),
                 r.center(),
@@ -7812,17 +7740,69 @@ impl App {
                 Color32::from_rgb(242, 126, 106),
             );
         }
-        ui.painter().text(
-            r.right_bottom() + Vec2::new(0.0, chassis.map_or(2.0, |s| s)),
-            egui::Align2::RIGHT_TOP,
-            self.key_badge(i),
-            egui::FontId::proportional(chassis.map_or(10.0, |s| (10.0 * s).clamp(3.0, 10.0))),
-            if crate::deck_chassis::light(self.preferences.deck_color) && chassis.is_some() {
-                Color32::from_rgb(32, 40, 53)
-            } else {
-                p.text_tertiary
-            },
-        );
+        let on_light = crate::deck_chassis::light(self.preferences.deck_color);
+        let badge = |at, align, size, color| {
+            ui.painter().text(
+                at,
+                align,
+                self.key_badge(i),
+                egui::FontId::proportional(size),
+                color,
+            );
+        };
+        let number_room = self
+            .grid()
+            .mockup
+            .as_ref()
+            .map_or(f32::INFINITY, |mockup| mockup.row_gap() * r.height());
+        let size = (10.0 * scale).clamp(5.0, 10.0).min(number_room * 0.85);
+        match kind {
+            // Sous la touche, dans l'écart entre deux rangées.
+            // Rangées serrées (Loupedeck) : pas la place d'un numéro lisible, l'infobulle le donne.
+            Kind::Key if size < 4.0 => {}
+            Kind::Key => badge(
+                r.right_bottom() + Vec2::new(0.0, scale),
+                egui::Align2::RIGHT_TOP,
+                size,
+                if on_light {
+                    Color32::from_rgb(32, 40, 53)
+                } else {
+                    p.text_tertiary
+                },
+            ),
+            Kind::Screen(_) if empty => badge(
+                r.right_bottom() - Vec2::splat(3.0),
+                egui::Align2::RIGHT_BOTTOM,
+                (r.height() * 0.16).clamp(5.0, 10.0),
+                Color32::from_white_alpha(130),
+            ),
+            Kind::Knob
+            | Kind::Lever
+            | Kind::RoundButton
+            | Kind::SquareButton
+            | Kind::Pedal
+            | Kind::TouchBar
+                if !configured =>
+            {
+                let drop = match kind {
+                    Kind::Knob => r.height() * 0.08,
+                    Kind::Lever => r.height() * 0.20,
+                    Kind::Pedal => r.height() * 0.34,
+                    _ => 0.0,
+                };
+                badge(
+                    r.center() + Vec2::new(0.0, drop),
+                    egui::Align2::CENTER_CENTER,
+                    (r.height().min(r.width()) * 0.30).clamp(5.0, 13.0),
+                    if on_light && kind != Kind::TouchBar {
+                        Color32::from_black_alpha(170)
+                    } else {
+                        Color32::from_white_alpha(170)
+                    },
+                )
+            }
+            _ => {}
+        }
         self.drag_sources.push((
             r.intersect(ui.clip_rect()),
             DragItem::Position(self.config.active, self.config.page.clone(), i),
@@ -7830,7 +7810,6 @@ impl App {
         self.drop_targets.push((r.intersect(ui.clip_rect()), i));
         if response.clicked() {
             self.selected = i;
-            self.selected_auxiliary = None;
             self.retarget_gallery();
         }
         response.context_menu(|ui| {
@@ -7864,7 +7843,7 @@ impl App {
             }
         }
 
-        response.on_hover_text(trf("Touche {key} · {label}\nGlisse depuis la bibliothèque pour affecter un raccourci. Glisse une touche sur une autre pour les échanger.", &[("key", &self.key_badge(i)), ("label", &key.label)]));
+        response.on_hover_text(trf("{input} · {label}\nGlisse depuis la bibliothèque pour affecter un raccourci. Glisse une touche sur une autre pour les échanger.", &[("input", &self.input_name(i)), ("label", &label)]));
     }
     fn deck(&mut self, ctx: &egui::Context) {
         let p = theme::palette(ctx);
@@ -8044,57 +8023,41 @@ impl App {
                 let page_index = self.config.profiles[self.config.active].pages.iter()
                     .position(|page| page.id == self.config.page).map_or(0, |index| index as i32 + 1);
                 let deck_slide = motion::begin_slide(ui, "deck_page_grid", page_index, self.animations());
-                if !grid.auxiliary.is_empty() {
-                    let available = ui.available_rect_before_wrap().intersect(ctx.screen_rect());
-                    if let Some(layout) = crate::deck_chassis::fit_auxiliary(
-                        available,
-                        grid.cols,
-                        grid.rows,
-                        grid.auxiliary,
-                    ) {
-                        ui.allocate_rect(
-                            egui::Rect::from_min_max(
-                                available.min,
-                                egui::pos2(available.max.x, layout.chassis.max.y),
-                            ),
-                            egui::Sense::hover(),
+                if let Some(mockup) = &grid.mockup {
+                    let mut available = ui.available_rect_before_wrap().intersect(ctx.screen_rect());
+                    let hints = grid.hints();
+                    if !hints.is_empty() && available.height() > 190.0 {
+                        let line = egui::Rect::from_min_max(
+                            egui::pos2(available.left() + 12.0, available.bottom() - 18.0),
+                            egui::pos2(available.right() - 12.0, available.bottom()),
                         );
-                        let width = layout.key_face_size.x;
-                        if self.flicker.as_ref().is_some_and(|session| session.active()) {
-                            self.diagnostic_key_width = width;
-                        }
-                        crate::deck_chassis::paint_auxiliary_chassis(
-                            ui.painter(),
-                            &layout,
-                            motion::deck_color(ctx, self.preferences.deck_color, self.animations()),
-                        );
-                        for (i, r) in layout.keys.iter().copied().enumerate().take(grid.keys) {
-                            let response = ui.interact(
-                                r,
-                                ui.id().with(("deck_key", i)),
-                                egui::Sense::click_and_drag(),
-                            );
-                            self.deck_key(ctx, ui, i, r, response, width, Some(layout.scale));
-                        }
-                        for slot in &layout.auxiliary {
-                            let index = grid.keys + slot.index;
-                            let response = ui.interact(
-                                slot.rect,
-                                ui.id().with(("deck_key", index)),
-                                egui::Sense::click_and_drag(),
-                            );
-                            self.deck_key(
-                                ctx,
-                                ui,
-                                index,
-                                slot.rect,
-                                response,
-                                slot.rect.width(),
-                                Some(layout.scale),
-                            );
-                        }
+                        available.set_bottom(line.top());
+                        let text = hints.join("  ·  ");
+                        ui.put(
+                            line,
+                            egui::Label::new(RichText::new(&text).size(11.0).color(p.muted))
+                                .truncate(),
+                        )
+                        .on_hover_text(hints.join("\n"));
                     }
-                } else if crate::deck_chassis::applies(grid.cols, grid.rows) {
+                    let placed = crate::deck_mockup::Placed::fit(mockup.size, available);
+                    let color =
+                        motion::deck_color(ctx, self.preferences.deck_color, self.animations());
+                    crate::deck_mockup::paint_body(ui.painter(), mockup, &placed, color);
+                    if self.flicker.as_ref().is_some_and(|session| session.active()) {
+                        self.diagnostic_key_width = placed.map(mockup.slots[0].rect).width();
+                    }
+                    for (i, slot) in mockup.slots.iter().enumerate() {
+                        let r = placed.map(slot.rect);
+                        let response = ui.interact(
+                            r,
+                            ui.id().with(("deck_key", i)),
+                            egui::Sense::click_and_drag(),
+                        );
+                        let scale = r.width().min(r.height()) / crate::deck_chassis::FACE_SIZE.x;
+                        self.deck_key(ctx, ui, i, r, response, slot.kind, scale);
+                    }
+                } else {
                     // Châssis SVG (couche 1), faces dynamiques (couche 2), aperçus LCD (couche 3).
                     // Bornée à l'écran : à la première image, la zone disponible peut être démesurée.
                     let available = ui.available_rect_before_wrap().intersect(ctx.screen_rect());
@@ -8123,80 +8086,64 @@ impl App {
                     for i in 0..grid.keys {
                         let r = crate::deck_chassis::face(chassis, i);
                         let response = ui.interact(r, ui.id().with(("deck_key", i)), egui::Sense::click_and_drag());
-                        self.deck_key(ctx, ui, i, r, response, width, Some(s));
+                        self.deck_key(ctx, ui, i, r, response, Kind::Key, s);
                     }
                     ui.painter().text(
-                        crate::deck_chassis::svg_point(chassis, egui::pos2(700.0, 783.0)),
+                        crate::deck_chassis::svg_point(chassis, egui::pos2(700.0, 802.0)),
                         egui::Align2::CENTER_CENTER,
                         "NOVYDECK",
                         egui::FontId::proportional((20.0 * s).clamp(7.0, 12.0)),
                         if crate::deck_chassis::light(self.preferences.deck_color) { Color32::from_rgb(36, 44, 58) } else { Color32::from_rgba_unmultiplied(150, 172, 204, 150) },
                     );
-                } else {
-                    // Le pavé suit la taille de la fenêtre : il occupe tout l'espace disponible, sans barre de défilement.
-                    let width = grid.key_width(ui.available_width(), ui.available_height());
-                    if self.flicker.as_ref().is_some_and(|session| session.active()) {
-                        self.diagnostic_key_width = width;
-                    }
-                    let total = grid.total_width(width);
-                    ui.horizontal(|ui| {
-                        ui.add_space(((ui.available_width() - total) / 2.0).max(0.0));
-                        let body = egui::Rect::from_min_size(
-                            ui.cursor().min,
-                            Vec2::new(total, grid.total_height(width)),
-                        );
-                        theme::device_shell(ui.painter(), body);
-                        let device = egui::Frame::new()
-                            .fill(Color32::TRANSPARENT)
-                            .stroke(egui::Stroke::NONE)
-                            .shadow(egui::epaint::Shadow {
-                                offset: [0, 12],
-                                blur: 24,
-                                spread: 0,
-                                color: Color32::from_black_alpha(75),
-                            })
-                            .corner_radius(20)
-                            .inner_margin(egui::Margin {
-                                left: 24,
-                                right: 24,
-                                top: 24,
-                                bottom: 44,
-                            })
-                            .show(ui, |ui| {
-                                egui::Grid::new("deck_grid_v3")
-                                    .spacing([14.0, 14.0])
-                                    .show(ui, |ui| {
-                                        for i in 0..grid.keys {
-                                            let (r, response) = ui.allocate_exact_size(
-                                                Vec2::splat(width),
-                                                egui::Sense::click_and_drag(),
-                                            );
-                                            self.deck_key(ctx, ui, i, r, response, width, None);
-                                            if i % grid.cols == grid.cols - 1 {
-                                                ui.end_row();
-                                            }
-                                        }
-                                    });
-                            });
-                        let edge = device.response.rect;
-                        ui.painter().line_segment(
-                            [
-                                edge.left_top() + Vec2::new(24.0, 2.0),
-                                edge.right_top() + Vec2::new(-24.0, 2.0),
-                            ],
-                            egui::Stroke::new(1.0_f32, Color32::from_white_alpha(35)),
-                        );
-                        ui.painter().text(
-                            edge.center_bottom() - Vec2::new(0.0, 13.0),
-                            egui::Align2::CENTER_CENTER,
-                            "D E C K F O R G E",
-                            egui::FontId::proportional(8.0),
-                            Color32::from_rgb(118, 127, 146),
-                        );
-                    });
                 }
                 motion::end_slide(ui, deck_slide);
             });
+    }
+    /// Choix du deck dessiné sans matériel ; un deck branché s'affiche toujours lui-même.
+    fn preview_deck_picker(&mut self, ui: &mut egui::Ui) {
+        let mut chosen = None;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(tr("Deck affiché")).strong());
+            if self.device_model.is_some() {
+                ui.label(tr("Celui qui est branché"));
+                return;
+            }
+            let current = self
+                .preview_grid
+                .as_ref()
+                .map_or(crate::devices::MODELS[0].name, |grid| grid.name.as_str())
+                .to_owned();
+            egui::ComboBox::from_id_salt("preview_deck")
+                .selected_text(&current)
+                .width(260.0)
+                .height(320.0)
+                .show_ui(ui, |ui| {
+                    let mut models: Vec<_> = crate::devices::MODELS.iter().collect();
+                    models.sort_by_key(|model| (!model.is_d6(), model.name));
+                    for model in models {
+                        if ui
+                            .selectable_label(current == model.name, model.name)
+                            .clicked()
+                        {
+                            chosen = Some(model);
+                        }
+                    }
+                })
+                .response
+                .on_hover_text(tr(
+                    "Prépare les touches d’un deck avant de le brancher. Une fois branché, il s’affiche tout seul.",
+                ));
+        });
+        if let Some(model) = chosen {
+            self.preferences.preview_deck = if model.is_d6() {
+                String::new()
+            } else {
+                model.id.into()
+            };
+            self.show_preview_deck();
+            self.save_preferences();
+        }
+        ui.separator();
     }
     fn windows(&mut self, ctx: &egui::Context) {
         let p = theme::palette(ctx);
@@ -8819,7 +8766,10 @@ impl App {
                     self.cancel_app_holds();
                     self.long_press.clear();
                     let grid=self.grid();
-                    self.hardware_test=Some(crate::devices::test_assistant::Session::new(grid.keys,grid.cols));
+                    self.hardware_test=Some(match grid.model {
+                        Some(model) => crate::devices::test_assistant::Session::for_model(model),
+                        None => crate::devices::test_assistant::Session::new(grid.keys,grid.cols),
+                    });
                     self.cancel_boot();
                     if self.device.send(Command::TestStart).is_err() { self.fail(tr("Service HID arrêté").into()); if let Some(t)=&mut self.hardware_test { t.active=false; } }
                 }
@@ -8827,8 +8777,10 @@ impl App {
                     let _=self.device.send(Command::TestStop);
                     if let Some(t)=&mut self.hardware_test { t.active=false; }
                 }
+                let expected=self.hardware_test.as_ref().and_then(|t|t.expected()).map(|index|self.input_name(index));
                 if let Some(t)=&mut self.hardware_test {
-                    ui.label(trf("Appuie sur le numéro {next} / {keys} (dans l’ordre, sans action exécutée).", &[("next", &(t.next+1).min(t.keys)), ("keys", &t.keys)]));
+                    if let Some(name)=expected.filter(|_|t.active) { ui.label(RichText::new(trf("À toi : {input}", &[("input", &name)])).size(16.0).strong()); }
+                    ui.label(trf("Étape {next} / {keys} (dans l’ordre, sans action exécutée).", &[("next", &(t.next+1).min(t.keys)), ("keys", &t.keys)]));
                     ui.label(RichText::new(trf("{checked} touche(s) vérifiée(s), {errors} erreur(s)", &[("checked", &t.next), ("errors", &t.mismatches.len())])).color(p.muted));
                     ui.label(tr("Les numéros sont-ils à l’endroit ?"));
                     ui.horizontal(|ui| { ui.selectable_value(&mut t.orientation,Some(true),tr("Oui")); ui.selectable_value(&mut t.orientation,Some(false),tr("Non")); });
@@ -9105,6 +9057,7 @@ impl App {
                             });
                         }
                         1 => {
+                            self.preview_deck_picker(ui);
                             iconset::heading(ui, Ico::Brightness, RichText::new(tr("Affichage")).size(17.0).strong());
                             ui.add_space(4.0);
                             let mut edited = false;
@@ -10651,12 +10604,7 @@ impl App {
             return;
         }
         let pi = message["__pi"].as_str();
-        let sdk_device = self
-            .device_model
-            .as_ref()
-            .map_or_else(crate::plugin_runtime::Device::virtual_device, |d| {
-                crate::plugin_runtime::Device::from_grid(d.name.clone(), d.cols, d.rows)
-            });
+        let sdk_device = self.sdk_device();
         match name {
             "registerPlugin" => {}
             "logMessage" => {

@@ -180,8 +180,8 @@ impl Folder {
 }
 
 /// A temporary overlay: positions are deck keys, not persisted profile bindings.
-/// Slots 0, 13 and 14 are reserved for Back, Previous and Next respectively.
-const PAGE_ITEMS: usize = 12;
+/// The first key goes back; the last two change page (13 and 14 on a fifteen-key deck).
+const DEFAULT_KEYS: usize = 15;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FolderSlot<'a> {
@@ -195,11 +195,23 @@ pub enum FolderSlot<'a> {
 pub struct FolderPage<'a> {
     folder: &'a Folder,
     page: usize,
+    keys: usize,
 }
 
 impl<'a> FolderPage<'a> {
     pub fn new(folder: &'a Folder) -> Self {
-        Self { folder, page: 0 }
+        Self::for_keys(folder, DEFAULT_KEYS)
+    }
+    /// Uses every key of the deck grid; at least one key always shows an item.
+    pub fn for_keys(folder: &'a Folder, keys: usize) -> Self {
+        Self {
+            folder,
+            page: 0,
+            keys: keys.max(4),
+        }
+    }
+    fn page_items(&self) -> usize {
+        self.keys - 3
     }
 
     /// A new session (including a changed context or generation) starts at page zero.
@@ -217,7 +229,7 @@ impl<'a> FolderPage<'a> {
     }
 
     pub fn page_count(&self) -> usize {
-        self.folder.items.len().div_ceil(PAGE_ITEMS).max(1)
+        self.folder.items.len().div_ceil(self.page_items()).max(1)
     }
 
     pub fn page(&self) -> usize {
@@ -238,17 +250,18 @@ impl<'a> FolderPage<'a> {
 
     /// None means an empty key; item indices and IDs refer to the current folder.
     pub fn slot(&self, key: usize) -> Option<FolderSlot<'_>> {
+        let (previous, next) = (self.keys - 2, self.keys - 1);
         match key {
             0 => Some(FolderSlot::Back),
-            1..=12 => {
-                let index = self.page * PAGE_ITEMS + key - 1;
+            _ if key < previous => {
+                let index = self.page * self.page_items() + key - 1;
                 self.folder.items.get(index).map(|item| FolderSlot::Item {
                     index,
                     item_id: &item.id,
                 })
             }
-            13 if self.page_count() > 1 => Some(FolderSlot::Previous),
-            14 if self.page_count() > 1 => Some(FolderSlot::Next),
+            _ if key == previous && self.page_count() > 1 => Some(FolderSlot::Previous),
+            _ if key == next && self.page_count() > 1 => Some(FolderSlot::Next),
             _ => None,
         }
     }
@@ -256,8 +269,8 @@ impl<'a> FolderPage<'a> {
     /// Dispatch an overlay key without touching any configured profile key.
     pub fn press(&mut self, key: usize) -> Option<FolderSlot<'_>> {
         match key {
-            13 if self.page_count() > 1 => self.previous(),
-            14 if self.page_count() > 1 => self.next(),
+            _ if key == self.keys - 2 && self.page_count() > 1 => self.previous(),
+            _ if key == self.keys - 1 && self.page_count() > 1 => self.next(),
             _ => return self.slot(key),
         }
         self.slot(key)
@@ -286,6 +299,27 @@ mod tests {
             })
             .collect();
         folder
+    }
+    #[test]
+    fn small_and_large_grids_use_all_their_keys() {
+        let folder = folder_with(20, "one", "ctx");
+        for keys in [6, 8, 13, 32, 36] {
+            let mut seen = Vec::new();
+            let pages = FolderPage::for_keys(&folder, keys).page_count();
+            for page in 0..pages {
+                let mut view = FolderPage::for_keys(&folder, keys);
+                view.set_page(page);
+                assert_eq!(view.slot(0), Some(FolderSlot::Back));
+                assert_eq!(view.slot(keys), None);
+                let next = (pages > 1).then_some(FolderSlot::Next);
+                assert_eq!(view.slot(keys - 1), next);
+                seen.extend((0..keys).filter_map(|key| match view.slot(key) {
+                    Some(FolderSlot::Item { index, .. }) => Some(index),
+                    _ => None,
+                }));
+            }
+            assert_eq!(seen, (0..20).collect::<Vec<_>>());
+        }
     }
     #[test]
     fn pagination_boundaries_and_stable_mapping() {

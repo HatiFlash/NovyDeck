@@ -4,7 +4,7 @@ pub const MAX_FRAME: usize = 2_000_000;
 
 pub fn tools() -> Value {
     let profile = json!({"type":"string","minLength":1,"maxLength":128});
-    let position = json!({"type":"integer","minimum":1,"maximum":32,"description":"La limite effective est le nombre de touches du périphérique actif (15 sans périphérique)"});
+    let position = json!({"type":"integer","minimum":1,"maximum":64,"description":"La limite effective est le nombre de touches du périphérique actif (15 sans périphérique)"});
     let mut step_schema = json!({"oneOf":[
         {"type":"object","properties":{"type":{"const":"delay"},"ms":{"type":"integer","minimum":0,"maximum":3600000}},"required":["type","ms"],"additionalProperties":false},
         {"type":"object","properties":{"type":{"const":"hotkey"},"keys":{"type":"string"}},"required":["type","keys"],"additionalProperties":false},
@@ -183,7 +183,7 @@ mod tests {
                 .iter()
                 .find(|t| t["name"] == name)
                 .unwrap();
-            assert_eq!(tool["inputSchema"]["properties"]["key"]["maximum"], 32);
+            assert_eq!(tool["inputSchema"]["properties"]["key"]["maximum"], 64);
         }
     }
     #[test]

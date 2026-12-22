@@ -1016,54 +1016,6 @@ fn is_true(value: &bool) -> bool {
 fn default_background() -> bool {
     true
 }
-/// Zone d'écran auxiliaire (latéral ou inférieur) persistée par page.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AuxiliarySlot {
-    #[serde(default)]
-    pub label: String,
-    #[serde(default = "default_auxiliary_color")]
-    pub color: [u8; 3],
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub background: Option<[u8; 3]>,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub image: String,
-    #[serde(default = "default_auxiliary_title_size")]
-    pub title_size: u8,
-}
-fn default_auxiliary_color() -> [u8; 3] {
-    [232, 236, 244]
-}
-fn default_auxiliary_title_size() -> u8 {
-    14
-}
-impl Default for AuxiliarySlot {
-    fn default() -> Self {
-        Self {
-            label: String::new(),
-            color: default_auxiliary_color(),
-            background: None,
-            image: String::new(),
-            title_size: default_auxiliary_title_size(),
-        }
-    }
-}
-impl AuxiliarySlot {
-    pub fn is_empty(&self) -> bool {
-        self.label.trim().is_empty() && self.image.trim().is_empty() && self.background.is_none()
-    }
-    /// Convertit cette zone en `Key` uniquement pour le rendu LCD/aperçu existant.
-    pub fn as_render_key(&self) -> Key {
-        Key {
-            label: self.label.clone(),
-            color: self.background.unwrap_or([22, 26, 34]),
-            background: true,
-            label_overlay: !self.image.is_empty() && !self.label.trim().is_empty(),
-            image: self.image.clone(),
-            title_size: self.title_size.clamp(10, 20),
-            ..Key::default()
-        }
-    }
-}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Profile {
     pub name: String,
@@ -1236,11 +1188,8 @@ mod rev2_legacy_profile_tests {
     use super::*;
 
     #[test]
-    fn legacy_fifteen_key_profile_loads_without_side_slots() {
-        let mut old = serde_json::to_value(Config::default()).unwrap();
-        old.as_object_mut().unwrap().remove("auxiliary_displays");
-        let mut config: Config = serde_json::from_value(old).unwrap();
-        assert!(config.auxiliary().is_empty());
+    fn legacy_fifteen_key_profile_grows_for_side_screens() {
+        let mut config = Config::default();
         assert_eq!(config.keys().len(), 15);
         let original = serde_json::to_value(config.keys()).unwrap();
         extend_for_device(&mut config, 18);
@@ -1253,7 +1202,7 @@ mod rev2_legacy_profile_tests {
 }
 /// Les pages gardent leur contenu lors d'un changement de périphérique.
 pub fn extend_for_device(config: &mut Config, count: usize) {
-    let count = count.clamp(1, 32);
+    let count = count.clamp(1, crate::devices::MAX_INPUTS);
     for profile in &mut config.profiles {
         if profile.keys.len() < count {
             profile.keys.resize_with(count, Key::default);
@@ -1351,9 +1300,6 @@ pub struct Config {
     /// Export « sans secrets » : mot de passe OBS et réglages de plugin retirés, à refaire après import.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub secrets_stripped: bool,
-    /// Zones d'écran auxiliaire (latéral ou inférieur), indexées par `"profil::page"`.
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub auxiliary_displays: std::collections::BTreeMap<String, Vec<AuxiliarySlot>>,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct ObsSettings {
@@ -1478,7 +1424,6 @@ impl Config {
             page,
             trail,
             secrets_stripped,
-            auxiliary_displays,
         } = self;
         let Config {
             schema: o_schema,
@@ -1498,7 +1443,6 @@ impl Config {
             page: o_page,
             trail: o_trail,
             secrets_stripped: o_secrets_stripped,
-            auxiliary_displays: o_auxiliary_displays,
         } = other;
         schema == o_schema
             && icon_style == o_icon_style
@@ -1516,7 +1460,6 @@ impl Config {
             && page == o_page
             && trail == o_trail
             && secrets_stripped == o_secrets_stripped
-            && auxiliary_displays == o_auxiliary_displays
             && profiles.len() == o_profiles.len()
             && profiles.iter().zip(o_profiles).all(|(a, b)| a.same_as(b))
     }
@@ -1593,7 +1536,6 @@ impl Default for Config {
             page: String::new(),
             trail: vec![],
             secrets_stripped: false,
-            auxiliary_displays: std::collections::BTreeMap::new(),
         }
     }
 }
@@ -1731,8 +1673,11 @@ impl Config {
                 }
             }
             for keys in std::iter::once(&p.keys).chain(p.pages.iter().map(|page| &page.keys)) {
-                if !(1..=32).contains(&keys.len()) {
-                    bail!("Chaque page doit contenir entre 1 et 32 touches");
+                if !(1..=crate::devices::MAX_INPUTS).contains(&keys.len()) {
+                    bail!(
+                        "Chaque page doit contenir entre 1 et {} touches",
+                        crate::devices::MAX_INPUTS
+                    );
                 }
                 for key in keys {
                     validate_key_in_profile(key, self, p)?;
@@ -1758,32 +1703,6 @@ impl Config {
         self.profiles[self.active]
             .keys_at_mut(&page)
             .expect("validated navigation")
-    }
-    fn auxiliary_scope_key(&self) -> String {
-        let profile = self
-            .profiles
-            .get(self.active)
-            .map(|p| p.name.as_str())
-            .unwrap_or_default();
-        format!("{profile}::{}", self.page)
-    }
-    pub fn auxiliary(&self) -> &[AuxiliarySlot] {
-        let key = self.auxiliary_scope_key();
-        self.auxiliary_displays
-            .get(&key)
-            .map(Vec::as_slice)
-            .unwrap_or(&[])
-    }
-    pub fn auxiliary_slot(&self, index: usize) -> AuxiliarySlot {
-        self.auxiliary().get(index).cloned().unwrap_or_default()
-    }
-    pub fn auxiliary_slot_mut(&mut self, index: usize) -> &mut AuxiliarySlot {
-        let key = self.auxiliary_scope_key();
-        let slots = self.auxiliary_displays.entry(key).or_default();
-        if slots.len() <= index {
-            slots.resize_with(index + 1, AuxiliarySlot::default);
-        }
-        &mut slots[index]
     }
     pub fn reset_navigation(&mut self) {
         self.page.clear();
@@ -2668,6 +2587,8 @@ mod device_page_tests {
         c.validate_structure().unwrap();
         let roundtrip: Config = serde_json::from_value(serde_json::to_value(&c).unwrap()).unwrap();
         assert_eq!(roundtrip.keys().len(), 32);
+        extend_for_device(&mut c, crate::devices::MAX_INPUTS);
+        c.validate_structure().unwrap();
         c.keys_mut().push(Key::default());
         assert!(c.validate_structure().is_err());
         c.keys_mut().clear();
@@ -4402,35 +4323,5 @@ mod same_as_guard_tests {
             assert_eq!(a.same_as(&b), legacy_json_same(&a, &b), "Config: {name}");
             assert!(!a.same_as(&b), "Config (doit différer): {name}");
         }
-    }
-}
-
-#[cfg(test)]
-mod auxiliary_slot_tests {
-    use super::*;
-
-    #[test]
-    fn auxiliary_slots_roundtrip_and_stay_omitted_when_empty() {
-        let mut cfg = Config::default();
-        let raw = serde_json::to_value(&cfg).unwrap();
-        assert!(raw.get("auxiliary_displays").is_none());
-        assert!(cfg.auxiliary_slot(0).is_empty());
-
-        let slot = cfg.auxiliary_slot_mut(1);
-        slot.label = "CPU".into();
-        slot.background = Some([28, 64, 120]);
-        slot.title_size = 16;
-        assert!(!cfg.auxiliary_slot(1).is_empty());
-
-        let saved = serde_json::to_string(&cfg).unwrap();
-        let reloaded: Config = serde_json::from_str(&saved).unwrap();
-        assert!(cfg.same_as(&reloaded));
-        assert_eq!(reloaded.auxiliary_slot(1).label, "CPU");
-        assert_eq!(reloaded.auxiliary_slot(1).background, Some([28, 64, 120]));
-
-        let render_key = reloaded.auxiliary_slot(1).as_render_key();
-        assert_eq!(render_key.label, "CPU");
-        assert_eq!(render_key.color, [28, 64, 120]);
-        assert_eq!(render_key.title_size, 16);
     }
 }

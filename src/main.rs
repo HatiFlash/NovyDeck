@@ -13,11 +13,12 @@ mod catalog;
 mod community_plugins;
 mod conditions;
 mod control;
+mod deck;
 mod deck_chassis;
+mod deck_mockup;
 mod demo_profile;
 mod desktop;
 mod device;
-#[allow(dead_code)] // Catalogue M1 : branchement HID dans un lot ulterieur.
 mod devices;
 mod elgato;
 mod engine;
@@ -69,7 +70,9 @@ mod plugin_validation_proxy;
 #[allow(dead_code)]
 mod plugins;
 mod recorder;
+mod relief;
 mod secrets;
+mod serial;
 mod signing;
 mod soundboard;
 mod state_display;

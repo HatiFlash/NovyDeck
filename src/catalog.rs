@@ -898,6 +898,9 @@ pub struct Preferences {
     /// Teinte du boîtier de l'aperçu ; None conserve le noir historique.
     #[serde(default)]
     pub deck_color: Option<[u8; 3]>,
+    /// Identifiant du deck affiché sans matériel ; vide = Fifine D6.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub preview_deck: String,
     /// Le journal réduit ne garde que son en-tête et le dernier événement.
     #[serde(default)]
     pub activity_collapsed: bool,
@@ -977,6 +980,7 @@ impl Default for Preferences {
             scheme: String::new(),
             accent: String::new(),
             deck_color: None,
+            preview_deck: String::new(),
             activity_collapsed: false,
             local_ai: LocalAi::default(),
             reduce_motion: false,
