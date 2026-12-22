@@ -26,7 +26,7 @@
 
 ## Glissez, c'est prêt
 
-Prenez une action dans la bibliothèque et posez-la sur une touche : elle reçoit son icône et fonctionne aussitôt. Vous pouvez aussi déposer un `.exe` ou un raccourci `.lnk` : NovyDeck crée le lancement et reprend l'icône de l'application.
+Prenez une action dans la bibliothèque et posez-la sur une touche : elle reçoit aussitôt son icône. Activez ensuite les touches en haut de la fenêtre. Vous pouvez aussi déposer un `.exe` ou un raccourci `.lnk` : NovyDeck crée le lancement et reprend l'icône de l'application.
 
 ![Trois actions de lecture sont glissées de la bibliothèque vers des touches vides, qui reçoivent chacune leur icône](docs/media/clips/v0235-drag-fr.gif)
 
