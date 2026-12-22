@@ -1,369 +1,1053 @@
 {
- "schema": 1,
- "plugins": [
-  {
-   "id": "com.novydeck.clock",
-   "name": "NovyDeck Clock",
-   "author": "NovyDeck",
-   "version": "1.0.0",
-   "description": "Native clock, timer and stopwatch for Stream Deck.",
-   "description_fr": "Horloge, minuteur et chronomètre natifs pour Stream Deck.",
-   "summary": "Clock, timer and stopwatch",
-   "summary_fr": "Horloge, minuteur et chronomètre",
-   "category": "productivity",
-   "uuid": "com.novydeck.clock",
-   "actions": [
+  "schema": 1,
+  "plugins": [
     {
-     "name": "Clock",
-     "name_fr": "Horloge"
+      "id": "com.novydeck.clock",
+      "name": "NovyDeck Clock",
+      "author": "NovyDeck",
+      "version": "1.0.3",
+      "description": "Native clock, timer and stopwatch for Stream Deck.",
+      "description_fr": "Horloge, minuteur et chronomètre natifs pour Stream Deck.",
+      "summary": "Clock, timer and stopwatch",
+      "summary_fr": "Horloge, minuteur et chronomètre",
+      "category": "productivity",
+      "uuid": "com.novydeck.clock",
+      "actions": [
+        {
+          "name": "Clock",
+          "name_fr": "Horloge",
+          "description": "Current time, with the date if you want it.",
+          "description_fr": "L'heure en direct, avec la date si vous le souhaitez.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/clock/actions/clock.png"
+        },
+        {
+          "name": "Timer",
+          "name_fr": "Minuteur",
+          "description": "Tap to start or pause, hold to reset.",
+          "description_fr": "Appui bref : démarrer ou mettre en pause. Appui long : remise à zéro.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/clock/actions/timer.png"
+        },
+        {
+          "name": "Stopwatch",
+          "name_fr": "Chronomètre",
+          "description": "Tap to start or pause, hold to reset.",
+          "description_fr": "Appui bref : démarrer ou mettre en pause. Appui long : remise à zéro.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/clock/actions/stopwatch.png"
+        }
+      ],
+      "tags": [
+        "clock",
+        "timer",
+        "stopwatch"
+      ],
+      "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.clock.sdPlugin",
+      "license": "MIT",
+      "tested_decks": [],
+      "min_novydeck": "0.9.0",
+      "requires": "Windows 10+",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.0.3/com.novydeck.clock.streamDeckPlugin",
+      "sha256": "2b8a3cc2406fe106d0fdf95fc195917a78079805e2faaab61662694fb501d337",
+      "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.clock.sdPlugin/images/plugin@2x.png",
+      "screenshots": [
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/clock/keys.png"
+      ],
+      "highlights": [
+        "Clock with seconds, 12 or 24-hour format and optional date",
+        "Timer with a progress bar: the key flashes when time is up",
+        "Stopwatch on a single key: tap to start or pause, hold to reset",
+        "Uses the Windows clock, with no Internet access"
+      ],
+      "setup": [
+        "Drag Clock, Timer or Stopwatch onto a key.",
+        "Choose the 12-hour format, the date or the timer duration in the key settings."
+      ],
+      "highlights_fr": [
+        "Horloge avec les secondes, au format 12 ou 24 h, date en option",
+        "Minuteur avec barre de progression : la touche clignote à l'échéance",
+        "Chronomètre sur une seule touche : appui bref pour démarrer ou mettre en pause, appui long pour remettre à zéro",
+        "Utilise l'horloge de Windows, sans accès à Internet"
+      ],
+      "setup_fr": [
+        "Glissez Horloge, Minuteur ou Chronomètre sur une touche.",
+        "Choisissez le format 12 h, la date ou la durée du minuteur dans les réglages de la touche."
+      ]
     },
     {
-     "name": "Timer",
-     "name_fr": "Minuteur"
+      "id": "com.novydeck.counter",
+      "name": "NovyDeck Counter",
+      "author": "NovyDeck",
+      "version": "1.0.3",
+      "description": "Native counter, quick note and clipboard actions for Stream Deck.",
+      "description_fr": "Compteur, note rapide et presse-papiers natifs pour Stream Deck.",
+      "summary": "Counter, quick note and clipboard",
+      "summary_fr": "Compteur, note rapide et presse-papiers",
+      "category": "productivity",
+      "uuid": "com.novydeck.counter",
+      "actions": [
+        {
+          "name": "Counter",
+          "name_fr": "Compteur",
+          "description": "Tap to add the chosen step, hold to go back to zero.",
+          "description_fr": "Appui bref : ajoute le pas choisi. Appui long : retour à zéro.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/counter/actions/counter.png"
+        },
+        {
+          "name": "Quick Note",
+          "name_fr": "Note rapide",
+          "description": "Copies your text to the clipboard.",
+          "description_fr": "Copie votre texte dans le presse-papiers.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/counter/actions/quick-note.png"
+        },
+        {
+          "name": "Clipboard",
+          "name_fr": "Presse-papiers",
+          "description": "Hold to store the copied text, tap to copy it again.",
+          "description_fr": "Appui long : mémorise le texte copié. Appui bref : le copie à nouveau.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/counter/actions/clipboard.png"
+        }
+      ],
+      "tags": [
+        "counter",
+        "notes",
+        "clipboard"
+      ],
+      "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.counter.sdPlugin",
+      "license": "MIT",
+      "tested_decks": [],
+      "min_novydeck": "0.9.0",
+      "requires": "Windows 10+",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.0.3/com.novydeck.counter.streamDeckPlugin",
+      "sha256": "b8cd91152047ee513e145c64006565ee8bb20adc61b94ad2b266606d68cb1bfa",
+      "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.counter.sdPlugin/images/plugin@2x.png",
+      "screenshots": [
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/counter/keys.png"
+      ],
+      "highlights": [
+        "Counter that keeps its value from one session to the next",
+        "Quick note: one press copies a text you prepared",
+        "Personal clipboard: hold to store the copied text, tap to get it back",
+        "Nothing is sent to a server"
+      ],
+      "setup": [
+        "Drag one of the three actions onto a key.",
+        "Set the counter step or type the note in the key settings.",
+        "Avoid passwords: the text is stored in the key settings."
+      ],
+      "highlights_fr": [
+        "Compteur qui garde sa valeur d'une session à l'autre",
+        "Note rapide : un appui copie un texte préparé à l'avance",
+        "Presse-papiers personnel : appui long pour mémoriser le texte copié, appui bref pour le reprendre",
+        "Aucune donnée n'est envoyée sur un serveur"
+      ],
+      "setup_fr": [
+        "Glissez l'une des trois actions sur une touche.",
+        "Réglez le pas du compteur ou saisissez la note dans les réglages de la touche.",
+        "Évitez les mots de passe : le texte est enregistré dans les réglages de la touche."
+      ]
     },
     {
-     "name": "Stopwatch",
-     "name_fr": "Chronomètre"
+      "id": "com.novydeck.sysmonitor",
+      "name": "NovyDeck System Monitor",
+      "author": "NovyDeck",
+      "version": "1.0.3",
+      "description": "Native CPU, RAM and GPU engine monitor with NVIDIA GPU temperature; CPU temperature unavailable without a third-party driver.",
+      "description_fr": "Moniteur natif CPU, RAM et moteurs GPU avec température GPU NVIDIA ; température CPU indisponible sans pilote tiers.",
+      "summary": "CPU, RAM, GPU and temperature",
+      "summary_fr": "CPU, RAM, GPU et température",
+      "category": "system",
+      "uuid": "com.novydeck.sysmonitor",
+      "actions": [
+        {
+          "name": "CPU",
+          "name_fr": "CPU",
+          "description": "Current processor load.",
+          "description_fr": "Charge actuelle du processeur.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/sysmonitor/actions/cpu.png"
+        },
+        {
+          "name": "RAM",
+          "name_fr": "RAM",
+          "description": "Memory in use.",
+          "description_fr": "Mémoire utilisée.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/sysmonitor/actions/ram.png"
+        },
+        {
+          "name": "GPU",
+          "name_fr": "GPU",
+          "description": "Graphics card activity.",
+          "description_fr": "Activité de la carte graphique.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/sysmonitor/actions/gpu.png"
+        },
+        {
+          "name": "Temperature",
+          "name_fr": "Température",
+          "description": "NVIDIA graphics card temperature.",
+          "description_fr": "Température de la carte graphique NVIDIA.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/sysmonitor/actions/temperature.png"
+        }
+      ],
+      "tags": [
+        "monitor",
+        "cpu",
+        "ram",
+        "gpu"
+      ],
+      "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.sysmonitor.sdPlugin",
+      "license": "MIT",
+      "tested_decks": [],
+      "min_novydeck": "0.9.0",
+      "requires": "Windows 10+",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.0.3/com.novydeck.sysmonitor.streamDeckPlugin",
+      "sha256": "e56e20b6185688f1e2b69f3baeed063cc6af5b3e5e76272e31253c8c6445187c",
+      "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.sysmonitor.sdPlugin/images/plugin@2x.png",
+      "screenshots": [
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/sysmonitor/keys.png"
+      ],
+      "highlights": [
+        "CPU, memory and GPU load, refreshed every 2 seconds",
+        "NVIDIA graphics card temperature",
+        "One press on any key opens Task Manager",
+        "CPU temperature is not shown: Windows provides no reliable reading without a third-party driver"
+      ],
+      "setup": [
+        "Drag the readings you want onto your keys.",
+        "There is nothing to configure: they start updating right away."
+      ],
+      "highlights_fr": [
+        "Charge du processeur, de la mémoire et du GPU, actualisée toutes les 2 secondes",
+        "Température des cartes graphiques NVIDIA",
+        "Un appui sur une touche ouvre le Gestionnaire des tâches",
+        "La température du processeur n'est pas affichée : Windows n'en donne pas de mesure fiable sans pilote tiers"
+      ],
+      "setup_fr": [
+        "Glissez les mesures voulues sur vos touches.",
+        "Aucun réglage n'est nécessaire : elles s'actualisent aussitôt."
+      ]
+    },
+    {
+      "id": "com.novydeck.nowplaying",
+      "name": "NovyDeck Now Playing",
+      "author": "NovyDeck",
+      "version": "1.0.3",
+      "description": "Native playback controls and album artwork for Windows GSMTC-compatible media players.",
+      "description_fr": "Commandes de lecture et pochette pour lecteurs multimédias compatibles GSMTC Windows.",
+      "summary": "Play, skip and artwork",
+      "summary_fr": "Lecture, pistes et pochette",
+      "category": "audio",
+      "uuid": "com.novydeck.nowplaying",
+      "actions": [
+        {
+          "name": "Play / Pause",
+          "name_fr": "Lecture / Pause",
+          "description": "Shows the cover and pauses or resumes playback.",
+          "description_fr": "Affiche la pochette et met en pause ou reprend la lecture.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nowplaying/actions/play-pause.png"
+        },
+        {
+          "name": "Next",
+          "name_fr": "Suivant",
+          "description": "Skips to the next track.",
+          "description_fr": "Passe à la piste suivante.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nowplaying/actions/next.png"
+        },
+        {
+          "name": "Previous",
+          "name_fr": "Précédent",
+          "description": "Goes back to the previous track.",
+          "description_fr": "Revient à la piste précédente.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nowplaying/actions/previous.png"
+        }
+      ],
+      "tags": [
+        "media",
+        "music",
+        "artwork"
+      ],
+      "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.nowplaying.sdPlugin",
+      "license": "MIT",
+      "tested_decks": [],
+      "min_novydeck": "0.9.0",
+      "requires": "Windows 10+; GSMTC-compatible player",
+      "requires_fr": "Windows 10+ ; lecteur compatible avec les commandes multimédias de Windows",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.0.3/com.novydeck.nowplaying.streamDeckPlugin",
+      "sha256": "def9cd6faab5057d4f388896e7d16077d340c425ff6e858439ffd2747009dc4f",
+      "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.nowplaying.sdPlugin/images/plugin@2x.png",
+      "screenshots": [
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nowplaying/keys.png"
+      ],
+      "highlights": [
+        "Controls the player currently used by Windows",
+        "Shows the album cover when the player provides it, otherwise the title and artist",
+        "Works with players that support Windows media controls"
+      ],
+      "setup": [
+        "Drag Play / Pause, Next and Previous onto your keys.",
+        "Start playback in your usual player: the key updates by itself."
+      ],
+      "highlights_fr": [
+        "Commande le lecteur utilisé en ce moment par Windows",
+        "Affiche la pochette si le lecteur la fournit, sinon le titre et l'artiste",
+        "Fonctionne avec les lecteurs compatibles avec les commandes multimédias de Windows"
+      ],
+      "setup_fr": [
+        "Glissez Lecture / Pause, Suivant et Précédent sur vos touches.",
+        "Lancez la lecture dans votre lecteur habituel : la touche se met à jour toute seule."
+      ]
+    },
+    {
+      "id": "com.novydeck.oledsaver",
+      "name": "NovyDeck OLED Saver",
+      "author": "NovyDeck",
+      "version": "1.1.3",
+      "description": "Cover the screens you choose (tick them, or all except the main screen) with a borderless black fullscreen window (cinema mode: ON/OFF, robust OFF, optional keep-focus); no Windows power settings changed.",
+      "description_fr": "Recouvre les écrans à masquer (à cocher, ou tous sauf le principal) d'une fenêtre noire sans bordure (mode cinéma : ON/OFF, OFF robuste, focus conservé en option) ; aucun réglage d'alimentation Windows modifié.",
+      "summary": "Black fullscreen overlay",
+      "summary_fr": "Fenêtre noire plein écran",
+      "category": "utilities",
+      "uuid": "com.novydeck.oledsaver",
+      "actions": [
+        {
+          "name": "OLED Saver",
+          "name_fr": "Économiseur OLED",
+          "description": "Covers or uncovers the chosen screens.",
+          "description_fr": "Masque ou découvre les écrans choisis.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/oledsaver/actions/oled-saver.png"
+        }
+      ],
+      "tags": [
+        "oled",
+        "display",
+        "screen"
+      ],
+      "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.oledsaver.sdPlugin",
+      "license": "MIT",
+      "tested_decks": [],
+      "min_novydeck": "0.9.0",
+      "requires": "Windows 10+",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.2.7/com.novydeck.oledsaver.streamDeckPlugin",
+      "sha256": "419fc90145e08b96f4f2fadb905cbc9fb5b15eeff65277b1f2e2e65aa2e2c65e",
+      "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.oledsaver.sdPlugin/images/plugin@2x.png",
+      "screenshots": [
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/oledsaver/keys.png"
+      ],
+      "highlights": [
+        "Covers one, several or all screens with a black window",
+        "Cinema mode: everything goes black except your main screen",
+        "Can keep keyboard focus on the video while it is playing",
+        "Does not change any Windows power setting and does not turn the screen off"
+      ],
+      "setup": [
+        "Drag OLED Saver onto a key.",
+        "Choose the screens to cover and the mode: toggle, ON or OFF.",
+        "A click closes the black window at any time."
+      ],
+      "highlights_fr": [
+        "Couvre un, plusieurs ou tous les écrans d'une fenêtre noire",
+        "Mode cinéma : tout devient noir sauf l'écran principal",
+        "Peut laisser le clavier à la vidéo pendant la lecture",
+        "Ne modifie aucun réglage d'alimentation de Windows et n'éteint pas l'écran"
+      ],
+      "setup_fr": [
+        "Glissez Économiseur OLED sur une touche.",
+        "Choisissez les écrans à masquer et le mode : bascule, ON ou OFF.",
+        "Un clic referme la fenêtre noire à tout moment."
+      ]
+    },
+    {
+      "id": "com.novydeck.rtssosd",
+      "name": "NovyDeck RivaTuner OSD",
+      "author": "NovyDeck",
+      "version": "1.0.1",
+      "description": "Show, hide or toggle the RivaTuner Statistics Server overlay directly (no simulated keys); the key reflects the real overlay state.",
+      "description_fr": "Affiche, masque ou bascule directement l'overlay de RivaTuner Statistics Server (sans touches simulées) ; la touche reflète l'état réel de l'overlay.",
+      "summary": "Show/hide the RivaTuner overlay",
+      "summary_fr": "Afficher-masquer l'overlay RivaTuner",
+      "category": "utilities",
+      "uuid": "com.novydeck.rtssosd",
+      "actions": [
+        {
+          "name": "RivaTuner OSD",
+          "name_fr": "Overlay RivaTuner",
+          "description": "Shows, hides or toggles the overlay.",
+          "description_fr": "Affiche, masque ou bascule l'overlay.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/rtssosd/actions/rivatuner-osd.png"
+        }
+      ],
+      "tags": [
+        "rivatuner",
+        "rtss",
+        "overlay",
+        "osd"
+      ],
+      "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.rtssosd.sdPlugin",
+      "license": "MIT",
+      "tested_decks": [],
+      "min_novydeck": "0.11.1",
+      "requires": "Windows 10+; RivaTuner Statistics Server running",
+      "requires_fr": "Windows 10+ ; RivaTuner Statistics Server lancé",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.2.8/com.novydeck.rtssosd.streamDeckPlugin",
+      "sha256": "27e2341aa2ecc4862a3ab8af486c57ac1ca4750a0f006ffd4d2ec0e014c1748b",
+      "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.rtssosd.sdPlugin/images/plugin@2x.png",
+      "screenshots": [
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/rtssosd/keys.png",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/rtssosd/inspector.png"
+      ],
+      "highlights": [
+        "Shows or hides the RivaTuner overlay without a simulated keystroke",
+        "The key follows the real state, even when changed with RTSS shortcuts",
+        "Toggle, ON and OFF modes, usable in a macro"
+      ],
+      "setup": [
+        "Install and start RivaTuner Statistics Server.",
+        "Drag RivaTuner OSD onto a key and choose the mode."
+      ],
+      "highlights_fr": [
+        "Affiche ou masque l'overlay de RivaTuner sans touche simulée",
+        "La touche suit l'état réel, même modifié par les raccourcis de RTSS",
+        "Modes bascule, ON et OFF, utilisables dans une macro"
+      ],
+      "setup_fr": [
+        "Installez et lancez RivaTuner Statistics Server.",
+        "Glissez Overlay RivaTuner sur une touche et choisissez le mode."
+      ]
+    },
+    {
+      "id": "com.novydeck.signalrgb",
+      "name": "NovyDeck SignalRGB Lighting",
+      "author": "NovyDeck",
+      "version": "1.0.3",
+      "description": "Set the local SignalRGB canvas explicitly ON or OFF; OFF sends black globally, without cutting device power.",
+      "description_fr": "Active ou désactive explicitement le canvas SignalRGB local ; OFF envoie du noir globalement sans couper l'alimentation.",
+      "summary": "Global SignalRGB lighting ON/OFF",
+      "summary_fr": "Éclairage SignalRGB global ON/OFF",
+      "category": "utilities",
+      "uuid": "com.novydeck.signalrgb",
+      "actions": [
+        {
+          "name": "SignalRGB lighting ON/OFF",
+          "name_fr": "Éclairage SignalRGB ON/OFF",
+          "description": "Turns the global lighting on or off.",
+          "description_fr": "Active ou coupe l'éclairage global.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/signalrgb/actions/signalrgb-lighting-on-off.png"
+        }
+      ],
+      "tags": [
+        "signalrgb",
+        "rgb",
+        "lighting"
+      ],
+      "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.signalrgb.sdPlugin",
+      "license": "MIT",
+      "tested_decks": [],
+      "min_novydeck": "0.11.1",
+      "requires": "Windows 10+; SignalRGB running locally; Local API may require SignalRGB Pro",
+      "requires_fr": "Windows 10+ ; SignalRGB lancé sur le PC ; son API locale peut exiger SignalRGB Pro",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.0.6/com.novydeck.signalrgb.streamDeckPlugin",
+      "sha256": "d7da16d79d3bcffb965547a6168126a003557ec2d36f7f13f549300351f778e9",
+      "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.signalrgb.sdPlugin/images/plugin@2x.png",
+      "screenshots": [
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/signalrgb/keys.png"
+      ],
+      "highlights": [
+        "Turns all SignalRGB lighting black, then brings it back",
+        "Separate ON and OFF, ideal for evening or gaming macros",
+        "Talks only to SignalRGB on your own PC",
+        "Global: there is no per-device choice"
+      ],
+      "setup": [
+        "Start SignalRGB on the same PC. Its local API may require the Pro version.",
+        "Drag the action onto a key or into a macro, then choose ON or OFF."
+      ],
+      "highlights_fr": [
+        "Passe tout l'éclairage SignalRGB au noir, puis le rétablit",
+        "ON et OFF distincts, pratiques dans une macro de soirée ou de jeu",
+        "Ne communique qu'avec SignalRGB, sur votre PC",
+        "Commande globale : pas de choix appareil par appareil"
+      ],
+      "setup_fr": [
+        "Lancez SignalRGB sur le même PC. Son API locale peut exiger la version Pro.",
+        "Glissez l'action sur une touche ou dans une macro, puis choisissez ON ou OFF."
+      ]
+    },
+    {
+      "id": "com.novydeck.homeassistant",
+      "name": "NovyDeck Home Assistant",
+      "author": "NovyDeck",
+      "version": "1.6.1",
+      "description": "Control Home Assistant entities, states and groups, adjust light brightness and Kelvin, cycle themes, activate scenes and browse favourite options in a dynamic folder.",
+      "description_fr": "Commandez les entités, états et groupes Home Assistant, réglez luminosité et kelvins, parcourez les thèmes, activez les scènes et les options favorites dans un dossier dynamique.",
+      "summary": "Home Assistant control and states",
+      "summary_fr": "Commandes et états Home Assistant",
+      "category": "smart-home",
+      "uuid": "com.novydeck.homeassistant",
+      "actions": [
+        {
+          "name": "Toggle entity",
+          "name_fr": "Basculer une entité",
+          "description": "Switches a light, plug or other device on or off.",
+          "description_fr": "Allume ou éteint une lumière, une prise ou un autre appareil.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/homeassistant/actions/toggle-entity.png"
+        },
+        {
+          "name": "Call service",
+          "name_fr": "Appeler un service",
+          "description": "Runs any Home Assistant service.",
+          "description_fr": "Lance n'importe quel service Home Assistant.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/homeassistant/actions/call-service.png"
+        },
+        {
+          "name": "Display state",
+          "name_fr": "Afficher un état",
+          "description": "Shows the value of a sensor or device.",
+          "description_fr": "Affiche la valeur d'un capteur ou d'un appareil.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/homeassistant/actions/display-state.png"
+        },
+        {
+          "name": "Automatic state",
+          "name_fr": "État automatique",
+          "description": "Runs when a state meets your rule.",
+          "description_fr": "Se déclenche quand un état respecte votre règle.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/homeassistant/actions/automatic-state.png"
+        },
+        {
+          "name": "Brightness +/-",
+          "name_fr": "Luminosité +/-",
+          "description": "Step per tap, faster while held.",
+          "description_fr": "Un pas par appui, plus vite en maintenant.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/homeassistant/actions/brightness.png"
+        },
+        {
+          "name": "Color temperature +/-",
+          "name_fr": "Température +/-",
+          "description": "Warmer or cooler light, in kelvins.",
+          "description_fr": "Lumière plus chaude ou plus froide, en kelvins.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/homeassistant/actions/color-temperature.png"
+        },
+        {
+          "name": "Cycle themes",
+          "name_fr": "Thème suivant / précédent / aléatoire",
+          "description": "Next, previous or random option, effect or scene.",
+          "description_fr": "Option, effet ou scène : suivant, précédent ou au hasard.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/homeassistant/actions/cycle-themes.png"
+        },
+        {
+          "name": "Scene / effect",
+          "name_fr": "Scène / effet",
+          "description": "Starts a scene, an option or a light effect.",
+          "description_fr": "Lance une scène, une option ou un effet lumineux.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/homeassistant/actions/scene-effect.png"
+        },
+        {
+          "name": "Scenes folder",
+          "name_fr": "Dossier de scènes",
+          "description": "Opens a folder filled with your scenes or effects.",
+          "description_fr": "Ouvre un dossier rempli de vos scènes ou de vos effets.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/homeassistant/actions/scenes-folder.png"
+        }
+      ],
+      "tags": [
+        "homeassistant",
+        "smarthome",
+        "sensors"
+      ],
+      "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.homeassistant.sdPlugin",
+      "license": "MIT",
+      "tested_decks": [],
+      "min_novydeck": "0.21.0",
+      "requires": "Windows 10+; NovyDeck 0.21.0+; Home Assistant server and long-lived access token",
+      "requires_fr": "Windows 10+ ; NovyDeck 0.21.0+ ; serveur Home Assistant et jeton d'accès longue durée",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.2.9/com.novydeck.homeassistant.streamDeckPlugin",
+      "sha256": "2fbb71503f7e582af79af94043333c84c56f9eaf0eef464a30a56c01dde785ce",
+      "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.homeassistant.sdPlugin/images/plugin@2x.png",
+      "screenshots": [
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/homeassistant/keys.png"
+      ],
+      "highlights": [
+        "Lights, switches, scenes and scripts from your own server",
+        "Real state shown live on the keys",
+        "Brightness and colour temperature: tap for a step, hold to speed up",
+        "Folder that fills itself with your scenes or effects",
+        "States usable as conditions in the Workshop"
+      ],
+      "setup": [
+        "In Home Assistant, open your profile and create a long-lived access token.",
+        "Drag an action onto a key, then enter the server address and the token.",
+        "Choose the light, scene or sensor in the list."
+      ],
+      "highlights_fr": [
+        "Lumières, prises, scènes et scripts de votre propre serveur",
+        "État réel affiché en direct sur les touches",
+        "Luminosité et température de couleur : un appui pour un pas, un maintien pour accélérer",
+        "Dossier qui se remplit tout seul avec vos scènes ou vos effets",
+        "États utilisables comme conditions dans l'Atelier"
+      ],
+      "setup_fr": [
+        "Dans Home Assistant, ouvrez votre profil et créez un jeton d'accès longue durée.",
+        "Glissez une action sur une touche, puis saisissez l'adresse du serveur et le jeton.",
+        "Choisissez la lumière, la scène ou le capteur dans la liste."
+      ]
+    },
+    {
+      "id": "com.novydeck.googleassistant",
+      "name": "NovyDeck Google Assistant Command",
+      "author": "NovyDeck",
+      "version": "1.0.3",
+      "description": "Send a text command to your Google Home devices via Google Assistant SDK, without Home Assistant.",
+      "description_fr": "Envoie une commande écrite aux appareils Google Home via Google Assistant SDK, sans Home Assistant.",
+      "summary": "Google Assistant text command",
+      "summary_fr": "Commande Google Assistant",
+      "category": "smart-home",
+      "uuid": "com.novydeck.googleassistant",
+      "actions": [
+        {
+          "name": "Send Command",
+          "name_fr": "Envoyer une commande",
+          "description": "Sends your phrase to Google Assistant.",
+          "description_fr": "Envoie votre phrase à Google Assistant.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/googleassistant/actions/send-command.png"
+        }
+      ],
+      "tags": [
+        "google",
+        "assistant",
+        "home",
+        "smart-home"
+      ],
+      "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.googleassistant.sdPlugin",
+      "license": "MIT",
+      "tested_decks": [],
+      "min_novydeck": "0.9.0",
+      "requires": "Windows 10+; personal Google Cloud project with Google Assistant API (desktop OAuth)",
+      "requires_fr": "Windows 10+ ; votre projet Google Cloud avec Google Assistant API (OAuth de bureau)",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.0.3/com.novydeck.googleassistant.streamDeckPlugin",
+      "sha256": "954d02935eec0cd522891e5a194a6cfa6864ad7616487b8c7b0296a9ebbee3c8",
+      "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.googleassistant.sdPlugin/images/plugin@2x.png",
+      "screenshots": [
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/googleassistant/keys.png"
+      ],
+      "highlights": [
+        "Sends a written command, as if you had said it",
+        "Works with devices linked to Google Home, without Home Assistant",
+        "Sign-in details encrypted by Windows on your PC",
+        "The plugin knows the command was sent, not that the device carried it out"
+      ],
+      "setup": [
+        "Create a project in Google Cloud and enable the Google Assistant API.",
+        "Set the consent screen to Testing and add your address as a test user.",
+        "Create a Desktop application OAuth client and download its JSON file.",
+        "In the key settings, import the file, click Connect and allow access.",
+        "Type the phrase, choose the language and press Test."
+      ],
+      "highlights_fr": [
+        "Envoie une commande écrite, comme si vous l'aviez dite",
+        "Fonctionne avec les appareils reliés à Google Home, sans Home Assistant",
+        "Identifiants chiffrés par Windows sur votre PC",
+        "Le plugin sait que la commande est partie, pas que l'appareil l'a exécutée"
+      ],
+      "setup_fr": [
+        "Créez un projet dans Google Cloud et activez Google Assistant API.",
+        "Mettez l'écran de consentement en mode Test et ajoutez votre adresse comme utilisateur de test.",
+        "Créez un client OAuth « Application de bureau » et téléchargez son fichier JSON.",
+        "Dans les réglages de la touche, importez le fichier, cliquez sur Connecter et autorisez l'accès.",
+        "Saisissez la phrase, choisissez la langue et appuyez sur Tester."
+      ]
+    },
+    {
+      "id": "com.elgato.cpu",
+      "name": "CPU",
+      "author": "Elgato (Corsair)",
+      "version": "1.2",
+      "description": "Shows the current CPU usage on a key. Official open-source sample plugin from Elgato.",
+      "description_fr": "Affiche l'utilisation actuelle du processeur sur une touche. Plugin d'exemple open source officiel d'Elgato.",
+      "summary": "CPU usage on a key",
+      "summary_fr": "Utilisation du processeur sur une touche",
+      "category": "system",
+      "uuid": "com.elgato.cpu",
+      "actions": [
+        {
+          "name": "CPU",
+          "name_fr": "CPU",
+          "description": "Current processor load.",
+          "description_fr": "Charge actuelle du processeur."
+        }
+      ],
+      "tags": [
+        "cpu",
+        "monitor",
+        "elgato"
+      ],
+      "homepage": "https://github.com/elgatosf/streamdeck-cpu",
+      "license": "MIT",
+      "tested_decks": [
+        "NovyDeck 0.9.0 (VM Windows 10, automated bench)"
+      ],
+      "min_novydeck": "0.8.12",
+      "requires": "Windows 10+",
+      "download": "https://github.com/elgatosf/streamdeck-cpu/releases/download/1.2/com.elgato.cpu.streamDeckPlugin",
+      "sha256": "582c03fa2c5118e4a083c5b32d411cede07383668d8f4be4c9f131a13a417276",
+      "icon": "https://raw.githubusercontent.com/elgatosf/streamdeck-cpu/master/Sources/com.elgato.cpu.sdPlugin/pluginIcon@2x.png",
+      "screenshots": [
+        "https://raw.githubusercontent.com/elgatosf/streamdeck-cpu/master/screenshot.png"
+      ],
+      "tested_by_novydeck": {
+        "version": "1.2",
+        "date": "2026-10-22"
+      }
+    },
+    {
+      "id": "com.barraider.stopwatch",
+      "name": "Stopwatch",
+      "author": "BarRaider",
+      "version": "1.1",
+      "description": "A simple stopwatch on a key: press to start or pause; the elapsed time is shown on the key. Open-source demo plugin by BarRaider.",
+      "description_fr": "Un chronomètre simple sur une touche : appuyez pour démarrer ou mettre en pause ; le temps écoulé s'affiche sur la touche. Plugin de démonstration open source de BarRaider.",
+      "summary": "Simple stopwatch on a key",
+      "summary_fr": "Chronomètre simple sur une touche",
+      "category": "productivity",
+      "uuid": "com.barraider.stopwatch",
+      "actions": [
+        {
+          "name": "Stopwatch",
+          "name_fr": "Chronomètre",
+          "description": "Press to start or pause.",
+          "description_fr": "Un appui pour démarrer ou mettre en pause."
+        }
+      ],
+      "tags": [
+        "stopwatch",
+        "timer",
+        "barraider"
+      ],
+      "homepage": "https://github.com/BarRaider/streamdeck-stopwatchdemo",
+      "license": "MIT",
+      "tested_decks": [
+        "NovyDeck 0.9.0 (VM Windows 10, automated bench)"
+      ],
+      "min_novydeck": "0.8.12",
+      "requires": "Windows 10+",
+      "download": "https://github.com/BarRaider/streamdeck-stopwatchdemo/releases/download/v1.1/com.barraider.stopwatch.streamDeckPlugin",
+      "sha256": "f7551a2b535c1956849c491369b1d85f4b9891edcd1ce759fbcc6fdc24c5f1dc",
+      "tested_by_novydeck": {
+        "version": "1.1",
+        "date": "2026-10-22"
+      }
+    },
+    {
+      "id": "com.novydeck.googlehome",
+      "name": "NovyDeck Google Home (experimental)",
+      "author": "NovyDeck",
+      "version": "1.0.5",
+      "description": "Experimental Google Home private API: control one device, a room or selected devices; real-state ON/OFF toggle and supported brightness.",
+      "description_fr": "API privée expérimentale Google Home : appareil, pièce ou groupe choisi ; bascule ON/OFF selon état réel et luminosité si disponible.",
+      "summary": "Real-state ON/OFF toggle and multi-device groups",
+      "summary_fr": "Bascule ON/OFF et groupes multi-appareils",
+      "category": "smart-home",
+      "uuid": "com.novydeck.googlehome",
+      "actions": [
+        {
+          "name": "Control device or room",
+          "name_fr": "Commander un appareil ou une pièce",
+          "description": "Toggle, ON, OFF or brightness for your devices.",
+          "description_fr": "Bascule, ON, OFF ou luminosité de vos appareils.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/googlehome/actions/control-device-or-room.png"
+        }
+      ],
+      "tags": [
+        "google",
+        "home",
+        "smart-home"
+      ],
+      "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.googlehome.sdPlugin",
+      "license": "MIT",
+      "tested_decks": [],
+      "min_novydeck": "0.11.0",
+      "requires": "Windows 10+; Google account and unofficial Google Home private API",
+      "requires_fr": "Windows 10+ ; compte Google et API privée non officielle de Google Home",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.0.5/com.novydeck.googlehome.streamDeckPlugin",
+      "sha256": "b8464bf74b335c5c558345ad70d052cb400112f34abd75334d60c113f1fe162b",
+      "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.googlehome.sdPlugin/images/plugin@2x.png",
+      "screenshots": [
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/googlehome/keys.png",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/googlehome/googlehome-group-fr.png",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/googlehome/googlehome-group-en.png"
+      ],
+      "highlights": [
+        "Controls a device, a room or a group of up to 20 devices",
+        "Toggle reads the real state before acting",
+        "Brightness for compatible lights",
+        "Experimental: uses an unofficial Google interface that may stop working"
+      ],
+      "setup": [
+        "Drag the action onto a key and enter your Google address.",
+        "Follow the settings to get the one-time token. Never share it.",
+        "Choose the device, room or group, then toggle, ON, OFF or brightness."
+      ],
+      "highlights_fr": [
+        "Commande un appareil, une pièce ou un groupe de 20 appareils au plus",
+        "La bascule lit l'état réel avant d'agir",
+        "Luminosité pour les lampes compatibles",
+        "Expérimental : utilise une interface Google non officielle, qui peut cesser de fonctionner"
+      ],
+      "setup_fr": [
+        "Glissez l'action sur une touche et saisissez votre adresse Google.",
+        "Suivez les réglages pour obtenir le jeton à usage unique. Ne le partagez jamais.",
+        "Choisissez l'appareil, la pièce ou le groupe, puis bascule, ON, OFF ou luminosité."
+      ]
+    },
+    {
+      "id": "com.novydeck.wallpaperengine",
+      "name": "NovyDeck Wallpaper Engine",
+      "author": "NovyDeck",
+      "version": "1.0.6",
+      "description": "Official Wallpaper Engine CLI: wallpapers per screen, profiles and shared local-state Pause/Play or Stop/Play controls globally.",
+      "description_fr": "CLI officielle Wallpaper Engine : fonds par écran, profils et bascules Pause/Lecture ou Arrêt/Lecture globales à état local partagé.",
+      "summary": "Wallpapers, playlists and Pause/Play or Stop/Play",
+      "summary_fr": "Fonds, playlists et bascules Pause/Lecture ou Arrêt/Lecture",
+      "category": "utilities",
+      "uuid": "com.novydeck.wallpaperengine",
+      "actions": [
+        {
+          "name": "Open wallpaper",
+          "name_fr": "Ouvrir un fond",
+          "description": "Opens a wallpaper on the chosen screen.",
+          "description_fr": "Ouvre un fond sur l'écran choisi.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/wallpaperengine/actions/open-wallpaper.png"
+        },
+        {
+          "name": "Open playlist",
+          "name_fr": "Ouvrir une playlist",
+          "description": "Starts a saved playlist on the chosen screen.",
+          "description_fr": "Lance une playlist enregistrée sur l'écran choisi.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/wallpaperengine/actions/open-playlist.png"
+        },
+        {
+          "name": "Next wallpaper",
+          "name_fr": "Fond suivant",
+          "description": "Moves to the next wallpaper on one screen.",
+          "description_fr": "Passe au fond suivant sur un écran.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/wallpaperengine/actions/next-wallpaper.png"
+        },
+        {
+          "name": "Open profile (all screens)",
+          "name_fr": "Ouvrir profil (tous écrans)",
+          "description": "Applies a saved profile.",
+          "description_fr": "Applique un profil enregistré.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/wallpaperengine/actions/open-profile-all-screens.png"
+        },
+        {
+          "name": "Pause / Play (all screens)",
+          "name_fr": "Pause / Lecture (tous écrans)",
+          "description": "Alternates pause and play.",
+          "description_fr": "Alterne pause et lecture.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/wallpaperengine/actions/pause-play-all-screens.png"
+        },
+        {
+          "name": "Play (all screens)",
+          "name_fr": "Lecture (tous écrans)",
+          "description": "Resumes playback.",
+          "description_fr": "Reprend la lecture.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/wallpaperengine/actions/play-all-screens.png"
+        },
+        {
+          "name": "Stop (all screens)",
+          "name_fr": "Arrêt (tous écrans)",
+          "description": "Stops the wallpapers.",
+          "description_fr": "Arrête les fonds.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/wallpaperengine/actions/stop-all-screens.png"
+        },
+        {
+          "name": "Stop / Play (all screens)",
+          "name_fr": "Arrêt / Lecture (tous écrans)",
+          "description": "Alternates stop and play.",
+          "description_fr": "Alterne arrêt et lecture.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/wallpaperengine/actions/stop-play-all-screens.png"
+        },
+        {
+          "name": "Mute (all screens)",
+          "name_fr": "Couper le son (tous écrans)",
+          "description": "Mutes the wallpapers.",
+          "description_fr": "Coupe le son des fonds.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/wallpaperengine/actions/mute-all-screens.png"
+        },
+        {
+          "name": "Unmute (all screens)",
+          "name_fr": "Rétablir le son (tous écrans)",
+          "description": "Turns the sound back on.",
+          "description_fr": "Rétablit le son des fonds.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/wallpaperengine/actions/unmute-all-screens.png"
+        }
+      ],
+      "tags": [
+        "wallpaper",
+        "steam",
+        "display"
+      ],
+      "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.wallpaperengine.sdPlugin",
+      "license": "MIT",
+      "tested_decks": [],
+      "min_novydeck": "0.11.0",
+      "requires": "Windows 10+; separately installed and running Wallpaper Engine (Steam)",
+      "requires_fr": "Windows 10+ ; Wallpaper Engine (Steam) installé et lancé",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.0.7/com.novydeck.wallpaperengine.streamDeckPlugin",
+      "sha256": "4363a44ed9567cf71b80efe6c06a6b79d104463779f185e1a5e3969ca13a70a4",
+      "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.wallpaperengine.sdPlugin/images/plugin@2x.png",
+      "screenshots": [
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/wallpaperengine/keys.png",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/wallpaperengine/wallpaperengine-stopplay-fr.png",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/wallpaperengine/wallpaperengine-stopplay-en.png",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/wallpaperengine/wallpaperengine-pause-fr.png",
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/wallpaperengine/wallpaperengine-playlist-fr.png"
+      ],
+      "highlights": [
+        "Opens a wallpaper or a playlist on the screen of your choice",
+        "Pause, stop and mute for all screens",
+        "Uses the official Wallpaper Engine commands",
+        "Does not detect changes made outside the plugin"
+      ],
+      "setup": [
+        "Start Wallpaper Engine, installed from Steam.",
+        "Drag an action onto a key.",
+        "Choose the wallpaper, playlist or profile, and the screen if needed."
+      ],
+      "highlights_fr": [
+        "Ouvre un fond ou une playlist sur l'écran de votre choix",
+        "Pause, arrêt et son coupé pour tous les écrans",
+        "Utilise les commandes officielles de Wallpaper Engine",
+        "Ne détecte pas les changements faits en dehors du plugin"
+      ],
+      "setup_fr": [
+        "Lancez Wallpaper Engine, installé depuis Steam.",
+        "Glissez une action sur une touche.",
+        "Choisissez le fond, la playlist ou le profil, et l'écran si besoin."
+      ]
+    },
+    {
+      "id": "com.novydeck.pcactivity",
+      "name": "NovyDeck PC Activity",
+      "author": "NovyDeck",
+      "version": "0.1.0",
+      "description": "Local PC input and gamepad activity. Fullscreen game/video classification remains unavailable when identity is uncertain.",
+      "description_fr": "Activité locale du clavier et de la manette. Classification jeu/vidéo indisponible si l'identité est incertaine.",
+      "summary": "PC activity observations",
+      "summary_fr": "Observations d'activité PC",
+      "category": "system",
+      "uuid": "com.novydeck.pcactivity",
+      "actions": [
+        {
+          "name": "Refresh PC activity",
+          "name_fr": "Rafraîchir l'activité PC",
+          "description": "Reads the activity again right away.",
+          "description_fr": "Relit l'activité immédiatement.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/pcactivity/actions/refresh-pc-activity.png"
+        }
+      ],
+      "tags": [
+        "activity",
+        "gamepad",
+        "idle"
+      ],
+      "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.pcactivity.sdPlugin",
+      "license": "MIT",
+      "tested_decks": [],
+      "min_novydeck": "0.21.0",
+      "requires": "Windows 10+",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.2.5/com.novydeck.pcactivity.streamDeckPlugin",
+      "sha256": "a6bf2d8ec407a35e8bf74ed684d7881e8af18a92bc19ab5173dd1b928cdf765d",
+      "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.pcactivity.sdPlugin/images/plugin@2x.png",
+      "screenshots": [
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/pcactivity/keys.png"
+      ],
+      "highlights": [
+        "Tells your automations how long the keyboard and mouse have been idle",
+        "Detects recent gamepad use",
+        "Recognises a full-screen game or video, and says so when unsure",
+        "No data leaves the PC"
+      ],
+      "setup": [
+        "Install the plugin, then open the Workshop.",
+        "Add a condition and choose one of the PC Activity states.",
+        "The refresh key is optional."
+      ],
+      "highlights_fr": [
+        "Indique à vos automatisations depuis quand le clavier et la souris sont inactifs",
+        "Détecte l'usage récent d'une manette",
+        "Reconnaît un jeu ou une vidéo en plein écran, et le signale en cas de doute",
+        "Aucune donnée ne quitte le PC"
+      ],
+      "setup_fr": [
+        "Installez le plugin, puis ouvrez l'Atelier.",
+        "Ajoutez une condition et choisissez l'un des états d'Activité PC.",
+        "La touche d'actualisation est facultative."
+      ]
+    },
+    {
+      "id": "com.novydeck.weather",
+      "name": "NovyDeck Weather",
+      "author": "NovyDeck",
+      "version": "1.0.3",
+      "description": "Current weather and daily forecast (today or tomorrow) using Open-Meteo with no API key required. Weather data by Open-Meteo.com (CC BY 4.0).",
+      "description_fr": "Météo actuelle et prévisions (aujourd'hui ou demain) via Open-Meteo sans clé API. Données météo par Open-Meteo.com (CC BY 4.0).",
+      "summary": "Current weather and forecast via Open-Meteo",
+      "summary_fr": "Météo actuelle et prévisions via Open-Meteo",
+      "category": "utilities",
+      "uuid": "com.novydeck.weather",
+      "actions": [
+        {
+          "name": "Current Weather",
+          "name_fr": "Météo actuelle",
+          "description": "Current temperature and conditions.",
+          "description_fr": "Température et conditions du moment.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/weather/actions/current-weather.png"
+        },
+        {
+          "name": "Forecast",
+          "name_fr": "Prévision",
+          "description": "Today's or tomorrow's forecast.",
+          "description_fr": "Prévision du jour ou du lendemain.",
+          "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/weather/actions/forecast.png"
+        }
+      ],
+      "tags": [
+        "weather",
+        "forecast",
+        "open-meteo"
+      ],
+      "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.weather.sdPlugin",
+      "license": "MIT",
+      "tested_decks": [],
+      "min_novydeck": "0.9.0",
+      "requires": "Windows 10+; Internet access (Open-Meteo)",
+      "requires_fr": "Windows 10+ ; accès à Internet (Open-Meteo)",
+      "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.2.9/com.novydeck.weather.streamDeckPlugin",
+      "sha256": "63badf6a5089833b3728dfd420b3ec22a5424f1655bb237e2021ce534d375f7c",
+      "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.weather.sdPlugin/images/plugin@2x.png",
+      "screenshots": [
+        "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/weather/keys.png"
+      ],
+      "highlights": [
+        "Current weather and forecast for today or tomorrow",
+        "No account or API key",
+        "City name or coordinates, in °C or °F",
+        "No request while no weather key is visible",
+        "Weather data by Open-Meteo.com (CC BY 4.0)"
+      ],
+      "setup": [
+        "Drag Current Weather or Forecast onto a key.",
+        "Type your city in the key settings.",
+        "Press the key to refresh the weather at once."
+      ],
+      "highlights_fr": [
+        "Météo actuelle et prévision pour aujourd'hui ou demain",
+        "Sans compte ni clé d'API",
+        "Nom de ville ou coordonnées, en °C ou °F",
+        "Aucune requête quand aucune touche météo n'est visible",
+        "Données météo par Open-Meteo.com (CC BY 4.0)"
+      ],
+      "setup_fr": [
+        "Glissez Météo actuelle ou Prévision sur une touche.",
+        "Saisissez votre ville dans les réglages de la touche.",
+        "Appuyez sur la touche pour actualiser aussitôt la météo."
+      ]
     }
-   ],
-   "tags": [
-    "clock",
-    "timer",
-    "stopwatch"
-   ],
-   "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.clock.sdPlugin",
-   "license": "MIT",
-   "tested_decks": [
-    "NovyDeck 0.9.0 (VM Windows 10, automated bench)"
-   ],
-   "min_novydeck": "0.9.0",
-   "tested_by_novydeck": {"version": "1.0.0", "date": "2026-10-23"},
-   "requires": "Windows 10+",
-   "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.0.0/com.novydeck.clock.streamDeckPlugin",
-   "sha256": "7504ccbc8959df1708eeedc181e8bb39f640c28fd5f7fe427e4e3366069cfe52",
-   "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.clock.sdPlugin/images/plugin@2x.png",
-   "screenshots": [
-    "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/clock/keys.png"
-   ]
-  },
-  {
-   "id": "com.novydeck.counter",
-   "name": "NovyDeck Counter",
-   "author": "NovyDeck",
-   "version": "1.0.0",
-   "description": "Native counter, quick note and clipboard actions for Stream Deck.",
-   "description_fr": "Compteur, note rapide et presse-papiers natifs pour Stream Deck.",
-   "summary": "Counter, quick note and clipboard",
-   "summary_fr": "Compteur, note rapide et presse-papiers",
-   "category": "productivity",
-   "uuid": "com.novydeck.counter",
-   "actions": [
-    {
-     "name": "Counter",
-     "name_fr": "Compteur"
-    },
-    {
-     "name": "Quick Note",
-     "name_fr": "Note rapide"
-    },
-    {
-     "name": "Clipboard",
-     "name_fr": "Presse-papiers"
-    }
-   ],
-   "tags": [
-    "counter",
-    "notes",
-    "clipboard"
-   ],
-   "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.counter.sdPlugin",
-   "license": "MIT",
-   "tested_decks": [
-    "NovyDeck 0.9.0 (VM Windows 10, automated bench)"
-   ],
-   "min_novydeck": "0.9.0",
-   "requires": "Windows 10+",
-   "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.0.0/com.novydeck.counter.streamDeckPlugin",
-   "sha256": "911844ec70f54c5155747519d4109f072d65f8cb008f6da7962012646f1fd865",
-   "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.counter.sdPlugin/images/plugin@2x.png",
-   "screenshots": [
-    "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/counter/keys.png"
-   ]
-  },
-  {
-   "id": "com.novydeck.sysmonitor",
-   "name": "NovyDeck System Monitor",
-   "author": "NovyDeck",
-   "version": "1.0.0",
-   "description": "Native CPU, RAM and GPU engine monitor with NVIDIA GPU temperature; CPU temperature unavailable without a third-party driver.",
-   "description_fr": "Moniteur natif CPU, RAM et moteurs GPU avec température GPU NVIDIA ; température CPU indisponible sans pilote tiers.",
-   "summary": "CPU, RAM, GPU and temperature",
-   "summary_fr": "CPU, RAM, GPU et température",
-   "category": "system",
-   "uuid": "com.novydeck.sysmonitor",
-   "actions": [
-    {
-     "name": "CPU",
-     "name_fr": "CPU"
-    },
-    {
-     "name": "RAM",
-     "name_fr": "RAM"
-    },
-    {
-     "name": "GPU",
-     "name_fr": "GPU"
-    },
-    {
-     "name": "Temperature",
-     "name_fr": "Température"
-    }
-   ],
-   "tags": [
-    "monitor",
-    "cpu",
-    "ram",
-    "gpu"
-   ],
-   "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.sysmonitor.sdPlugin",
-   "license": "MIT",
-   "tested_decks": [
-    "NovyDeck 0.9.0 (VM Windows 10, automated bench)"
-   ],
-   "min_novydeck": "0.9.0",
-   "requires": "Windows 10+",
-   "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.0.0/com.novydeck.sysmonitor.streamDeckPlugin",
-   "sha256": "f87ba057be124898a2ef237a6165059efe26c3b61df99d7e455395be9a56e210",
-   "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.sysmonitor.sdPlugin/images/plugin@2x.png",
-   "screenshots": [
-    "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/sysmonitor/keys.png"
-   ]
-  },
-  {
-   "id": "com.novydeck.nowplaying",
-   "name": "NovyDeck Now Playing",
-   "author": "NovyDeck",
-   "version": "1.0.0",
-   "description": "Native playback controls and album artwork for Windows GSMTC-compatible media players.",
-   "description_fr": "Commandes de lecture et pochette pour lecteurs multimédias compatibles GSMTC Windows.",
-   "summary": "Play, skip and artwork",
-   "summary_fr": "Lecture, pistes et pochette",
-   "category": "audio",
-   "uuid": "com.novydeck.nowplaying",
-   "actions": [
-    {
-     "name": "Play / Pause",
-     "name_fr": "Lecture / Pause"
-    },
-    {
-     "name": "Next",
-     "name_fr": "Suivant"
-    },
-    {
-     "name": "Previous",
-     "name_fr": "Précédent"
-    }
-   ],
-   "tags": [
-    "media",
-    "music",
-    "artwork"
-   ],
-   "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.nowplaying.sdPlugin",
-   "license": "MIT",
-   "tested_decks": [
-    "NovyDeck 0.9.0 (VM Windows 10, automated bench)"
-   ],
-   "min_novydeck": "0.9.0",
-   "requires": "Windows 10+; GSMTC-compatible player",
-   "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.0.0/com.novydeck.nowplaying.streamDeckPlugin",
-   "sha256": "0fb5a7a95a145e627920a47c847c8c09e274da167adafb60cd958a7de346cfd9",
-   "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.nowplaying.sdPlugin/images/plugin@2x.png",
-   "screenshots": [
-    "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/nowplaying/keys.png"
-   ]
-  },
-  {
-   "id": "com.novydeck.oledsaver",
-   "name": "NovyDeck OLED Saver",
-   "author": "NovyDeck",
-   "version": "1.0.0",
-   "description": "Cover a selected monitor with a borderless black fullscreen window; no Windows power settings changed.",
-   "description_fr": "Recouvre l'écran choisi d'une fenêtre noire sans bordure ; aucun réglage d'alimentation Windows modifié.",
-   "summary": "Black fullscreen overlay",
-   "summary_fr": "Fenêtre noire plein écran",
-   "category": "utilities",
-   "uuid": "com.novydeck.oledsaver",
-   "actions": [
-    {
-     "name": "OLED Saver",
-     "name_fr": "Économiseur OLED"
-    }
-   ],
-   "tags": [
-    "oled",
-    "display",
-    "screen"
-   ],
-   "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.oledsaver.sdPlugin",
-   "license": "MIT",
-   "tested_decks": [
-    "NovyDeck 0.9.0 (VM Windows 10, automated bench)"
-   ],
-   "min_novydeck": "0.9.0",
-   "requires": "Windows 10+",
-   "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.0.0/com.novydeck.oledsaver.streamDeckPlugin",
-   "sha256": "e9f6515d3abf913884d44acbc373d33fb0c302cabc6e5a3f6fca5e052757423e",
-   "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.oledsaver.sdPlugin/images/plugin@2x.png",
-   "screenshots": [
-    "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/oledsaver/keys.png"
-   ]
-  },
-  {
-   "id": "com.novydeck.homeassistant",
-   "name": "NovyDeck Home Assistant",
-   "author": "NovyDeck",
-   "version": "1.0.0",
-   "description": "Control Home Assistant entities, call services and display sensor states.",
-   "description_fr": "Commandez les entités Home Assistant, appelez des services et affichez les états des capteurs.",
-   "summary": "Home Assistant control and states",
-   "summary_fr": "Commandes et états Home Assistant",
-   "category": "smart-home",
-   "uuid": "com.novydeck.homeassistant",
-   "actions": [
-    {
-     "name": "Toggle entity",
-     "name_fr": "Basculer une entité"
-    },
-    {
-     "name": "Call service",
-     "name_fr": "Appeler un service"
-    },
-    {
-     "name": "Display state",
-     "name_fr": "Afficher un état"
-    }
-   ],
-   "tags": [
-    "homeassistant",
-    "smarthome",
-    "sensors"
-   ],
-   "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.homeassistant.sdPlugin",
-   "license": "MIT",
-   "tested_decks": [],
-   "min_novydeck": "0.9.0",
-   "requires": "Windows 10+; Home Assistant server and long-lived access token",
-   "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.0.0/com.novydeck.homeassistant.streamDeckPlugin",
-   "sha256": "22942bab893ccfc2e2620e60cc6aab564d22125c0dcc262a33da708369450594",
-   "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.homeassistant.sdPlugin/images/plugin@2x.png",
-   "screenshots": [
-    "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/homeassistant/keys.png"
-   ]
-  },
-  {
-   "id": "com.novydeck.googleassistant",
-   "name": "NovyDeck Google Assistant Command",
-   "author": "NovyDeck",
-   "version": "1.0.0",
-   "description": "Send a text command to your Google Home devices via Google Assistant SDK, without Home Assistant.",
-   "description_fr": "Envoie une commande écrite aux appareils Google Home via Google Assistant SDK, sans Home Assistant.",
-   "summary": "Google Assistant text command",
-   "summary_fr": "Commande Google Assistant",
-   "category": "smart-home",
-   "uuid": "com.novydeck.googleassistant",
-   "actions": [
-    {
-     "name": "Send Command",
-     "name_fr": "Envoyer une commande"
-    }
-   ],
-   "tags": [
-    "google",
-    "assistant",
-    "home",
-    "smart-home"
-   ],
-   "homepage": "https://github.com/HatiFlash/novydeck-plugins/tree/main/first-party/plugins/com.novydeck.googleassistant.sdPlugin",
-   "license": "MIT",
-   "tested_decks": [],
-   "min_novydeck": "0.9.0",
-   "requires": "Windows 10+; personal Google Cloud project with Google Assistant API (desktop OAuth)",
-   "download": "https://github.com/HatiFlash/novydeck-plugins/releases/download/first-party-v1.0.0/com.novydeck.googleassistant.streamDeckPlugin",
-   "sha256": "1431b2549323790de4e2d4e2f2bc4d176cada7c7c7990ac97ba0af2bfd48ee9b",
-   "icon": "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/plugins/com.novydeck.googleassistant.sdPlugin/images/plugin@2x.png",
-   "screenshots": [
-    "https://raw.githubusercontent.com/HatiFlash/novydeck-plugins/main/first-party/screenshots/googleassistant/keys.png"
-   ]
-  },
-  {
-   "id": "com.elgato.cpu",
-   "name": "CPU",
-   "author": "Elgato (Corsair)",
-   "version": "1.2",
-   "description": "Shows the current CPU usage on a key. Official open-source sample plugin from Elgato.",
-   "description_fr": "Affiche l'utilisation actuelle du processeur sur une touche. Plugin d'exemple open source officiel d'Elgato.",
-   "summary": "CPU usage on a key",
-   "summary_fr": "Utilisation du processeur sur une touche",
-   "category": "system",
-   "uuid": "com.elgato.cpu",
-   "actions": [
-    {
-     "name": "CPU",
-     "name_fr": "CPU"
-    }
-   ],
-   "tags": [
-    "cpu",
-    "monitor",
-    "elgato"
-   ],
-   "homepage": "https://github.com/elgatosf/streamdeck-cpu",
-   "license": "MIT",
-   "tested_decks": [
-    "NovyDeck 0.9.0 (VM Windows 10, automated bench)"
-   ],
-   "min_novydeck": "0.8.12",
-   "requires": "Windows 10+",
-   "download": "https://github.com/elgatosf/streamdeck-cpu/releases/download/1.2/com.elgato.cpu.streamDeckPlugin",
-   "sha256": "582c03fa2c5118e4a083c5b32d411cede07383668d8f4be4c9f131a13a417276",
-   "icon": "https://raw.githubusercontent.com/elgatosf/streamdeck-cpu/master/Sources/com.elgato.cpu.sdPlugin/pluginIcon@2x.png",
-   "screenshots": [
-    "https://raw.githubusercontent.com/elgatosf/streamdeck-cpu/master/screenshot.png"
-   ]
-  },
-  {
-   "id": "com.barraider.stopwatch",
-   "name": "Stopwatch",
-   "author": "BarRaider",
-   "version": "1.1",
-   "description": "A simple stopwatch on a key: press to start or pause; the elapsed time is shown on the key. Open-source demo plugin by BarRaider.",
-   "description_fr": "Un chronomètre simple sur une touche : appuyez pour démarrer ou mettre en pause ; le temps écoulé s'affiche sur la touche. Plugin de démonstration open source de BarRaider.",
-   "summary": "Simple stopwatch on a key",
-   "summary_fr": "Chronomètre simple sur une touche",
-   "category": "productivity",
-   "uuid": "com.barraider.stopwatch",
-   "actions": [
-    {
-     "name": "Stopwatch",
-     "name_fr": "Chronomètre"
-    }
-   ],
-   "tags": [
-    "stopwatch",
-    "timer",
-    "barraider"
-   ],
-   "homepage": "https://github.com/BarRaider/streamdeck-stopwatchdemo",
-   "license": "MIT",
-   "tested_decks": [
-    "NovyDeck 0.9.0 (VM Windows 10, automated bench)"
-   ],
-   "min_novydeck": "0.8.12",
-   "tested_by_novydeck": {"version": "1.1", "date": "2026-10-23"},
-   "requires": "Windows 10+",
-   "download": "https://github.com/BarRaider/streamdeck-stopwatchdemo/releases/download/v1.1/com.barraider.stopwatch.streamDeckPlugin",
-   "sha256": "f7551a2b535c1956849c491369b1d85f4b9891edcd1ce759fbcc6fdc24c5f1dc"
-  }
- ]
+  ]
 }

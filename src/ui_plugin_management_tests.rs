@@ -544,3 +544,61 @@ fn management_local_uninstall_is_visible_and_cancel_preserves_everything_in_both
         );
     }
 }
+
+#[test]
+fn store_card_installs_opens_its_page_and_tabs_follow_the_installed_plugins() {
+    use super::plugin_store_ui::{community_state, Inventory};
+    let size = vec2(1600.0, 1000.0);
+    let mut h = Harness::new();
+    crate::i18n::set_language("fr");
+    let mut entries =
+        crate::community_plugins::parse(include_bytes!("../tests/fixtures/readme/registry.json"))
+            .unwrap();
+    entries.retain(|e| ["com.novydeck.clock", "com.novydeck.counter"].contains(&e.id.as_str()));
+    for entry in &mut entries {
+        entry.compatible = true;
+    }
+    let mut old = navigation_fixture("Clock", "com.novydeck.clock", 1);
+    old.version = "0.9".into();
+    h.app.plugin_inventory = Some(std::sync::Arc::new(Inventory {
+        installed: vec![old],
+        ..Default::default()
+    }));
+    {
+        let mut state = community_state().lock().unwrap_or_else(|e| e.into_inner());
+        *state = Default::default();
+        state.consent = true;
+        state.entries = entries;
+    }
+    plugin_market_ui::test_view(None);
+    let find = |h: &mut Harness, text: &str| text_position(&h.warm(size).shapes, text);
+
+    // Bouton de la carte : demande de confirmation, sans ouvrir la fiche.
+    let grid = h.warm(size);
+    let update = text_position(&grid.shapes, "Mettre à jour").expect("mise à jour sur la carte");
+    h.click(size, update);
+    assert!(h.app.plugin_management.confirmation.is_some());
+    h.app.plugin_management.confirmation = None;
+
+    // Onglets : installés, puis nouvelles versions.
+    for tab in ["Installés (1)", "Nouvelles versions (1)"] {
+        let pos = find(&mut h, tab).expect(tab);
+        h.click(size, pos);
+        assert!(find(&mut h, "NovyDeck Clock").is_some(), "{tab}");
+        assert!(find(&mut h, "NovyDeck Counter").is_none(), "{tab}");
+    }
+
+    // La carte ouvre la fiche, avec ses touches et sa mise en route.
+    let name = find(&mut h, "NovyDeck Clock").unwrap();
+    h.click(size, name);
+    for text in [
+        "Informations",
+        "Sécurité",
+        "Les touches ajoutées à votre deck",
+    ] {
+        assert!(find(&mut h, text).is_some(), "{text}");
+    }
+    assert!(find(&mut h, "Installés (1)").is_none());
+    plugin_market_ui::test_close();
+    *community_state().lock().unwrap_or_else(|e| e.into_inner()) = Default::default();
+}
