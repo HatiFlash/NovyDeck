@@ -68,8 +68,8 @@ Close FIFINE Control Deck before connecting a D6: it can hold exclusive USB acce
 
 ## Install and try it
 
-1. Get the installer `NovyDeck-<version>-Setup.exe` or portable `NovyDeck-<version>-Windows.zip` from the [latest published release](https://github.com/HatiFlash/NovyDeck/releases/latest). Check the actual version and available assets there; a development branch is not an installer release.
-2. Install per-user without administrator rights, or extract the ZIP. Keep your configuration, assets and plugins when updating a portable copy.
+1. Get `NovyDeck-0.23.4-Setup.exe` from the [latest published release](https://github.com/HatiFlash/NovyDeck/releases/latest). Check the actual version there; a development branch is not an installer release. The `.sha256` and `.sig` assets allow authenticated in-app updates; GitHub also provides source archives for the tag.
+2. Install per-user without administrator rights. Your configuration, assets and plugins are preserved across installer updates.
 3. Open NovyDeck. To explore without changing existing profiles, use **Profiles → ••• → Demo profile (15 keys)**. Drag an action from the library onto a key, drop a `.exe`/`.lnk` onto a key, or open the Workshop.
 
 The app can run offline. The plugin store connects to GitHub only after your consent; it verifies the listed download fingerprint, which is **not** a guarantee that third-party code is safe.
