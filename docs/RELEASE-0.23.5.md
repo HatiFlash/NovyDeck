@@ -7,7 +7,8 @@
 - Every control can be configured. A knob has three actions: press, one step left, one step right.
 - Settings → Device → Displayed deck lets you prepare a profile before plugging the deck in.
 - The hardware test now covers knobs, levers, buttons and touch screens.
-- Animated icons: all 127 have been redrawn with real movement (the flap of an envelope opens, the bulb fills with light, the globe spins), without empty frames or color bands. 63 new ones join them, 190 in total: weather, appliances, Spotify, Twitch, downloads, printer, VPN, dice and more.
+- Animated icons: all 127 have been redrawn with real movement (the flap of an envelope opens, the bulb fills with light, the globe spins), without empty frames or color bands. 76 new ones join them, 203 in total: weather, appliances, Spotify, Twitch, downloads, printer, VPN, dice and more.
+- Animated icons are now the default for every action, preset, shortcut and multi-step key: the icon stays still, then moves when you press the key. The library shows the same icon the key will receive. Your own images are kept.
 - With the iOS style, each key can have its own icon background color (Key → Appearance → iOS icon background), for still and animated icons. The symbol turns dark on light colors, and an off state keeps a duller shade.
 - New plugin store: a featured plugin, categories with counts, Installed and New versions tabs, and an Install button on every card. Each plugin has a full page: large picture, highlights, every key it adds, setup steps, requirements and security checks.
 - Clearer main window: a larger deck, icons placed directly on the key color without a black square, no shine over the keys, settings grouped by topic, and a library whose text no longer runs off the edge.
@@ -23,7 +24,8 @@
 - Toutes les commandes se configurent. Une molette a trois actions : appui, un cran à gauche, un cran à droite.
 - Réglages → Périphérique → Deck affiché permet de préparer un profil avant de brancher le deck.
 - Le test du matériel couvre aussi les molettes, les leviers, les boutons et les écrans tactiles.
-- Icônes animées : les 127 ont été refaites avec de vrais mouvements (le rabat de l'enveloppe s'ouvre, l'ampoule se remplit de lumière, le globe tourne), sans image vide ni bande de couleur. 63 nouvelles les rejoignent, soit 190 : météo, électroménager, Spotify, Twitch, téléchargement, imprimante, VPN, dé et d'autres.
+- Icônes animées : les 127 ont été refaites avec de vrais mouvements (le rabat de l'enveloppe s'ouvre, l'ampoule se remplit de lumière, le globe tourne), sans image vide ni bande de couleur. 76 nouvelles les rejoignent, soit 203 : météo, électroménager, Spotify, Twitch, téléchargement, imprimante, VPN, dé et d'autres.
+- Les icônes animées sont maintenant utilisées par défaut pour chaque action, modèle, raccourci et touche à plusieurs étapes : l'icône reste fixe, puis s'anime quand tu appuies. La bibliothèque montre la même icône que celle posée sur la touche. Tes propres images sont conservées.
 - Avec le style iOS, chaque touche peut avoir sa propre couleur de fond d'icône (Touche → Apparence → Fond de l'icône iOS), pour les icônes fixes et animées. Le pictogramme passe en foncé sur une couleur claire, et un état éteint garde une teinte plus sourde.
 - Nouveau magasin de plugins : un plugin à découvrir, des catégories avec leur nombre, des onglets Installés et Nouvelles versions, et un bouton Installer sur chaque carte. Chaque plugin a une vraie fiche : grande image, points forts, toutes les touches ajoutées, mise en route, prérequis et contrôles de sécurité.
 - Fenêtre principale plus claire : un deck plus grand, des icônes posées directement sur la couleur de la touche, sans carré noir, plus aucun reflet sur les touches, des réglages regroupés par sujet et une bibliothèque dont le texte ne déborde plus.

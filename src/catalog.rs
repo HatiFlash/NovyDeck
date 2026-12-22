@@ -740,7 +740,7 @@ pub fn presets() -> Vec<Preset> {
                     condition,
                     on: crate::model::StateFace {
                         label: Some(true_label.into()),
-                        image: Some("builtin:microphone".into()),
+                        image: None,
                         color: Some(color),
                     },
                     off: crate::model::StateFace {
@@ -839,6 +839,19 @@ pub fn action(kind: usize, profile: &str) -> Key {
         steps: vec![step],
         ..Key::default()
     }
+}
+
+/// Action posée depuis la bibliothèque : un commutateur audio suit d'emblée la sortie ou le micro
+/// actif avec son icône animée (réglable dans Apparence).
+pub fn library_action(kind: usize, profile: &str) -> Key {
+    let mut key = action(kind, profile);
+    if matches!(key.steps.as_slice(), [Step::AudioSwitch { .. }]) {
+        key.audio_icon = Some(crate::model::AudioIcon {
+            variant: "switch".into(),
+            ..Default::default()
+        });
+    }
+    key
 }
 
 #[derive(Clone, Serialize, Deserialize)]

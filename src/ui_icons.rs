@@ -217,6 +217,53 @@ pub(super) fn texture(ctx: &egui::Context, path: &str) -> Option<egui::TextureHa
     ctx.data_mut(|d| d.insert_temp(id, loaded.clone()));
     loaded
 }
+/// L'icône que recevra la touche, sur le même fond sombre qu'à l'écran du deck.
+/// `false` si rien n'a pu être dessiné : l'appelant garde alors son icône d'interface.
+pub(super) fn paint_key_artwork(ui: &egui::Ui, rect: egui::Rect, key: &Key) -> bool {
+    let style = crate::base_icons::style();
+    let animated = crate::key_icons::animated_default(key)
+        .and_then(|icon| icon.path(icon.rest(key.runtime_animated_on)));
+    let Some(source) = animated.or_else(|| {
+        crate::key_icons::logical_for_key(key)
+            .and_then(|logical| crate::base_icons::path(logical, style))
+    }) else {
+        return false;
+    };
+    let id = egui::Id::new(("key-artwork", &source));
+    let cached = ui
+        .ctx()
+        .data_mut(|d| d.get_temp::<Option<egui::TextureHandle>>(id));
+    let texture = cached.unwrap_or_else(|| {
+        let loaded = std::fs::read(&source)
+            .ok()
+            .and_then(|bytes| crate::assets::decode_image(&bytes, 96).ok())
+            .map(|image| {
+                let image = crate::base_icons::cut_out(image.into_rgba8(), style);
+                let size = [image.width() as usize, image.height() as usize];
+                ui.ctx().load_texture(
+                    source.to_string_lossy(),
+                    egui::ColorImage::from_rgba_unmultiplied(size, &image),
+                    egui::TextureOptions::LINEAR,
+                )
+            });
+        ui.ctx().data_mut(|d| d.insert_temp(id, loaded.clone()));
+        loaded
+    });
+    let Some(texture) = texture else {
+        return false;
+    };
+    if style != crate::model::IconStyle::Ios {
+        ui.painter()
+            .rect_filled(rect, 7.0, Color32::from_rgb(35, 43, 60));
+    }
+    ui.painter().image(
+        texture.id(),
+        rect,
+        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)),
+        Color32::WHITE,
+    );
+    true
+}
 pub(super) fn selection_border(ui: &egui::Ui, rect: egui::Rect, selected: bool, hovered: bool) {
     if selected {
         ui.painter()
