@@ -14,7 +14,8 @@ pub(super) fn hardware_report_button(ui: &mut egui::Ui, app: &mut App) {
         .button(crate::i18n::tr("Signaler un problème avec mon deck"))
         .clicked()
     {
-        app.open_hardware_report();
+        app.show_about = false;
+        app.open_diagnostic();
     }
 }
 

@@ -178,6 +178,41 @@ pub fn decode(
     lost.into_iter().chain(state.edge(index, down)).collect()
 }
 
+/// Appui bien reçu, mais dont le code ne correspond à aucune entrée de ce modèle.
+pub fn unknown_input(model: &DeviceModel, data: &[u8]) -> bool {
+    if model.family != super::Family::Mirabox {
+        return false;
+    }
+    let start = data.iter().take(2).position(|&byte| byte == b'A');
+    let d = &data[start.unwrap_or(0)..];
+    let signed = d.starts_with(b"ACK") && d.get(5..7) == Some(b"OK");
+    if d.len() < 11 || !(signed || d[..9].iter().all(|&byte| byte == 0)) || matches!(d[9], 0 | 0xFF)
+    {
+        return false;
+    }
+    if model.is_d6() {
+        d[10] != 0 && crate::device::decode_input(data).is_none()
+    } else {
+        input_index(model, d[9]).is_none()
+    }
+}
+#[cfg(test)]
+#[test]
+fn only_unlisted_codes_are_unknown() {
+    let report = |code: u8, state: u8| {
+        let mut data = *b"ACK\0\0OK\0\0\0\0\0\0";
+        (data[9], data[10]) = (code, state);
+        data
+    };
+    for id in ["fifine_d6", "akp153e_rev2", "n4"] {
+        let model = super::MODELS.iter().find(|m| m.id == id).unwrap();
+        assert!(!unknown_input(model, &report(0, 0)), "{id} : accusé");
+        assert!(!unknown_input(model, &report(0xFF, 0)), "{id} : accusé");
+        assert!(!unknown_input(model, &report(1, 1)), "{id} : touche 1");
+        assert!(unknown_input(model, &report(0xEE, 1)), "{id}");
+    }
+}
+
 #[cfg(test)]
 #[path = "mirabox_tests.rs"]
 mod tests;

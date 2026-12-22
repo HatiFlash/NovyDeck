@@ -3,6 +3,7 @@
 
 pub mod catalog;
 pub mod elgato;
+pub mod fix;
 pub mod layout;
 pub mod loupedeck;
 pub mod mirabox;
@@ -11,6 +12,7 @@ pub mod test_assistant;
 pub mod ulanzi;
 
 pub use catalog::MODELS;
+pub use fix::DeckFix;
 pub use layout::{Address, Control, ImageFormat, ImageSpec, Layout, Surface, MAX_INPUTS};
 use std::cell::Cell;
 
@@ -217,6 +219,39 @@ pub enum Detection {
         info: HidInfo,
         reason: String,
     },
+}
+
+/// Comme `detect`, mais un modèle choisi par l'utilisateur l'emporte sur le catalogue.
+pub fn detect_with(devices: &[HidInfo], fixes: &[DeckFix]) -> Vec<Detection> {
+    let mut found = Vec::new();
+    for fix in fixes {
+        let Some(model) = fix.forced() else { continue };
+        let mut interfaces: Vec<_> = devices
+            .iter()
+            .filter(|info| (info.vid, info.pid) == (fix.vid, fix.pid))
+            .filter(|info| match model.family {
+                Family::Mirabox => info.usage_page >= 0xff00,
+                Family::Elgato | Family::Ulanzi => info.interface <= 0,
+                Family::Loupedeck => false,
+            })
+            .collect();
+        interfaces.sort_by_key(|info| (info.usage_page != 0xffa0, info.usage != 1));
+        found.extend(interfaces.first().map(|info| Detection::Matched {
+            info: (*info).clone(),
+            model,
+        }));
+    }
+    let rest: Vec<_> = devices
+        .iter()
+        .filter(|info| {
+            !fixes
+                .iter()
+                .any(|fix| fix.forced().is_some() && (info.vid, info.pid) == (fix.vid, fix.pid))
+        })
+        .cloned()
+        .collect();
+    found.extend(detect(&rest));
+    found
 }
 
 pub fn detect(devices: &[HidInfo]) -> Vec<Detection> {
