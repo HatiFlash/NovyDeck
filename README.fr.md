@@ -7,7 +7,7 @@
   <p><a href="https://hatiflash.github.io/NovyDeck/">Site web</a> · <a href="https://github.com/HatiFlash/NovyDeck/releases/latest">Dernière version publiée</a></p>
 </div>
 
-![Fenêtre principale sombre de NovyDeck 0.23.4 avec le profil de démonstration 15 touches en style Monochrome, bibliothèque d'actions et inspecteur de touche, interface française](docs/images/v0234-main-mono-fr.png)
+![Fenêtre principale sombre de NovyDeck 0.23.5 avec le profil de démonstration 15 touches, la bibliothèque d'actions et l'inspecteur de touche](docs/images/v0235-main-fr.png)
 
 <sub>Vraie capture de l'interface Windows 0.23.4 rendue hors écran à 2160 × 1350 (style Monochrome, profil de démonstration ; aucun deck physique connecté).</sub>
 
@@ -84,7 +84,11 @@ L'application peut fonctionner hors ligne. Le magasin de plugins se connecte à 
 
 ## Plugins
 
-Le projet distinct [NovyDeck Plugins](https://github.com/HatiFlash/novydeck-plugins) comprend notamment **Home Assistant**, **Moniteur système**, Horloge, Compteur, Lecture en cours et Économiseur OLED, selon les versions disponibles et installées. Aucun plugin **Météo** ne figure actuellement parmi les paquets officiels du dépôt. Les commandes Home Assistant demandent une configuration du service ; une capture de test ne prouve pas une connexion à un vrai compte. Les actions de plugins s'utilisent sur les touches ou dans les blocs de l'Atelier. Consultez la [compatibilité des plugins](docs/PLUGINS-COMPATIBILITE.md) avant l'import d'un plugin tiers.
+Le projet distinct [NovyDeck Plugins](https://github.com/HatiFlash/novydeck-plugins) comprend notamment **Home Assistant**, **Moniteur système**, Horloge, Compteur, Lecture en cours, Économiseur OLED et **Météo**, selon les versions disponibles et installées. Les commandes Home Assistant demandent une configuration du service ; une capture de test ne prouve pas une connexion à un vrai compte. Les actions de plugins s'utilisent sur les touches ou dans les blocs de l'Atelier. Consultez la [compatibilité des plugins](docs/PLUGINS-COMPATIBILITE.md) avant l'import d'un plugin tiers.
+
+| Magasin de plugins | Fiche d'un plugin |
+| --- | --- |
+| ![Magasin de plugins de NovyDeck 0.23.5 : plugin à découvrir, catégories et bouton Installer sur chaque carte](docs/images/v0235-store-fr.png) | ![Fiche du plugin Home Assistant dans NovyDeck 0.23.5 : image, points forts, touches, prérequis et sécurité](docs/images/v0235-store-detail-fr.png) |
 
 ## FAQ
 
