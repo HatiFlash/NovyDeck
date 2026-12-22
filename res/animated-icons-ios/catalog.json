@@ -1941,6 +1941,12 @@
               "file": "media/obs-scene/rest-scene-3.png",
               "fr": "scène 3",
               "en": "scene 3"
+            },
+            {
+              "id": "repos",
+              "file": "media/obs-scene/rest-repos.png",
+              "fr": "repos",
+              "en": "rest"
             }
           ],
           "animations": [
@@ -1967,6 +1973,14 @@
               "file": "media/obs-scene/to-1.gif",
               "duration_ms": 700,
               "frames": 14
+            },
+            {
+              "id": "changer",
+              "from": "repos",
+              "to": "repos",
+              "file": "media/obs-scene/changer.gif",
+              "duration_ms": 750,
+              "frames": 15
             }
           ],
           "keywords_fr": [
@@ -2657,6 +2671,96 @@
             "volume",
             "speaker",
             "silence"
+          ]
+        },
+        {
+          "id": "volume",
+          "label_fr": "Volume",
+          "label_en": "Volume",
+          "states": [
+            {
+              "id": "fort",
+              "file": "media/volume/rest-fort.png",
+              "fr": "fort",
+              "en": "loud"
+            },
+            {
+              "id": "faible",
+              "file": "media/volume/rest-faible.png",
+              "fr": "faible",
+              "en": "low"
+            }
+          ],
+          "animations": [
+            {
+              "id": "monter",
+              "from": "fort",
+              "to": "fort",
+              "file": "media/volume/monter.gif",
+              "duration_ms": 800,
+              "frames": 16
+            },
+            {
+              "id": "baisser",
+              "from": "faible",
+              "to": "faible",
+              "file": "media/volume/baisser.gif",
+              "duration_ms": 800,
+              "frames": 16
+            }
+          ],
+          "keywords_fr": [
+            "Volume",
+            "son",
+            "volume",
+            "monter",
+            "baisser",
+            "haut-parleur"
+          ],
+          "keywords_en": [
+            "Volume",
+            "sound",
+            "volume",
+            "raise",
+            "lower",
+            "speaker"
+          ]
+        },
+        {
+          "id": "stop",
+          "label_fr": "Arrêter la lecture",
+          "label_en": "Stop playback",
+          "states": [
+            {
+              "id": "repos",
+              "file": "media/stop/rest-repos.png",
+              "fr": "repos",
+              "en": "rest"
+            }
+          ],
+          "animations": [
+            {
+              "id": "arreter",
+              "from": "repos",
+              "to": "repos",
+              "file": "media/stop/arreter.gif",
+              "duration_ms": 800,
+              "frames": 16
+            }
+          ],
+          "keywords_fr": [
+            "Arrêter la lecture",
+            "arrêter",
+            "stop",
+            "lecture",
+            "musique"
+          ],
+          "keywords_en": [
+            "Stop playback",
+            "stop",
+            "playback",
+            "music",
+            "end"
           ]
         }
       ]
@@ -3846,6 +3950,12 @@
               "file": "system/desktops/rest-bureau3.png",
               "fr": "bureau 3",
               "en": "desktop 3"
+            },
+            {
+              "id": "repos",
+              "file": "system/desktops/rest-repos.png",
+              "fr": "repos",
+              "en": "rest"
             }
           ],
           "animations": [
@@ -3880,6 +3990,14 @@
               "file": "system/desktops/wrap.gif",
               "duration_ms": 700,
               "frames": 14
+            },
+            {
+              "id": "changer",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/desktops/changer.gif",
+              "duration_ms": 750,
+              "frames": 15
             }
           ],
           "keywords_fr": [
@@ -3920,6 +4038,12 @@
               "file": "system/display/rest-ecran2.png",
               "fr": "écran 2",
               "en": "display 2"
+            },
+            {
+              "id": "repos",
+              "file": "system/display/rest-repos.png",
+              "fr": "repos",
+              "en": "rest"
             }
           ],
           "animations": [
@@ -3936,6 +4060,14 @@
               "from": "ecran2",
               "to": "ecran1",
               "file": "system/display/to-screen1.gif",
+              "duration_ms": 750,
+              "frames": 15
+            },
+            {
+              "id": "changer",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/display/changer.gif",
               "duration_ms": 750,
               "frames": 15
             }
@@ -4755,6 +4887,422 @@
             "window",
             "quit",
             "exit"
+          ]
+        },
+        {
+          "id": "window",
+          "label_fr": "Agrandir la fenêtre",
+          "label_en": "Maximize window",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/window/rest-repos.png",
+              "fr": "repos",
+              "en": "rest"
+            }
+          ],
+          "animations": [
+            {
+              "id": "agrandir",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/window/agrandir.gif",
+              "duration_ms": 850,
+              "frames": 17
+            },
+            {
+              "id": "reduire",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/window/reduire.gif",
+              "duration_ms": 850,
+              "frames": 17
+            }
+          ],
+          "keywords_fr": [
+            "Agrandir la fenêtre",
+            "fenêtre",
+            "agrandir",
+            "réduire",
+            "plein écran"
+          ],
+          "keywords_en": [
+            "Maximize window",
+            "window",
+            "maximize",
+            "minimize",
+            "full screen"
+          ]
+        },
+        {
+          "id": "window-pin",
+          "label_fr": "Toujours au premier plan",
+          "label_en": "Always on top",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/window-pin/rest-repos.png",
+              "fr": "repos",
+              "en": "rest"
+            }
+          ],
+          "animations": [
+            {
+              "id": "epingler",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/window-pin/epingler.gif",
+              "duration_ms": 850,
+              "frames": 17
+            }
+          ],
+          "keywords_fr": [
+            "Toujours au premier plan",
+            "fenêtre",
+            "épingler",
+            "premier plan",
+            "punaise"
+          ],
+          "keywords_en": [
+            "Always on top",
+            "window",
+            "pin",
+            "always on top"
+          ]
+        },
+        {
+          "id": "window-switch",
+          "label_fr": "Changer de fenêtre",
+          "label_en": "Switch window",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/window-switch/rest-repos.png",
+              "fr": "repos",
+              "en": "rest"
+            }
+          ],
+          "animations": [
+            {
+              "id": "changer",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/window-switch/changer.gif",
+              "duration_ms": 900,
+              "frames": 18
+            }
+          ],
+          "keywords_fr": [
+            "Changer de fenêtre",
+            "fenêtre",
+            "basculer",
+            "alt tab",
+            "suivante"
+          ],
+          "keywords_en": [
+            "Switch window",
+            "window",
+            "switch",
+            "alt tab",
+            "next"
+          ]
+        },
+        {
+          "id": "mouse-move",
+          "label_fr": "Déplacer la souris",
+          "label_en": "Move mouse",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/mouse-move/rest-repos.png",
+              "fr": "repos",
+              "en": "rest"
+            }
+          ],
+          "animations": [
+            {
+              "id": "deplacer",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/mouse-move/deplacer.gif",
+              "duration_ms": 1000,
+              "frames": 20
+            }
+          ],
+          "keywords_fr": [
+            "Déplacer la souris",
+            "souris",
+            "curseur",
+            "déplacer",
+            "position"
+          ],
+          "keywords_en": [
+            "Move mouse",
+            "mouse",
+            "cursor",
+            "move",
+            "position"
+          ]
+        },
+        {
+          "id": "scroll",
+          "label_fr": "Défilement",
+          "label_en": "Scroll",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/scroll/rest-repos.png",
+              "fr": "repos",
+              "en": "rest"
+            }
+          ],
+          "animations": [
+            {
+              "id": "defiler",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/scroll/defiler.gif",
+              "duration_ms": 950,
+              "frames": 19
+            }
+          ],
+          "keywords_fr": [
+            "Défilement",
+            "souris",
+            "molette",
+            "défiler",
+            "page"
+          ],
+          "keywords_en": [
+            "Scroll",
+            "mouse",
+            "wheel",
+            "scroll",
+            "page"
+          ]
+        },
+        {
+          "id": "text",
+          "label_fr": "Texte",
+          "label_en": "Text",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/text/rest-repos.png",
+              "fr": "repos",
+              "en": "rest"
+            }
+          ],
+          "animations": [
+            {
+              "id": "ecrire",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/text/ecrire.gif",
+              "duration_ms": 950,
+              "frames": 19
+            }
+          ],
+          "keywords_fr": [
+            "Texte",
+            "texte",
+            "écrire",
+            "majuscules",
+            "saisie"
+          ],
+          "keywords_en": [
+            "Text",
+            "text",
+            "type",
+            "uppercase",
+            "typing"
+          ]
+        },
+        {
+          "id": "condition",
+          "label_fr": "Condition",
+          "label_en": "Condition",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/condition/rest-repos.png",
+              "fr": "repos",
+              "en": "rest"
+            }
+          ],
+          "animations": [
+            {
+              "id": "choisir",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/condition/choisir.gif",
+              "duration_ms": 1050,
+              "frames": 21
+            }
+          ],
+          "keywords_fr": [
+            "Condition",
+            "si",
+            "sinon",
+            "condition",
+            "choix",
+            "branche"
+          ],
+          "keywords_en": [
+            "Condition",
+            "if",
+            "else",
+            "condition",
+            "choice",
+            "branch"
+          ]
+        },
+        {
+          "id": "loop",
+          "label_fr": "Boucle",
+          "label_en": "Loop",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/loop/rest-repos.png",
+              "fr": "repos",
+              "en": "rest"
+            }
+          ],
+          "animations": [
+            {
+              "id": "boucler",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/loop/boucler.gif",
+              "duration_ms": 1050,
+              "frames": 21
+            }
+          ],
+          "keywords_fr": [
+            "Boucle",
+            "boucle",
+            "répéter",
+            "cycle",
+            "blocs"
+          ],
+          "keywords_en": [
+            "Loop",
+            "loop",
+            "repeat",
+            "cycle",
+            "blocks"
+          ]
+        },
+        {
+          "id": "variable",
+          "label_fr": "Variable",
+          "label_en": "Variable",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/variable/rest-repos.png",
+              "fr": "repos",
+              "en": "rest"
+            }
+          ],
+          "animations": [
+            {
+              "id": "definir",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/variable/definir.gif",
+              "duration_ms": 900,
+              "frames": 18
+            }
+          ],
+          "keywords_fr": [
+            "Variable",
+            "variable",
+            "valeur",
+            "compteur",
+            "accolades"
+          ],
+          "keywords_en": [
+            "Variable",
+            "variable",
+            "value",
+            "counter",
+            "braces"
+          ]
+        },
+        {
+          "id": "profile",
+          "label_fr": "Changer de profil",
+          "label_en": "Switch profile",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/profile/rest-repos.png",
+              "fr": "repos",
+              "en": "rest"
+            }
+          ],
+          "animations": [
+            {
+              "id": "changer",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/profile/changer.gif",
+              "duration_ms": 900,
+              "frames": 18
+            }
+          ],
+          "keywords_fr": [
+            "Changer de profil",
+            "profil",
+            "utilisateur",
+            "changer",
+            "configuration"
+          ],
+          "keywords_en": [
+            "Switch profile",
+            "profile",
+            "user",
+            "switch",
+            "setup"
+          ]
+        },
+        {
+          "id": "page-jump",
+          "label_fr": "Aller à une page",
+          "label_en": "Go to page",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/page-jump/rest-repos.png",
+              "fr": "repos",
+              "en": "rest"
+            }
+          ],
+          "animations": [
+            {
+              "id": "aller",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/page-jump/aller.gif",
+              "duration_ms": 850,
+              "frames": 17
+            }
+          ],
+          "keywords_fr": [
+            "Aller à une page",
+            "page",
+            "aller",
+            "ouvrir",
+            "navigation"
+          ],
+          "keywords_en": [
+            "Go to page",
+            "page",
+            "go to",
+            "open",
+            "navigation"
           ]
         }
       ]

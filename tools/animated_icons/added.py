@@ -339,6 +339,144 @@ def sound(g, p):
     g.slash(p.off)
 
 
+@new('media/volume', 'Volume', 'Volume', 'son, volume, monter, baisser, haut-parleur', 'sound, volume, raise, lower, speaker',
+     dict(fort=S(tile='pink', wide=1), faible=S(tile='pink', wide=0)),
+     dict(monter=A(750, up=lambda u: u, fx_sc=rise(.08, 0, .5)), baisser=A(750, down=lambda u: u, fx_sc=rise(-.08, 0, .5))))
+def volume(g, p):
+    up, down = getattr(p, 'up', 0), getattr(p, 'down', 0)
+    x = 22 * (1 - p.wide)
+    g.ph('speaker-simple-high', 0, tf=mv(x))
+    # Les ondes partent du haut-parleur, ou s'y replient quand le son baisse.
+    for i, arc in enumerate(('M190,102a38,38,0,0,1,0,52', 'M220,72a80,80,0,0,1,0,112')[:2 if p.wide > .5 else 1]):
+        k = win(up, .1 + .22 * i, .5 + .22 * i, back) if up else 1
+        k = 1 - .75 * hump(down, .05, .9) if down else k
+        g.path(arc, tf=mv(x) + ' ' + sc(k, 164, 128), op=clamp(k * 2))
+
+
+@new('media/stop', 'Arrêter la lecture', 'Stop playback', 'arrêter, stop, lecture, musique', 'stop, playback, music, end',
+     dict(repos=S(tile='red')), dict(arreter=A(750, k=lambda u: u)))
+def stop(g, p):
+    u = getattr(p, 'k', 0)
+    g.rect(48, 48, 160, 160, 8, tf=sc(1 - .3 * hump(u, 0, .6), 128, 128) if u else '',
+           fill='red' if u and not g.ios and .12 < u < .7 else None)
+    g.ripple(win(u, .3, .95, linear) if u else 0, 96, 142)
+
+
+@new('system/window', 'Agrandir la fenêtre', 'Maximize window', 'fenêtre, agrandir, réduire, plein écran', 'window, maximize, minimize, full screen',
+     dict(repos=S(tile='blue')), dict(agrandir=A(800, big=lambda u: u), reduire=A(800, small=lambda u: u)))
+def window(g, p):
+    big, small = getattr(p, 'big', 0), getattr(p, 'small', 0)
+    k = 1 - .42 * hump(big, 0, .55) + .05 * hump(big, .55, .95) if big else 1 - .4 * hump(small, .05, .95) if small else 1
+    y = 128 if not small else 208
+    g.group(lambda: (g.rect(28, 44, 200, 168, 8), g.line(28, 96, 228, 96)), tf=sc(k, 128, y))
+
+
+@new('system/window-pin', 'Toujours au premier plan', 'Always on top', 'fenêtre, épingler, premier plan, punaise', 'window, pin, always on top',
+     dict(repos=S(tile='orange')), dict(epingler=A(800, k=lambda u: u, fx_sc=rise(-.2, 0, .55))))
+def window_pin(g, p):
+    u = getattr(p, 'k', 0)
+    lift = 46 * (hump(u, 0, .5) if u < .25 else 1 - win(u, .25, .5, linear)) if u and u < .5 else 0
+    g.group(lambda: g.ph('push-pin'), tf=mv(lift, -lift) + ' ' + rot(7 * math.sin(30 * u) * hump(u, .5, .95), 60, 196))
+    g.sparks(win(u, .48, .95, linear) if u else 0, 52, 204, 26, 56, 7, c='amber', w=11)
+
+
+@new('system/window-switch', 'Changer de fenêtre', 'Switch window', 'fenêtre, basculer, alt tab, suivante', 'window, switch, alt tab, next',
+     dict(repos=S(tile='blue')), dict(changer=A(850, k=lambda u: u)))
+def window_switch(g, p):
+    u = getattr(p, 'k', 0)
+    d = 40 * hump(u, 0, 1)
+    # Les deux fenêtres s'écartent puis reprennent leur place, l'autre devant.
+    g.path('M92,72V48a8,8,0,0,1,8,-8H208a8,8,0,0,1,8,8V140a8,8,0,0,1,-8,8H188', tf=mv(d * .5, -d * .3))
+    g.group(lambda: (g.rect(40, 92, 128, 120, 8), g.line(40, 132, 168, 132, w=20)), tf=mv(-d * .5, d * .3))
+
+
+@new('system/mouse-move', 'Déplacer la souris', 'Move mouse', 'souris, curseur, déplacer, position', 'mouse, cursor, move, position',
+     dict(repos=S(tile='indigo')), dict(deplacer=A(950, k=lambda u: u, fx_sc=rise(-.22))))
+def mouse_move(g, p):
+    u = getattr(p, 'k', 0)
+    a = 2 * math.pi * inout(u) if u else 0
+    x, y = 34 * math.sin(a), 34 * (math.cos(a) - 1) * .8
+    if u:
+        for i in range(1, 4):
+            b = 2 * math.pi * inout(clamp(u - .06 * i))
+            g.dot(76 + 34 * math.sin(b), 76 + 27 * (math.cos(b) - 1), 11 - 2 * i, op=.7 * hump(u) * (1 - .22 * i))
+    g.ph('cursor', tf=mv(x, y))
+
+
+@new('system/scroll', 'Défilement', 'Scroll', 'souris, molette, défiler, page', 'mouse, wheel, scroll, page',
+     dict(repos=S(tile='indigo')), dict(defiler=A(900, k=lambda u: u)))
+def scroll(g, p):
+    u = getattr(p, 'k', 0)
+    g.ph('mouse-simple', 0)
+    slide = 44 * ((u * 2) % 1) if u else 0
+    fade = 1 - clamp((slide - 20) / 24) if u else 1
+    g.line(128, 64 + slide, 128, 100 + slide, op=fade * (clamp(slide / 8) if u > .5 else 1))
+    k = hump(u, .05, .95)
+    g.path('M108,176L128,196L148,176', w=18, op=k, tf=mv(0, 6 * math.sin(18 * u)))
+
+
+@new('system/text', 'Texte', 'Text', 'texte, écrire, majuscules, saisie', 'text, type, uppercase, typing',
+     dict(repos=S(tile='indigo')), dict(ecrire=A(900, k=lambda u: u)))
+def text(g, p):
+    u = getattr(p, 'k', 0)
+    g.ph('text-aa', 0, 3, trim=(0, .35 + .65 * win(u, .02, .45, linear)) if u else None)
+    g.group(lambda: g.ph('text-aa', 1, 2), tf=sc(.4 + .6 * win(u, .4, .8, back) if u else 1, 200, 192))
+
+
+@new('system/condition', 'Condition', 'Condition', 'si, sinon, condition, choix, branche', 'if, else, condition, choice, branch',
+     dict(repos=S(tile='violet')), dict(choisir=A(1000, k=lambda u: u)))
+def condition(g, p):
+    u = getattr(p, 'k', 0)
+    dim = 1 - .6 * hump(u, .4, 1)
+    g.path('M128,176V140L64,108V84', op=dim)
+    g.path('M128,140L192,108V84')
+    g.circle(128, 200, 24)
+    g.circle(64, 60, 24, op=dim)
+    pop = hump(u, .5, .98)
+    g.circle(192, 60, 24, tf=sc(1 + .35 * pop, 192, 60), fill='green' if pop > .05 else None)
+    # Le test monte puis prend une branche.
+    if 0 < u < .55:
+        a, b = win(u, .05, .32, linear), win(u, .32, .55, linear)
+        g.dot(128 + 64 * b, 200 - 60 * a - 80 * b, 20, c='green')
+
+
+@new('system/loop', 'Boucle', 'Loop', 'boucle, répéter, cycle, blocs', 'loop, repeat, cycle, blocks',
+     dict(repos=S(tile='violet')), dict(boucler=A(1000, spin=turn(360, .02, .95), fx_sc=rise(-.08))))
+def loop(g, p):
+    g.group(lambda: g.ph('arrows-clockwise'), tf=rot(getattr(p, 'spin', 0)))
+
+
+@new('system/variable', 'Variable', 'Variable', 'variable, valeur, compteur, accolades', 'variable, value, counter, braces',
+     dict(repos=S(tile='violet')), dict(definir=A(850, k=lambda u: u)))
+def variable(g, p):
+    u = getattr(p, 'k', 0)
+    d = 16 * hump(u, 0, .7)
+    brace = 'M84,40C36,40,84,128,28,128C84,128,36,216,84,216'
+    g.path(brace, tf=mv(-d))
+    g.path(brace, tf=mv(256 + d) + ' scale(-1 1)')
+    g.group(lambda: g.path('M104,104L152,152M152,104L104,152'), tf=rot(180 * inout(u)) + ' ' + sc(1 + .3 * hump(u, .1, .8)))
+
+
+@new('system/profile', 'Changer de profil', 'Switch profile', 'profil, utilisateur, changer, configuration', 'profile, user, switch, setup',
+     dict(repos=S(tile='teal')), dict(changer=A(850, k=lambda u: u)))
+def profile(g, p):
+    u = getattr(p, 'k', 0)
+    g.ph('user-circle', 0)
+    # Un profil sort, le suivant entre.
+    x = 0 if not u else -150 * win(u, .05, .45) if u < .48 else 150 * (1 - win(u, .48, .9, back))
+    g.group(lambda: g.group(lambda: g.ph('user-circle', 1, 2), tf=mv(x)), clip='M128,44a84,84,0,0,1,0,168a84,84,0,0,1,0,-168Z')
+
+
+@new('system/page-jump', 'Aller à une page', 'Go to page', 'page, aller, ouvrir, navigation', 'page, go to, open, navigation',
+     dict(repos=S(tile='blue')), dict(aller=A(800, k=lambda u: u)))
+def page_jump(g, p):
+    u = getattr(p, 'k', 0)
+    g.path('M120,40H200a8,8,0,0,1,8,8V208a8,8,0,0,1,-8,8H120')
+    x = 0 if not u else 70 * win(u, .05, .4) if u < .42 else -70 * (1 - win(u, .42, .85, back))
+    fade = 1 if not u else 1 - win(u, .2, .4) if u < .42 else win(u, .42, .6)
+    g.group(lambda: (g.line(32, 128, 144, 128), g.path('M108,88L148,128L108,168')), tf=mv(x), op=fade)
+
+
 @new('system/click', 'Clic de souris', 'Mouse click', 'souris, clic, curseur, pointeur', 'mouse, click, cursor, pointer',
      dict(repos=S(tile='indigo')), dict(cliquer=A(800, k=lambda u: u)))
 def click(g, p):
