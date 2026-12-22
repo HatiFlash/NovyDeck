@@ -136,8 +136,8 @@ NovyDeck fonctionne sous Windows 10 et 11, 64 bits. macOS, Linux et les plugins 
 - Compiler sous Windows avec la chaîne Rust du dépôt : `cargo build --release --locked`, puis `cargo test --locked`. L'installateur demande aussi Inno Setup.
 - En savoir plus : [historique](docs/HISTORY.md) et [identité visuelle](docs/DESIGN.md).
 
-## Licence
+## Auteur et licence
 
-NovyDeck est distribué sous [licence MIT](LICENSE). Icônes : [Phosphor](https://phosphoricons.com/) (MIT), [Simple Icons](https://simpleicons.org/) (CC0), [IconPark](https://github.com/bytedance/IconPark) (Apache 2.0) et des dessins propres au projet. Voir les [notices tierces](THIRD-PARTY-NOTICES.txt).
+NovyDeck est créé et maintenu par [HatiFlash](https://github.com/HatiFlash), et distribué sous [licence MIT](LICENSE). Icônes : [Phosphor](https://phosphoricons.com/) (MIT), [Simple Icons](https://simpleicons.org/) (CC0), [IconPark](https://github.com/bytedance/IconPark) (Apache 2.0) et des dessins propres au projet. Voir les [notices tierces](THIRD-PARTY-NOTICES.txt).
 
 <sub>Toutes les images viennent de l'interface de NovyDeck 0.23.5, rendue hors écran avec un profil de démonstration. Aucun deck n'était branché ; celui du diagnostic est simulé, et les plugins de l'aperçu d'import sont des exemples.</sub>
