@@ -2605,6 +2605,59 @@
             "sfx",
             "effects"
           ]
+        },
+        {
+          "id": "sound",
+          "label_fr": "Couper le son",
+          "label_en": "Mute sound",
+          "states": [
+            {
+              "id": "actif",
+              "file": "media/sound/rest-actif.png",
+              "fr": "actif",
+              "en": "active"
+            },
+            {
+              "id": "muet",
+              "file": "media/sound/rest-muet.png",
+              "fr": "muet",
+              "en": "muted"
+            }
+          ],
+          "animations": [
+            {
+              "id": "couper",
+              "from": "actif",
+              "to": "muet",
+              "file": "media/sound/couper.gif",
+              "duration_ms": 700,
+              "frames": 14
+            },
+            {
+              "id": "retablir",
+              "from": "muet",
+              "to": "actif",
+              "file": "media/sound/retablir.gif",
+              "duration_ms": 700,
+              "frames": 14
+            }
+          ],
+          "keywords_fr": [
+            "Couper le son",
+            "son",
+            "muet",
+            "volume",
+            "haut-parleur",
+            "silence"
+          ],
+          "keywords_en": [
+            "Mute sound",
+            "sound",
+            "mute",
+            "volume",
+            "speaker",
+            "silence"
+          ]
         }
       ]
     },
@@ -4555,6 +4608,153 @@
             "webhook",
             "request",
             "http"
+          ]
+        },
+        {
+          "id": "copy",
+          "label_fr": "Copier",
+          "label_en": "Copy",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/copy/rest-repos.png",
+              "fr": "repos",
+              "en": "rest"
+            }
+          ],
+          "animations": [
+            {
+              "id": "copier",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/copy/copier.gif",
+              "duration_ms": 950,
+              "frames": 19
+            }
+          ],
+          "keywords_fr": [
+            "Copier",
+            "copier",
+            "dupliquer",
+            "double",
+            "sélection"
+          ],
+          "keywords_en": [
+            "Copy",
+            "copy",
+            "duplicate",
+            "clone",
+            "selection"
+          ]
+        },
+        {
+          "id": "select-all",
+          "label_fr": "Tout sélectionner",
+          "label_en": "Select all",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/select-all/rest-repos.png",
+              "fr": "repos",
+              "en": "rest"
+            }
+          ],
+          "animations": [
+            {
+              "id": "selectionner",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/select-all/selectionner.gif",
+              "duration_ms": 950,
+              "frames": 19
+            }
+          ],
+          "keywords_fr": [
+            "Tout sélectionner",
+            "sélection",
+            "tout",
+            "cadre"
+          ],
+          "keywords_en": [
+            "Select all",
+            "select",
+            "selection",
+            "all",
+            "marquee"
+          ]
+        },
+        {
+          "id": "tab-new",
+          "label_fr": "Nouvel onglet",
+          "label_en": "New tab",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/tab-new/rest-repos.png",
+              "fr": "repos",
+              "en": "rest"
+            }
+          ],
+          "animations": [
+            {
+              "id": "ouvrir",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/tab-new/ouvrir.gif",
+              "duration_ms": 850,
+              "frames": 17
+            }
+          ],
+          "keywords_fr": [
+            "Nouvel onglet",
+            "onglet",
+            "nouveau",
+            "navigateur",
+            "ouvrir"
+          ],
+          "keywords_en": [
+            "New tab",
+            "tab",
+            "new",
+            "browser",
+            "open"
+          ]
+        },
+        {
+          "id": "close",
+          "label_fr": "Fermer la fenêtre",
+          "label_en": "Close window",
+          "states": [
+            {
+              "id": "repos",
+              "file": "system/close/rest-repos.png",
+              "fr": "repos",
+              "en": "rest"
+            }
+          ],
+          "animations": [
+            {
+              "id": "fermer",
+              "from": "repos",
+              "to": "repos",
+              "file": "system/close/fermer.gif",
+              "duration_ms": 850,
+              "frames": 17
+            }
+          ],
+          "keywords_fr": [
+            "Fermer la fenêtre",
+            "fermer",
+            "fenêtre",
+            "quitter",
+            "croix"
+          ],
+          "keywords_en": [
+            "Close window",
+            "close",
+            "window",
+            "quit",
+            "exit"
           ]
         }
       ]

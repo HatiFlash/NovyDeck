@@ -86,7 +86,7 @@ impl App {
      ui.label(crate::i18n::tr("Actions disponibles (placer sur une touche peut lancer le plugin) :"));
      for action in &plugin.actions{
       let name=plugin_import::action_name(&plugin,action);
-      let mut key=Key{label:name.clone(),..Key::default()};
+      let mut key=Key{label:name.clone(),show_label:Some(false),..Key::default()};
       key.image=action.states.first().and_then(|p|p.as_ref()).or(action.icon.as_ref()).map(|p|p.to_string_lossy().into_owned()).unwrap_or_default();
       key.plugin=Some(PluginBinding{plugin:plugin.uuid.clone(),action:action.uuid.clone(),settings:serde_json::json!({}),state:0});
       let response=ui.button(format!("+ {name}"));

@@ -756,6 +756,45 @@ pub fn presets() -> Vec<Preset> {
     items
 }
 
+/// Nom posé par NovyDeck et non par l'utilisateur : l'icône le remplace sur la touche.
+pub fn is_automatic_name(label: &str, steps: &[Step]) -> bool {
+    use std::collections::HashMap;
+    use std::mem::{discriminant, Discriminant};
+    static NAMES: std::sync::OnceLock<HashMap<String, Vec<Discriminant<Step>>>> =
+        std::sync::OnceLock::new();
+    let names = NAMES.get_or_init(|| {
+        let mut names: HashMap<_, Vec<_>> = HashMap::new();
+        let built_in = crate::model::Config::default().profiles.remove(0).keys;
+        for key in presets().into_iter().map(|p| p.key).chain(built_in) {
+            let kinds = key.steps.iter().map(discriminant);
+            names.entry(key.label).or_default().extend(kinds);
+        }
+        names
+    });
+    steps.iter().any(|step| {
+        label == step.name()
+            || names
+                .get(label)
+                .is_some_and(|kinds| kinds.contains(&discriminant(step)))
+            || match step {
+                Step::Back => label == "Retour",
+                Step::PagePrevious => label == "Page précédente",
+                Step::PageNext => label == "Page suivante",
+                Step::Media { .. } => label == "Muet / rétablir",
+                Step::AudioSwitch { .. } => {
+                    matches!(label, "Basculer les micros" | "Basculer les sorties")
+                }
+                Step::Folder { .. } => label
+                    .strip_prefix("Dossier ")
+                    .is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit())),
+                Step::Launch { program, .. } => std::path::Path::new(program)
+                    .file_stem()
+                    .is_some_and(|stem| stem.eq_ignore_ascii_case(label)),
+                _ => false,
+            }
+    })
+}
+
 pub fn action(kind: usize, profile: &str) -> Key {
     let step = if kind >= 13 {
         crate::automation::step(kind)

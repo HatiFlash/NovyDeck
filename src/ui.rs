@@ -390,6 +390,7 @@ fn launch_key_from_file(path: &std::path::Path) -> Option<Key> {
     let hide_console = effective == path && crate::engine::is_console_exe(path);
     Some(Key {
         label: path.file_stem()?.to_string_lossy().into_owned(),
+        show_label: Some(false),
         steps: vec![Step::Launch {
             program: effective.to_string_lossy().into_owned(),
             args: vec![],
@@ -2270,6 +2271,7 @@ impl App {
             let current = &mut self.applied.keys_mut()[index];
             current.image = shown.image;
             current.label = shown.label;
+            current.show_label = shown.show_label;
             current.display_kind = shown.display_kind;
             let transition = before.and_then(|old| {
                 let icon_config = source
@@ -2708,12 +2710,12 @@ impl App {
         let previous_title = self
             .face_titles
             .borrow_mut()
-            .insert(id.clone(), key.label.clone());
+            .insert(id.clone(), key.title().to_owned());
         if let Some((from, when)) = previous {
             if from != target
                 && state_fade_allowed(when.elapsed(), is_gif, self.preferences.reduce_motion)
             {
-                let effect = if title_roll_applies(previous_title.as_deref(), &key.label) {
+                let effect = if title_roll_applies(previous_title.as_deref(), key.title()) {
                     crate::key_anim::Effect::TitleRoll
                 } else {
                     crate::key_anim::Effect::StateFade
@@ -7437,7 +7439,23 @@ impl App {
                                 });
                             }
                         ui.label(RichText::new(tr("Titre sur la touche")).small().color(p.muted));
-                        changed|=ui.add(egui::TextEdit::singleline(&mut key.label).desired_width(200.0).hint_text(tr("Nom de la touche"))).changed();
+                        ui.scope(|ui| {
+                            // La case tient dans la hauteur du champ : rien ne descend dans l'onglet.
+                            ui.spacing_mut().interact_size.y = 18.0;
+                            ui.horizontal(|ui| {
+                            if ui.add(egui::TextEdit::singleline(&mut key.label).desired_width(200.0).hint_text(tr("Nom de la touche"))).changed() {
+                                // Un titre écrit à la main est fait pour être lu sur la touche.
+                                key.show_label = (!key.label.is_empty()).then_some(true);
+                                changed = true;
+                            }
+                            let mut shown = !key.label.is_empty() && key.title_shown();
+                            let toggle = ui.add_enabled_ui(!key.label.is_empty(), |ui| theme::checkbox(ui, &mut shown, tr("Afficher"))).inner;
+                            if toggle.on_hover_text(tr("Sans titre, l’icône est centrée et occupe toute la touche.")).changed() {
+                                key.show_label = Some(shown);
+                                changed = true;
+                            }
+                        });
+                        });
                         ui.horizontal(|ui| {
                             ui.label(tr("Taille du titre"));
                             changed |= ui.add(egui::Slider::new(&mut key.title_size, 10..=20).show_value(false)).changed();
@@ -10004,6 +10022,14 @@ impl App {
                     if crate::key_icons::automatic_ha_manifest_image(&key, action) {
                         key.image.clear();
                     }
+                    if key.show_label.is_none() && key.label == action.name {
+                        key.show_label = Some(false);
+                    }
+                    // Sans nom affiché, la place revient au texte envoyé par le plugin.
+                    if !key.title_shown() {
+                        key.label.clear();
+                        key.show_label = None;
+                    }
                 }
             }
         }
@@ -10069,15 +10095,6 @@ impl App {
                 .and_then(|m| m.catalog.iter().find(|p| p.uuid == v.plugin))
                 .and_then(|p| p.actions.iter().find(|a| a.uuid == v.action))
             {
-                if key.label.is_empty() {
-                    if let Some(title) = action
-                        .titles
-                        .get(face.state as usize)
-                        .and_then(Option::as_ref)
-                    {
-                        key.label = title.clone();
-                    }
-                }
                 // Catalog animated face (Home Assistant): the manifest icon stays the
                 // fallback for every other action; the default image is resolved at render.
                 let animated = crate::key_icons::animated_default(&key).is_some();
@@ -10089,6 +10106,16 @@ impl App {
                     .filter(|_| !animated)
                 {
                     key.image = icon.to_string_lossy().into_owned();
+                }
+                // Le titre par défaut du manifeste ne sert qu'à une action sans aucun visuel.
+                if key.label.is_empty() && key.image.is_empty() && !animated {
+                    if let Some(title) = action
+                        .titles
+                        .get(face.state as usize)
+                        .and_then(Option::as_ref)
+                    {
+                        key.label = title.clone();
+                    }
                 }
             }
         }

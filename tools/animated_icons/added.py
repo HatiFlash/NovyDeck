@@ -2,7 +2,7 @@
 import math
 
 from engine import (A, S, back, bounce, clamp, hump, inout, mv, osc, out, rise, rot, sc, turn, win)
-from existing import fly, icon, linear, slide_through
+from existing import CUT, UNCUT, fly, icon, linear, slide_through
 
 # clé : (libellé fr, libellé en, mots-clés fr, mots-clés en)
 LABELS = {}
@@ -288,6 +288,55 @@ def keyboard(g, p):
         g.dot(x, y + 5 * k, 10 + 6 * k, c='sky' if k > .15 else 'ink')
     k = hump(u, .72, .96)
     g.line(94, 164 + 5 * k, 162, 164 + 5 * k, w=18 + 5 * k)
+
+
+@new('system/copy', 'Copier', 'Copy', 'copier, dupliquer, double, sélection', 'copy, duplicate, clone, selection',
+     dict(repos=S(tile='blue')), dict(copier=A(900, k=lambda u: u, spark=lambda u: win(u, .5, .98, linear))))
+def copy(g, p):
+    u = getattr(p, 'k', 0)
+    k = 1 - win(u, .08, .6, back) if u else 0
+    g.path('M176,168H216V40H88V80', op=1 - clamp(k * 1.6))
+    g.rect(40, 80, 136, 136, 8, tf=mv(40 * k, -40 * k))
+    g.sparks(getattr(p, 'spark', 0), 128, 128, 104, 140, 8, w=11)
+
+
+@new('system/select-all', 'Tout sélectionner', 'Select all', 'sélection, tout, cadre', 'select, selection, all, marquee',
+     dict(repos=S(tile='blue')), dict(selectionner=A(900, k=lambda u: u)))
+def select_all(g, p):
+    u = getattr(p, 'k', 0)
+    spread = 14 * hump(u, .25, .8)
+    for angle in (0, 90, 180, 270):
+        g.group(lambda: (g.path('M40,76V48A8,8,0,0,1,48,40H76'), g.line(112, 40, 144, 40)),
+                tf=rot(angle, 128, 128) + ' ' + mv(-spread, -spread))
+    k = win(u, .05, .55, back) if u else 1
+    g.rect(128 - 44 * k, 128 - 44 * k, 88 * k, 88 * k, 6, fill='sky' if not g.ios else None)
+
+
+@new('system/tab-new', 'Nouvel onglet', 'New tab', 'onglet, nouveau, navigateur, ouvrir', 'tab, new, browser, open',
+     dict(repos=S(tile='blue', badge=('green', '+'))), dict(ouvrir=A(800, k=lambda u: u, badge_pop=('green', '+'))))
+def tab_new(g, p):
+    u = getattr(p, 'k', 0)
+    g.rect(28, 48, 200, 160, 8, tf=sc(1 + .06 * hump(u, .1, .6), 128, 128))
+    # Un onglet se glisse dans la barre.
+    k = win(u, .05, .55, back) if u else 1
+    g.path(f'M28,100H{64 + 40 * k:.1f}V48')
+    g.line(120, 100, 228, 100, op=clamp(k))
+
+
+@new('system/close', 'Fermer la fenêtre', 'Close window', 'fermer, fenêtre, quitter, croix', 'close, window, quit, exit',
+     dict(repos=S(tile='red')), dict(fermer=A(800, k=lambda u: u)))
+def close(g, p):
+    u = getattr(p, 'k', 0)
+    g.group(lambda: (g.rect(36, 36, 184, 184, 8),
+                     g.path('M96,96L160,160M160,96L96,160', c='red' if not g.ios else None, tf=rot(90 * inout(u), 128, 128))),
+            tf=sc(1 - .22 * hump(u, .05, .8), 128, 128))
+
+
+@new('media/sound', 'Couper le son', 'Mute sound', 'son, muet, volume, haut-parleur, silence', 'sound, mute, volume, speaker, silence',
+     dict(actif=S(tile='pink', off=0), muet=S(tile='red', off=1)), dict(couper=CUT, retablir=UNCUT))
+def sound(g, p):
+    g.ph('speaker-simple-high', op=1)
+    g.slash(p.off)
 
 
 @new('system/click', 'Clic de souris', 'Mouse click', 'souris, clic, curseur, pointeur', 'mouse, click, cursor, pointer',

@@ -81,6 +81,9 @@ pub fn logical_for_key(key: &Key) -> Option<&'static str> {
     match key.steps.as_slice() {
         [crate::model::Step::Media { command }] if command == "next" => Some("track-next"),
         [crate::model::Step::Media { command }] if command == "previous" => Some("track-prev"),
+        [crate::model::Step::Hotkey { keys }] if keys.eq_ignore_ascii_case("ALT+TAB") => {
+            Some("window-switch")
+        }
         [crate::model::Step::Hotkey { .. }] => Some("hotkey"),
         [crate::model::Step::Url { .. }] => Some("web-link"),
         [crate::model::Step::ObsVirtualCam { .. }] if key.runtime_animated_on => Some("webcam-off"),
@@ -129,6 +132,40 @@ pub struct AnimatedDefault {
     pub on_press: Option<&'static str>,
 }
 
+/// Raccourcis courants : sans texte, l'icône doit dire ce que fait la touche.
+fn shortcut_face(keys: &str) -> Option<(&'static str, &'static str, &'static str)> {
+    const REST: &str = "rest-repos.png";
+    Some(match keys.to_ascii_uppercase().as_str() {
+        "CTRL+C" => ("system/copy", REST, "copier.gif"),
+        "CTRL+V" | "WIN+V" => ("system/clipboard", REST, "copied.gif"),
+        "CTRL+X" => ("creative/cut", REST, "couper.gif"),
+        "CTRL+Z" => ("creative/undo-redo", "rest-annuler.png", "annule.gif"),
+        "CTRL+Y" => ("creative/undo-redo", "rest-retablir.png", "retablit.gif"),
+        "CTRL+A" => ("system/select-all", REST, "selectionner.gif"),
+        "CTRL+S" => ("creative/save", "rest-modifie.png", "enregistrer.gif"),
+        "CTRL+F" => ("system/search", REST, "chercher.gif"),
+        "CTRL+P" => ("system/printer", REST, "imprimer.gif"),
+        "CTRL+T" => ("system/tab-new", REST, "ouvrir.gif"),
+        "CTRL+SHIFT+T" => ("media/obs-replay", "rest-actif.png", "saved.gif"),
+        "CTRL+TAB" | "BROWSER_FORWARD" => ("system/page-next", REST, "navigate.gif"),
+        "CTRL+SHIFT+TAB" | "BROWSER_BACK" => ("system/page-previous", REST, "navigate.gif"),
+        "CTRL+L" => ("system/link", REST, "ouvrir.gif"),
+        "CTRL+R" | "BROWSER_REFRESH" => ("system/restart", REST, "hold-spin.gif"),
+        "CTRL+SHIFT+ESC" => ("system/cpu", REST, "gauge.gif"),
+        "CTRL+SHIFT+F13" => ("media/discord-mute", "rest-actif.png", "mute.gif"),
+        "CTRL+SHIFT+F14" => ("media/discord-deafen", "rest-actif.png", "deafen.gif"),
+        "ALT+F4" => ("system/close", REST, "fermer.gif"),
+        "WIN+D" => ("system/display", "rest-ecran1.png", "to-screen2.gif"),
+        "WIN+E" => ("system/folder", "rest-ferme.png", "open.gif"),
+        "WIN+H" => ("media/mic", "rest-actif.png", "level.gif"),
+        "WIN+I" => ("system/settings", REST, "ouvrir.gif"),
+        "WIN+P" => ("comms/share", "rest-on.png", "partager.gif"),
+        "WIN+SHIFT+S" => ("media/screenshot", REST, "capture.gif"),
+        "WIN+TAB" => ("system/desktops", "rest-bureau1.png", "next.gif"),
+        _ => return None,
+    })
+}
+
 /// Explicit action → catalog mapping. No guessed state for external applications.
 pub fn animated_default(key: &Key) -> Option<AnimatedDefault> {
     use crate::model::Step;
@@ -155,15 +192,23 @@ pub fn animated_default(key: &Key) -> Option<AnimatedDefault> {
             ),
             "next" => ("media/next", "rest-actif.png", "skip.gif", None, None),
             "previous" => ("media/previous", "rest-actif.png", "skip.gif", None, None),
+            // Sans état connu, la touche montre ce qu'elle fait : couper le son.
+            "mute" if key.state_display.is_none() => {
+                ("media/sound", "rest-muet.png", "retablir.gif", None, None)
+            }
             "mute" => (
-                "media/mic",
+                "media/sound",
                 "rest-actif.png",
-                "mute.gif",
+                "couper.gif",
                 Some("rest-muet.png"),
-                Some("unmute.gif"),
+                Some("retablir.gif"),
             ),
             _ => return None,
         },
+        [Step::Hotkey { keys }] => {
+            let (icon, rest, press) = shortcut_face(keys)?;
+            (icon, rest, press, None, None)
+        }
         [Step::ObsRecord { .. }] => (
             "media/obs-rec",
             "rest-arret.png",
@@ -206,7 +251,7 @@ pub fn animated_default(key: &Key) -> Option<AnimatedDefault> {
             Some("rest-masquee.png"),
             Some("show.gif"),
         ),
-        [Step::Notify { .. }] => ("comms/bell", "rest-repos.png", "sonner.gif", None, None),
+        [Step::Notify { .. }] => ("comms/bell", "rest-notif.png", "sonner.gif", None, None),
         [Step::PagePrevious] => (
             "system/page-previous",
             "rest-repos.png",
@@ -392,14 +437,18 @@ pub fn draw(image: &mut RgbImage, ico: Ico, center: (f32, f32), side: u32, tile:
     }
 }
 
-/// Place l'icône d'une touche de `size` pixels : en haut si un titre suit, sinon centrée et plus grande.
+/// Place l'icône d'une touche de `size` pixels : au-dessus du titre s'il est affiché, sinon centrée et
+/// aussi grande que l'écran. Les fichiers ont déjà leur marge : au-delà de 100 %, rien ne doit déborder.
 pub fn layout(size: u32, scale: u8, has_label: bool) -> ((f32, f32), u32) {
     let factor = scale.clamp(20, 200) as f32 / 100.0;
     let s = size as f32;
     if has_label {
-        ((s * 0.5, s * 0.31), (s * 0.38 * factor).round() as u32)
+        (
+            (s * 0.5, s * 0.31),
+            (s * 0.58 * factor.min(1.0)).round() as u32,
+        )
     } else {
-        ((s * 0.5, s * 0.5), (s * 0.48 * factor).round() as u32)
+        ((s * 0.5, s * 0.5), (s * factor.min(1.0)).round() as u32)
     }
 }
 
