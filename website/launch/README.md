@@ -1,11 +1,11 @@
 # Site NovyDeck
 
-Site vitrine Next.js, exporté en statique pour GitHub Pages. Aucune fusion dans `main` ni modification de `gh-pages` sans accord de Hatim.
+Site vitrine Next.js, exporté en statique pour GitHub Pages. Mis en ligne depuis la branche `gh-pages`. Aucune fusion dans `main` ni modification de `gh-pages` sans accord de Hatim.
 
 ## À chaque release
 
-1. Changer `VERSION` dans `src/components/content.ts`. Le lien de l'installateur (`releases/latest/download/NovyDeck-<version>-Setup.exe`), les boutons et les données JSON-LD en dépendent : avec un ancien numéro, **le téléchargement renvoie une 404** dès que la nouvelle release devient `latest`.
-2. Vérifier `BRANDS` et les textes `brands` du même fichier. AJAZZ et Mirabox sont présentés comme compatibles à la demande de Hatim ; la 0.23.4 ne contient pas encore les AJAZZ, donc publier ce site avec la release qui les ajoute.
+1. Rien à changer pour le téléchargement : `useRelease.ts` demande à GitHub la dernière version publiée et prend le fichier qui finit par `-Setup.exe`. Garder ce nom de fichier. Sans réponse de GitHub, les boutons mènent à `releases/latest`.
+2. Vérifier `BRANDS` et les textes `brands` de `src/components/content.ts`. AJAZZ et Mirabox sont présentés comme compatibles à la demande de Hatim ; la prise en charge arrive avec la version qui suit la 0.23.4.
 
 ## Fichiers
 

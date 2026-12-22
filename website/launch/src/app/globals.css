@@ -37,6 +37,10 @@ header { display: flex; align-items: center; gap: 14px; padding: 18px var(--gut)
 header nav { display: flex; gap: 4px; }
 header nav a, .lang { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; text-decoration: none; font-weight: 600; font-size: 16px; }
 header nav a:hover, .lang:hover { text-decoration: underline; }
+.gh { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 2px solid rgb(255 255 255 / .55); border-radius: 12px; font-weight: 600; font-size: 16px; text-decoration: none; white-space: nowrap; }
+.gh:hover { background: #fff; color: var(--ink); border-color: #fff; }
+.gh b { color: var(--yellow); }
+.gh:hover b { color: inherit; }
 .burger { display: none; min-height: 44px; padding: 0 6px; font-weight: 600; }
 .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 340px); column-gap: 5vw; padding: clamp(20px, 3vw, 48px) var(--gut) 0; }
 .hero-side { align-self: end; display: grid; gap: 16px; justify-items: start; padding-bottom: 8px; }
@@ -284,4 +288,19 @@ footer nav a { padding: 10px 0; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+@media (max-width: 480px) {
+  header { gap: 6px; }
+  .logo { font-size: 19px; gap: 8px; }
+  .gh { padding: 0 10px; gap: 6px; }
+  .lang { padding: 0 8px; }
+}
+@media (max-width: 370px) {
+  header { gap: 3px; }
+  .logo img { display: none; }
+  .gh { padding: 0 7px; gap: 4px; }
+  .gh svg { width: 17px; }
+  .logo { font-size: 17px; }
+  .lang { padding: 0 6px; }
+  .burger { padding: 0; }
 }

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { BRANDS, COPY, INSTALLER, type Locale } from "../src/components/content";
+import { BRANDS, COPY, LATEST, type Locale } from "../src/components/content";
 
 const reveal = (page: Page) => page.evaluate(async () => {
   for (let y = 0; y < document.body.scrollHeight; y += 600) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 40)); }
@@ -20,7 +20,7 @@ for (const lang of ["fr", "en"] as Locale[]) {
     await expect(page.locator("html")).toHaveAttribute("lang", lang);
     await expect(page.locator("h1")).toHaveText(t.h1);
     for (const h of [t.decksTitle, t.keysTitle, t.verbsTitle, t.appTitle, t.workTitle, t.iconsTitle, t.allTitle, t.filmTitle, t.faqTitle, t.endTitle]) await expect(page.getByRole("heading", { name: h, exact: true })).toHaveCount(1);
-    await expect(page.getByRole("link", { name: t.cta })).toHaveAttribute("href", INSTALLER);
+    await expect(page.getByRole("link", { name: t.cta })).toHaveAttribute("href", /\/NovyDeck\/releases\/(latest|download\/v[\d.]+\/NovyDeck-[\d.]+-Setup\.exe)$/);
     for (const [h] of t.nav) await expect(page.locator(h)).toHaveCount(1);
     await reveal(page);
     expect(await page.evaluate(() => [...document.images].filter((i) => i.complete && !i.naturalWidth).map((i) => i.src))).toEqual([]);
@@ -148,4 +148,39 @@ test("accueil : les decks se relaient, puis s'arrêtent dès qu'on choisit", asy
   }
   await page.waitForTimeout(6000);
   await expect(on).toHaveText("FIFINE");
+});
+
+test("bouton GitHub : étoiles à jour, visible partout, repli si l'API ne répond pas", async ({ page }) => {
+  await page.route("https://api.github.com/**", (route) => route.fulfill({ json: { stargazers_count: 1234 } }));
+  const star = page.locator("header .gh");
+  for (const width of [320, 390, 860, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    await expect(star).toContainText("1,2 k");
+    await expect(star).toBeInViewport({ ratio: 1 });
+    expect((await page.locator("header").boundingBox())!.height, `en-tête sur 1 ligne à ${width} px`).toBeLessThan(100);
+  }
+  await expect(star).toHaveAttribute("href", "https://github.com/HatiFlash/NovyDeck");
+  await expect(star).toHaveAccessibleName("NovyDeck sur GitHub, 1234 étoiles");
+  await page.route("https://api.github.com/**", (route) => route.abort());
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("/");
+  await expect(star).toHaveText(/^(GitHub|★ [\d.,]+( k)?)$/);
+});
+
+test("télécharger : toujours l'installateur de la dernière version", async ({ page }) => {
+  const url = "https://github.com/HatiFlash/NovyDeck/releases/download/v9.8.7/NovyDeck-9.8.7-Setup.exe";
+  const answer = { tag_name: "v9.8.7", assets: [{ name: "NovyDeck-9.8.7-Setup.exe.sha256", browser_download_url: `${url}.sha256` }, { name: "NovyDeck-9.8.7-Setup.exe", browser_download_url: url }] };
+  await page.route("https://api.github.com/**", (route) => (route.request().url().endsWith("/releases/latest") ? route.fulfill({ json: answer }) : route.abort()));
+  await page.goto("/");
+  const links = page.locator("a.btn");
+  await expect(links).toHaveCount(3);
+  for (const link of await links.all()) await expect(link).toHaveAttribute("href", url);
+  await expect(page.locator(".hero-side small")).toContainText("9.8.7");
+  await page.unroute("https://api.github.com/**");
+  await page.route("https://api.github.com/**", (route) => route.fulfill({ status: 403, json: {} }));
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("/");
+  await page.waitForLoadState("networkidle");
+  for (const link of await links.all()) await expect(link).toHaveAttribute("href", LATEST);
 });

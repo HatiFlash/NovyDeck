@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import { INSTALLER, VERSION } from "../components/content";
+import { LATEST } from "../components/content";
 import "./globals.css";
 
 const novyDisplay = localFont({
@@ -29,7 +29,6 @@ const softwareApplicationJsonLd = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   name: "NovyDeck",
-  softwareVersion: VERSION,
   description: SITE_DESCRIPTION,
   operatingSystem: "Windows 10, Windows 11",
   applicationCategory: "UtilitiesApplication",
@@ -39,7 +38,7 @@ const softwareApplicationJsonLd = {
     priceCurrency: "EUR",
   },
   url: SITE_URL,
-  downloadUrl: INSTALLER,
+  downloadUrl: LATEST,
   sameAs: "https://github.com/HatiFlash/NovyDeck",
   image: OG_IMAGE_URL,
   license: "https://github.com/HatiFlash/NovyDeck/blob/main/LICENSE",
