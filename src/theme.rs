@@ -122,6 +122,15 @@ pub fn rounded_gradient(
 /// physique passe de l'opacité à la transparence pour lisser le bord sans halo coloré :
 /// aucune texture ni masque n'est recalculé image après image.
 pub fn rounded_image(p: &egui::Painter, texture: egui::TextureId, r: egui::Rect, radius: f32) {
+    rounded_image_tinted(p, texture, r, radius, Color32::WHITE);
+}
+pub fn rounded_image_tinted(
+    p: &egui::Painter,
+    texture: egui::TextureId,
+    r: egui::Rect,
+    radius: f32,
+    tint: Color32,
+) {
     let radius = radius.clamp(0.0, r.width().min(r.height()) * 0.5);
     let feather = 1.0 / p.ctx().pixels_per_point();
     let uv = |pos: egui::Pos2| {
@@ -137,7 +146,7 @@ pub fn rounded_image(p: &egui::Painter, texture: egui::TextureId, r: egui::Rect,
     mesh.vertices.push(egui::epaint::Vertex {
         pos: r.center(),
         uv: uv(r.center()),
-        color: Color32::WHITE,
+        color: tint,
     });
     let mut ring = Vec::new();
     for (center, start) in [
@@ -166,7 +175,7 @@ pub fn rounded_image(p: &egui::Painter, texture: egui::TextureId, r: egui::Rect,
         mesh.vertices.push(egui::epaint::Vertex {
             pos,
             uv: uv(pos),
-            color: Color32::WHITE,
+            color: tint,
         });
         let outer = pos + dir * feather;
         mesh.vertices.push(egui::epaint::Vertex {

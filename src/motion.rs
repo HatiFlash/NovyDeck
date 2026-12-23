@@ -51,6 +51,15 @@ fn now(ctx: &egui::Context) -> f64 {
     ctx.input(|i| i.time)
 }
 
+/// Première image d'une transition : elle construit souvent tout un écran et dure plus longtemps
+/// que les suivantes. Son retard n'est pas rattrapé, sinon le mouvement démarre par un saut.
+const FIRST_FRAME: f64 = 0.034;
+
+/// Début corrigé d'une transition commencée à `start`, vue pour la deuxième fois à `time`.
+fn settle_start(start: f64, time: f64) -> f64 {
+    start.max(time - FIRST_FRAME)
+}
+
 /// Avancement 0 → 1 depuis le dernier changement de `key` pour `id`.
 /// Premier affichage : pas d'animation (1.0).
 pub fn progress(
@@ -60,16 +69,23 @@ pub fn progress(
     seconds: f64,
     enabled: bool,
 ) -> f32 {
+    ease_out(linear(ctx, id, key, seconds, enabled))
+}
+
+/// Comme `progress`, sans adoucissement.
+fn linear(ctx: &egui::Context, id: egui::Id, key: impl Hash, seconds: f64, enabled: bool) -> f32 {
     let key = egui::Id::new(key).value();
     let time = now(ctx);
-    let (last, start) =
-        ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(id, || (key, f64::NEG_INFINITY)));
-    let start = if last != key {
-        ctx.data_mut(|d| d.insert_temp(id, (key, time)));
-        time
-    } else {
-        start
-    };
+    let start = ctx.data_mut(|d| {
+        let state = d.get_temp_mut_or_insert_with(id, || (key, f64::NEG_INFINITY, false));
+        if state.0 != key {
+            *state = (key, time, true);
+        } else if state.2 && time > state.1 {
+            state.1 = settle_start(state.1, time);
+            state.2 = false;
+        }
+        state.1
+    });
     if !enabled {
         return 1.0;
     }
@@ -78,7 +94,23 @@ pub fn progress(
         // A non-zero delay avoids egui's extra outstanding frame after the animation ends.
         ctx.request_repaint_after(std::time::Duration::from_millis(1));
     }
-    ease_out(t)
+    t.clamp(0.0, 1.0)
+}
+
+/// Durée d'un changement de page à l'écran.
+const CASCADE: f64 = 0.34;
+
+/// Changement de page : les touches changent sur place, en cascade depuis le coin haut gauche,
+/// comme sur le deck. `rank` va de 0 (première touche) à 1 (dernière diagonale).
+pub fn cascade(
+    ctx: &egui::Context,
+    id: egui::Id,
+    page: impl Hash,
+    rank: f32,
+    enabled: bool,
+) -> f32 {
+    let t = linear(ctx, id, page, CASCADE, enabled);
+    ease_out((t - 0.4 * rank.clamp(0.0, 1.0)) / 0.6)
 }
 
 /// Fondu du contenu quand `key` change, de transparent à opaque.
@@ -103,8 +135,12 @@ pub fn indicator(
     enabled: bool,
 ) -> egui::Rect {
     let time = now(ctx);
-    let (from, to, start) = ctx.data_mut(|d| {
-        let state = d.get_temp_mut_or_insert_with(id, || (target, target, time - FADE));
+    let (from, to, start, _) = ctx.data_mut(|d| {
+        let state = d.get_temp_mut_or_insert_with(id, || (target, target, time - FADE, false));
+        if state.3 && time > state.2 {
+            state.2 = settle_start(state.2, time);
+            state.3 = false;
+        }
         if state.1 != target {
             let t = ease_out(((time - state.2) / FADE) as f32);
             state.0 = egui::Rect::from_min_max(
@@ -113,6 +149,7 @@ pub fn indicator(
             );
             state.1 = target;
             state.2 = time;
+            state.3 = true;
         }
         *state
     });
@@ -498,6 +535,53 @@ mod tests {
                 1.0,
                 "« Réduire les animations »"
             )
+        });
+    }
+
+    /// Un écran long à construire ne fait pas sauter le mouvement qui commence avec lui.
+    #[test]
+    fn a_slow_first_frame_does_not_skip_the_start_of_a_transition() {
+        let ctx = egui::Context::default();
+        let id = egui::Id::new("slow");
+        let mut seen = Vec::new();
+        for (time, key) in [(0.0, 1), (1.0, 2), (1.2, 2), (1.216, 2), (1.6, 2)] {
+            frame(&ctx, time, |ui| {
+                seen.push(progress(ui.ctx(), id, key, FADE, true))
+            });
+        }
+        assert_eq!(seen[1], 0.0);
+        assert!(
+            seen[2] > 0.1 && seen[2] < 0.4,
+            "image de 200 ms : {}",
+            seen[2]
+        );
+        assert!(seen[3] > seen[2] && seen[3] < 0.6);
+        assert_eq!(seen[4], 1.0);
+    }
+
+    #[test]
+    fn page_cascade_starts_top_left_and_ends_together() {
+        let ctx = egui::Context::default();
+        let id = egui::Id::new("cascade");
+        let mut rows = Vec::new();
+        for (time, page) in [
+            (0.0, "a"),
+            (1.0, "b"),
+            (1.03, "b"),
+            (1.15, "b"),
+            (1.35, "b"),
+        ] {
+            frame(&ctx, time, |ui| {
+                rows.push([0.0, 0.5, 1.0].map(|rank| cascade(ui.ctx(), id, page, rank, true)))
+            });
+        }
+        assert_eq!(rows[0], [1.0; 3], "premier affichage sans animation");
+        assert_eq!(rows[1], [0.0; 3]);
+        assert!(rows[2][0] > 0.0 && rows[2][2] == 0.0);
+        assert!(rows[3][0] > rows[3][1] && rows[3][1] > rows[3][2]);
+        assert_eq!(rows[4], [1.0; 3]);
+        frame(&ctx, 1.4, |ui| {
+            assert_eq!(cascade(ui.ctx(), id, "c", 1.0, false), 1.0)
         });
     }
 

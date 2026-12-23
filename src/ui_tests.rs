@@ -11,6 +11,8 @@ mod main015_tests;
 mod menus_tests;
 #[path = "ui_onoff_tests.rs"]
 mod onoff_tests;
+#[path = "ui_perf_tests.rs"]
+mod perf_tests;
 #[path = "ui_plugin_block_tests.rs"]
 mod plugin_block_tests;
 #[path = "ui_plugin_management_tests.rs"]

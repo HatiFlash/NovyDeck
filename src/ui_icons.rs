@@ -220,6 +220,10 @@ pub(super) fn texture(ctx: &egui::Context, path: &str) -> Option<egui::TextureHa
 /// L'icône que recevra la touche, sur le même fond sombre qu'à l'écran du deck.
 /// `false` si rien n'a pu être dessiné : l'appelant garde alors son icône d'interface.
 pub(super) fn paint_key_artwork(ui: &egui::Ui, rect: egui::Rect, key: &Key) -> bool {
+    // Une ligne hors de la partie visible d'une liste ne charge ni ne dessine rien.
+    if !ui.is_rect_visible(rect) {
+        return true;
+    }
     let style = crate::base_icons::style();
     let animated = crate::key_icons::animated_default(key)
         .and_then(|icon| icon.path(icon.rest(key.runtime_animated_on)));
