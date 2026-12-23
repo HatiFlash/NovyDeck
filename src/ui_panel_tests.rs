@@ -157,3 +157,12 @@ fn clicks_and_menus_react_and_come_back_to_rest() {
         }
     }
 }
+
+/// Dans « Ajouter », chaque action a sa propre icône.
+#[test]
+fn add_menu_actions_have_their_own_icons() {
+    let icons: std::collections::HashSet<_> = (0..6)
+        .map(|kind| iconset::for_step(&catalog::action(kind, "Bureau").steps[0]).name())
+        .collect();
+    assert_eq!(icons.len(), 6, "{icons:?}");
+}

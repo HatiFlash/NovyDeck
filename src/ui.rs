@@ -7320,7 +7320,7 @@ impl App {
                                 egui::ScrollArea::vertical().id_salt("key_add_action_menu")
                                     .auto_shrink([false, false]).max_height(available).show(ui, |ui| {
                                         for (i, label) in crate::automation::NAMES.iter().enumerate() {
-                                            if ui.add_enabled(steps.len() < 256, iconset::button(ui.ctx(), iconset::for_step(&crate::automation::step(i)), tr(*label))).clicked() {
+                                            if ui.add_enabled(steps.len() < 256, iconset::button(ui.ctx(), iconset::for_step(&catalog::action(i, &names[active]).steps[0]), tr(*label))).clicked() {
                                                 add_kind = Some(i);
                                                 ui.close_menu();
                                             }
