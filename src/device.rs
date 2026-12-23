@@ -76,6 +76,7 @@ pub fn spawn(
 }
 fn send_input(tx: &Sender<Event>, ctx: &eframe::egui::Context, event: Event) {
     if tx.send(event).is_ok() {
+        crate::pace::wake();
         ctx.request_repaint();
     }
 }
@@ -134,6 +135,17 @@ fn pop_stalled(now: Instant, started: Option<Instant>, last_batch: Option<Instan
     }
 }
 
+/// Attente d'un appui sur le deck, en millisecondes. Un appui réveille toujours la lecture tout de
+/// suite ; ce délai borne seulement l'attente d'une image à envoyer. Rien ne bouge : 8 ms
+/// suffisent, au lieu de réveiller le processeur jusqu'à 500 fois par seconde.
+fn read_timeout_ms(fps: u8, moving: bool, animated: bool) -> i32 {
+    match (moving, fps > 15) {
+        (true, _) => 2,
+        (false, true) if animated => 2,
+        (false, true) => 8,
+        (false, false) => 30,
+    }
+}
 fn final_pop_batch(frame: usize, fps: u8, pop_pending: bool) -> bool {
     pop_pending && frame == crate::page_anim::pop_steps(fps)
 }
@@ -384,6 +396,8 @@ fn worker(
     let mut boot_batch: Option<(u64, usize, Vec<(usize, Vec<u8>)>)> = None;
     let mut page_batch: Option<(u64, usize, Vec<(usize, Vec<u8>)>)> = None;
     let mut page_generation = 0u64;
+    let mut last_key_image = Instant::now() - Duration::from_secs(1);
+    let mut precise = None;
     loop {
         let mut update = false;
         let mut brightness = None;
@@ -521,6 +535,7 @@ fn worker(
                 Ok(Command::KeyImage(index, jpeg)) => {
                     if index < MAX_INPUTS && jpeg.len() <= 100_000 {
                         key_images[index] = Some(jpeg);
+                        last_key_image = Instant::now();
                     }
                 }
                 Ok(Command::BootBatch(generation, frame, images)) => {
@@ -529,6 +544,7 @@ fn worker(
                         .is_some_and(|d| valid_boot_batch(&images, d.model.keys as usize))
                     {
                         boot_batch = Some((generation, frame, images));
+                        last_key_image = Instant::now();
                     } else {
                         boot_batch = None;
                         send_input(&tx, &ctx, Event::BootBatchFailed(generation));
@@ -561,6 +577,7 @@ fn worker(
                         );
                         page_generation = generation;
                         page_batch = Some((generation, frame, images));
+                        last_key_image = Instant::now();
                     }
                 }
                 Ok(Command::PageTransitionSummary(
@@ -795,8 +812,12 @@ fn worker(
             }
             if failed.is_none() {
                 let mut data = [0u8; 2048];
-                let read_timeout_ms = if config.animation_fps > 15 { 2 } else { 30 };
-                match d.read(&mut data, read_timeout_ms) {
+                // Une image de touche vient d'arriver : la suivante ne doit pas attendre 30 ms.
+                let moving = last_key_image.elapsed() < Duration::from_millis(250);
+                crate::pace::Precise::hold(&mut precise, moving);
+                let animated = config.d6_animations && animations.iter().any(|a| !a.is_empty());
+                let wait = read_timeout_ms(config.animation_fps, moving, animated);
+                match d.read(&mut data, wait) {
                     Ok(n) if n > 0 => {
                         if let Some(r) = &d.log {
                             if d.inputs.get() < 20 {
@@ -949,10 +970,13 @@ fn worker(
                 match d.set_key_image(index, &frame.jpeg) {
                     Ok(()) => {
                         let sent = Instant::now();
-                        due[index] = sent
-                            + frame.delay.max(Duration::from_millis(
+                        due[index] = crate::pace::next_due(
+                            due[index],
+                            sent,
+                            frame.delay.max(Duration::from_millis(
                                 1000 / config.animation_fps.max(1) as u64,
-                            ));
+                            )),
+                        );
                         last_per_key[index] = sent;
                         next_frame[index] += 1;
                         cursor = (index + 1) % MAX_INPUTS;
@@ -1203,6 +1227,14 @@ pub fn hardware_test() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn an_idle_deck_wakes_the_processor_less_often() {
+        assert_eq!(read_timeout_ms(60, true, false), 2);
+        assert_eq!(read_timeout_ms(60, false, true), 2);
+        assert_eq!(read_timeout_ms(60, false, false), 8);
+        assert_eq!(read_timeout_ms(12, true, true), 2);
+        assert_eq!(read_timeout_ms(12, false, true), 30);
+    }
     #[test]
     fn audio_states_produce_distinct_lcd_jpegs_even_with_an_old_static_image() {
         let mut key = crate::audio::tests::key();

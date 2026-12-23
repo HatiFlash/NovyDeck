@@ -122,6 +122,15 @@ pub fn rounded_gradient(
 /// physique passe de l'opacité à la transparence pour lisser le bord sans halo coloré :
 /// aucune texture ni masque n'est recalculé image après image.
 pub fn rounded_image(p: &egui::Painter, texture: egui::TextureId, r: egui::Rect, radius: f32) {
+    rounded_image_tinted(p, texture, r, radius, Color32::WHITE);
+}
+pub fn rounded_image_tinted(
+    p: &egui::Painter,
+    texture: egui::TextureId,
+    r: egui::Rect,
+    radius: f32,
+    tint: Color32,
+) {
     let radius = radius.clamp(0.0, r.width().min(r.height()) * 0.5);
     let feather = 1.0 / p.ctx().pixels_per_point();
     let uv = |pos: egui::Pos2| {
@@ -137,7 +146,7 @@ pub fn rounded_image(p: &egui::Painter, texture: egui::TextureId, r: egui::Rect,
     mesh.vertices.push(egui::epaint::Vertex {
         pos: r.center(),
         uv: uv(r.center()),
-        color: Color32::WHITE,
+        color: tint,
     });
     let mut ring = Vec::new();
     for (center, start) in [
@@ -166,7 +175,7 @@ pub fn rounded_image(p: &egui::Painter, texture: egui::TextureId, r: egui::Rect,
         mesh.vertices.push(egui::epaint::Vertex {
             pos,
             uv: uv(pos),
-            color: Color32::WHITE,
+            color: tint,
         });
         let outer = pos + dir * feather;
         mesh.vertices.push(egui::epaint::Vertex {
@@ -972,45 +981,44 @@ pub fn status_badge(ui: &mut egui::Ui, text: &str, color: Color32) {
         });
 }
 
-pub fn toggle(ui: &mut egui::Ui, value: &mut bool) -> egui::Response {
+/// Interrupteur de l'en-tête (touches actives ou en pause).
+pub fn toggle(ui: &mut egui::Ui, value: &mut bool, label: &str) -> egui::Response {
     let (rect, mut response) = ui.allocate_exact_size(Vec2::new(46.0, 26.0), egui::Sense::click());
     if response.clicked() {
         *value = !*value;
         response.mark_changed();
     }
+    paint_toggle(ui, rect, &response, *value);
+    if response.has_focus() {
+        ui.painter().rect_stroke(
+            rect.expand(2.0),
+            15.0,
+            Stroke::new(2.0, palette(ui.ctx()).accent_ring),
+            egui::StrokeKind::Outside,
+        );
+    }
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::WidgetType::Checkbox, ui.is_enabled(), *value, label)
+    });
+    response
+}
+/// Dessin commun des interrupteurs ; la réponse donne le survol et l'animation.
+pub fn paint_toggle(ui: &egui::Ui, rect: egui::Rect, response: &egui::Response, value: bool) {
     let p = palette(ui.ctx());
-    let t = ui.ctx().animate_bool(response.id, *value);
-    let off_bg = if response.hovered() {
-        p.hover
+    let t = ui.ctx().animate_bool(response.id, value);
+    let (off, on) = if response.hovered() {
+        (p.border_strong, p.accent_hover)
     } else {
-        p.border
+        (p.border, p.accent)
     };
-    let on_bg = if response.hovered() {
-        p.accent_hover
-    } else {
-        p.accent
-    };
-    let bg = Color32::from_rgb(
-        egui::lerp((off_bg.r() as f32)..=(on_bg.r() as f32), t) as u8,
-        egui::lerp((off_bg.g() as f32)..=(on_bg.g() as f32), t) as u8,
-        egui::lerp((off_bg.b() as f32)..=(on_bg.b() as f32), t) as u8,
-    );
-    ui.painter().rect_filled(rect, 13.0, bg);
+    let radius = rect.height() * 0.5;
+    ui.painter().rect_filled(rect, radius, mix(off, on, t));
     let center = egui::pos2(
-        egui::lerp((rect.left() + 13.0)..=(rect.right() - 13.0), t),
+        egui::lerp((rect.left() + radius)..=(rect.right() - radius), t),
         rect.center().y,
     );
     ui.painter()
-        .circle_filled(center, 10.0, Color32::from_rgb(241, 245, 251));
-    response.widget_info(|| {
-        egui::WidgetInfo::selected(
-            egui::WidgetType::Checkbox,
-            ui.is_enabled(),
-            *value,
-            "Touches actives",
-        )
-    });
-    response
+        .circle_filled(center, radius - 3.0, Color32::from_rgb(241, 245, 251));
 }
 pub fn symbol(p: &egui::Painter, c: egui::Pos2, size: f32, kind: usize, color: Color32) {
     let s = size * 0.5;
@@ -1416,12 +1424,7 @@ mod theme_tests {
     }
 }
 
-/// Fenêtre de réglages intégrée : centrée sur l'application, ni déplaçable ni repliable.
-pub fn fixed_window<'a>(title: impl Into<egui::WidgetText>) -> egui::Window<'a> {
-    egui::Window::new(title)
-        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-        .collapsible(false)
-        .movable(false)
-        .max_width(920.0)
-        .max_height(620.0)
+/// Fenêtre intégrée au cadre commun (voir [`crate::dialog`]).
+pub fn fixed_window<'a>(title: impl Into<egui::WidgetText>) -> crate::dialog::Dialog<'a> {
+    crate::dialog::Dialog::new(title)
 }

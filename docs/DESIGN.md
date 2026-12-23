@@ -51,6 +51,14 @@ Grille de 4 (`SPACE` = 4 · 8 · 12 · 16 · 24 · 32). Rayons : 6 contrôles (`
 | `search_field` | champ encastré avec loupe et texte indicatif tertiaire |
 | `overline`, `pill`, `status_badge`, `card` | intitulés de section, pastilles d'état sans contour, cartes `raised` |
 
+### Fenêtres et menus (`src/dialog.rs`)
+
+- Une seule fenêtre de réglages, avec les pages à gauche (`ui_menus.rs`). Une nouvelle option va dans une page existante, pas dans une fenêtre de plus.
+- Toute fenêtre passe par `theme::fixed_window` ou `dialog::Dialog` : titre à gauche, croix à droite, fond assombri, **Échap** ferme la fenêtre du dessus.
+- `dialog::row` : intitulé et explication à gauche, contrôle à droite. `dialog::switch` : toute la ligne est cliquable.
+- `dialog::footer` : action principale en bas à droite, « Annuler » à sa gauche. `dialog::destructive` pour ce qui supprime.
+- Menus : `dialog::menu_item` et `dialog::menu_title` ; l'action qui efface est en rouge et en dernier.
+
 ### Deck
 
 Châssis graphite avec contour `border_strong`, reflet haut discret et ombre portée douce, posé sur une scène `surface` arrondie. Les faces ont des teintes graphite fixes dans tous les thèmes (elles sont sur le châssis), un contour presque invisible, un éclaircissement au survol (~100 ms) et un anneau d'accent de 2 px sur la touche sélectionnée ; le vert signale toujours un appui. Les images envoyées au périphérique ne changent pas. Aucun reflet ni vitre n'est peint au-dessus de l'image d'une touche ou d'un écran : la lisibilité passe avant le relief, réservé au châssis et aux bords.

@@ -324,6 +324,28 @@ fn clicking_an_empty_branch_slot_makes_it_the_insertion_target_for_the_library()
     assert_eq!(steps_of(&h), vec![branch_rule(vec![delay(500)])]);
 }
 
+/// Le « + » du fil entre deux blocs insère à cet endroit précis.
+#[test]
+fn the_plus_between_two_blocks_inserts_there() {
+    let mut h = scene(vec![delay(100), delay(200)], vec![]);
+    h.warm(size());
+    let pluses = egui::Id::new("workshop_plus_rects");
+    h.ctx
+        .data_mut(|d| d.insert_temp(pluses, Vec::<egui::Rect>::new()));
+    h.frame(size(), vec![]);
+    let plus = h
+        .ctx
+        .data(|d| d.get_temp::<Vec<egui::Rect>>(pluses))
+        .unwrap();
+    assert_eq!(plus.len(), 1, "un seul intervalle entre deux blocs");
+    h.click(size(), plus[0].center());
+    set_search(&h, "Attendre");
+    h.warm(size());
+    let row = rect_of(&h, "workshop_entry_rect", "cat:bloc:5");
+    h.click(size(), egui::pos2(row.left() + 70.0, row.center().y));
+    assert_eq!(steps_of(&h), vec![delay(100), delay(500), delay(200)]);
+}
+
 #[test]
 fn stale_insertion_target_is_dropped_after_the_blocks_change() {
     let branch_rule = |then_steps: Vec<Step>| Step::IfCondition {

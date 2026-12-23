@@ -43,16 +43,22 @@ lui-même et ne demande aucune clé OpenAI/Anthropic.
 
 ## Connecter en 1 clic
 
-Dans NovyDeck, clique **IA : désactivée** dans la barre, active **Autoriser les IA connectées**, puis **Connecter une IA**. Ce choix est conservé dans `preferences.json` ; par défaut l'assistant reste désactivé. **IA : connectée** permet de le désactiver en un clic. La clé locale change à chaque lancement ; la validation des propositions et l'attente de trois secondes avant une exécution restent obligatoires.
+Dans NovyDeck, ouvre **Assistant IA → IA connectée**. Les applications trouvées sur le PC sont en haut de la liste : clique **Brancher** à côté de la tienne. Ce seul clic autorise l'accès, écrit le réglage de l'application et vérifie que le connecteur répond (`initialize` puis `tools/list`, 11 outils, aucune macro exécutée). NovyDeck indique ensuite comment rouvrir l'application, et **Copier une première demande** donne une phrase prête à coller. L'assistant de premier lancement propose aussi ce branchement quand une application IA est installée.
 
-Choisis une carte : Claude Desktop, Claude Code, Codex CLI ou Cursor. **Configurer automatiquement** ne remplace que l'entrée `novydeck` ; les autres réglages sont conservés. Une sauvegarde `.bak-novydeck` est créée avant chaque modification. **Retirer** supprime uniquement l'entrée `novydeck`. Redémarre le client après configuration. Pour Claude Code, si la CLI est trouvée, NovyDeck lance `claude mcp add --scope user` (et retire l'ancienne entrée si elle existe) ; sinon, il fusionne `%USERPROFILE%\.claude.json`. Aucun jeton ni clé n'est copié vers ces fichiers. Le connecteur lit son descripteur à côté de `novydeck-mcp.exe`, même lancé depuis un autre dossier.
+| Application | Fichier modifié |
+| --- | --- |
+| Claude Desktop | `%APPDATA%\Claude\claude_desktop_config.json` ; version Microsoft Store : la copie propre à l'application, dans `%LOCALAPPDATA%\Packages\Claude_…\LocalCache\Roaming\Claude` |
+| Claude Code | `claude mcp add --scope user` si la CLI est trouvée, sinon `%USERPROFILE%\.claude.json` |
+| ChatGPT / Codex | `%USERPROFILE%\.codex\config.toml`, lu par l'application ChatGPT pour Windows, Codex CLI et l'extension d'éditeur |
+| Cursor | `%USERPROFILE%\.cursor\mcp.json` |
 
-**Tester la connexion** interroge le connecteur stdio (`initialize` puis `tools/list`) et attend 11 outils. Ce test n'exécute aucune macro. La carte **Autre client** copie le JSON standard.
+Seule l'entrée `novydeck` est touchée ; les autres réglages sont conservés et une sauvegarde `.bak-novydeck` est créée avant chaque modification. Aucun jeton ni clé n'est copié vers ces fichiers. **Réparer** apparaît si l'entrée vise un ancien emplacement de NovyDeck, **Débrancher** retire l'entrée, et l'interrupteur **IA connectée** met l'accès en pause sans rien débrancher. « Dernière demande de ton IA » confirme que l'application parle bien à NovyDeck. La clé locale change à chaque lancement ; la validation des propositions et l'attente de trois secondes avant une exécution restent obligatoires.
 
-Pour ChatGPT, la carte décrit le tunnel sécurisé : ouvrir la documentation, copier le chemin du connecteur stdio, puis ChatGPT → Plugins → Ajouter un serveur MCP → Tunnel. Ce parcours dépend du compte ChatGPT et reste à vérifier ; NovyDeck n'expose pas son port HTTP sur le réseau.
+ChatGPT dans le navigateur ne peut pas joindre ton PC directement : la section **ChatGPT web / clients HTTP** décrit le tunnel sécurisé. Ce parcours dépend du compte ChatGPT et reste à vérifier ; NovyDeck n'expose pas son port HTTP sur le réseau.
+
 ## Client local : Claude, Codex et autres clients stdio
 
-1. Ouvre NovyDeck, puis **Réglages → Assistant IA / MCP**, et active l’assistant.
+1. Ouvre NovyDeck, puis **Réglages → Tous les réglages… → Assistant IA**, et active l’assistant.
 2. Clique **Copier la configuration MCP**.
 3. Ajoute cette entrée à la configuration MCP du client choisi, sans remplacer
    ses autres serveurs, puis reconnecte ce client.

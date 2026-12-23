@@ -144,6 +144,7 @@ impl App {
         self.show_hardware_test
             || self.hardware_report.is_some()
             || self.import.is_open()
+            || self.connect_window
             || plugin_market_ui::is_open()
     }
     pub(super) fn welcome_window(&mut self, ctx: &egui::Context) {
@@ -175,7 +176,10 @@ impl App {
                             Stage::Hello => self.welcome_hello(ui),
                             Stage::Deck => self.welcome_deck(ui),
                             Stage::Import => self.welcome_import(ui),
-                            Stage::Ready => welcome_ready(ui),
+                            Stage::Ready => {
+                                welcome_ready(ui);
+                                self.welcome_ai(ui);
+                            }
                         }
                     });
                 ui.add_space(10.0);
@@ -263,6 +267,20 @@ impl App {
                 }
             }
         });
+    }
+    /// Claude, ChatGPT ou Cursor est installé : le brancher tient en un clic.
+    fn welcome_ai(&mut self, ui: &mut egui::Ui) {
+        let Some(client) = self.ai_ready_to_link() else {
+            return;
+        };
+        let text = trf(
+            "{name} est sur ce PC : il peut lire tes profils et te proposer des touches. Rien ne change sans ton accord.",
+            &[("name", &client.name())],
+        );
+        point(ui, Ico::Connection, tr("Ton IA peut t’aider"), &text);
+        if ui.button(tr("Brancher mon IA")).clicked() {
+            self.connect_window = true;
+        }
     }
     fn welcome_deck(&mut self, ui: &mut egui::Ui) {
         let p = theme::palette(ui.ctx());

@@ -480,7 +480,7 @@ impl AnimatedDefault {
     pub fn path(self, file: &str) -> Option<std::path::PathBuf> {
         let root = crate::assets::animated::installed_root().ok()?;
         let path = root.join(self.icon).join(file);
-        path.is_file().then_some(path)
+        crate::base_icons::shipped(&path).then_some(path)
     }
 }
 

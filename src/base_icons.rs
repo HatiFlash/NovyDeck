@@ -172,12 +172,35 @@ pub const ALL: &[&str] = &[
 ];
 
 pub fn root() -> PathBuf {
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(root) = root_for_exe(&exe) {
-            return root;
+    static ROOT: OnceLock<PathBuf> = OnceLock::new();
+    if let Some(root) = ROOT.get() {
+        return root.clone();
+    }
+    match std::env::current_exe()
+        .ok()
+        .as_deref()
+        .and_then(root_for_exe)
+    {
+        Some(root) => ROOT.get_or_init(|| root).clone(),
+        None => Path::new(env!("CARGO_MANIFEST_DIR")).join("res/icons/base"),
+    }
+}
+
+/// Fichier livré avec l'application : une fois trouvé, le disque n'est plus interrogé.
+/// L'interface pose la question pour chaque icône visible, à chaque image.
+pub fn shipped(file: &Path) -> bool {
+    static FOUND: OnceLock<Mutex<std::collections::HashSet<PathBuf>>> = OnceLock::new();
+    let found = FOUND.get_or_init(Default::default);
+    if found.lock().is_ok_and(|found| found.contains(file)) {
+        return true;
+    }
+    let present = file.is_file();
+    if present {
+        if let Ok(mut found) = found.lock() {
+            found.insert(file.to_owned());
         }
     }
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("res/icons/base")
+    present
 }
 
 fn root_for_exe(exe: &Path) -> Option<PathBuf> {
@@ -242,7 +265,7 @@ pub fn path(logical: &str, selected: IconStyle) -> Option<PathBuf> {
         }
     };
     let file = root.join(format!("{name}.png"));
-    if !file.is_file() {
+    if !shipped(&file) {
         log_missing(logical, &file);
     }
     Some(file)

@@ -163,6 +163,7 @@ pub fn spawn_grid(
     ack: Receiver<usize>,
 ) {
     std::thread::spawn(move || {
+        let _precise = crate::pace::Precise::new();
         // Derive the frame to send from elapsed wall time (including rendering + HID ack).
         let interval = if cols > 0 && steps > 1 {
             pop_duration(steps, fps) / (steps - 1) as u32
