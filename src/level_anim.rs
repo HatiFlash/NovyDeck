@@ -6,7 +6,6 @@
 //! de le recommencer.
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
-use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 /// Environ 30 images par seconde et par touche.
@@ -66,23 +65,6 @@ struct Active {
     due: Instant,
 }
 
-/// Une image calculée réveille la boucle de fond : elle part sans attendre le tick de 50 ms.
-static WAKE: (Mutex<bool>, Condvar) = (Mutex::new(false), Condvar::new());
-
-fn wake() {
-    *WAKE.0.lock().unwrap_or_else(|e| e.into_inner()) = true;
-    WAKE.1.notify_all();
-}
-/// Attend une image au plus `timeout` ; vrai si une image est prête.
-pub fn wait(timeout: Duration) -> bool {
-    let ready = WAKE.0.lock().unwrap_or_else(|e| e.into_inner());
-    let (mut ready, _) = WAKE
-        .1
-        .wait_timeout_while(ready, timeout, |ready| !*ready)
-        .unwrap_or_else(|e| e.into_inner());
-    std::mem::take(&mut *ready)
-}
-
 pub fn spawn(tx: Sender<crate::Event>) -> Sender<Request> {
     let (input, rx) = channel::<Request>();
     std::thread::Builder::new()
@@ -92,7 +74,9 @@ pub fn spawn(tx: Sender<crate::Event>) -> Sender<Request> {
                 return;
             };
             let mut active = HashMap::<String, Active>::new();
+            let mut precise = None;
             loop {
+                crate::pace::Precise::hold(&mut precise, !active.is_empty());
                 let next = active.values().map(|state| state.due).min();
                 let received = match next {
                     Some(due) => rx.recv_timeout(due.saturating_duration_since(Instant::now())),
@@ -127,7 +111,7 @@ pub fn spawn(tx: Sender<crate::Event>) -> Sender<Request> {
                     let dt = (now - state.last).as_secs_f32().clamp(0.005, 0.1);
                     let done = state.follow.step(state.request.to, dt);
                     state.last = now;
-                    state.due = now + FRAME;
+                    state.due = crate::pace::next_due(state.due, now, FRAME);
                     state.request.key.runtime_level = Some(state.follow.value);
                     if done {
                         finished.push(id.clone());
@@ -154,7 +138,7 @@ pub fn spawn(tx: Sender<crate::Event>) -> Sender<Request> {
                 for id in finished {
                     active.remove(&id);
                 }
-                wake();
+                crate::pace::wake();
             }
         })
         .expect("thread level-anim");
@@ -256,7 +240,7 @@ mod tests {
         let rest = crate::key_render::for_plugin(&key, 126, &font, None, None).unwrap();
         assert_eq!(frames.last(), Some(&rest));
         assert!(
-            wait(Duration::from_secs(1)),
+            crate::pace::wait(Duration::from_secs(1)),
             "la boucle de fond est réveillée"
         );
     }

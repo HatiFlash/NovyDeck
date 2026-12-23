@@ -76,6 +76,7 @@ pub fn spawn(
 }
 fn send_input(tx: &Sender<Event>, ctx: &eframe::egui::Context, event: Event) {
     if tx.send(event).is_ok() {
+        crate::pace::wake();
         ctx.request_repaint();
     }
 }
@@ -385,6 +386,7 @@ fn worker(
     let mut page_batch: Option<(u64, usize, Vec<(usize, Vec<u8>)>)> = None;
     let mut page_generation = 0u64;
     let mut last_key_image = Instant::now() - Duration::from_secs(1);
+    let mut precise = None;
     loop {
         let mut update = false;
         let mut brightness = None;
@@ -531,6 +533,7 @@ fn worker(
                         .is_some_and(|d| valid_boot_batch(&images, d.model.keys as usize))
                     {
                         boot_batch = Some((generation, frame, images));
+                        last_key_image = Instant::now();
                     } else {
                         boot_batch = None;
                         send_input(&tx, &ctx, Event::BootBatchFailed(generation));
@@ -563,6 +566,7 @@ fn worker(
                         );
                         page_generation = generation;
                         page_batch = Some((generation, frame, images));
+                        last_key_image = Instant::now();
                     }
                 }
                 Ok(Command::PageTransitionSummary(
@@ -799,6 +803,7 @@ fn worker(
                 let mut data = [0u8; 2048];
                 // Une image de touche vient d'arriver : la suivante ne doit pas attendre 30 ms.
                 let moving = last_key_image.elapsed() < Duration::from_millis(250);
+                crate::pace::Precise::hold(&mut precise, moving);
                 let read_timeout_ms = if config.animation_fps > 15 || moving {
                     2
                 } else {
@@ -957,10 +962,13 @@ fn worker(
                 match d.set_key_image(index, &frame.jpeg) {
                     Ok(()) => {
                         let sent = Instant::now();
-                        due[index] = sent
-                            + frame.delay.max(Duration::from_millis(
+                        due[index] = crate::pace::next_due(
+                            due[index],
+                            sent,
+                            frame.delay.max(Duration::from_millis(
                                 1000 / config.animation_fps.max(1) as u64,
-                            ));
+                            )),
+                        );
                         last_per_key[index] = sent;
                         next_frame[index] += 1;
                         cursor = (index + 1) % MAX_INPUTS;
