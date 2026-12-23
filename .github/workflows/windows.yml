@@ -33,6 +33,11 @@ jobs:
         run: node tests/mcp-http.cjs
       - name: Diagnostic report relay
         run: node tests/report-relay.mjs
+      # Service externe : son absence est signalée sans bloquer la version.
+      - name: Live relay reachability
+        continue-on-error: true
+        timeout-minutes: 5
+        run: cargo test --locked the_relay_answers -- --ignored
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: NovyDeck-Windows

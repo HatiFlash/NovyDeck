@@ -1754,7 +1754,12 @@ impl App {
             settings: false,
             show_device_report: false,
             hardware_report: None,
-            report_relay: crate::hardware_report::RELAY.into(),
+            // Un test ne doit jamais créer de vraie demande.
+            report_relay: if cfg!(test) {
+                String::new()
+            } else {
+                crate::hardware_report::RELAY.into()
+            },
             show_hardware_test: false,
             hardware_test: None,
             hardware_test_prior_enabled: false,

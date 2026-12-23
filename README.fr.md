@@ -38,7 +38,7 @@ Prenez une action dans la bibliothèque et posez-la sur une touche : elle reçoi
 | **Icônes animées par défaut** | 127 icônes refaites, 76 nouvelles, et une couleur de fond au choix par touche en style iOS |
 | **Import** | Profils d'autres logiciels adaptés à votre deck, avec la liste de ce qui manquera |
 | **Premier lancement** | Un assistant trouve le deck, propose l'import, puis fait visiter l'interface |
-| **Diagnostic guidé** | Choix du modèle, correction des touches et des images, demande GitHub déjà remplie |
+| **Diagnostic guidé** | Écrans, touches et gestes testés un par un, réparations proposées, rapport envoyé en un clic sans compte GitHub |
 | **Magasin de plugins** | Catégories, installation en un clic et vraie fiche pour chaque plugin |
 | **Interface** | Deck plus grand, touches sans reflet, icônes centrées à leur taille maximale |
 
@@ -86,7 +86,7 @@ Au premier lancement, NovyDeck cherche votre deck et vos anciens profils, puis m
 
 **Vous venez d'un autre logiciel ?** NovyDeck adapte vos pages, dossiers, multi-actions, molettes et icônes. Avant d'importer, un aperçu indique pour chaque plugin s'il est déjà installé, copié, remplacé par un équivalent ou impossible à reprendre, et pourquoi une touche manquera. [Guide d'import](docs/ELGATO.md)
 
-**Une touche ne répond pas ?** Le diagnostic vous laisse choisir votre modèle, corrige les images tournées et les touches mélangées, puis prépare une demande GitHub. Vous la relisez et vous l'envoyez vous-même. [Guide du diagnostic](docs/TEST-PERIPHERIQUES.md)
+**Une touche ne répond pas ?** Le diagnostic trouve votre modèle, teste écrans, touches et gestes, et propose une réparation quand il en connaît une. À la fin, un clic envoie le rapport, sans compte GitHub. Il est public, et vous pouvez le relire avant. [Guide du diagnostic](docs/TEST-PERIPHERIQUES.md)
 
 | Aperçu d'un import | Diagnostic guidé |
 |---|---|
