@@ -1085,7 +1085,8 @@ pub fn single_switch(steps: &[crate::model::Step]) -> Option<&crate::model::Step
     }
 }
 fn hide_two_state_artwork_title(shown: &mut crate::model::Key, two_state: Option<&str>) -> bool {
-    if two_state.is_some() {
+    // Un titre demandé par l'utilisateur reste affiché, avec le nom de l'appareil actif.
+    if two_state.is_some() && shown.show_label != Some(true) {
         shown.label.clear();
         true
     } else {
@@ -1180,6 +1181,86 @@ pub fn present_key(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model
     shown
 }
 
+/// Une bascule audio suit toujours l'appareil actif avec son icône animée, d'où qu'elle vienne :
+/// bibliothèque, menu « Ajouter », atelier, IA ou ancienne sauvegarde. Rend `true` si elle a changé.
+pub fn automatic_icon(key: &mut crate::model::Key) -> bool {
+    let Some(crate::model::Step::AudioSwitch { input, .. }) = single_switch(&key.steps) else {
+        return false;
+    };
+    if key.audio_icon.is_some() {
+        return false;
+    }
+    let two_state = !*input;
+    key.audio_icon = Some(crate::model::AudioIcon {
+        variant: "switch".into(),
+        two_state,
+        ..Default::default()
+    });
+    true
+}
+
+/// Ce que montre la touche quand l'appareil `state` (0, 1 ou 2) est actif : pour les cartes de
+/// réglage, même si l'appareil n'est pas encore choisi ou n'est pas branché.
+pub fn state_preview(
+    step: &crate::model::Step,
+    icon: Option<&crate::model::AudioIcon>,
+    snapshot: &Snapshot,
+    state: usize,
+) -> crate::model::Key {
+    let mut step = step.active().clone();
+    let mut fake = Snapshot::default();
+    if let crate::model::Step::AudioSwitch {
+        first,
+        second,
+        third,
+        input,
+        first_label,
+        second_label,
+        third_label,
+        ..
+    } = &mut step
+    {
+        let mut devices = Vec::new();
+        for (n, (id, label)) in [
+            (first, first_label),
+            (second, second_label),
+            (third, third_label),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if n == 2 && id.is_empty() && label.is_empty() {
+                continue;
+            }
+            let known = snapshot
+                .devices
+                .iter()
+                .chain(&snapshot.known_devices)
+                .find(|d| !id.is_empty() && d.input == *input && d.id == *id);
+            *id = format!("state-{n}");
+            devices.push(Endpoint {
+                id: id.clone(),
+                name: known.map_or(label.clone(), |d| d.name.clone()),
+                input: *input,
+            });
+        }
+        let active = format!("state-{state}");
+        if *input {
+            fake.input = active;
+        } else {
+            fake.output = active;
+        }
+        fake.devices = devices;
+    }
+    let mut key = crate::model::Key {
+        steps: vec![step],
+        audio_icon: icon.cloned(),
+        ..Default::default()
+    };
+    automatic_icon(&mut key);
+    present_state(&key, &fake)
+}
+
 fn present_state(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model::Key {
     let mut shown = key.clone();
     if let Some(crate::model::Step::AudioSwitch {
@@ -1242,7 +1323,7 @@ fn present_state(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model::
                 && key
                     .audio_icon
                     .as_ref()
-                    .is_some_and(|c| c.variant == "switch" && c.two_state)
+                    .is_some_and(|c| c.variant == "switch")
             {
                 let state = if present.is_some() {
                     switch3_state(snapshot, outputs, labels)
@@ -1276,8 +1357,8 @@ fn present_state(key: &crate::model::Key, snapshot: &Snapshot) -> crate::model::
                     shown.image = rest.to_string_lossy().into_owned();
                     shown.display_kind = None;
                     if present.is_some() {
-                        // The artwork already contains the state name.
-                        shown.label.clear();
+                        // The artwork already tells the state.
+                        hide_two_state_artwork_title(&mut shown, state);
                     } else if state.is_none() {
                         shown.label = "Audio indisponible".into();
                     }
@@ -2089,6 +2170,74 @@ pub(crate) mod tests {
             assert_eq!(retained.display_kind, previous.display_kind);
             assert_eq!(retained.label, previous.label);
         }
+    }
+
+    #[test]
+    fn every_state_card_shows_the_new_artwork() {
+        let mut step = crate::catalog::action(13, "Bureau").steps.remove(0);
+        let empty = Snapshot::default();
+        let face = |step: &Step, state| {
+            let shown = state_preview(step, None, &empty, state);
+            std::path::Path::new(&shown.image)
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()
+        };
+        assert_eq!(face(&step, 0), "rest-casque.png");
+        assert_eq!(face(&step, 1), "rest-enceintes.png");
+        if let Step::AudioSwitch { third_label, .. } = &mut step {
+            *third_label = "Écouteurs".into();
+        }
+        assert_eq!(face(&step, 2), "rest-ecouteurs.png");
+        if let Step::AudioSwitch {
+            input, third_label, ..
+        } = &mut step
+        {
+            *input = true;
+            third_label.clear();
+        }
+        assert_eq!(face(&step, 0), "rest-casque.png");
+    }
+
+    #[test]
+    fn three_outputs_use_the_new_artwork_without_any_option() {
+        let mut key = crate::catalog::action(13, "Bureau");
+        if let Step::AudioSwitch {
+            first,
+            second,
+            third,
+            third_label,
+            ..
+        } = &mut key.steps[0]
+        {
+            *first = "a".into();
+            *second = "b".into();
+            *third = "c".into();
+            *third_label = "Écouteurs".into();
+        }
+        assert!(automatic_icon(&mut key));
+        assert!(!automatic_icon(&mut key), "le choix existant reste");
+        let snapshot = Snapshot {
+            output: "c".into(),
+            devices: ["a", "b", "c"]
+                .into_iter()
+                .map(|id| Endpoint {
+                    id: id.into(),
+                    name: id.into(),
+                    input: false,
+                })
+                .collect(),
+            confirmed: true,
+            ..Default::default()
+        };
+        let shown = present_key(&key, &snapshot);
+        assert!(
+            shown.image.ends_with("rest-ecouteurs.png"),
+            "{}",
+            shown.image
+        );
+        assert_eq!(shown.display_kind, None);
     }
 
     #[test]

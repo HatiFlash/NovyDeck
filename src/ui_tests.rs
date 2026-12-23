@@ -13,6 +13,8 @@ mod main015_tests;
 mod menus_tests;
 #[path = "ui_onoff_tests.rs"]
 mod onoff_tests;
+#[path = "ui_panel_tests.rs"]
+mod panel_tests;
 #[path = "ui_perf_tests.rs"]
 mod perf_tests;
 #[path = "ui_plugin_block_tests.rs"]

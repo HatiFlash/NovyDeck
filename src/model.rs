@@ -1276,6 +1276,12 @@ impl Profile {
             apps: vec![],
         }
     }
+    /// Toutes les touches du profil, page d'accueil et autres pages.
+    pub fn all_keys_mut(&mut self) -> impl Iterator<Item = &mut Key> {
+        self.keys
+            .iter_mut()
+            .chain(self.pages.iter_mut().flat_map(|page| page.keys.iter_mut()))
+    }
     pub fn keys_at(&self, id: &str) -> Option<&Vec<Key>> {
         if id.is_empty() {
             Some(&self.keys)

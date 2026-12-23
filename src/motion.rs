@@ -7,6 +7,9 @@
 use eframe::egui::{self, Color32, Vec2};
 use std::hash::Hash;
 
+#[path = "motion_touch.rs"]
+pub mod touch;
+
 /// Windows accessibility setting, read once at startup (headless tests keep animations enabled).
 pub fn system_animations() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();

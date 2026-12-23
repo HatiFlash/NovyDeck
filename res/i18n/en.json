@@ -10,7 +10,6 @@
     "Icônes animées": "Animated icons",
     "Icône audio automatique": "Automatic audio icon",
     "Activer l’icône audio automatique": "Enable automatic audio icon",
-    "Icône à deux états": "Two-state icon",
     "Détection automatique": "Automatic detection",
     "Casque": "Headset",
     "Micro studio USB": "USB studio microphone",
@@ -71,7 +70,6 @@
     "Actif sur la page actuellement ouverte. Les raccourcis restent disponibles sans périphérique branché.": "Active on the current page. Shortcuts remain available without a connected device.",
     "Action": "Action",
     "Action : {action}": "Action: {action}",
-    "Action configurée": "Action configured",
     "Action de maintien inconnue : {keys}": "Unknown hold action: {keys}",
     "Action de plugin": "Plugin action",
     "Action de plugin introuvable": "Plugin action not found",
@@ -84,7 +82,6 @@
     "Action à corriger : {e}": "Action to fix: {e}",
     "Actions": "Actions",
     "Actions disponibles (placer sur une touche peut lancer le plugin) :": "Available actions (placing one on a key may launch the plugin):",
-    "Actions · {steps} étape(s)": "Actions · {steps} step(s)",
     "Actions ON/OFF": "ON/OFF actions",
     "La règle automatique s'applique même si le profil ou la page n'est pas affiché.": "The automatic rule applies even when the profile or page is not displayed.",
     "Le premier appui lance Action 1 ; le suivant lance Action 2. Les actions existantes deviennent Action 1.": "The first press runs Action 1; the next runs Action 2. Existing actions become Action 1.",
@@ -108,7 +105,6 @@
     "Adresse et corps : {nom}, {date}, {heure}, {horodatage}, {presse_papiers}.": "Address and body: {nom}, {date}, {heure}, {horodatage}, {presse_papiers}.",
     "Affectation refusée : {error}": "Assignment rejected: {error}",
     "Affichage": "Display",
-    "Affichage selon l'état": "Display by state",
     "Affichage selon l'état désactivé": "State-based display is disabled",
     "Affiche un message Windows sans voler le focus ; accepte les variables de macro.": "Show a Windows message without stealing focus; supports macro variables.",
     "Affiche un message Windows sans voler le focus.": "Show a Windows message without stealing focus.",
@@ -760,7 +756,6 @@
     "Dossier .sdPlugin": ".sdPlugin folder",
     "1er appui": "First press",
     "2e appui": "Second press",
-    "Modifier": "Edit",
     "Maintenir": "Hold",
     "Maintenir Ctrl 500 ms": "Hold Ctrl for 500 ms",
     "Maintenir pour ajuster progressivement": "Hold to adjust progressively",
@@ -1822,6 +1817,12 @@
     "{name} est sur ce PC : il peut lire tes profils et te proposer des touches. Rien ne change sans ton accord.": "{name} is on this PC: it can read your profiles and suggest keys. Nothing changes without your approval.",
     "Liaison impossible avec {name}": "Could not connect to {name}",
     "Chemin :": "Path:",
-    "Insérer un bloc ici": "Insert a block here"
+    "Insérer un bloc ici": "Insert a block here",
+    "Couleur et états": "Color and states",
+    "Descendre cette étape": "Move this step down",
+    "Icône": "Icon",
+    "Monter cette étape": "Move this step up",
+    "Nom": "Name",
+    "Un troisième appareil : chaque appui passe au suivant.": "A third device: each press moves on to the next one."
   }
 }

@@ -357,6 +357,17 @@ def flip(g, first, second, k):
     g.group(first if k < .5 else second, tf=sc(wide, ky=1 + .06 * math.sin(math.pi * k)))
 
 
+def swap(g, first, second, k):
+    """Passage de relais : l'ancien appareil s'écarte en rapetissant, le nouveau surgit avec un rebond."""
+    gone, here = clamp(k / .5), clamp((k - .22) / .78)
+    if gone < 1:
+        u = gone ** 2
+        g.group(first, tf=mv(-96 * u, 10 * u) + ' ' + rot(-22 * u) + ' ' + sc(1 - .62 * u), op=1 - gone ** 3)
+    if here > 0:
+        u = back(here)
+        g.group(second, tf=mv(104 * (1 - u), -8 * (1 - u)) + ' ' + rot(24 * (1 - u)) + ' ' + sc(.38 + .62 * u), op=clamp(here * 3.2))
+
+
 def fly(g, draw, k, dx, dy, reach=270):
     """Traverse la touche : le dessin sort d'un côté et revient par l'autre."""
     g.group(draw, tf=mv(dx * reach * k, dy * reach * k), op=clamp((1 - k) * 6))
@@ -382,16 +393,17 @@ OUTPUTS = {
 
 
 def two_faces(first, second):
-    return lambda g, p: flip(g, lambda: OUTPUTS[first](g), lambda: OUTPUTS[second](g), p.m)
+    return lambda g, p: swap(g, lambda: OUTPUTS[first](g), lambda: OUTPUTS[second](g), p.m)
 
 
 FLIP = A(600, w=dict(m=(.02, .95, inout)))
+SWAP = A(650, w=dict(m=(0, 1, linear)))
 icon('media/audio-output', {'haut-parleur': S(tile='orange', m=0), 'casque': S(tile='orange', m=1)},
-     {'to-headphones': FLIP, 'to-speaker': FLIP})(two_faces('speakers', 'headphones'))
+     {'to-headphones': SWAP, 'to-speaker': SWAP})(two_faces('speakers', 'headphones'))
 
 
 @icon('audio/output-switch', {k: S(tile='orange', which=float(i)) for i, k in enumerate(OUTPUTS)},
-      {k: A(600, w=dict(which=(.02, .95, inout))) for k in
+      {k: A(650, w=dict(which=(0, 1, linear))) for k in
        ('to-speakers to-headphones to-hdmi hdmi-to-speakers hdmi-to-headphones headphones-to-hdmi to-bluetooth '
         'bluetooth-to-headphones to-soundbar soundbar-to-hdmi cycle-headphones cycle-speakers cycle-hdmi '
         'cycle-bluetooth cycle-soundbar').split()})
@@ -399,7 +411,7 @@ def output_switch(g, p):
     faces = list(OUTPUTS.values())
     a, b = p.which_ends if p.t else (p.which, p.which)
     k = (p.which - a) / (b - a) if a != b else 0
-    flip(g, lambda: faces[int(a)](g), lambda: faces[int(b)](g), k)
+    swap(g, lambda: faces[int(a)](g), lambda: faces[int(b)](g), k)
 
 
 def output(kind):
@@ -418,7 +430,7 @@ for name, kind in (('headphones', 'headphones'), ('speakers', 'speakers'), ('hdm
 
 
 @icon('audio/input-switch', dict(**{'casque': S(tile='orange', m=0), 'usb-studio': S(tile='orange', m=1)}),
-      {'to-studio': FLIP, 'to-headset': FLIP})
+      {'to-studio': SWAP, 'to-headset': SWAP})
 def input_switch(g, p):
     def studio():
         g.rect(80, 24, 96, 128, 48, w=22)
@@ -426,7 +438,7 @@ def input_switch(g, p):
             g.line(88, y, 168, y, w=14)
         g.line(128, 156, 128, 214)
         g.line(80, 216, 176, 216)
-    flip(g, lambda: g.ph('microphone'), studio, p.m)
+    swap(g, lambda: g.ph('microphone'), studio, p.m)
 
 
 @icon('audio/disconnected', dict(connecte=S(tile='orange', gap=0, off=0), indisponible=S(c='dim', gap=1, off=1)),

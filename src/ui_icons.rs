@@ -187,10 +187,13 @@ fn step_at<'a>(steps: &'a [Step], path: &[usize]) -> Option<&'a Step> {
     step_at(children, &path[2..])
 }
 pub(super) fn texture(ctx: &egui::Context, path: &str) -> Option<egui::TextureHandle> {
-    if path.is_empty() || crate::audio::builtin_kind(path).is_some() {
+    if path.is_empty() {
         return None;
     }
-    let resolved = crate::base_icons::image_path(path, crate::base_icons::style());
+    let resolved = match crate::audio::builtin_kind(path) {
+        Some(kind) => Some(crate::key_icons::audio_symbol(kind)?),
+        None => crate::base_icons::image_path(path, crate::base_icons::style()),
+    };
     let source = resolved
         .as_ref()
         .and_then(|path| path.to_str())
@@ -396,7 +399,8 @@ impl App {
                         ui.horizontal(|ui|{for(i,label)in [first_label,second_label].into_iter().enumerate(){if ui.selectable_label(*state==i,crate::i18n::trf("État {state} · {label}", &[("state", &(i+1)), ("label", &label)])).clicked(){let mut next=target.clone();next.destination=Destination::Audio{path:path.clone(),state:i};switch_target=Some(next);}}});
                     }}
                     ui.horizontal(|ui|{for(id,label,kind)in crate::audio::BUILTIN_ICONS{
-                        let(r,response)=ui.allocate_exact_size(Vec2::new(96.0,65.0),egui::Sense::click());theme::symbol(ui.painter(),r.center_top()+Vec2::new(0.0,24.0),27.0,*kind,accent());ui.painter().text(r.center_bottom()-Vec2::new(0.0,3.0),egui::Align2::CENTER_BOTTOM,*label,egui::FontId::proportional(11.0),theme::palette(ctx).ink);
+                        let(r,response)=ui.allocate_exact_size(Vec2::new(96.0,65.0),egui::Sense::click());let art=egui::Rect::from_center_size(r.center_top()+Vec2::new(0.0,24.0),Vec2::splat(44.0));
+                        match texture(ctx,id){Some(t)=>theme::rounded_image(ui.painter(),t.id(),art,9.0),None=>theme::symbol(ui.painter(),art.center(),27.0,*kind,accent())}ui.painter().text(r.center_bottom()-Vec2::new(0.0,3.0),egui::Align2::CENTER_BOTTOM,*label,egui::FontId::proportional(11.0),theme::palette(ctx).ink);
                         selection_border(ui,r,selected.as_deref()==Some(std::path::Path::new(id)),response.hovered());if response.clicked(){choose=Some((id.to_string(),label.to_string()));}
                     }});
                 }
@@ -742,241 +746,338 @@ fn single_audio_path(steps: &[Step]) -> Option<Vec<usize>> {
     }
 }
 
-/// Both state icons remain visible side by side, even in the compact inspector.
-pub(super) fn audio_options(
+/// Texture de ce que montre la touche dans cet état : image choisie, ou dessin animé au repos.
+fn state_texture(ctx: &egui::Context, shown: &Key) -> Option<egui::TextureHandle> {
+    if !shown.image.is_empty() {
+        return texture(ctx, &shown.image);
+    }
+    let path = crate::key_icons::audio_symbol(shown.display_kind?)?;
+    texture(ctx, path.to_str()?)
+}
+
+/// Dessin d'un état sur un fond de touche ; un clic ouvre la galerie.
+fn state_face(ui: &mut egui::Ui, side: f32, shown: &Key, on: bool) -> egui::Response {
+    let p = theme::palette(ui.ctx());
+    let (r, response) = ui.allocate_exact_size(Vec2::splat(side), egui::Sense::click());
+    ui.painter()
+        .rect_filled(r, side * 0.2, Color32::from_gray(8));
+    if let Some(texture) = state_texture(ui.ctx(), shown) {
+        theme::rounded_image(ui.painter(), texture.id(), r.shrink(1.0), side * 0.18);
+    }
+    let stroke = if on || response.hovered() {
+        egui::Stroke::new(2.0_f32, accent())
+    } else {
+        egui::Stroke::new(1.0_f32, p.border)
+    };
+    ui.painter()
+        .rect_stroke(r, side * 0.2, stroke, egui::StrokeKind::Inside);
+    response.on_hover_text(crate::i18n::tr("Choisir l’icône de cet état"))
+}
+
+fn device_name<'a>(audio: &'a crate::audio::Snapshot, id: &'a str, input: bool) -> &'a str {
+    if id.is_empty() {
+        return crate::i18n::tr("Choisir le périphérique…");
+    }
+    audio
+        .devices
+        .iter()
+        .chain(&audio.known_devices)
+        .find(|d| d.input == input && d.id == id)
+        .map_or(id, |d| d.name.as_str())
+}
+
+fn device_choice(
+    ui: &mut egui::Ui,
+    id: &mut String,
+    input: bool,
+    audio: &crate::audio::Snapshot,
+    width: f32,
+) -> bool {
+    let mut changed = false;
+    let connected = audio.devices.iter().filter(|d| d.input == input);
+    egui::ComboBox::from_id_salt("endpoint")
+        .width(width)
+        .truncate()
+        .selected_text(device_name(audio, id, input))
+        .show_ui(ui, |ui| {
+            if !id.is_empty() && !connected.clone().any(|d| d.id == *id) {
+                ui.label(crate::i18n::tr("Non connecté"));
+            }
+            for d in connected {
+                changed |= ui.selectable_value(id, d.id.clone(), &d.name).changed();
+            }
+            for d in audio.known_devices.iter().filter(|d| d.input == input) {
+                let name = format!("{} · {}", d.name, crate::i18n::tr("Non connecté"));
+                changed |= ui.selectable_value(id, d.id.clone(), name).changed();
+            }
+        });
+    changed
+}
+
+/// Appareils d'une bascule audio, un par ligne : dessin, nom et périphérique.
+pub(super) fn audio_devices(
     ui: &mut egui::Ui,
     step: &mut Step,
     audio: &crate::audio::Snapshot,
     pick: &mut Option<usize>,
-    tx: &Sender<Option<DialogEffect>>,
-    target: &StepTarget,
 ) -> bool {
+    let original = step.clone();
     let Step::AudioSwitch {
         first,
         second,
         input,
         first_label,
         second_label,
+        third,
+        third_label,
+        third_icon,
+        ..
+    } = step
+    else {
+        return false;
+    };
+    let mut changed = false;
+    let has_third = !third.is_empty() || !third_label.is_empty();
+    ui.horizontal_wrapped(|ui| {
+        for (value, label) in [
+            (false, crate::i18n::tr("Sortie")),
+            (true, crate::i18n::tr("Micro / entrée")),
+        ] {
+            if theme::segmented(ui, *input == value, label).clicked() && *input != value {
+                *input = value;
+                changed = true;
+            }
+        }
+        if !has_third
+            && ui
+                .add(theme::ghost_button(crate::i18n::tr(
+                    "Ajouter des écouteurs",
+                )))
+                .on_hover_text(crate::i18n::tr(
+                    "Un troisième appareil : chaque appui passe au suivant.",
+                ))
+                .clicked()
+        {
+            *third_label = "Écouteurs".into();
+            changed = true;
+        }
+    });
+    ui.add_space(2.0);
+    let active = if *input { &audio.input } else { &audio.output };
+    let narrow = ui.available_width() < 380.0;
+    let mut removed = false;
+    for (state, id, label) in [
+        (0, &mut *first, &mut *first_label),
+        (1, &mut *second, &mut *second_label),
+        (2, &mut *third, &mut *third_label),
+    ]
+    .into_iter()
+    .take(if has_third { 3 } else { 2 })
+    {
+        ui.push_id(("audio_device", state), |ui| {
+            ui.horizontal(|ui| {
+                let on = !id.is_empty() && active == id;
+                let shown = crate::audio::state_preview(&original, None, audio, state);
+                if state_face(ui, 38.0, &shown, on).clicked() {
+                    *pick = Some(state);
+                }
+                let close = if state == 2 { 34.0 } else { 0.0 };
+                let mut fields = |ui: &mut egui::Ui, name: f32, device: f32| {
+                    let edit = egui::TextEdit::singleline(label)
+                        .desired_width(name)
+                        .hint_text(crate::i18n::tr("Nom"));
+                    changed |= ui.add(edit).changed();
+                    changed |= device_choice(ui, id, *input, audio, device);
+                };
+                let room = ui.available_width() - close;
+                if narrow {
+                    ui.vertical(|ui| fields(ui, room - 12.0, room - 12.0));
+                } else {
+                    fields(ui, 120.0, (room - 160.0).min(420.0));
+                }
+                if state == 2 {
+                    removed = ui
+                        .add(theme::ghost_button("×"))
+                        .on_hover_text(crate::i18n::tr("Retirer les écouteurs"))
+                        .clicked();
+                }
+            });
+        });
+    }
+    if removed {
+        third.clear();
+        third_label.clear();
+        third_icon.clear();
+        changed = true;
+    }
+    if !audio.error.is_empty() {
+        ui.colored_label(Color32::LIGHT_RED, &audio.error);
+    }
+    changed
+}
+
+/// Icônes d'une bascule audio, une carte par appareil. L'icône animée est automatique ; elle peut
+/// être changée d'après le type d'appareil, la galerie ou un fichier.
+pub(super) fn audio_faces(
+    ui: &mut egui::Ui,
+    step: &mut Step,
+    icon: &mut Option<crate::model::AudioIcon>,
+    audio: &crate::audio::Snapshot,
+    pick: &mut Option<usize>,
+    tx: &Sender<Option<DialogEffect>>,
+    target: &StepTarget,
+) -> bool {
+    let original = step.clone();
+    let automatic = icon.clone();
+    let Step::AudioSwitch {
+        first,
+        second,
+        input,
         first_icon,
         second_icon,
         third,
         third_label,
         third_icon,
+        ..
     } = step
     else {
         return false;
     };
-    ui.scope(|ui| {
-        ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
-        ui.spacing_mut().interact_size.y = 24.0;
-        let mut changed = false;
-        let palette = theme::palette(ui.ctx());
-        ui.horizontal(|ui| {
-            ui.label("Audio");
-            changed |= ui
-                .selectable_value(input, false, crate::i18n::tr("Sortie"))
-                .changed();
-            changed |= ui
-                .selectable_value(input, true, crate::i18n::tr("Micro / entrée"))
-                .changed();
-        });
-        let active = if *input { &audio.input } else { &audio.output };
-        let has_third = !third.is_empty() || !third_label.is_empty();
-        ui.columns(if has_third { 3 } else { 2 }, |columns| {
-            for ((state, id, label, icon), column) in [
-                (0, &mut *first, &mut *first_label, &mut *first_icon),
-                (1, &mut *second, &mut *second_label, &mut *second_icon),
-                (2, &mut *third, &mut *third_label, &mut *third_icon),
-            ]
-            .into_iter()
-            .zip(columns)
-            {
-                column.push_id(state, |ui| {
-                    egui::Frame::new()
-                        .fill(palette.bg)
-                        .corner_radius(10)
-                        .inner_margin(6)
-                        .show(ui, |ui| {
-                            let kind = crate::audio::builtin_kind(icon).unwrap_or(if *input {
-                                28
-                            } else if state == 0 {
-                                26
-                            } else {
-                                27
-                            });
-                            ui.horizontal(|ui| {
-                                let (r, response) =
-                                    ui.allocate_exact_size(Vec2::splat(43.0), egui::Sense::click());
-                                ui.painter().rect_filled(r, 8.0, palette.tile);
-                                if let Some(texture) = texture(ui.ctx(), icon) {
-                                    ui.painter().image(
-                                        texture.id(),
-                                        r.shrink(5.0),
-                                        egui::Rect::from_min_max(
-                                            egui::Pos2::ZERO,
-                                            egui::pos2(1.0, 1.0),
+    let mut changed = false;
+    let p = theme::palette(ui.ctx());
+    let active = if *input { &audio.input } else { &audio.output };
+    let has_third = !third.is_empty() || !third_label.is_empty();
+    let (mut first_type, mut second_type) = icon
+        .as_ref()
+        .map(|icon| (icon.first_type.clone(), icon.second_type.clone()))
+        .unwrap_or_default();
+    let choices = if *input {
+        &["", "casque", "usb-studio"][..]
+    } else {
+        &[
+            "",
+            "headphones",
+            "speakers",
+            "hdmi",
+            "bluetooth",
+            "soundbar",
+        ][..]
+    };
+    ui.columns(if has_third { 3 } else { 2 }, |columns| {
+        for ((state, id, image, kind), column) in [
+            (0, &*first, &mut *first_icon, Some(&mut first_type)),
+            (1, &*second, &mut *second_icon, Some(&mut second_type)),
+            (2, &*third, &mut *third_icon, None),
+        ]
+        .into_iter()
+        .zip(columns)
+        {
+            column.push_id(("audio_face", state), |ui| {
+                let on = !id.is_empty() && active == id;
+                egui::Frame::new()
+                    .fill(p.raised)
+                    .corner_radius(10)
+                    .inner_margin(8)
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.spacing_mut().item_spacing = Vec2::new(6.0, 4.0);
+                        ui.horizontal(|ui| {
+                            let shown = crate::audio::state_preview(
+                                &original,
+                                automatic.as_ref(),
+                                audio,
+                                state,
+                            );
+                            if state_face(ui, 46.0, &shown, on).clicked() {
+                                *pick = Some(state);
+                            }
+                            ui.vertical(|ui| {
+                                let title = crate::i18n::trf(
+                                    "État {state}{active}",
+                                    &[
+                                        ("state", &(state + 1)),
+                                        (
+                                            "active",
+                                            &(if on { crate::i18n::tr(" · Actif") } else { "" }),
                                         ),
-                                        Color32::WHITE,
-                                    );
-                                } else {
-                                    theme::symbol(ui.painter(), r.center(), 25.0, kind, accent());
-                                }
-                                if response.clicked() {
-                                    *pick = Some(state);
-                                }
-                                response
-                                    .on_hover_text(crate::i18n::tr("Choisir l’icône de cet état"));
-                                ui.vertical(|ui| {
-                                    ui.label(
-                                        RichText::new(crate::i18n::trf(
-                                            "État {state}{active}",
-                                            &[
-                                                ("state", &(state + 1)),
-                                                (
-                                                    "active",
-                                                    &(if !id.is_empty() && active == id {
-                                                        crate::i18n::tr(" · Actif")
-                                                    } else {
-                                                        ""
-                                                    }),
-                                                ),
-                                            ],
-                                        ))
-                                        .small()
-                                        .strong(),
-                                    );
-                                    changed |= ui
-                                        .add(
-                                            egui::TextEdit::singleline(label).desired_width(
-                                                (ui.available_width() - 2.0).max(60.0),
-                                            ),
-                                        )
-                                        .changed();
-                                });
-                            });
-                            egui::ComboBox::from_id_salt("endpoint")
-                                .width((ui.available_width() - 18.0).max(100.0))
-                                .selected_text(
-                                    audio
-                                        .devices
-                                        .iter()
-                                        .find(|d| d.id == *id)
-                                        .map(|d| d.name.as_str())
-                                        .unwrap_or_else(|| {
-                                            audio
-                                                .known_devices
-                                                .iter()
-                                                .find(|d| d.input == *input && d.id == *id)
-                                                .map(|d| d.name.as_str())
-                                                .unwrap_or(if id.is_empty() {
-                                                    crate::i18n::tr("Choisir le périphérique…")
-                                                } else {
-                                                    id.as_str()
-                                                })
-                                        }),
-                                )
-                                .show_ui(ui, |ui| {
-                                    if !id.is_empty()
-                                        && !audio
-                                            .devices
-                                            .iter()
-                                            .any(|d| d.id == *id && d.input == *input)
-                                    {
-                                        ui.label(crate::i18n::tr("Non connecté"));
-                                    }
-                                    for d in audio.devices.iter().filter(|d| d.input == *input) {
-                                        changed |= ui
-                                            .selectable_value(id, d.id.clone(), &d.name)
-                                            .changed();
-                                    }
-                                    for d in
-                                        audio.known_devices.iter().filter(|d| d.input == *input)
-                                    {
-                                        changed |= ui
-                                            .selectable_value(
-                                                id,
-                                                d.id.clone(),
-                                                format!("{} · non connecté", d.name),
-                                            )
-                                            .changed();
-                                    }
-                                });
-                            ui.horizontal_wrapped(|ui| {
-                                if ui.small_button(crate::i18n::tr("Galerie")).clicked() {
-                                    *pick = Some(state);
-                                }
-                                if ui.small_button(crate::i18n::tr("Fichier…")).clicked() {
-                                    let tx = tx.clone();
-                                    let target = target.clone();
-                                    std::thread::spawn(move || {
-                                        let path = rfd::FileDialog::new()
-                                            .add_filter(
-                                                crate::i18n::tr("Image"),
-                                                &["png", "jpg", "jpeg"],
-                                            )
-                                            .pick_file();
-                                        let _ = tx.send(path.map(|path| {
-                                            Box::new(move |app: &mut App| {
-                                                let (profile, page, key, step_path) = target;
-                                                if let Some(Step::AudioSwitch {
-                                                    first_icon,
-                                                    second_icon,
-                                                    third_icon,
-                                                    ..
-                                                }) = app
-                                                    .config
-                                                    .profiles
-                                                    .get_mut(profile)
-                                                    .and_then(|p| p.keys_at_mut(&page))
-                                                    .and_then(|keys| keys.get_mut(key))
-                                                    .and_then(|key| {
-                                                        extras::step_mut(&mut key.steps, &step_path)
-                                                    })
-                                                {
-                                                    *(if state == 0 {
-                                                        first_icon
-                                                    } else if state == 1 {
-                                                        second_icon
-                                                    } else {
-                                                        third_icon
-                                                    }) = path.to_string_lossy().into_owned();
-                                                    app.edited();
-                                                }
-                                            })
-                                                as DialogEffect
-                                        }));
-                                    });
-                                }
-                                if ui.small_button(crate::i18n::tr("Par défaut")).clicked() {
-                                    icon.clear();
-                                    changed = true;
+                                    ],
+                                );
+                                ui.label(RichText::new(title).small().strong());
+                                if let Some(kind) = kind {
+                                    egui::ComboBox::from_id_salt("kind")
+                                        .width((ui.available_width() - 10.0).max(60.0))
+                                        .truncate()
+                                        .selected_text(audio_icon_label(kind))
+                                        .show_ui(ui, |ui| {
+                                            for choice in choices {
+                                                changed |= ui
+                                                    .selectable_value(
+                                                        kind,
+                                                        (*choice).to_owned(),
+                                                        audio_icon_label(choice),
+                                                    )
+                                                    .changed();
+                                            }
+                                        });
                                 }
                             });
                         });
-                });
-            }
-        });
-        if has_third {
-            if ui
-                .small_button(crate::i18n::tr("Retirer les écouteurs"))
-                .clicked()
-            {
-                third.clear();
-                third_label.clear();
-                third_icon.clear();
-                changed = true;
-            }
-        } else if ui
-            .small_button(crate::i18n::tr("Ajouter des écouteurs"))
-            .clicked()
-        {
-            *third_label = "Écouteurs".into();
-            changed = true;
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().button_padding.x = 5.0;
+                            ui.spacing_mut().item_spacing.x = 3.0;
+                            if ui.small_button(crate::i18n::tr("Galerie")).clicked() {
+                                *pick = Some(state);
+                            }
+                            if ui.small_button(crate::i18n::tr("Fichier…")).clicked() {
+                                pick_state_file(tx.clone(), target.clone(), state);
+                            }
+                            if ui.small_button(crate::i18n::tr("Par défaut")).clicked() {
+                                image.clear();
+                                changed = true;
+                            }
+                        });
+                    });
+            });
         }
-        if !audio.error.is_empty() {
-            ui.colored_label(Color32::LIGHT_RED, &audio.error);
+    });
+    if changed {
+        if let Some(icon) = icon {
+            icon.first_type = first_type;
+            icon.second_type = second_type;
         }
-        changed
-    })
-    .inner
+    }
+    changed
+}
+
+fn pick_state_file(tx: Sender<Option<DialogEffect>>, target: StepTarget, state: usize) {
+    std::thread::spawn(move || {
+        let path = rfd::FileDialog::new()
+            .add_filter(crate::i18n::tr("Image"), &["png", "jpg", "jpeg"])
+            .pick_file();
+        let _ = tx.send(path.map(|path| {
+            Box::new(move |app: &mut App| {
+                let (profile, page, key, step_path) = target;
+                if let Some(Step::AudioSwitch {
+                    first_icon,
+                    second_icon,
+                    third_icon,
+                    ..
+                }) = app
+                    .config
+                    .profiles
+                    .get_mut(profile)
+                    .and_then(|p| p.keys_at_mut(&page))
+                    .and_then(|keys| keys.get_mut(key))
+                    .and_then(|key| extras::step_mut(&mut key.steps, &step_path))
+                {
+                    *(match state {
+                        0 => first_icon,
+                        1 => second_icon,
+                        _ => third_icon,
+                    }) = path.to_string_lossy().into_owned();
+                    app.edited();
+                }
+            }) as DialogEffect
+        }));
+    });
 }

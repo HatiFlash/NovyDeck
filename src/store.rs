@@ -17,6 +17,9 @@ fn load_one(path: &Path) -> Result<Config> {
     if c.schema == 1 {
         c.schema = 2;
     }
+    for key in c.profiles.iter_mut().flat_map(|p| p.all_keys_mut()) {
+        crate::audio::automatic_icon(key);
+    }
     Ok(c)
 }
 

@@ -1566,16 +1566,16 @@
               "from": "haut-parleur",
               "to": "casque",
               "file": "media/audio-output/to-headphones.gif",
-              "duration_ms": 650,
-              "frames": 13
+              "duration_ms": 700,
+              "frames": 14
             },
             {
               "id": "to-speaker",
               "from": "casque",
               "to": "haut-parleur",
               "file": "media/audio-output/to-speaker.gif",
-              "duration_ms": 650,
-              "frames": 13
+              "duration_ms": 700,
+              "frames": 14
             }
           ],
           "keywords_fr": [
@@ -8966,120 +8966,120 @@
               "from": "headphones",
               "to": "speakers",
               "file": "audio/output-switch/to-speakers.gif",
-              "duration_ms": 650,
-              "frames": 13
+              "duration_ms": 700,
+              "frames": 14
             },
             {
               "id": "to-headphones",
               "from": "speakers",
               "to": "headphones",
               "file": "audio/output-switch/to-headphones.gif",
-              "duration_ms": 650,
-              "frames": 13
+              "duration_ms": 700,
+              "frames": 14
             },
             {
               "id": "to-hdmi",
               "from": "speakers",
               "to": "hdmi",
               "file": "audio/output-switch/to-hdmi.gif",
-              "duration_ms": 650,
-              "frames": 13
+              "duration_ms": 700,
+              "frames": 14
             },
             {
               "id": "hdmi-to-speakers",
               "from": "hdmi",
               "to": "speakers",
               "file": "audio/output-switch/hdmi-to-speakers.gif",
-              "duration_ms": 650,
-              "frames": 13
+              "duration_ms": 700,
+              "frames": 14
             },
             {
               "id": "hdmi-to-headphones",
               "from": "hdmi",
               "to": "headphones",
               "file": "audio/output-switch/hdmi-to-headphones.gif",
-              "duration_ms": 650,
-              "frames": 13
+              "duration_ms": 700,
+              "frames": 14
             },
             {
               "id": "headphones-to-hdmi",
               "from": "headphones",
               "to": "hdmi",
               "file": "audio/output-switch/headphones-to-hdmi.gif",
-              "duration_ms": 650,
-              "frames": 13
+              "duration_ms": 700,
+              "frames": 14
             },
             {
               "id": "to-bluetooth",
               "from": "headphones",
               "to": "bluetooth",
               "file": "audio/output-switch/to-bluetooth.gif",
-              "duration_ms": 650,
-              "frames": 13
+              "duration_ms": 700,
+              "frames": 14
             },
             {
               "id": "bluetooth-to-headphones",
               "from": "bluetooth",
               "to": "headphones",
               "file": "audio/output-switch/bluetooth-to-headphones.gif",
-              "duration_ms": 650,
-              "frames": 13
+              "duration_ms": 700,
+              "frames": 14
             },
             {
               "id": "to-soundbar",
               "from": "hdmi",
               "to": "soundbar",
               "file": "audio/output-switch/to-soundbar.gif",
-              "duration_ms": 650,
-              "frames": 13
+              "duration_ms": 700,
+              "frames": 14
             },
             {
               "id": "soundbar-to-hdmi",
               "from": "soundbar",
               "to": "hdmi",
               "file": "audio/output-switch/soundbar-to-hdmi.gif",
-              "duration_ms": 650,
-              "frames": 13
+              "duration_ms": 700,
+              "frames": 14
             },
             {
               "id": "cycle-headphones",
               "from": "headphones",
               "to": "speakers",
               "file": "audio/output-switch/cycle-headphones.gif",
-              "duration_ms": 650,
-              "frames": 13
+              "duration_ms": 700,
+              "frames": 14
             },
             {
               "id": "cycle-speakers",
               "from": "speakers",
               "to": "hdmi",
               "file": "audio/output-switch/cycle-speakers.gif",
-              "duration_ms": 650,
-              "frames": 13
+              "duration_ms": 700,
+              "frames": 14
             },
             {
               "id": "cycle-hdmi",
               "from": "hdmi",
               "to": "bluetooth",
               "file": "audio/output-switch/cycle-hdmi.gif",
-              "duration_ms": 650,
-              "frames": 13
+              "duration_ms": 700,
+              "frames": 14
             },
             {
               "id": "cycle-bluetooth",
               "from": "bluetooth",
               "to": "soundbar",
               "file": "audio/output-switch/cycle-bluetooth.gif",
-              "duration_ms": 650,
-              "frames": 13
+              "duration_ms": 700,
+              "frames": 14
             },
             {
               "id": "cycle-soundbar",
               "from": "soundbar",
               "to": "headphones",
               "file": "audio/output-switch/cycle-soundbar.gif",
-              "duration_ms": 650,
-              "frames": 13
+              "duration_ms": 700,
+              "frames": 14
             }
           ],
           "keywords_fr": [
@@ -9398,16 +9398,16 @@
               "from": "casque",
               "to": "usb-studio",
               "file": "audio/input-switch/to-studio.gif",
-              "duration_ms": 650,
-              "frames": 13
+              "duration_ms": 700,
+              "frames": 14
             },
             {
               "id": "to-headset",
               "from": "usb-studio",
               "to": "casque",
               "file": "audio/input-switch/to-headset.gif",
-              "duration_ms": 650,
-              "frames": 13
+              "duration_ms": 700,
+              "frames": 14
             }
           ],
           "keywords_fr": [
