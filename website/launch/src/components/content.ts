@@ -6,8 +6,8 @@ export const LICENSE = `${REPO}/blob/main/LICENSE`;
 
 export type BrandId = "d6" | "xl" | "n3" | "akp153";
 /** AJAZZ et Mirabox : compatibilité confirmée par Hatim, livrée avec la prochaine version. */
-/** Code du compte GoatCounter (https://<code>.goatcounter.com). Vide : aucune statistique. */
-export const STATS = process.env.NEXT_PUBLIC_GOATCOUNTER ?? "";
+/** Code du compte GoatCounter (https://hatiflash.goatcounter.com). NEXT_PUBLIC_GOATCOUNTER="" au build : aucune statistique. */
+export const STATS = process.env.NEXT_PUBLIC_GOATCOUNTER ?? "hatiflash";
 export const BRANDS: { id: BrandId; name: string }[] = [
   { id: "d6", name: "FIFINE" },
   { id: "xl", name: "Elgato" },
