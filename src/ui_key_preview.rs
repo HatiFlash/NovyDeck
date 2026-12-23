@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::VecDeque;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant};
 
@@ -17,7 +18,8 @@ struct Signature {
     image: String,
     icon_style: crate::model::IconStyle,
     kind: usize,
-    has_actions: bool,
+    /// Actions et choix d'icône : le pictogramme par défaut en dépend.
+    content: u64,
     size: u32,
     file: Option<(u64, Option<std::time::SystemTime>)>,
 }
@@ -37,7 +39,7 @@ impl Signature {
             image: key.image.clone(),
             icon_style: crate::base_icons::style(),
             kind: crate::icons::kind(key),
-            has_actions: !key.steps.is_empty(),
+            content: content(key),
             size,
             file: if key.image.is_empty() {
                 None
@@ -49,6 +51,29 @@ impl Signature {
         }
     }
 }
+/// Empreinte des actions, calculée au fil de l'écriture (aucun texte n'est alloué).
+fn content(key: &Key) -> u64 {
+    use std::hash::Hasher;
+    struct Sink(std::collections::hash_map::DefaultHasher);
+    impl std::io::Write for Sink {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.write(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut sink = Sink(Default::default());
+    let _ = serde_json::to_writer(&mut sink, &(&key.steps, &key.audio_icon, key.display_kind));
+    sink.0.finish()
+}
+impl Signature {
+    /// Entièrement décrite par sa signature, sans animation.
+    fn fixed(&self) -> bool {
+        self.face_version == 0 && !self.image.to_ascii_lowercase().ends_with(".gif")
+    }
+}
 type Frames = Vec<(egui::ColorImage, Duration)>;
 struct Cached {
     signature: Signature,
@@ -58,6 +83,12 @@ struct Cached {
     selected: Option<usize>,
     changed: Instant,
     loading: bool,
+    /// Changement de page pendant lequel cette face est arrivée.
+    turn: u64,
+    /// Aucune valeur en direct (icône d'application, luminosité) dans cette face.
+    fixed: bool,
+    /// Face remplacée, encore visible pendant un changement de page.
+    previous: Option<egui::TextureHandle>,
 }
 pub(super) struct Cache {
     entries: HashMap<usize, Cached>,
@@ -65,7 +96,15 @@ pub(super) struct Cache {
     rx: Receiver<(usize, Signature, Frames)>,
     next_repaint: Option<Duration>,
     diagnostic: (u32, u32, u32, u32),
+    /// Faces fixes déjà rendues, la plus récente à la fin : revenir sur une page est immédiat.
+    recent: VecDeque<(Signature, egui::TextureHandle)>,
+    /// Page affichée, et ses faces rendues d'avance sur plusieurs cœurs.
+    page: Option<(usize, String)>,
+    turn: u64,
+    ready: HashMap<usize, (Signature, Result<image::RgbImage, String>)>,
 }
+/// Quatre pages de 15 touches (64 Ko de texture chacune).
+const RECENT: usize = 60;
 impl Default for Cache {
     fn default() -> Self {
         let (tx, rx) = mpsc::channel();
@@ -75,8 +114,16 @@ impl Default for Cache {
             rx,
             next_repaint: None,
             diagnostic: (0, 0, 0, 0),
+            recent: VecDeque::new(),
+            page: None,
+            turn: 0,
+            ready: HashMap::new(),
         }
     }
+}
+/// Valeurs reçues en cours de route, absentes de la signature.
+fn live(key: &Key) -> bool {
+    key.runtime_app_icon.is_some() || key.runtime_brightness.is_some()
 }
 fn selected_frame(frames: &Frames, elapsed: Duration) -> (usize, Duration) {
     let cycle: u128 = frames
@@ -128,6 +175,83 @@ impl Cache {
             ctx.request_repaint_after(repaint_delay(delay));
         }
     }
+    /// Face à montrer sous la nouvelle pendant un changement de page : celle qu'elle vient de
+    /// remplacer, ou elle-même si la touche est identique sur les deux pages.
+    pub(super) fn previous(&self, index: usize) -> Option<&egui::TextureHandle> {
+        let entry = self.entries.get(&index)?;
+        if entry.turn == self.turn {
+            entry.previous.as_ref()
+        } else {
+            entry.texture.as_ref().ok()
+        }
+    }
+    /// `true` la première fois qu'une page est affichée après une autre.
+    pub(super) fn page_changed(&mut self, profile: usize, page: &str) -> bool {
+        if self
+            .page
+            .as_ref()
+            .is_some_and(|(p, id)| *p == profile && id == page)
+        {
+            return false;
+        }
+        self.page = Some((profile, page.to_owned()));
+        self.turn += 1;
+        true
+    }
+    /// Rend ensemble, sur plusieurs cœurs, les faces d'une page qui ne sont pas déjà connues :
+    /// l'image qui suit n'attend que la plus lente au lieu de leur somme.
+    pub(super) fn prepare(&mut self, keys: Vec<(usize, Key)>, size: u32) {
+        self.ready.clear();
+        let missing: Vec<_> = keys
+            .into_iter()
+            .filter_map(|(index, key)| {
+                let signature = Signature::new(&key, size, None);
+                let known = self
+                    .entries
+                    .get(&index)
+                    .is_some_and(|entry| entry.signature == signature)
+                    || self.recent.iter().any(|(known, _)| *known == signature);
+                (!known).then_some((index, key, signature))
+            })
+            .collect();
+        let workers = std::thread::available_parallelism()
+            .map_or(1, |n| n.get())
+            .min(8)
+            .min(missing.len());
+        if workers < 2 {
+            return;
+        }
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let (tx, rx) = mpsc::channel();
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                let (tx, next, missing) = (tx.clone(), &next, &missing);
+                scope.spawn(move || {
+                    while let Some((index, key, signature)) =
+                        missing.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+                    {
+                        let image =
+                            crate::key_render::preview(key, size).map_err(|e| e.to_string());
+                        let _ = tx.send((*index, (signature.clone(), image)));
+                    }
+                });
+            }
+        });
+        drop(tx);
+        self.ready.extend(rx);
+    }
+    /// Garde une face fixe remplacée ; une image animée ou de plugin change, elle n'est pas gardée.
+    fn retire(&mut self, index: usize) -> Option<egui::TextureHandle> {
+        let old = self.entries.remove(&index)?;
+        let texture = old.texture.ok()?;
+        if old.signature.fixed() && old.fixed {
+            self.recent.push_back((old.signature, texture.clone()));
+            if self.recent.len() > RECENT {
+                self.recent.pop_front();
+            }
+        }
+        Some(texture)
+    }
     pub(super) fn texture(
         &mut self,
         ctx: &egui::Context,
@@ -144,7 +268,21 @@ impl Cache {
         {
             self.diagnostic.1 += 1;
             self.diagnostic.2 += 1; // first load or signature change (no asset path recorded)
-            let texture = (|| -> anyhow::Result<image::RgbImage> {
+            let previous = self.retire(index);
+            let fixed = signature.fixed() && !live(key);
+            let known = fixed
+                .then(|| {
+                    self.recent
+                        .iter()
+                        .position(|(known, _)| *known == signature)
+                })
+                .flatten()
+                .and_then(|at| self.recent.remove(at));
+            let ready = self
+                .ready
+                .remove(&index)
+                .filter(|(ready, _)| *ready == signature);
+            let render = || -> anyhow::Result<image::RgbImage> {
                 if let Some(face) = face {
                     let jpeg = crate::key_render::for_plugin(
                         key,
@@ -160,15 +298,19 @@ impl Cache {
                     ));
                 }
                 crate::key_render::preview(key, size)
-            })()
-            .map(|image| {
-                ctx.load_texture(
-                    format!("lcd-preview-{index}"),
-                    egui::ColorImage::from_rgb([size as usize, size as usize], &image),
-                    egui::TextureOptions::LINEAR,
-                )
-            })
-            .map_err(|e| e.to_string());
+            };
+            let texture = match known {
+                Some((_, texture)) => Ok(texture),
+                None => ready
+                    .map_or_else(|| render().map_err(|e| e.to_string()), |(_, image)| image)
+                    .map(|image| {
+                        ctx.load_texture(
+                            format!("lcd-preview-{index}"),
+                            egui::ColorImage::from_rgb([size as usize, size as usize], &image),
+                            egui::TextureOptions::LINEAR,
+                        )
+                    }),
+            };
             let loading = face.is_none()
                 && key.image.to_ascii_lowercase().ends_with(".gif")
                 && texture.is_ok();
@@ -182,6 +324,9 @@ impl Cache {
                     selected: None,
                     changed: Instant::now() - Duration::from_millis(80),
                     loading,
+                    turn: self.turn,
+                    fixed,
+                    previous,
                 },
             );
             if loading {
@@ -241,6 +386,52 @@ impl Cache {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Une page déjà vue revient sans nouveau rendu, et une page neuve arrive d'un bloc.
+    #[test]
+    fn a_known_page_is_not_rendered_again() {
+        let ctx = egui::Context::default();
+        let mut cache = Cache::default();
+        let page = |label: &str| {
+            (0..4)
+                .map(|i| Key {
+                    label: format!("{label}{i}"),
+                    ..Key::default()
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut show = |name: &str, cache: &mut Cache| {
+            let keys = page(name);
+            let mut ids = Vec::new();
+            let output = ctx.run(Default::default(), |ctx| {
+                ids.clear();
+                cache.begin_frame();
+                if cache.page_changed(0, name) {
+                    cache.prepare(keys.iter().cloned().enumerate().collect(), 126);
+                }
+                for (i, key) in keys.iter().enumerate() {
+                    ids.push(cache.texture(ctx, i, key, 126, None).unwrap().id());
+                }
+                assert!(cache.ready.is_empty(), "chaque face préparée est utilisée");
+                cache.end_frame(ctx);
+            });
+            let loaded = ids
+                .iter()
+                .filter(|id| output.textures_delta.set.iter().any(|(set, _)| set == *id))
+                .count();
+            (ids, loaded)
+        };
+        let (first, loaded) = show("a", &mut cache);
+        assert_eq!(loaded, 4);
+        let (second, loaded) = show("b", &mut cache);
+        assert_eq!(loaded, 4);
+        assert_eq!(cache.previous(2).unwrap().id(), first[2]);
+        let (back, loaded) = show("a", &mut cache);
+        assert_eq!((&back, loaded), (&first, 0));
+        assert_eq!(cache.previous(0).unwrap().id(), second[0]);
+        // Touche identique sur la page suivante : elle ne bouge pas.
+        assert!(cache.page_changed(0, "c"));
+        assert_eq!(cache.previous(0).unwrap().id(), first[0]);
+    }
     #[test]
     fn animation_keeps_one_texture_and_bounds_repaint() {
         let ctx = egui::Context::default();

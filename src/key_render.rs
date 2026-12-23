@@ -1029,7 +1029,12 @@ fn jpeg_with_overlay_frame(
             Some(frame) => frame.clone(),
             // Les jauges ont déjà la bonne taille : passer par 512 px les décalait d'un demi-pixel.
             None if gauge_art => image::load_from_memory(&std::fs::read(source_path)?)?,
-            None => crate::assets::decode_image(&std::fs::read(source_path)?, 512)
+            // Une couleur de tuile iOS se peint sur la grande image, pour des bords nets.
+            None if k.icon_tile.is_some() => {
+                crate::assets::decode_image(&std::fs::read(source_path)?, 512)
+                    .with_context(|| format!("Image invalide pour {}", k.label))?
+            }
+            None => crate::assets::decode_at_most(&std::fs::read(source_path)?, 512)
                 .with_context(|| format!("Image invalide pour {}", k.label))?,
         };
         // Une image fournie par un plugin ou un GIF arrive ici déjà prête.

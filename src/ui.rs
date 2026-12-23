@@ -7463,6 +7463,31 @@ impl App {
         });
     }
 
+    /// Nouvelle page : ses faces sont rendues ensemble avant d'être dessinées une à une.
+    fn prepare_page(&mut self) {
+        if !self
+            .key_previews
+            .page_changed(self.config.active, &self.config.page)
+        {
+            return;
+        }
+        let keys = (0..self.grid().keys)
+            .filter(|i| self.plugin_face(*i).is_none())
+            .map(|i| (i, self.presented_key(i)))
+            .collect();
+        self.key_previews.prepare(keys, self.config.image_size);
+    }
+
+    /// Place d'une touche dans la cascade d'un changement de page : 0 en haut à gauche, 1 en bas
+    /// à droite.
+    fn cascade_rank(&self, index: usize) -> f32 {
+        let (cols, rows) = self
+            .shown_grid()
+            .map_or((5, 3), |grid| (grid.cols.max(1), grid.rows.max(1)));
+        let last = (cols + rows).saturating_sub(2).max(1);
+        ((index % cols + index / cols) as f32 / last as f32).min(1.0)
+    }
+
     /// Une touche de la grille : face, aperçu LCD, repères et interactions.
     /// Commun au châssis SVG (5 × 3, `chassis` = échelle) et à l'ancien habillage (autres formats).
     #[allow(clippy::too_many_arguments)]
@@ -7610,7 +7635,30 @@ impl App {
                 .key_previews
                 .texture(ctx, cache, &key, self.config.image_size, face.as_ref())
             {
-                Ok(texture) => theme::rounded_image(ui.painter(), texture.id(), lcd, lcd_radius),
+                Ok(texture) => {
+                    // Changement de page, de dossier ou de profil : l'ancienne face s'efface sous
+                    // la nouvelle, touche par touche ; le boîtier ne bouge pas.
+                    let page = (self.config.active, &self.config.page);
+                    let id = egui::Id::new("deck_page_cascade");
+                    let shown = motion::cascade(ctx, id, page, self.cascade_rank(i), enabled);
+                    if shown < 1.0 {
+                        if let Some(old) = self.key_previews.previous(cache) {
+                            theme::rounded_image(ui.painter(), old.id(), lcd, lcd_radius);
+                        }
+                        theme::rounded_image_tinted(
+                            ui.painter(),
+                            texture.id(),
+                            egui::Rect::from_center_size(
+                                lcd.center(),
+                                lcd.size() * (0.8 + 0.2 * shown),
+                            ),
+                            lcd_radius,
+                            Color32::WHITE.gamma_multiply(shown),
+                        );
+                    } else {
+                        theme::rounded_image(ui.painter(), texture.id(), lcd, lcd_radius);
+                    }
+                }
                 Err(error) => {
                     ui.painter().text(
                         lcd.center(),
@@ -7930,8 +7978,6 @@ impl App {
                             ).truncate());
                         }
                     });
-                // Changement de page, de dossier ou de profil : les touches apparaissent en fondu.
-                motion::fade(ui, "deck_page", (self.config.active, self.config.page.clone()), 0.2, self.animations());
                 if !self.config.trail.is_empty() {
                     let profile = &self.config.profiles[self.config.active];
                     let path = self
@@ -7956,9 +8002,6 @@ impl App {
                     ui.label(RichText::new(trf("{keys} touches supplémentaires conservées, masquées sur ce périphérique", &[("keys", &(self.config.keys().len() - active_keys))])).small().color(p.muted));
                 }
                 ui.add_space(if ctx.screen_rect().height() < 700.0 { 2.0 } else { 4.0 });
-                let page_index = self.config.profiles[self.config.active].pages.iter()
-                    .position(|page| page.id == self.config.page).map_or(0, |index| index as i32 + 1);
-                let deck_slide = motion::begin_slide(ui, "deck_page_grid", page_index, self.animations());
                 if let Some(mockup) = &grid.mockup {
                     let mut available = ui.available_rect_before_wrap().intersect(ctx.screen_rect());
                     let hints = grid.hints();
@@ -8032,7 +8075,6 @@ impl App {
                         if crate::deck_chassis::light(self.preferences.deck_color) { Color32::from_rgb(36, 44, 58) } else { Color32::from_rgba_unmultiplied(150, 172, 204, 150) },
                     );
                 }
-                motion::end_slide(ui, deck_slide);
             });
     }
     /// Choix du deck dessiné sans matériel ; un deck branché s'affiche toujours lui-même.
@@ -8990,6 +9032,7 @@ impl App {
         timer.step("shortcuts");
         self.frames += 1;
         self.key_previews.begin_frame();
+        self.prepare_page();
         self.screenshot(ctx);
         timer.step("screenshot");
         self.header(ctx);

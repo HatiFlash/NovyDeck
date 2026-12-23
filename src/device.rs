@@ -135,6 +135,17 @@ fn pop_stalled(now: Instant, started: Option<Instant>, last_batch: Option<Instan
     }
 }
 
+/// Attente d'un appui sur le deck, en millisecondes. Un appui réveille toujours la lecture tout de
+/// suite ; ce délai borne seulement l'attente d'une image à envoyer. Rien ne bouge : 8 ms
+/// suffisent, au lieu de réveiller le processeur jusqu'à 500 fois par seconde.
+fn read_timeout_ms(fps: u8, moving: bool, animated: bool) -> i32 {
+    match (moving, fps > 15) {
+        (true, _) => 2,
+        (false, true) if animated => 2,
+        (false, true) => 8,
+        (false, false) => 30,
+    }
+}
 fn final_pop_batch(frame: usize, fps: u8, pop_pending: bool) -> bool {
     pop_pending && frame == crate::page_anim::pop_steps(fps)
 }
@@ -804,12 +815,9 @@ fn worker(
                 // Une image de touche vient d'arriver : la suivante ne doit pas attendre 30 ms.
                 let moving = last_key_image.elapsed() < Duration::from_millis(250);
                 crate::pace::Precise::hold(&mut precise, moving);
-                let read_timeout_ms = if config.animation_fps > 15 || moving {
-                    2
-                } else {
-                    30
-                };
-                match d.read(&mut data, read_timeout_ms) {
+                let animated = config.d6_animations && animations.iter().any(|a| !a.is_empty());
+                let wait = read_timeout_ms(config.animation_fps, moving, animated);
+                match d.read(&mut data, wait) {
                     Ok(n) if n > 0 => {
                         if let Some(r) = &d.log {
                             if d.inputs.get() < 20 {
@@ -1219,6 +1227,14 @@ pub fn hardware_test() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn an_idle_deck_wakes_the_processor_less_often() {
+        assert_eq!(read_timeout_ms(60, true, false), 2);
+        assert_eq!(read_timeout_ms(60, false, true), 2);
+        assert_eq!(read_timeout_ms(60, false, false), 8);
+        assert_eq!(read_timeout_ms(12, true, true), 2);
+        assert_eq!(read_timeout_ms(12, false, true), 30);
+    }
     #[test]
     fn audio_states_produce_distinct_lcd_jpegs_even_with_an_old_static_image() {
         let mut key = crate::audio::tests::key();
