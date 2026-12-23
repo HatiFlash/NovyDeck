@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-const code = process.env.NEXT_PUBLIC_GOATCOUNTER ?? "";
+const code = process.env.NEXT_PUBLIC_GOATCOUNTER ?? "hatiflash";
 
 test("statistiques : rien sans code, visites et clics avec", async ({ page }) => {
   await page.route("https://api.github.com/**", (r) => r.fulfill({ json: {} }));

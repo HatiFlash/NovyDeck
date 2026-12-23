@@ -18,6 +18,8 @@ Site vitrine Next.js, exporté en statique pour GitHub Pages. Mis en ligne depui
 - `scripts/film/` : studio qui tourne ces clips.
 - `public/assets/film/` : bande-annonce, version française.
 
+Statistiques : GoatCounter, sans cookies, sur https://hatiflash.goatcounter.com. Les clics suivis sont listés dans `src/components/Stats.tsx`.
+
 Le nombre d'étoiles GitHub est lu au build ; `GITHUB_TOKEN` évite la limite anonyme.
 
 ## Tourner les clips de l'application
