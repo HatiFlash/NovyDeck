@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Client {
     Desktop,
     Code,
@@ -9,11 +9,13 @@ pub enum Client {
     Cursor,
 }
 impl Client {
+    pub const ALL: [Self; 4] = [Self::Desktop, Self::Code, Self::Codex, Self::Cursor];
+
     pub fn name(self) -> &'static str {
         match self {
             Self::Desktop => "Claude Desktop",
             Self::Code => "Claude Code",
-            Self::Codex => "Codex CLI",
+            Self::Codex => "ChatGPT / Codex",
             Self::Cursor => "Cursor",
         }
     }
@@ -42,6 +44,141 @@ impl Locations {
             Client::Cursor => self.home.join(".cursor/mcp.json"),
         }
     }
+    fn local(&self) -> PathBuf {
+        self.appdata.with_file_name("Local")
+    }
+    /// Dossiers des applications du Microsoft Store dont le nom commence par `prefix`.
+    fn packages(&self, prefix: &str) -> Vec<PathBuf> {
+        let Ok(entries) = std::fs::read_dir(self.local().join("Packages")) else {
+            return Vec::new();
+        };
+        entries
+            .flatten()
+            .filter(|entry| {
+                let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+                name.starts_with(&prefix.to_ascii_lowercase())
+            })
+            .map(|entry| entry.path())
+            .collect()
+    }
+    /// Fichiers que l'application lit vraiment. Claude Desktop installé par le Microsoft Store a
+    /// sa propre copie d'AppData : écrire seulement dans l'emplacement habituel n'a aucun effet.
+    pub fn paths(&self, client: Client) -> Vec<PathBuf> {
+        let usual = self.path(client);
+        if client != Client::Desktop {
+            return vec![usual];
+        }
+        let mut paths: Vec<_> = self
+            .packages("Claude_")
+            .into_iter()
+            .map(|package| package.join("LocalCache/Roaming/Claude/claude_desktop_config.json"))
+            .collect();
+        if paths.is_empty() || usual.parent().is_some_and(Path::is_dir) {
+            paths.push(usual);
+        }
+        paths
+    }
+    /// Traces de l'application sur ce PC, sans la lancer.
+    pub fn installed(&self, client: Client, path_env: Option<&std::ffi::OsStr>) -> bool {
+        let on_path = |names: &[&str]| {
+            path_env.is_some_and(|paths| {
+                std::env::split_paths(paths)
+                    .any(|dir| names.iter().any(|name| dir.join(name).is_file()))
+            })
+        };
+        match client {
+            Client::Desktop => {
+                self.appdata.join("Claude").is_dir()
+                    || self.local().join("AnthropicClaude").is_dir()
+                    || !self.packages("Claude_").is_empty()
+            }
+            Client::Code => find_claude(self, path_env).is_some() || self.path(client).is_file(),
+            Client::Codex => {
+                self.home.join(".codex").is_dir()
+                    || !self.packages("OpenAI.").is_empty()
+                    || on_path(&["codex.exe", "codex.cmd"])
+            }
+            Client::Cursor => {
+                self.home.join(".cursor").is_dir() || self.local().join("Programs/cursor").is_dir()
+            }
+        }
+    }
+}
+
+/// État du branchement d'une application.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Link {
+    None,
+    /// L'entrée vise un autre emplacement, ou une ancienne version : NovyDeck a été déplacé.
+    Stale,
+    Ready,
+}
+
+pub fn link(client: Client, locations: &Locations, exe: Option<&Path>) -> Link {
+    let states: Vec<_> = locations
+        .paths(client)
+        .iter()
+        .map(|path| link_in(client, path, exe))
+        .collect();
+    if states.iter().all(|state| *state == Link::Ready) {
+        Link::Ready
+    } else if states.iter().all(|state| *state == Link::None) {
+        Link::None
+    } else {
+        Link::Stale
+    }
+}
+fn link_in(client: Client, path: &Path, exe: Option<&Path>) -> Link {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Link::None;
+    };
+    if client == Client::Codex {
+        return match codex_block(&text) {
+            None => Link::None,
+            Some((start, end)) => {
+                let block = &text[start..end];
+                let current = exe.is_some_and(|exe| {
+                    block.contains("[mcp_servers.novydeck]")
+                        && block.contains(&toml_literal(&exe.to_string_lossy()))
+                });
+                if current {
+                    Link::Ready
+                } else {
+                    Link::Stale
+                }
+            }
+        };
+    }
+    let root: Value = serde_json::from_str(&text).unwrap_or_default();
+    let servers = &root["mcpServers"];
+    if !NAMES.iter().any(|name| servers.get(name).is_some()) {
+        return Link::None;
+    }
+    let command = servers["novydeck"]["command"].as_str();
+    if exe.is_some_and(|exe| command == Some(&*exe.to_string_lossy())) {
+        Link::Ready
+    } else {
+        Link::Stale
+    }
+}
+
+/// Un clic : écrit la configuration de l'application, puis vérifie que le connecteur répond.
+pub fn connect(client: Client, locations: &Locations, app_config: &Path) -> Result<(), String> {
+    let exe = connector(app_config)?;
+    if client == Client::Code {
+        configure_code(locations, &exe, false)?;
+    } else {
+        configure(client, locations, &exe, false)?;
+    }
+    test_connection(app_config).map(|_| ())
+}
+pub fn disconnect(client: Client, locations: &Locations, app_config: &Path) -> Result<(), String> {
+    if client == Client::Code {
+        configure_code(locations, app_config, true)
+    } else {
+        configure(client, locations, app_config, true)
+    }
+    .map(|_| ())
 }
 
 pub fn connector(app_config: &Path) -> Result<PathBuf, String> {
@@ -55,6 +192,7 @@ pub fn connector(app_config: &Path) -> Result<PathBuf, String> {
 /// Nom de l'entrée ajoutée aux clients, puis celui des anciennes versions, remplacé à la configuration.
 const NAMES: [&str; 2] = ["novydeck", "deckforge"];
 
+#[cfg(test)]
 pub fn configured(client: Client, locations: &Locations) -> bool {
     let Ok(text) = std::fs::read_to_string(locations.path(client)) else {
         return false;
@@ -117,8 +255,14 @@ pub fn configure(
     if !remove && !exe.is_file() {
         return Err(format!("Connecteur introuvable : {}", exe.display()));
     }
-    let path = locations.path(client);
-    let old = match std::fs::read_to_string(&path) {
+    let mut message = String::new();
+    for path in locations.paths(client) {
+        message = configure_file(client, &path, exe, remove)?;
+    }
+    Ok(message)
+}
+fn configure_file(client: Client, path: &Path, exe: &Path, remove: bool) -> Result<String, String> {
+    let old = match std::fs::read_to_string(path) {
         Ok(s) => s,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(e) => return Err(e.to_string()),
@@ -177,7 +321,7 @@ pub fn configure(
     if remove && old.is_empty() {
         return Ok(format!("{} : rien à retirer", client.name()));
     }
-    atomic_save(&path, &next)?;
+    atomic_save(path, &next)?;
     Ok(format!(
         "{} : {}. {} Redémarre le client.",
         client.name(),
@@ -418,6 +562,61 @@ mod tests {
                 ))
                 .exists());
         }
+    }
+    fn locations(dir: &Path) -> Locations {
+        Locations {
+            home: dir.join("home"),
+            appdata: dir.join("AppData/Roaming"),
+        }
+    }
+    /// Claude Desktop du Microsoft Store lit sa copie virtualisée d'AppData.
+    #[test]
+    fn the_store_version_of_claude_desktop_gets_its_own_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let loc = locations(dir.path());
+        let exe = dir.path().join("novydeck-mcp.exe");
+        std::fs::write(&exe, "").unwrap();
+        assert_eq!(
+            loc.paths(Client::Desktop),
+            vec![loc.path(Client::Desktop)],
+            "installation habituelle"
+        );
+        assert!(!loc.installed(Client::Desktop, None));
+        let package = dir.path().join("AppData/Local/Packages/Claude_abc123");
+        std::fs::create_dir_all(&package).unwrap();
+        assert!(loc.installed(Client::Desktop, None));
+        let store = package.join("LocalCache/Roaming/Claude/claude_desktop_config.json");
+        assert_eq!(loc.paths(Client::Desktop), vec![store.clone()]);
+        configure(Client::Desktop, &loc, &exe, false).unwrap();
+        assert!(std::fs::read_to_string(&store)
+            .unwrap()
+            .contains("novydeck"));
+        assert_eq!(link(Client::Desktop, &loc, Some(&exe)), Link::Ready);
+        // Les deux versions installées : un seul des deux fichiers ne suffit pas.
+        std::fs::create_dir_all(loc.path(Client::Desktop).parent().unwrap()).unwrap();
+        assert_eq!(link(Client::Desktop, &loc, Some(&exe)), Link::Stale);
+        configure(Client::Desktop, &loc, &exe, false).unwrap();
+        assert_eq!(link(Client::Desktop, &loc, Some(&exe)), Link::Ready);
+        configure(Client::Desktop, &loc, &exe, true).unwrap();
+        assert_eq!(link(Client::Desktop, &loc, Some(&exe)), Link::None);
+    }
+    /// Une entrée laissée par une ancienne installation est signalée, pas prise pour bonne.
+    #[test]
+    fn a_moved_application_is_reported_as_stale() {
+        let dir = tempfile::tempdir().unwrap();
+        let loc = locations(dir.path());
+        let exe = dir.path().join("novydeck-mcp.exe");
+        let moved = dir.path().join("ailleurs/novydeck-mcp.exe");
+        std::fs::write(&exe, "").unwrap();
+        for client in [Client::Desktop, Client::Codex, Client::Cursor] {
+            assert_eq!(link(client, &loc, Some(&exe)), Link::None);
+            configure(client, &loc, &exe, false).unwrap();
+            assert_eq!(link(client, &loc, Some(&exe)), Link::Ready);
+            assert_eq!(link(client, &loc, Some(&moved)), Link::Stale);
+            assert_eq!(link(client, &loc, None), Link::Stale);
+        }
+        assert!(loc.installed(Client::Codex, None) && loc.installed(Client::Cursor, None));
+        assert!(!loc.installed(Client::Code, None));
     }
     #[test]
     fn cli_detection_uses_only_injected_paths() {
