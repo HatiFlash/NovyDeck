@@ -13,7 +13,7 @@
   </p>
 </div>
 
-![Fenêtre principale de NovyDeck : un deck de 15 touches, la bibliothèque d'actions à droite et le réglage de la touche en bas](docs/images/v0235-main-fr.webp)
+![Fenêtre principale de NovyDeck : un deck de 15 touches, la bibliothèque d'actions à droite et le réglage de la touche en bas](docs/images/readme-main-fr.webp)
 
 ## En bref
 
@@ -28,7 +28,7 @@
 
 Prenez une action dans la bibliothèque et posez-la sur une touche : elle reçoit aussitôt son icône. Activez ensuite les touches en haut de la fenêtre. Vous pouvez aussi déposer un `.exe` ou un raccourci `.lnk` : NovyDeck crée le lancement et reprend l'icône de l'application.
 
-![Trois actions de lecture sont glissées de la bibliothèque vers des touches vides, qui reçoivent chacune leur icône](docs/media/clips/v0235-drag-fr.gif)
+![Trois actions de lecture sont glissées de la bibliothèque vers des touches vides, qui reçoivent chacune leur icône](docs/media/clips/readme-drag-fr.gif)
 
 ## Nouveautés de la version 0.23.5
 
@@ -48,27 +48,33 @@ Prenez une action dans la bibliothèque et posez-la sur une touche : elle reçoi
 
 Une molette a trois actions : appui, un cran à gauche, un cran à droite. Les boutons, leviers, écrans latéraux et bandes tactiles se règlent de la même façon. Vous pouvez choisir un deck et le préparer avant de le brancher.
 
-![L'AJAZZ AKP03 dans NovyDeck, avec ses six écrans, ses trois boutons et ses trois molettes ; le cran droit de la première molette monte le volume](docs/images/v0235-knobs-fr.webp)
+![L'AJAZZ AKP03 dans NovyDeck, avec ses six écrans, ses trois boutons et ses trois molettes ; le cran droit de la première molette monte le volume](docs/images/readme-knobs-fr.webp)
 
-![Douze maquettes dessinées par NovyDeck : FIFINE D6, AJAZZ AKP153E et AKP03, Mirabox N4, XL et N1, Elgato Plus, Neo et Pedal, Corsair Galleon 100 SD, Loupedeck CT et Live](docs/images/v0235-decks.webp)
+![Douze maquettes dessinées par NovyDeck : FIFINE D6, AJAZZ AKP153E et AKP03, Mirabox N4, XL et N1, Elgato Plus, Neo et Pedal, Corsair Galleon 100 SD, Loupedeck CT et Live](docs/images/readme-decks.webp)
 
 ## Des icônes qui bougent
 
 L'icône reste fixe, puis s'anime quand vous appuyez : l'enveloppe s'ouvre, la lampe s'allume, le dé roule. Choisissez le style **Monochrome** ou **iOS** dans les réglages. Vos propres images passent toujours en premier.
 
-![Quatorze icônes animées de NovyDeck, en style Monochrome puis en style iOS](docs/media/clips/v0235-icons.gif)
+![Quatorze icônes animées de NovyDeck, en style Monochrome puis en style iOS](docs/media/clips/readme-icons.gif)
 
 | Style iOS sur le deck | Bibliothèque d'icônes |
 |---|---|
-| ![Le même deck avec les icônes de style iOS, sur fonds de couleur](docs/images/v0235-main-ios-fr.webp) | ![Fenêtre de choix d'icône : recherche, packs et icônes animées avec leurs états](docs/images/v0235-icons-fr.webp) |
+| ![Le même deck avec les icônes de style iOS, sur fonds de couleur](docs/images/readme-main-ios-fr.webp) | ![Fenêtre de choix d'icône : recherche, packs et icônes animées avec leurs états](docs/images/readme-icons-fr.webp) |
 
 ## L'Atelier de blocs
 
 Assemblez une macro bloc par bloc : raccourcis, applications, texte, son, fenêtres, OBS, délais, conditions, répétitions, variables et actions de plugins. **Simuler** montre ce qui se passerait sans rien lancer.
 
-![Atelier de blocs : une macro de cinq blocs, la bibliothèque à gauche et les propriétés du bloc à droite](docs/images/v0235-workshop-fr.webp)
+![Atelier de blocs : une macro de cinq blocs, la bibliothèque à gauche et les propriétés du bloc à droite](docs/images/readme-workshop-fr.webp)
 
-Un assistant facultatif peut proposer des blocs à partir d'une phrase, avec une IA locale ou votre propre outil par [MCP](docs/MCP.md). Il est désactivé au départ, et vous validez chaque proposition.
+## Une IA pour vous aider, si vous voulez
+
+Un assistant facultatif peut proposer des blocs ou des touches à partir d'une phrase, avec une IA locale ou votre propre application. NovyDeck repère Claude Desktop, Claude Code, ChatGPT / Codex et Cursor : **Brancher** écrit le réglage et vérifie la liaison, puis vous rouvrez l'application. Rien n'est activé au départ, et vous validez chaque proposition. [Guide MCP](docs/MCP.md)
+
+| Brancher une IA | Réglages |
+|---|---|
+| ![Fenêtre Connecter une IA : Claude Desktop est relié, les autres applications ont un bouton Brancher](docs/images/readme-ai-fr.webp) | ![Fenêtre des réglages : pages à gauche, thèmes avec aperçu et taille de l'interface](docs/images/readme-settings-fr.webp) |
 
 ## Bien démarrer
 
@@ -76,7 +82,7 @@ Au premier lancement, NovyDeck cherche votre deck et vos anciens profils, puis m
 
 | Assistant de démarrage | Visite de l'interface |
 |---|---|
-| ![Première étape de l'assistant : deck, anciens profils, visite et choix de la langue](docs/images/v0235-welcome-fr.webp) | ![La visite met en avant la bibliothèque d'actions et explique comment glisser une action](docs/images/v0235-tour-fr.webp) |
+| ![Première étape de l'assistant : deck, anciens profils, visite et choix de la langue](docs/images/readme-welcome-fr.webp) | ![La visite met en avant la bibliothèque d'actions et explique comment glisser une action](docs/images/readme-tour-fr.webp) |
 
 **Vous venez d'un autre logiciel ?** NovyDeck adapte vos pages, dossiers, multi-actions, molettes et icônes. Avant d'importer, un aperçu indique pour chaque plugin s'il est déjà installé, copié, remplacé par un équivalent ou impossible à reprendre, et pourquoi une touche manquera. [Guide d'import](docs/ELGATO.md)
 
@@ -84,7 +90,7 @@ Au premier lancement, NovyDeck cherche votre deck et vos anciens profils, puis m
 
 | Aperçu d'un import | Diagnostic guidé |
 |---|---|
-| ![Aperçu d'un import : trois plugins, l'un importé, l'autre remplacé par un équivalent NovyDeck, le dernier impossible à importer](docs/images/v0235-import-fr.webp) | ![Diagnostic à l'étape Touches : NovyDeck a reçu un code inconnu et demande s'il vient de la touche 3](docs/images/v0235-check-fr.webp) |
+| ![Aperçu d'un import : trois plugins, l'un importé, l'autre remplacé par un équivalent NovyDeck, le dernier impossible à importer](docs/images/readme-import-fr.webp) | ![Diagnostic à l'étape Touches : NovyDeck a reçu un code inconnu et demande s'il vient de la touche 3](docs/images/readme-check-fr.webp) |
 
 ## Plugins
 
@@ -92,9 +98,19 @@ Le magasin est dans l'onglet **Plugins** : Home Assistant, Moniteur système, Ho
 
 | Magasin | Fiche d'un plugin |
 |---|---|
-| ![Magasin de plugins : plugin à découvrir, catégories et bouton Installer sur chaque carte](docs/images/v0235-store-fr.webp) | ![Fiche du plugin Home Assistant : image, points forts, touches, prérequis et sécurité](docs/images/v0235-store-detail-fr.webp) |
+| ![Magasin de plugins : plugin à découvrir, catégories et bouton Installer sur chaque carte](docs/images/readme-store-fr.webp) | ![Fiche du plugin Home Assistant : image, points forts, touches, prérequis et sécurité](docs/images/readme-store-detail-fr.webp) |
 
 NovyDeck vérifie que le fichier téléchargé est bien celui du catalogue. Cela ne garantit pas qu'un plugin écrit par un tiers soit sans danger.
+
+## Rapide
+
+| Temps de calcul de l'interface | Version 0.23.5 | Version en développement |
+|---|---:|---:|
+| Afficher une image de la page principale | 61 à 76 ms | **3 ms** |
+| Ouvrir une page jamais vue | 930 à 1090 ms | **74 ms** |
+| Revenir sur une page déjà vue | 900 ms | **3 ms** |
+
+<sub>Mesures d'une version de test sous Linux, avec une émulation de Windows qui exagère surtout les temps de la 0.23.5. L'écart est plus petit sur un vrai PC. Pour les refaire : test `perf_report` avec la variable `NOVYDECK_PERF`.</sub>
 
 ## Installer
 
@@ -140,4 +156,4 @@ NovyDeck fonctionne sous Windows 10 et 11, 64 bits. macOS, Linux et les plugins 
 
 NovyDeck est créé et maintenu par [HatiFlash](https://github.com/HatiFlash), et distribué sous [licence MIT](LICENSE). Icônes : [Phosphor](https://phosphoricons.com/) (MIT), [Simple Icons](https://simpleicons.org/) (CC0), [IconPark](https://github.com/bytedance/IconPark) (Apache 2.0) et des dessins propres au projet. Voir les [notices tierces](THIRD-PARTY-NOTICES.txt).
 
-<sub>Toutes les images viennent de l'interface de NovyDeck 0.23.5, rendue hors écran avec un profil de démonstration. Aucun deck n'était branché ; celui du diagnostic est simulé, et les plugins de l'aperçu d'import sont des exemples.</sub>
+<sub>Toutes les images viennent de l'interface de NovyDeck, rendue hors écran avec un profil de démonstration. Aucun deck n'était branché ; celui du diagnostic et les applications d'IA sont simulés, et les plugins de l'aperçu d'import sont des exemples.</sub>
