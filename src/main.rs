@@ -50,6 +50,7 @@ mod motion;
 mod network_actions;
 mod obs;
 mod obs_monitor;
+mod pace;
 mod page_anim;
 mod persistent_variables;
 mod plugin_catalog;

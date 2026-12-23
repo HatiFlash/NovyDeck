@@ -9219,15 +9219,14 @@ impl Runner {
         std::thread::spawn(move || {
             while !stopped.load(Ordering::SeqCst) {
                 run_tick(&state);
-                // Entre deux ticks, les images de jauge partent dès qu'elles sont prêtes : relayées
-                // toutes les 50 ms, elles arriveraient par à-coups sur le deck.
+                // Entre deux ticks, les images prêtes et les accusés du deck passent aussitôt.
                 let next = Instant::now() + Duration::from_millis(50);
                 loop {
                     let left = next.saturating_duration_since(Instant::now());
                     if left.is_zero() || stopped.load(Ordering::SeqCst) {
                         break;
                     }
-                    if crate::level_anim::wait(left) {
+                    if crate::pace::wait(left) {
                         yield_to_ui();
                         state.lock().unwrap_or_else(|e| e.into_inner()).events();
                     }
