@@ -112,6 +112,18 @@ NovyDeck vérifie que le fichier téléchargé est bien celui du catalogue. Cela
 
 <sub>Mesures d'une version de test sous Linux, avec une émulation de Windows qui exagère surtout les temps de la 0.23.5. L'écart est plus petit sur un vrai PC. Pour les refaire : test `perf_report` avec la variable `NOVYDECK_PERF`.</sub>
 
+### Face au logiciel FIFINE
+
+| Sur le même PC, avec le même FIFINE D6 | NovyDeck | FIFINE Control Deck 3.10 |
+|---|---:|---:|
+| Taille installée | **236 Mo** | 931 Mo |
+| Ouverture de la fenêtre | **0,7 à 1 s** | 4,5 s |
+| Processus du logiciel | **1** | 10 |
+| Mémoire, caché près de l'horloge | 320 Mo | **279 Mo** |
+| Processeur, caché (part d'un seul cœur) | 2 % | **1 %** |
+
+<sub>Mesuré le 23 décembre 2026 sous Windows 11 avec un Ryzen 7 9800X3D, sans compter les plugins, qui ne sont pas les mêmes des deux côtés. NovyDeck : version en développement, taille de la 0.23.5, plusieurs passages. FIFINE : un seul passage. Mémoire : celle du Gestionnaire des tâches. Processeur : moyenne sur 40 s.</sub>
+
 ## Installer
 
 1. Téléchargez `NovyDeck-0.23.5-Setup.exe` depuis la [dernière version publiée](https://github.com/HatiFlash/NovyDeck/releases/latest).
