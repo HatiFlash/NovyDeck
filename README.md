@@ -38,7 +38,7 @@ Take an action from the library and drop it on a key: it gets its icon right awa
 | **Animated icons by default** | 127 icons redrawn, 76 new ones, and a background colour per key with the iOS style |
 | **Import** | Profiles from other software fitted to your deck, with a list of what will be missing |
 | **First launch** | An assistant finds the deck, offers the import, then shows you around |
-| **Guided deck check** | Choose the model, correct keys and images, get a GitHub issue already filled in |
+| **Guided deck check** | Screens, keys and gestures tested one by one, suggested repairs, report sent in one click without a GitHub account |
 | **Plugin store** | Categories, one-click install and a full page for each plugin |
 | **Interface** | Larger deck, no shine over the keys, icons centred at their largest size |
 
@@ -86,7 +86,7 @@ On first launch, NovyDeck looks for your deck and your old profiles, then shows 
 
 **Coming from other software?** NovyDeck fits your pages, folders, multi-actions, dials and icons to your deck. Before importing, a preview tells you whether each plugin is already installed, copied, replaced by an equivalent or impossible to bring over, and why a key will be missing. [Import guide (French)](docs/ELGATO.md)
 
-**A key does not respond?** The deck check lets you choose your model, corrects rotated images and mixed-up keys, then prepares a GitHub issue. You review it and send it yourself. [Deck check guide (French)](docs/TEST-PERIPHERIQUES.md)
+**A key does not respond?** The deck check finds your model, tests screens, keys and gestures, and suggests a repair when it knows one. At the end, one click sends the report, without a GitHub account. It is public, and you can read it first. [Deck check guide (French)](docs/TEST-PERIPHERIQUES.md)
 
 | Import preview | Guided deck check |
 |---|---|

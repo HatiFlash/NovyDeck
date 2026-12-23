@@ -26,7 +26,7 @@ body:
       required: false
   - type: markdown
     attributes:
-      value: "Drag your `novydeck-report-*.txt` file here after reviewing it. / Glissez ici le fichier `novydeck-report-*.txt` après vérification. Nothing is uploaded by the app."
+      value: "Drag your `novydeck-report-*.txt` file here after reviewing it. / Glissez ici le fichier `novydeck-report-*.txt` après vérification. NovyDeck can also send it for you from the last step of its deck check, without a GitHub account. / NovyDeck peut aussi l'envoyer pour vous à la dernière étape de son diagnostic, sans compte GitHub."
   - type: checkboxes
     id: privacy
     attributes:

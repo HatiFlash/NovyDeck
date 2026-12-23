@@ -10,10 +10,10 @@ use url::form_urlencoded;
 
 const ISSUE: &str = "https://github.com/HatiFlash/NovyDeck/issues/new?template=hardware-report.yml";
 
-/// Relais qui transforme un rapport en demande GitHub, sans compte pour l'utilisateur. Vide tant
-/// qu'il n'est pas en ligne : le diagnostic propose alors la demande préremplie.
+/// Relais qui transforme un rapport en demande GitHub, sans compte pour l'utilisateur. Vide, ou
+/// s'il ne répond pas, le diagnostic propose la demande préremplie.
 /// Le code du relais est dans `tools/report-relay`.
-pub const RELAY: &str = "";
+pub const RELAY: &str = "https://novydeck-rapports.novydeck.workers.dev/report";
 const MAX_PAYLOAD: usize = 400_000;
 
 pub struct Report {
@@ -453,6 +453,13 @@ pub fn save(config: &Path, report: &Report) -> io::Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Joint le vrai relais avec un rapport vide, qu'il refuse sans créer de demande.
+    #[test]
+    #[ignore = "demande Internet"]
+    fn the_relay_answers_and_refuses_an_empty_report() {
+        let (status, body) = crate::https_get::post_json(RELAY, "{}").unwrap();
+        assert_eq!(status, 400, "{}", String::from_utf8_lossy(&body));
+    }
     #[test]
     fn issue_encoding_and_limit() {
         let url = issue_url(&"Écran + périphérique & modèle / ".repeat(1000), None);
