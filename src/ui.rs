@@ -2354,7 +2354,7 @@ impl App {
                     return None;
                 }
                 if !third.is_empty() {
-                    if *input || !icon_config.two_state || self.preferences.reduce_motion {
+                    if *input || self.preferences.reduce_motion {
                         return None;
                     }
                     let outputs = [first.as_str(), second.as_str(), third.as_str()];
@@ -2996,6 +2996,10 @@ impl App {
         if source == "utilisateur/UI" {
             self.last_ui_edit = Instant::now();
         }
+        self.config
+            .keys_mut()
+            .iter_mut()
+            .for_each(|key| _ = crate::audio::automatic_icon(key));
         self.plugin_states.retain(&self.config);
         self.send_edited_plugin_face(self.selected);
         self.sync_state_display();
@@ -6838,9 +6842,9 @@ impl App {
         egui::TopBottomPanel::bottom("key_inspector").default_height(if ctx.screen_rect().height()<700.0 {(ctx.screen_rect().height()*0.34).clamp(180.0,240.0)}else if ctx.screen_rect().height()<800.0 {(ctx.screen_rect().height()*0.40).clamp(200.0,300.0)}else if ctx.screen_rect().height()<=900.0 {320.0}else{300.0}).height_range(120.0..=(ctx.screen_rect().height()*if ctx.screen_rect().height()<600.0 {0.31} else {0.5}).max(140.0)).resizable(true).frame(egui::Frame::new().fill(p.surface).inner_margin(egui::Margin::symmetric(16, 12))).show(ctx,|ui| {
             let tab_id = egui::Id::new("inspector_tab");
             let mut tab = ui.ctx().data_mut(|d| *d.get_persisted_mut_or_default::<u8>(tab_id));
-            let configured = { let k = &self.config.keys()[self.selected]; !k.steps.is_empty() || !k.long_steps.is_empty() || k.plugin.is_some() };
-            let actions_width = 420.0;
-            let two_rows = ui.available_width() < actions_width + 295.0;
+            let actions_width = 430.0;
+            // Onglets et actions partagent une rangée ; elle se dédouble quand la place manque.
+            let two_rows = ui.available_width() < actions_width + 300.0;
             let actions = |app: &mut Self, ui: &mut egui::Ui, buttons: &mut Vec<egui::Rect>| {
                 let response = ui.add_enabled(!running, theme::primary(tr("Simuler"))).on_hover_text(tr("Déroule les actions dans le journal, sans aucun effet sur le PC")); buttons.push(response.rect); if response.clicked() { app.preview(true); }
                 let response = ui.add_enabled(!running, theme::ghost_button(tr("Tester pour de vrai"))).on_hover_text(tr("Exécute réellement les actions dans 3 s, sur la fenêtre active")); buttons.push(response.rect); if response.clicked() { app.preview(false); }
@@ -6855,23 +6859,6 @@ impl App {
                 });
             };
             let mut buttons = Vec::new();
-            let header_preview = self.presented_key(self.selected);
-            let mut header_face = self.plugin_face(self.selected).cloned();
-            if let Some(face) = &mut header_face {
-                if self.plugin_image_bytes(self.selected, Some(face), &self.config).is_none() { face.image_bytes = None; }
-            }
-            let header_preview = header_face.as_ref().map_or(header_preview.clone(), |face| self.plugin_render_key(self.selected, header_preview, face, &self.config));
-            let header_texture = self.key_previews.texture(ctx, self.selected, &header_preview, self.config.image_size, header_face.as_ref());
-            ui.horizontal(|ui| {
-                let (mini, _) = ui.allocate_exact_size(Vec2::splat(28.0), egui::Sense::hover());
-                ui.painter().rect_filled(mini, 6.0, p.raised);
-                if let Ok(texture) = &header_texture { theme::rounded_image(ui.painter(), texture.id(), mini.shrink(3.0), 4.0); }
-                ui.label(RichText::new(self.input_name(self.selected)).font(theme::strong(15.0)));
-                theme::status_badge(ui, if configured { tr("Action configurée") } else { tr("Touche vide") }, if configured { GREEN } else { p.text_tertiary });
-                if !two_rows {
-                    ui.allocate_ui_with_layout(Vec2::new(actions_width, 28.0), egui::Layout::right_to_left(egui::Align::Center), |ui| actions(self, ui, &mut buttons));
-                }
-            });
             if two_rows { ui.horizontal(|ui| actions(self, ui, &mut buttons)); }
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
@@ -6891,35 +6878,18 @@ impl App {
                     let r = motion::indicator(ui.ctx(), egui::Id::new("inspector_tab_indicator"), target, self.animations());
                     ui.painter().line_segment([r.left_bottom(), r.right_bottom()], egui::Stroke::new(2.0, p.accent));
                 }
-                if tab == 0 {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let holds = self.can_hold(self.selected);
-                        self.long_editor &= holds;
-                        let long = ui
-                            .add_enabled_ui(holds, |ui| theme::segmented(ui, self.long_editor, tr("Appui long")))
-                            .inner
-                            .on_disabled_hover_text(tr("Cette commande n’annonce que l’appui, jamais le relâchement."));
-                        if long.clicked() { self.long_editor = true; }
-                        let long_rect = long.rect;
-                        let short = theme::segmented(ui, !self.long_editor, tr("Appui court"));
-                        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("inspector_press_toggle"), short.rect));
-                        if short.clicked() { self.long_editor = false; }
-                        let target = if self.long_editor { long_rect } else { short.rect };
-                        let rect = motion::indicator(ui.ctx(), egui::Id::new("inspector_press_indicator"), target, self.animations());
-                        ui.painter().rect_stroke(rect, 7.0, egui::Stroke::new(1.5, p.accent), egui::StrokeKind::Inside);
-                    });
+                if !two_rows {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| actions(self, ui, &mut buttons));
                 }
             });
             ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("inspector_button_rects"), buttons));
             ui.ctx().data_mut(|d| d.insert_persisted(tab_id, tab));
             if let Some(shortcut) = extras::discord_shortcut(&self.config.keys()[self.selected]) {
-                ui.group(|ui| {
-                    ui.label(tr("Discord : configure ce raccourci dans Discord → Paramètres → Raccourcis clavier"));
-                    ui.horizontal(|ui| {
-                        ui.label(shortcut);
-                        if ui.button(tr("Copier")).clicked() { ui.ctx().copy_text(shortcut.to_owned()); }
-                    });
-                    ui.label(tr("État estimé : NovyDeck ne lit pas l'état réel du micro ni du casque dans Discord."));
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(shortcut).strong());
+                    if ui.small_button(tr("Copier")).clicked() { ui.ctx().copy_text(shortcut.to_owned()); }
+                    ui.add(egui::Label::new(RichText::new(tr("Discord : configure ce raccourci dans Discord → Paramètres → Raccourcis clavier")).small().color(p.muted)).truncate())
+                        .on_hover_text(tr("État estimé : NovyDeck ne lit pas l'état réel du micro ni du casque dans Discord."));
                 });
             }
             let preview_key = self.presented_key(self.selected);
@@ -6929,7 +6899,11 @@ impl App {
             }
             let preview_key = preview_face.as_ref().map_or(preview_key.clone(), |face| self.plugin_render_key(self.selected, preview_key, face, &self.config));
             let preview = self.key_previews.texture(ctx, self.selected, &preview_key, self.config.image_size, preview_face.as_ref());
+            let holds = self.can_hold(self.selected);
+            self.long_editor &= holds;
             let long_editor = self.long_editor;
+            let mut press_choice = None;
+            let place = self.input_name(self.selected);
             let active=self.config.active; let names=self.config.profiles.iter().map(|p|p.name.clone()).collect::<Vec<_>>();
             let pages=self.config.profiles[active].pages.clone();let selected=self.selected;let page_id=self.config.page.clone();let dialog_tx=self.dialog_tx.clone();let image_size=self.config.image_size;
             let source_observation = self.plugin_states.lookup(&self.config, selected, &self.config.keys()[selected]);
@@ -6966,9 +6940,9 @@ impl App {
                 let can_recrop = !key.image.is_empty() && !lower.ends_with(".svg") && std::path::Path::new(&key.image).is_file();
                 // Hauteur réservée sous l'aperçu : nom + « Changer l'icône », et « Recadrer » quand il est proposé.
                 let button_height = ui.text_style_height(&egui::TextStyle::Button) + 2.0 * ui.spacing().button_padding.y;
-                let controls = 62.0 + if can_recrop { button_height + ui.spacing().item_spacing.y + 6.0 } else { 0.0 };
+                let controls = 80.0 + if can_recrop { button_height + ui.spacing().item_spacing.y + 6.0 } else { 0.0 };
                 let roomy = body_height >= 150.0;
-                let preview_width = (if width < 650.0 { 76.0 } else { 140.0_f32 }).min(if roomy { body_height - controls } else { body_height - 6.0 }).max(40.0);
+                let preview_width = (if width < 650.0 { 76.0 } else { 124.0_f32 }).min(if roomy { body_height - controls } else { body_height - 6.0 }).max(40.0);
                 // La colonne garde la largeur des boutons même quand l'aperçu rétrécit : pas de libellé sur deux lignes.
                 let button_width = if roomy { ui.fonts(|f| f.layout_no_wrap(tr("Changer l'icône").to_owned(), egui::TextStyle::Button.resolve(ui.style()), Color32::WHITE).size().x) + 2.0 * ui.spacing().button_padding.x } else { 0.0 };
                 let preview_width_column = preview_width.max(button_width);
@@ -6982,7 +6956,8 @@ impl App {
                     }
                     if roomy {
                         // Un nom posé par NovyDeck suit la langue ; un titre écrit par l'utilisateur reste tel quel.
-                        ui.label(RichText::new(if key.title().is_empty() { catalog::display_name(&key.label) } else { key.label.as_str() }).strong());
+                        ui.label(RichText::new(&place).small().color(p.muted));
+                        ui.add(egui::Label::new(RichText::new(if key.title().is_empty() { catalog::display_name(&key.label) } else { key.label.as_str() }).strong()).truncate());
                         if ui.add(theme::ghost_button(tr("Changer l'icône"))).clicked() { open_icons = true; }
                         if can_recrop
                             && ui.button(tr("Recadrer")).on_hover_text(tr("Ajuster le cadrage de l'image avec aperçu avant validation")).clicked() { recrop = true; }
@@ -6992,6 +6967,9 @@ impl App {
                 ui.allocate_ui_with_layout(Vec2::new((width-preview_width_column-18.0-6.0-3.0*ui.spacing().item_spacing.x).max(100.0),body_height),egui::Layout::top_down(egui::Align::Min),|ui| {
                     if tab == 2 {
                         egui::ScrollArea::vertical().id_salt("inspector_advanced").max_height(body_height).show(ui,|ui|{
+                            ui.columns(if ui.available_width() >= 560.0 { 2 } else { 1 }, |columns| {
+                            let last = columns.len() - 1;
+                            let ui = &mut columns[0];
                             ui.label(RichText::new(tr("Comportement")).strong());
                             ui.horizontal(|ui|{ui.label(tr("Répéter la macro"));changed|=ui.add(egui::DragValue::new(&mut key.repeat).range(1..=1000)).changed();ui.label(tr("fois à chaque appui"));});
                              ui.horizontal(|ui| {
@@ -7006,146 +6984,38 @@ impl App {
                              });
                              ui.horizontal(|ui| { ui.label(tr("Anti-rebond")); changed |= ui.add(egui::DragValue::new(&mut key.debounce_ms).range(0..=60_000)).changed(); ui.label(tr("ms par touche")); });
                             ui.label(RichText::new(trf("Appui court : {short} étape(s) · Appui long : {long} étape(s)", &[("short", &key.steps.len()), ("long", &key.long_steps.len())])).color(p.muted));
-                            ui.add_space(8.0);
+                            let ui = &mut columns[last];
+                            if last == 0 { ui.add_space(8.0); }
                             ui.label(RichText::new(tr("Touche")).strong());
-                            ui.horizontal(|ui|{
+                            ui.horizontal_wrapped(|ui|{
                                 if ui.button(tr("Copier la touche")).clicked(){advanced=Some(0);}
                                 if ui.button(tr("Coller ici")).clicked(){advanced=Some(1);}
                                 if ui.button(tr("Dupliquer vers la touche libre suivante")).clicked(){advanced=Some(2);}
                             });
                             ui.add_space(8.0);
                             ui.label(RichText::new(tr("La simulation ne lance aucune action. Le test réel vise la fenêtre active ; « Arrêter les macros en cours » (Ctrl + Alt + F12) interrompt une exécution.")).size(11.0).color(p.muted));
+                            });
                         });
                         return;
                     }
                     if tab == 1 {
                         egui::ScrollArea::vertical().id_salt("key_appearance").auto_shrink([false, false]).max_height(body_height).show(ui,|ui| {
-                            if key.steps.len()==1 && matches!(key.steps[0],Step::AudioSwitch{..}) {
-                                let mut state=None;
-                                changed |= icon_ui::audio_options(ui,&mut key.steps[0],&self.audio,&mut state,&dialog_tx,&(active,page_id.clone(),selected,vec![0]));
-                                if let Some(state)=state { pick_audio=Some((vec![0],state)); }
+                            let audio_key = matches!(key.steps.as_slice(), [Step::AudioSwitch { .. }]);
+                            if audio_key {
+                                let mut state = None;
+                                changed |= icon_ui::audio_faces(ui, &mut key.steps[0], &mut key.audio_icon, &self.audio, &mut state,
+                                    &dialog_tx, &(active, page_id.clone(), selected, vec![0]));
+                                if let Some(state) = state { pick_audio = Some((vec![0], state)); }
+                                ui.add_space(6.0);
                             }
-                            if let [Step::AudioSwitch { input, .. }] = key.steps.as_slice() {
-                                let input = *input;
-                                ui.collapsing(tr("Icône audio automatique"), |ui| {
-                                    let mut enabled = key.audio_icon.as_ref().is_some_and(|icon| icon.variant == "switch");
-                                    if theme::checkbox(ui, &mut enabled, tr("Activer l’icône audio automatique")).changed() {
-                                        key.audio_icon = enabled.then(|| crate::model::AudioIcon { variant: "switch".into(), ..Default::default() });
-                                        changed = true;
-                                    }
-                                    if let Some(icon) = key.audio_icon.as_mut().filter(|_| enabled) {
-                                        let choices = if input { &["", "casque", "usb-studio"][..] } else { &["", "headphones", "speakers", "hdmi", "bluetooth", "soundbar"][..] };
-                                        for (n, kind) in [("first", &mut icon.first_type), ("second", &mut icon.second_type)] {
-                                            egui::ComboBox::from_id_salt(("audio_kind", n)).selected_text(audio_icon_label(kind)).show_ui(ui, |ui| {
-                                                for choice in choices { changed |= ui.selectable_value(kind, (*choice).to_owned(), audio_icon_label(choice)).changed(); }
-                                            });
-                                        }
-                                        if !input {
-                                            changed |= theme::checkbox(ui, &mut icon.two_state, tr("Icône à deux états")).changed();
-                                        }
-                                    }
-                                });
-                            }
-                            if let [Step::AppVolume { .. } | Step::DeviceVolume { .. }] = key.steps.as_slice() {
-                                let is_app = matches!(key.steps[0], Step::AppVolume { .. });
-                                let choices: &[&str] = if is_app {
-                                    &["app-generic-ring", "app-generic-bar", "app-browser-ring",
-                                        "app-game-ring", "app-voice-ring", "app-music-ring"]
-                                } else {
-                                    &["master-speaker-ring", "master-speaker-bar"]
-                                };
-                                ui.collapsing(tr("Icône audio automatique"), |ui| {
-                                    let mut enabled = key.audio_icon.as_ref().is_some_and(|icon| choices.contains(&icon.variant.as_str()));
-                                    if theme::checkbox(ui, &mut enabled, tr("Activer l’icône audio automatique")).changed() {
-                                        key.audio_icon = enabled.then(|| crate::model::AudioIcon { variant: choices[0].into(), ..Default::default() });
-                                        changed = true;
-                                    }
-                                    if let Some(icon) = key.audio_icon.as_mut().filter(|_| enabled) {
-                                        egui::ComboBox::from_id_salt("audio_volume_variant")
-                                            .selected_text(audio_icon_label(&icon.variant)).show_ui(ui, |ui| {
-                                                for choice in choices {
-                                                    changed |= ui.selectable_value(&mut icon.variant, (*choice).to_owned(), audio_icon_label(choice)).changed();
-                                                }
-                                            });
-                                    }
-                                });
-                            }
-                        ui.label(RichText::new(tr("Titre sur la touche")).small().color(p.muted));
-                        ui.scope(|ui| {
-                            // La case tient dans la hauteur du champ : rien ne descend dans l'onglet.
-                            ui.spacing_mut().interact_size.y = 18.0;
-                            ui.horizontal(|ui| {
-                            if ui.add(egui::TextEdit::singleline(&mut key.label).desired_width(200.0).hint_text(tr("Nom de la touche"))).changed() {
-                                // Un titre écrit à la main est fait pour être lu sur la touche.
-                                key.show_label = (!key.label.is_empty()).then_some(true);
-                                changed = true;
-                            }
-                            let mut shown = !key.label.is_empty() && key.title_shown();
-                            let toggle = ui.add_enabled_ui(!key.label.is_empty(), |ui| theme::checkbox(ui, &mut shown, tr("Afficher"))).inner;
-                            if toggle.on_hover_text(tr("Sans titre, l’icône est centrée et occupe toute la touche.")).changed() {
-                                key.show_label = Some(shown);
-                                changed = true;
-                            }
-                        });
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label(tr("Taille du titre"));
-                            changed |= ui.add(egui::Slider::new(&mut key.title_size, 10..=20).show_value(false)).changed();
-                            ui.label(format!("{} px", key.title_size));
-                        });
-                        changed |= theme::checkbox(ui, &mut key.label_overlay, tr("Fond et ombre derrière le titre")).changed();
-                        changed|=appearance::color(ui,key);
-                        changed|=appearance::icon_tile(ui,key);
-                        ui.add_space(10.0);
-                        ui.separator();
-                        ui.label(RichText::new(tr("Affichage selon l'état")).strong());
-                        let mut enabled = key.state_display.is_some();
-                        if theme::checkbox(ui, &mut enabled, tr("Adapter la touche à deux états")).changed() {
-                            key.state_display = enabled.then(crate::model::StateDisplay::default);
-                            if !enabled { key.plugin_state = None; }
-                            changed = true;
-                        }
-                        if enabled && (key.plugin_state.is_some() || key.plugin.is_some() || !crate::plugin_state_display::block_sources(key).is_empty()) {
-                            changed |= ui_plugin_state::source_ui(ui, key, source_observation, plugin_catalog);
-                        }
-                        let plugin_mode = key.plugin_state.is_some();
-                        if let Some(display) = &mut key.state_display {
-                            ui.push_id("state_display", |ui| {
-                                if !plugin_mode { ui.horizontal_wrapped(|ui| {
-                                    changed |= ui.radio_value(&mut display.toggle, false, tr("Selon une condition réelle")).changed();
-                                    changed |= ui.radio_value(&mut display.toggle, true, tr("Interrupteur : change à chaque appui")).changed();
-                                });
-                                if !display.toggle { changed |= edit_condition(ui, &mut display.condition, &self.audio, 0); } }
-                                let on_title = if plugin_mode || display.toggle { tr("Activé") } else { tr("Quand c'est vrai") };
-                                let off_title = if plugin_mode || display.toggle { tr("Désactivé") } else { tr("Sinon") };
-                                for (active, title, face) in [(true, on_title, &mut display.on), (false, off_title, &mut display.off)] {
-                                    theme::card_frame(theme::palette(ui.ctx())).show(ui, |ui| {
-                                        ui.label(RichText::new(title).strong());
-                                        let label = face.label.get_or_insert_with(String::new);
-                                        changed |= ui.add(egui::TextEdit::singleline(label).hint_text(tr("Titre (vide = aucun titre)"))).changed();
-                                        ui.horizontal(|ui| {
-                                            let mut color = face.color.unwrap_or(key.color);
-                                            if ui.color_edit_button_srgb(&mut color).changed() { face.color = Some(color); changed = true; }
-                                            if ui.small_button(tr("Couleur par défaut")).clicked() { face.color = None; changed = true; }
-                                        });
-                                        ui.horizontal_wrapped(|ui| {
-                                            let image = face.image.as_deref().filter(|v| !v.is_empty());
-                                            let image_name = image.map(|v| v.rsplit(['/', '\\']).next().unwrap_or(v)).unwrap_or(tr("Icône de la touche"));
-                                            ui.add(egui::Label::new(image_name).truncate()).on_hover_text(image.unwrap_or(""));
-                                            if ui.button(tr("Galerie")).clicked() { state_icon = Some(active); }
-                                            if ui.button(tr("Choisir une image…")).clicked() { state_file = Some(active); }
-                                            if ui.small_button(tr("Effacer")).clicked() { face.image = None; changed = true; }
-                                        });
-                                    });
-                                }
-                                if !plugin_mode && !display.toggle {
-                                    ui.collapsing(tr("Options avancées"), |ui| {
-                                        changed |= ui.add(egui::DragValue::new(&mut display.poll_ms).range(250..=600_000).suffix(" ms")).changed();
-                                    });
-                                }
-                            });
-                        }
-                        if crate::audio::single_switch(&key.steps).is_some(){if ui.button(tr("Icônes par état →")).on_hover_text(tr("Choisir séparément les icônes des deux états audio")).clicked(){open_icons=true;}}else{
+                            let room = ui.available_width();
+                            let count = if room >= 560.0 { 3 } else if room >= 380.0 { 2 } else { 1 };
+                            ui.columns(count, |columns| {
+                            {
+                            let ui = &mut columns[0];
+                            ui.spacing_mut().slider_width = (ui.available_width() - 70.0).clamp(60.0, 160.0);
+                            ui.label(RichText::new(tr("Icône")).strong());
+                        if audio_key {} else if crate::audio::single_switch(&key.steps).is_some(){if ui.button(tr("Icônes par état →")).on_hover_text(tr("Choisir séparément les icônes des deux états audio")).clicked(){open_icons=true;}}else{
                         let actions=appearance::icons(ui,!key.image.is_empty());
                         open_icons|=actions.gallery;
                         if actions.pick_file {
@@ -7223,10 +7093,141 @@ impl App {
                             }
                         });
                         changed |= ui.add(egui::Slider::new(&mut key.icon_scale, 20..=200).suffix(" %")).changed();
+                            if let [Step::AppVolume { .. } | Step::DeviceVolume { .. }] = key.steps.as_slice() {
+                                let is_app = matches!(key.steps[0], Step::AppVolume { .. });
+                                let choices: &[&str] = if is_app {
+                                    &["app-generic-ring", "app-generic-bar", "app-browser-ring",
+                                        "app-game-ring", "app-voice-ring", "app-music-ring"]
+                                } else {
+                                    &["master-speaker-ring", "master-speaker-bar"]
+                                };
+                                ui.collapsing(tr("Icône audio automatique"), |ui| {
+                                    let mut enabled = key.audio_icon.as_ref().is_some_and(|icon| choices.contains(&icon.variant.as_str()));
+                                    if theme::checkbox(ui, &mut enabled, tr("Activer l’icône audio automatique")).changed() {
+                                        key.audio_icon = enabled.then(|| crate::model::AudioIcon { variant: choices[0].into(), ..Default::default() });
+                                        changed = true;
+                                    }
+                                    if let Some(icon) = key.audio_icon.as_mut().filter(|_| enabled) {
+                                        egui::ComboBox::from_id_salt("audio_volume_variant")
+                                            .selected_text(audio_icon_label(&icon.variant)).show_ui(ui, |ui| {
+                                                for choice in choices {
+                                                    changed |= ui.selectable_value(&mut icon.variant, (*choice).to_owned(), audio_icon_label(choice)).changed();
+                                                }
+                                            });
+                                    }
+                                });
+                            }
+                            }
+                            {
+                            let ui = &mut columns[1.min(count - 1)];
+                            if count == 1 { ui.add_space(8.0); }
+                            ui.spacing_mut().slider_width = (ui.available_width() - 60.0).clamp(60.0, 160.0);
+                        ui.label(RichText::new(tr("Titre sur la touche")).strong());
+                        ui.scope(|ui| {
+                            // La case tient dans la hauteur du champ : rien ne descend dans l'onglet.
+                            ui.spacing_mut().interact_size.y = 18.0;
+                            ui.horizontal(|ui| {
+                            if ui.add(egui::TextEdit::singleline(&mut key.label).desired_width((ui.available_width() - 92.0).clamp(60.0, 200.0)).hint_text(tr("Nom de la touche"))).changed() {
+                                // Un titre écrit à la main est fait pour être lu sur la touche.
+                                key.show_label = (!key.label.is_empty()).then_some(true);
+                                changed = true;
+                            }
+                            let mut shown = !key.label.is_empty() && key.title_shown();
+                            let toggle = ui.add_enabled_ui(!key.label.is_empty(), |ui| theme::checkbox(ui, &mut shown, tr("Afficher"))).inner;
+                            if toggle.on_hover_text(tr("Sans titre, l’icône est centrée et occupe toute la touche.")).changed() {
+                                key.show_label = Some(shown);
+                                changed = true;
+                            }
+                        });
+                        });
+                        ui.horizontal(|ui| {
+                            ui.label(tr("Taille du titre"));
+                            ui.label(RichText::new(format!("{} px", key.title_size)).color(p.muted));
+                        });
+                        changed |= ui.add(egui::Slider::new(&mut key.title_size, 10..=20).show_value(false)).changed();
+                        changed |= theme::checkbox(ui, &mut key.label_overlay, tr("Fond et ombre derrière le titre")).changed();
+                            }
+                            {
+                            let ui = &mut columns[2.min(count - 1)];
+                            if count < 3 { ui.add_space(8.0); }
+                            ui.label(RichText::new(tr("Couleur et états")).strong());
+                        changed|=appearance::color(ui,key);
+                        changed|=appearance::icon_tile(ui,key);
+                        let mut enabled = key.state_display.is_some();
+                        if theme::checkbox(ui, &mut enabled, tr("Adapter la touche à deux états")).changed() {
+                            key.state_display = enabled.then(crate::model::StateDisplay::default);
+                            if !enabled { key.plugin_state = None; }
+                            changed = true;
+                        }
+                            }
+                            });
+                            if key.state_display.is_some() { ui.add_space(6.0); ui.separator(); }
+                        if key.state_display.is_some() && (key.plugin_state.is_some() || key.plugin.is_some() || !crate::plugin_state_display::block_sources(key).is_empty()) {
+                            changed |= ui_plugin_state::source_ui(ui, key, source_observation, plugin_catalog);
+                        }
+                        let plugin_mode = key.plugin_state.is_some();
+                        if let Some(display) = &mut key.state_display {
+                            ui.push_id("state_display", |ui| {
+                                if !plugin_mode { ui.horizontal_wrapped(|ui| {
+                                    changed |= ui.radio_value(&mut display.toggle, false, tr("Selon une condition réelle")).changed();
+                                    changed |= ui.radio_value(&mut display.toggle, true, tr("Interrupteur : change à chaque appui")).changed();
+                                });
+                                if !display.toggle { changed |= edit_condition(ui, &mut display.condition, &self.audio, 0); } }
+                                let on_title = if plugin_mode || display.toggle { tr("Activé") } else { tr("Quand c'est vrai") };
+                                let off_title = if plugin_mode || display.toggle { tr("Désactivé") } else { tr("Sinon") };
+                                let side_by_side = ui.available_width() >= 520.0;
+                                ui.columns(if side_by_side { 2 } else { 1 }, |columns| {
+                                for (column, active, title, face) in [(0, true, on_title, &mut display.on), (usize::from(side_by_side), false, off_title, &mut display.off)] {
+                                    let ui = &mut columns[column];
+                                    theme::card_frame(theme::palette(ui.ctx())).show(ui, |ui| {
+                                        ui.label(RichText::new(title).strong());
+                                        let label = face.label.get_or_insert_with(String::new);
+                                        changed |= ui.add(egui::TextEdit::singleline(label).hint_text(tr("Titre (vide = aucun titre)"))).changed();
+                                        ui.horizontal(|ui| {
+                                            let mut color = face.color.unwrap_or(key.color);
+                                            if ui.color_edit_button_srgb(&mut color).changed() { face.color = Some(color); changed = true; }
+                                            if ui.small_button(tr("Couleur par défaut")).clicked() { face.color = None; changed = true; }
+                                        });
+                                        ui.horizontal_wrapped(|ui| {
+                                            let image = face.image.as_deref().filter(|v| !v.is_empty());
+                                            let image_name = image.map(|v| v.rsplit(['/', '\\']).next().unwrap_or(v)).unwrap_or(tr("Icône de la touche"));
+                                            ui.add(egui::Label::new(image_name).truncate()).on_hover_text(image.unwrap_or(""));
+                                            if ui.button(tr("Galerie")).clicked() { state_icon = Some(active); }
+                                            if ui.button(tr("Choisir une image…")).clicked() { state_file = Some(active); }
+                                            if ui.small_button(tr("Effacer")).clicked() { face.image = None; changed = true; }
+                                        });
+                                    });
+                                }
+                                });
+                                if !plugin_mode && !display.toggle {
+                                    ui.collapsing(tr("Options avancées"), |ui| {
+                                        changed |= ui.add(egui::DragValue::new(&mut display.poll_ms).range(250..=600_000).suffix(" ms")).changed();
+                                    });
+                                }
+                            });
+                        }
                         });
                         return;
                     }
                     let mut enable_onoff = false;
+                    let press = |ui: &mut egui::Ui| {
+                        let mut choice = None;
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        let short = theme::segmented(ui, !long_editor, tr("Appui court"));
+                        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("inspector_press_toggle"), short.rect));
+                        if short.clicked() { choice = Some(false); }
+                        let long = ui
+                            .add_enabled_ui(holds, |ui| theme::segmented(ui, long_editor, tr("Appui long")))
+                            .inner
+                            .on_disabled_hover_text(tr("Cette commande n’annonce que l’appui, jamais le relâchement."));
+                        if long.clicked() { choice = Some(true); }
+                        let target = if long_editor { long.rect } else { short.rect };
+                        let rect = motion::indicator(ui.ctx(), egui::Id::new("inspector_press_indicator"), target, inspector_enabled);
+                        ui.painter().rect_stroke(rect, 7.0, egui::Stroke::new(1.5, p.accent), egui::StrokeKind::Inside);
+                        choice
+                    };
+                    let only_toggle = !long_editor && matches!(key.steps.as_slice(), [Step::Toggle { .. }]);
+                    if only_toggle { ui.horizontal(|ui| press_choice = press(ui)); }
                     if !long_editor {
                         if let Some(index) = key.steps.iter().position(|s| matches!(s, Step::Toggle { .. })) {
                             ui.label(RichText::new(tr("Basculer entre deux actions")).strong());
@@ -7242,7 +7243,7 @@ impl App {
                                 let mut selected_step = ui.ctx().data_mut(|d| *d.get_persisted_mut_or_default::<usize>(selected_id));
                                 // Cards and the selected block editor share one scroll area so compact inspectors reach every field.
                                 egui::ScrollArea::vertical().id_salt("onoff_branch_scroll")
-                                    .auto_shrink([false, false]).max_height((body_height - 32.0).max(120.0)).show(ui, |ui| {
+                                    .auto_shrink([false, false]).max_height((ui.available_height() - 4.0).max(100.0)).show(ui, |ui| {
                                         let mut card_changed = false;
                                         {
                                             let mut show_card = |ui: &mut egui::Ui, choice: u8, steps: &mut Vec<Step>| {
@@ -7303,7 +7304,7 @@ impl App {
                             }
                         }
                     }
-                    if long_editor || !(key.steps.len() == 1 && matches!(key.steps[0], Step::Toggle { .. })) {
+                    if !only_toggle {
                     let has_toggle = key.steps.iter().any(|step| matches!(step, Step::Toggle { .. }));
                     let has_navigation = key.steps.iter().any(|step| matches!(step.active(),
                         Step::Page { .. } | Step::Folder { .. } | Step::Back | Step::PageNext |
@@ -7311,51 +7312,79 @@ impl App {
                     let key_long_empty = key.long_steps.is_empty();
                     let key_repeat = key.repeat;
                     let steps = if long_editor { &mut key.long_steps } else { &mut key.steps };
-                    if long_editor { ui.label(RichText::new(tr("L’atelier de blocs modifie uniquement l’appui court. Pour un fichier, renseigne son chemin dans l’action.")).small().color(p.muted)); }
-                    ui.horizontal(|ui|{
-                        ui.label(RichText::new(trf("Actions · {steps} étape(s)", &[("steps", &steps.len())])).strong());
-                        if !long_editor {
-                            if ui.add_enabled(!has_toggle && !has_navigation, egui::Button::new(tr("Actions ON/OFF")))
+                    ui.horizontal(|ui| {
+                        press_choice = press(ui);
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            iconset::menu(ui, Ico::Add, tr("Ajouter"), |ui| {
+                                let available = (ui.ctx().screen_rect().height() - 64.0).max(160.0);
+                                egui::ScrollArea::vertical().id_salt("key_add_action_menu")
+                                    .auto_shrink([false, false]).max_height(available).show(ui, |ui| {
+                                        for (i, label) in crate::automation::NAMES.iter().enumerate() {
+                                            if ui.add_enabled(steps.len() < 256, iconset::button(ui.ctx(), iconset::for_step(&crate::automation::step(i)), tr(*label))).clicked() {
+                                                add_kind = Some(i);
+                                                ui.close_menu();
+                                            }
+                                        }
+                                    });
+                            });
+                            if !long_editor && ui.add_enabled(!has_toggle && !has_navigation, theme::ghost_button(tr("Actions ON/OFF")))
                                 .on_hover_text(if has_navigation { tr("La navigation ne peut pas être placée dans une action ON/OFF.") } else { tr("Le premier appui lance Action 1 ; le suivant lance Action 2. Les actions existantes deviennent Action 1.") }).clicked() {
                                 enable_onoff = true;
                             }
-                        }
-                        iconset::menu(ui, Ico::Add, tr("Ajouter"), |ui| {
-                            let available = (ui.ctx().screen_rect().height() - 64.0).max(160.0);
-                            egui::ScrollArea::vertical().id_salt("key_add_action_menu")
-                                .auto_shrink([false, false]).max_height(available).show(ui, |ui| {
-                                    for (i, label) in crate::automation::NAMES.iter().enumerate() {
-                                        if ui.add_enabled(steps.len() < 256, iconset::button(ui.ctx(), iconset::for_step(&crate::automation::step(i)), tr(*label))).clicked() {
-                                            add_kind = Some(i);
-                                            ui.close_menu();
-                                        }
-                                    }
-                                });
                         });
                     });
+                    if long_editor { ui.label(RichText::new(tr("L’atelier de blocs modifie uniquement l’appui court. Pour un fichier, renseigne son chemin dans l’action.")).small().color(p.muted)); }
                     let mut remove=None;let mut movement=None;
-                    egui::ScrollArea::vertical().id_salt("step_list").auto_shrink([false, false]).max_height((body_height-40.0).max(100.0)).show(ui,|ui| {
+                    let count = steps.len();
+                    // Étape affichée : celle qui vient d'être ajoutée, ou la dernière choisie.
+                    let step_id = egui::Id::new("inspector_step");
+                    let owner = (active, page_id.clone(), selected, long_editor);
+                    let mut chosen = match ui.ctx().data(|d| d.get_temp::<((usize, String, usize, bool), usize, usize)>(step_id)) {
+                        Some((seen, before, at)) if seen == owner => if count > before { count - 1 } else { at },
+                        _ => 0,
+                    }.min(count.saturating_sub(1));
+                    let area = Vec2::new(ui.available_width(), ui.available_height().max(60.0));
+                    ui.allocate_ui_with_layout(area, egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                        if count > 1 {
+                            let width = if area.x < 480.0 { 128.0 } else { 196.0 };
+                            ui.allocate_ui_with_layout(Vec2::new(width, area.y), egui::Layout::top_down(egui::Align::Min), |ui| {
+                                egui::ScrollArea::vertical().id_salt("step_list").auto_shrink([false, false]).max_height(area.y).show(ui, |ui| {
+                                    ui.spacing_mut().item_spacing.y = 3.0;
+                                    for (i, step) in steps.iter().enumerate() {
+                                        if step_row(ui, i, step, i == chosen).clicked() { chosen = i; }
+                                    }
+                                });
+                            });
+                            ui.separator();
+                        }
+                        ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), area.y), egui::Layout::top_down(egui::Align::Min), |ui| {
+                        motion::fade(ui, "inspector_step", (chosen, count), 0.0, inspector_enabled);
+                        if let (true, Some(step)) = (count > 0, steps.get(chosen)) {
+                            ui.horizontal(|ui| {
+                                if let Some(image) = iconset::image(ui.ctx(), iconset::for_step(step), 16.0) { ui.add(image); }
+                                ui.add(egui::Label::new(RichText::new(tr(step.name())).font(theme::strong(13.0))).truncate());
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if ui.add(theme::ghost_button("×").small()).on_hover_text(tr("Supprimer cette étape")).clicked() { remove = Some(chosen); }
+                                    if count > 1 {
+                                        if ui.add_enabled(chosen + 1 < count, theme::ghost_button("↓").small()).on_hover_text(tr("Descendre cette étape")).clicked() { movement = Some((chosen, chosen + 1)); }
+                                        if ui.add_enabled(chosen > 0, theme::ghost_button("↑").small()).on_hover_text(tr("Monter cette étape")).clicked() { movement = Some((chosen, chosen - 1)); }
+                                    }
+                                });
+                            });
+                        }
+                        egui::ScrollArea::vertical().id_salt(("step_detail", chosen)).auto_shrink([false, false]).max_height(ui.available_height().max(50.0)).show(ui, |ui| {
                         if steps.is_empty(){ui.add_space(8.0);if let Some(image)=iconset::image(ui.ctx(), Ico::Actions, 20.0){ui.add(image);}ui.label(RichText::new(tr("Glisse une action ou un raccourci sur cette touche.")).font(theme::strong(15.0)));ui.scope(|ui| {ui.set_max_width(ui.available_width().min(580.0));ui.add(egui::Label::new(RichText::new(tr("La bibliothèque à droite propose des raccourcis prêts à l’emploi. Tu peux ensuite combiner et modifier leurs actions ici.")).color(p.text_tertiary)).wrap());});ui.add_space(6.0);}
                         if steps.is_empty(){ui.horizontal_wrapped(|ui| {if ui.add(theme::ghost_button(tr("Ouvrir l’Atelier de blocs"))).clicked(){open_workflow=true;}if ui.add(theme::ghost_button(tr("Partir d’un modèle"))).clicked(){open_model=true;}if ui.add(theme::ghost_button(tr("Demander à l’IA"))).clicked(){open_assistant=true;}});}
-                        let count=steps.len();
-                        for(i,step) in steps.iter_mut().enumerate(){ui.push_id(i,|ui|{
-                            egui::Frame::new().fill(p.raised).corner_radius(10).inner_margin(10).show(ui,|ui| {
-                                ui.set_max_width(ui.available_width());
-                                ui.horizontal(|ui|{
-                                    egui::Frame::new().fill(p.accent_soft).corner_radius(20).inner_margin(egui::Margin::symmetric(6, 3)).show(ui, |ui| { ui.label(RichText::new(format!("{:02}",i+1)).color(p.accent).size(11.0)); });
-                                    ui.label(RichText::new(tr(step.name())).font(theme::strong(12.0)));
-                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
-                                        if ui.add(theme::ghost_button("×").small()).on_hover_text(tr("Supprimer cette étape")).clicked(){remove=Some(i);}
-                                        if ui.add_enabled(i+1<count,theme::ghost_button("↓").small()).clicked(){movement=Some((i,i+1));}
-                                        if ui.add_enabled(i>0,theme::ghost_button("↑").small()).clicked(){movement=Some((i,i-1));}
-                                    });
-                                });
+                        if let Some(step) = steps.get_mut(chosen) { let i = chosen; ui.push_id(i, |ui| {
                                 if matches!(step,Step::AutoHotkey{..}) {ui.label(RichText::new(tr("Pas besoin d’écrire du code : compose tes actions dans l’Atelier de blocs")).small().color(p.muted));if ui.button(tr("Ouvrir l’Atelier de blocs")).clicked(){open_workflow=true;}}
                                 let hold_eligible = !long_editor && count == 1 && key_long_empty && key_repeat == 1;
                                 let mut record=false;let mut audio_icon=None;changed|=edit_step(ui,step,&names,&pages,&mut record,&self.audio,&mut audio_icon,&dialog_tx,&(active,page_id.clone(),selected,vec![i]),hold_eligible);if let Some(state)=audio_icon{pick_audio=Some((vec![i],state));}if record && !long_editor {record_step=Some(vec![i]);}
-                            });
-                        });}
+                        }); }
+                        });
+                        });
                     });
+                    if let Some((_, to)) = movement { chosen = to; }
+                    ui.ctx().data_mut(|d| d.insert_temp(step_id, (owner, count, chosen)));
                     if let Some(i)=remove{steps.remove(i);changed=true;removed_step=true;}if let Some((a,b))=movement{steps.swap(a,b);changed=true;}
                     }
                     if enable_onoff {
@@ -7386,6 +7415,7 @@ impl App {
                 });
             });
             motion::end_slide(&body_ui, inspector_slide);
+            if let Some(long) = press_choice { self.long_editor = long; }
             match advanced { Some(0)=>self.copy_key(), Some(1)=>self.paste_key(self.selected), Some(2)=>self.duplicate_key(self.selected), _=>{} }
             if open_workflow || open_model || open_assistant { self.show_workflow = true; }
             if open_assistant { self.workshop_chat.open = true; self.pending_chat_focus = true; }
@@ -9050,6 +9080,7 @@ impl App {
             }
         }
         self.key_previews.end_frame(ctx);
+        motion::touch::end_frame(ctx, theme::accent(), self.animations());
         timer.step("key_previews");
         if let Some(before) = history_before {
             self.record_history(before, ctx);
@@ -11182,15 +11213,20 @@ fn onoff_branch_card(
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-            if ui
-                .selectable_label(*branch == choice, RichText::new(title).strong())
-                .clicked()
-            {
+            let ink = if *branch == choice {
+                palette.accent
+            } else {
+                palette.ink
+            };
+            let heading = egui::Button::new(RichText::new(title).strong().color(ink))
+                .fill(Color32::TRANSPARENT)
+                .stroke(egui::Stroke::NONE);
+            if ui.add(heading).clicked() {
                 *branch = choice;
                 *selected = 0;
             }
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
                 ui.menu_button(tr("Ajouter"), |ui| {
                     egui::ScrollArea::vertical()
                         .max_height(250.0)
@@ -11218,16 +11254,6 @@ fn onoff_branch_card(
                             }
                         });
                 });
-                if ui
-                    .add_enabled(!steps.is_empty(), egui::Button::new(tr("Modifier")))
-                    .clicked()
-                {
-                    *branch = choice;
-                    *selected = (*selected).min(steps.len() - 1);
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
                 if ui
                     .add_enabled(!steps.is_empty(), egui::Button::new(tr("Retirer")))
                     .clicked()
@@ -11296,6 +11322,47 @@ fn onoff_branch_card(
         changed = true;
     }
     changed
+}
+
+/// Ligne d'une étape dans la liste du bandeau : numéro, icône et nom.
+fn step_row(ui: &mut egui::Ui, index: usize, step: &Step, selected: bool) -> egui::Response {
+    let p = theme::palette(ui.ctx());
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), 30.0), egui::Sense::click());
+    if selected || response.hovered() {
+        let fill = if selected { p.accent_soft } else { p.hover };
+        ui.painter().rect_filled(rect, 8.0, fill);
+    }
+    let ink = if selected { p.accent } else { p.muted };
+    let middle = rect.left_center();
+    ui.painter().text(
+        middle + Vec2::new(8.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        format!("{:02}", index + 1),
+        egui::FontId::proportional(11.0),
+        ink,
+    );
+    let icon = egui::Rect::from_center_size(middle + Vec2::new(36.0, 0.0), Vec2::splat(16.0));
+    if let Some(image) = iconset::image(ui.ctx(), iconset::for_step(step), 16.0) {
+        image.paint_at(ui, icon);
+    }
+    let name = egui::WidgetText::from(tr(step.name())).into_galley(
+        ui,
+        Some(egui::TextWrapMode::Truncate),
+        rect.width() - 56.0,
+        egui::TextStyle::Body,
+    );
+    let at = egui::pos2(rect.left() + 50.0, rect.center().y - name.size().y / 2.0);
+    ui.painter().galley(at, name, p.ink);
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::WidgetType::SelectableLabel,
+            true,
+            selected,
+            tr(step.name()),
+        )
+    });
+    response
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -11942,11 +12009,11 @@ fn edit_step(
             focus_if_running,
             hide_console,
         } => {
-            ui.label(tr(
-                "Arguments : {nom}, {date}, {heure}, {horodatage}, {presse_papiers}.",
-            ));
             ui.horizontal(|ui| {
-                changed |= ui.text_edit_singleline(program).changed();
+                let width = (ui.available_width() - 48.0).clamp(80.0, 480.0);
+                changed |= ui
+                    .add(egui::TextEdit::singleline(program).desired_width(width))
+                    .changed();
                 if ui.small_button("…").clicked() {
                     choose_step_file(tx.clone(), target.clone(), false);
                 }
@@ -11975,7 +12042,10 @@ fn edit_step(
             }
             ui.label(
                 RichText::new(tr("Arguments : un par ligne, sans guillemets ajoutés")).small(),
-            );
+            )
+            .on_hover_text(tr(
+                "Arguments : {nom}, {date}, {heure}, {horodatage}, {presse_papiers}.",
+            ));
             let mut text = args.join("\n");
             if ui
                 .add(
@@ -12071,7 +12141,7 @@ fn edit_step(
                 });
         }
         step @ Step::AudioSwitch { .. } => {
-            changed |= icon_ui::audio_options(ui, step, audio, pick_audio_icon, tx, target);
+            changed |= icon_ui::audio_devices(ui, step, audio, pick_audio_icon);
         }
         Step::TextOp {
             name,

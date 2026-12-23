@@ -970,6 +970,8 @@ fn jpeg_with_overlay_frame(
     {
         crate::key_icons::logical_for_key(k)
             .and_then(|logical| crate::base_icons::path(logical, crate::base_icons::style()))
+    } else if k.image.is_empty() {
+        k.display_kind.and_then(crate::key_icons::audio_symbol)
     } else {
         crate::base_icons::image_path(&k.image, crate::base_icons::style())
     };

@@ -845,12 +845,7 @@ pub fn action(kind: usize, profile: &str) -> Key {
 /// actif avec son icône animée (réglable dans Apparence).
 pub fn library_action(kind: usize, profile: &str) -> Key {
     let mut key = action(kind, profile);
-    if matches!(key.steps.as_slice(), [Step::AudioSwitch { .. }]) {
-        key.audio_icon = Some(crate::model::AudioIcon {
-            variant: "switch".into(),
-            ..Default::default()
-        });
-    }
+    crate::audio::automatic_icon(&mut key);
     key
 }
 

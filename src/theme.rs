@@ -773,6 +773,7 @@ pub fn list_row(
 ) -> (egui::Rect, egui::Response) {
     let p = palette(ui.ctx());
     let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), height), sense);
+    crate::motion::touch::springy(&response);
     let t = ui.ctx().animate_bool_with_time(
         response.id,
         response.hovered(),

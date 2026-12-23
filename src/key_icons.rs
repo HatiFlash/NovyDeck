@@ -63,6 +63,19 @@ pub fn progressive_app_face(key: &Key) -> bool {
         })
 }
 
+/// Les symboles casque, enceintes et micro posés sur une touche ont le même dessin que les icônes
+/// animées.
+pub fn audio_symbol(kind: usize) -> Option<std::path::PathBuf> {
+    let file = match kind {
+        26 => "audio/switch-audio/rest-casque.png",
+        27 => "audio/switch-audio/rest-enceintes.png",
+        28 => "audio/input-switch/rest-casque.png",
+        _ => return None,
+    };
+    let path = crate::assets::animated::installed_root().ok()?.join(file);
+    path.is_file().then_some(path)
+}
+
 /// Icône par défaut d'une touche, ou `None` si l'utilisateur a choisi un visuel.
 pub fn for_key(key: &Key) -> Option<Ico> {
     if progressive_app_face(key)

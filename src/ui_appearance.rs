@@ -113,7 +113,7 @@ pub(super) fn icon_tile(ui: &mut egui::Ui, key: &mut Key) -> bool {
         return false;
     }
     let mut changed = false;
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label(tr("Fond de l’icône iOS")).on_hover_text(tr(
             "Change la couleur des icônes iOS fournies avec NovyDeck, fixes ou animées. Un état éteint garde une teinte plus sourde.",
         ));
