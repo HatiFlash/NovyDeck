@@ -6,6 +6,8 @@ export const LICENSE = `${REPO}/blob/main/LICENSE`;
 
 export type BrandId = "d6" | "xl" | "n3" | "akp153";
 /** AJAZZ et Mirabox : compatibilité confirmée par Hatim, livrée avec la prochaine version. */
+/** Code du compte GoatCounter (https://<code>.goatcounter.com). Vide : aucune statistique. */
+export const STATS = process.env.NEXT_PUBLIC_GOATCOUNTER ?? "";
 export const BRANDS: { id: BrandId; name: string }[] = [
   { id: "d6", name: "FIFINE" },
   { id: "xl", name: "Elgato" },
@@ -100,7 +102,7 @@ const fr = {
     ["Qui fait NovyDeck ?", "Hatim, au départ pour son propre FIFINE D6. Tu peux lire le code, signaler un problème ou proposer une amélioration sur GitHub."],
   ] as [string, string][],
   endTitle: "Gratuit. Open source. À toi.", endCta: "Télécharger NovyDeck", notes: "Notes de version", repo: "Code source", license: "Licence MIT",
-  foot: "NovyDeck est un projet indépendant. FIFINE, Elgato, Stream Deck, Mirabox et AJAZZ appartiennent à leurs propriétaires. Les decks affichés sont des reconstitutions 3D.",
+  stats: "Visites et clics comptés sans cookies, avec GoatCounter.", foot: "NovyDeck est un projet indépendant. FIFINE, Elgato, Stream Deck, Mirabox et AJAZZ appartiennent à leurs propriétaires. Les decks affichés sont des reconstitutions 3D.",
 };
 export type Copy = typeof fr;
 
@@ -187,6 +189,6 @@ const en: Copy = {
     ["Who makes NovyDeck?", "Hatim, at first for a personal FIFINE D6. You can read the code, report a problem or suggest an improvement on GitHub."],
   ],
   endTitle: "Free. Open source. Yours.", endCta: "Download NovyDeck", notes: "Release notes", repo: "Source code", license: "MIT licence",
-  foot: "NovyDeck is an independent project. FIFINE, Elgato, Stream Deck, Mirabox and AJAZZ belong to their owners. The decks shown are 3D reconstructions.",
+  stats: "Visits and clicks are counted without cookies, using GoatCounter.", foot: "NovyDeck is an independent project. FIFINE, Elgato, Stream Deck, Mirabox and AJAZZ belong to their owners. The decks shown are 3D reconstructions.",
 };
 export const COPY: Record<Locale, Copy> = { fr, en };
