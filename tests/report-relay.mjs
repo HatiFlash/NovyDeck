@@ -52,6 +52,10 @@ const created = calls.find(call => call[1] === '/repos/HatiFlash/NovyDeck/issues
 assert.deepEqual([created[2].assignees, created[2].labels], [['HatiFlash'], ['hardware', 'rapport-auto']]);
 assert.equal(calls.filter(call => call[1].endsWith('/issues/12/comments')).length, 3);
 
+const state = () => relay.fetch(new Request('https://relais.test/etat'), env);
+calls = [];
+assert.equal((await state()).status, 200);
+assert.ok(calls.every(call => !call[1].includes('/issues')), 'la vérification ne crée rien');
 calls = [];
 assert.equal((await post('{')).status, 400);
 assert.equal((await post('x'.repeat(1_500_001))).status, 413);

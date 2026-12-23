@@ -6,40 +6,21 @@ notifications. Le secret reste sur Cloudflare, jamais dans NovyDeck.
 
 ## Mise en ligne (une seule fois)
 
-### 1. L'application GitHub
-
-GitHub → **Settings → Developer settings → GitHub Apps → New GitHub App**
-
-- Nom : `NovyDeck rapports` ; Homepage : l'adresse du dépôt.
-- **Webhook → Active** : décoché.
-- **Repository permissions → Issues** : *Read and write*. Rien d'autre.
-- **Only on this account**, puis **Create GitHub App**.
-
-Note l'**App ID**, clique sur **Generate a private key** (un fichier `.pem` est téléchargé), puis
-**Install App** → *Only select repositories* → `NovyDeck`.
-
-### 2. Cloudflare
-
-Avec un compte Cloudflare, depuis ce dossier :
+Il faut Node.js, un compte Cloudflare gratuit (à créer en route si besoin) et le compte GitHub du dépôt.
 
 ```bash
-npx wrangler deploy
+node tools/report-relay/installer.mjs
 ```
 
-```bash
-npx wrangler secret put GITHUB_APP_ID
-```
+L'installateur ouvre les pages une par une : connexion à Cloudflare, création de l'application GitHub, puis
+accès au seul dépôt NovyDeck. La clé privée passe de GitHub à Cloudflare en mémoire, sans être affichée ni
+enregistrée. Il termine en vérifiant que le relais se connecte bien à GitHub, sans rien créer.
 
-```bash
-npx wrangler secret put GITHUB_APP_KEY
-```
+Le nom choisi pour `workers.dev` est public : n'y mets ni nom ni e-mail.
 
-La dernière commande attend le contenu du fichier `.pem`. Ne le mets jamais dans le dépôt ni dans une
-discussion, et supprime-le du PC ensuite.
+Pour mettre à jour le relais plus tard, relance la même commande.
 
-### 3. NovyDeck
-
-Écris l'adresse affichée par `wrangler deploy`, suivie de `/report`, dans `RELAY`
+Écris ensuite l'adresse affichée dans `RELAY`
 (`src/hardware_report.rs`). Tant qu'elle est vide, NovyDeck propose la demande GitHub préremplie.
 
 ## Protections
