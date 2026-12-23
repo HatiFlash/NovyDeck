@@ -2,9 +2,10 @@
 import { useCallback, useEffect, useState } from "react";
 import HeroDeck from "./HeroDeck";
 import Send from "./Send";
+import Stats from "./Stats";
 import Keys from "./Keys";
 import { App, Decks, Film, Icons, Verbs, Workshop } from "./Sections";
-import { COPY, LATEST, LICENSE, REPO, type Locale } from "./content";
+import { COPY, LATEST, LICENSE, REPO, STATS, type Locale } from "./content";
 import { formatStarCount, formatStarsAriaLabel } from "./githubStars";
 import { useRelease } from "./useRelease";
 import { useStars } from "./useStars";
@@ -24,6 +25,7 @@ export default function Site({ stars: built }: { stars: number | null }) {
 
   return (
     <>
+      <Stats />
       <a className="skip" href="#contenu">{t.skip}</a>
       <div className="top" data-night={night}>
         <header>
@@ -72,7 +74,7 @@ export default function Site({ stars: built }: { stars: number | null }) {
         <small>{note}</small>
         <img src="assets/decks/d6.webp" width={1600} height={1000} alt="" loading="lazy" />
         <footer>
-          <p>{t.foot}</p>
+          <p>{t.foot}{STATS && ` ${t.stats}`}</p>
           <nav aria-label="NovyDeck"><a href={LATEST}>{t.notes}</a><a href={REPO}>{t.repo}</a><a href={LICENSE}>{t.license}</a></nav>
         </footer>
       </section>

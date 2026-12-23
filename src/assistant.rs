@@ -195,6 +195,7 @@ impl Proposals {
                     display_kind: None,
                     runtime_animated_on: false,
                     runtime_brightness: None,
+                    runtime_level: None,
                     runtime_badge: None,
                     runtime_app_icon: None,
                     runtime_id: None,
