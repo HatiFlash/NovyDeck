@@ -47,13 +47,6 @@ impl Page {
             _ => 0,
         }
     }
-    fn window(self) -> egui::Id {
-        match self {
-            Page::Assistant => egui::Id::new("Assistant IA"),
-            Page::About => egui::Id::new("À propos de NovyDeck"),
-            _ => egui::Id::new("device_settings"),
-        }
-    }
 }
 
 impl App {
@@ -198,7 +191,9 @@ impl App {
         let mut open = true;
         let mut target = None;
         let window = theme::fixed_window(tr("Réglages"))
-            .id(page.window())
+            // La même fenêtre pour toutes les pages : une nouvelle fenêtre reste invisible le temps
+            // d'une image, et l'interface derrière clignotait.
+            .id(egui::Id::new("device_settings"))
             .open(&mut open)
             .fixed_size(size)
             // Le diagnostic du clignotement demande de survoler l'interface derrière.
@@ -231,7 +226,7 @@ impl App {
                         );
                         motion::fade(ui, "settings_tab", page.tab(), 0.0, self.animations());
                         egui::ScrollArea::vertical()
-                            .id_salt(("settings_page", page.tab(), page.window()))
+                            .id_salt(("settings_page", page.entry().1))
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
                                 ui.set_max_width(ui.available_width() - 10.0);

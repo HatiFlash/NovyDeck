@@ -1690,28 +1690,17 @@ fn run(
                 current.insert(v.context.clone(), v);
             }
             Ok(Request::VirtualSettings(context, settings)) => {
+                // Les brouillons sont déjà à jour ici, dès le message du plugin ou de sa fenêtre.
+                if drafts.contains_key(&context) {
+                    continue;
+                }
                 if let Some(v) = current.get_mut(&context) {
-                    let before = v.clone();
                     if v.settings != settings {
                         v.state = configured.get(&context).map_or(v.state, |c| c.state);
                     }
                     v.settings = settings.clone();
                     if let Some(default) = configured.get_mut(&context) {
                         default.settings = settings;
-                    }
-                    if drafts.contains_key(&context) {
-                        drafts.insert(context.clone(), v.clone());
-                        for (plugin, message) in settings_notifications(
-                            &HashMap::from([(context.clone(), before)]),
-                            &HashMap::from([(context.clone(), v.clone())]),
-                            &inspectors,
-                            &device,
-                            None,
-                        ) {
-                            if let Some(host) = hosts.get(&plugin) {
-                                let _ = host.send(message);
-                            }
-                        }
                     }
                 }
             }
@@ -2450,8 +2439,10 @@ fn run(
         let exited = hosts
             .iter_mut()
             .filter_map(|(id, host)| {
-                if (current.values().any(|v| v.plugin == *id)
-                    || subscriptions.keys().any(|(plugin, _)| plugin == id))
+                // Déjà arrêté : il attend son redémarrage avec sa fenêtre de réglages ouverte.
+                if !retry_at.contains_key(id)
+                    && (current.values().any(|v| v.plugin == *id)
+                        || subscriptions.keys().any(|(plugin, _)| plugin == id))
                     && host.exited()
                 {
                     Some(id.clone())
@@ -2467,20 +2458,35 @@ fn run(
                     *opened = None;
                 }
             }
-            hosts.remove(&id);
             fail_actions(&mut pending_actions, &id, "Plugin terminé");
             sessions.remove(&id);
             ack_capable.remove(&id);
             states.lock().unwrap().mark_disconnected(&id);
-            inspectors.retain(|_, v| v.plugin != id);
             let attempts = restarts.entry(id.clone()).or_default();
             attempts.retain(|when| when.elapsed() < Duration::from_secs(300));
-            if !may_restart(shutting_down(), attempts.len()) {
+            let restart = may_restart(shutting_down(), attempts.len());
+            // Une fenêtre de réglages ouverte reste à l'écran pendant que le plugin redémarre.
+            let keep = restart
+                && hosts.get(&id).is_some_and(|host| {
+                    host.can_respawn()
+                        && inspectors
+                            .iter()
+                            .any(|(pi, v)| v.plugin == id && host.inspector_active(pi))
+                });
+            if !keep {
+                hosts.remove(&id);
+                inspectors.retain(|_, v| v.plugin != id);
+            }
+            if !restart {
                 let _=reply.send(Reply::Error(id.clone(),"Erreur : plugin arrêté après 3 redémarrages en 5 minutes (ou fermeture de session)".into()));
                 continue;
             }
             attempts.push(Instant::now());
-            let delay = restart_delay(attempts.len());
+            let delay = if keep && attempts.len() == 1 {
+                Duration::from_secs(1)
+            } else {
+                restart_delay(attempts.len())
+            };
             retry_at.insert(id.clone(), Instant::now() + delay);
             let _ = reply.send(Reply::Error(
                 id,
@@ -2503,9 +2509,41 @@ fn run(
                     || subscriptions.keys().any(|(plugin, _)| plugin == &id)
                     || options_waiting.keys().any(|(plugin, _)| plugin == &id))
             {
+                if hosts.get_mut(&id).is_some_and(Host::exited) {
+                    hosts.remove(&id);
+                    inspectors.retain(|_, v| v.plugin != id);
+                }
                 continue;
             }
             if let Some(p) = plugins.iter().find(|p| p.uuid == id) {
+                if let Some(host) = hosts.get_mut(&id) {
+                    if !host.exited() {
+                        // Relancé entre-temps (fenêtre de réglages rouverte) : ne pas le remplacer.
+                        continue;
+                    }
+                    match host.respawn(p, &device, config_path.as_deref()) {
+                        Ok(()) => {
+                            let _ = host.send(device.event("deviceDidConnect"));
+                            for v in current.values().filter(|v| v.plugin == id) {
+                                let _ = host.send(event("willAppear", v, &device));
+                            }
+                            for (pi, v) in inspectors.iter().filter(|(_, v)| v.plugin == id) {
+                                if host.inspector_active(pi) {
+                                    let _ = host.send(json!({"event":"propertyInspectorDidAppear","action":v.action,"context":v.context,"device":device.id}));
+                                }
+                            }
+                        }
+                        Err(e) => {
+                            hosts.remove(&id);
+                            inspectors.retain(|_, v| v.plugin != id);
+                            let _ = reply.send(Reply::Error(
+                                id.clone(),
+                                format!("Erreur : redémarrage impossible : {e}"),
+                            ));
+                        }
+                    }
+                    continue;
+                }
                 match Host::start_with_config(p, &device, config_path.as_deref()) {
                     Ok(host) => {
                         let _ = host.send(device.event("deviceDidConnect"));
@@ -3221,6 +3259,101 @@ ws.onmessage=e=>{let m=JSON.parse(e.data);
         assert_eq!(restart_delay(1), Duration::from_secs(5));
         assert_eq!(restart_delay(2), Duration::from_secs(10));
         assert_eq!(restart_delay(3), Duration::from_secs(20));
+    }
+    /// Le plugin plante pendant que sa fenêtre de réglages est ouverte : la fenêtre reste, le
+    /// plugin repart sur la même liaison, et d'anciens réglages ne lui reviennent jamais.
+    #[test]
+    fn plugin_crash_keeps_the_settings_window_and_old_settings_never_come_back() {
+        use tungstenite::Message;
+        let fixture =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sdplugin");
+        let mut plugin = crate::plugins::parse(
+            &fixture,
+            &std::fs::read(fixture.join("manifest.json")).unwrap(),
+        )
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("pi.html"), "<html></html>").unwrap();
+        std::fs::write(dir.path().join("crash.js"),r#"
+const args=process.argv.slice(2),val=k=>args[args.indexOf(k)+1];
+const ws=new WebSocket(`ws://127.0.0.1:${val('-port')}`);
+ws.addEventListener('open',()=>ws.send(JSON.stringify({event:val('-registerEvent'),uuid:val('-pluginUUID')})));
+ws.addEventListener('message',m=>{let v=JSON.parse(m.data);let s=v.payload&&v.payload.settings;if(v.event==='willAppear'||v.event==='didReceiveSettings')ws.send(JSON.stringify({event:'logMessage',context:v.context,payload:{message:v.event,settings:s}}));if(v.event==='didReceiveSettings'&&s.crash)setTimeout(()=>process.exit(3),100);});
+"#).unwrap();
+        plugin.folder = dir.path().into();
+        plugin.runtime = crate::plugins::Runtime::Node(dir.path().join("crash.js"));
+        plugin.actions[0].inspector = Some("pi.html".into());
+        let manager = Manager::new(vec![plugin.clone()]);
+        let (ack, wait) = mpsc::channel();
+        manager.tx.send(Request::SimulateInspectors(ack)).unwrap();
+        wait.recv_timeout(Duration::from_secs(2)).unwrap();
+        let context = "novydeck-inspector-block-crash";
+        let sessions = || {
+            let (tx, rx) = mpsc::channel();
+            manager.tx.send(Request::TestSessions(tx)).unwrap();
+            rx.recv_timeout(Duration::from_secs(3)).unwrap()
+        };
+        manager
+            .open_virtual_inspector(Visible {
+                context: context.into(),
+                plugin: plugin.uuid.clone(),
+                action: plugin.actions[0].uuid.clone(),
+                index: 0,
+                settings: json!({"n":0}),
+                state: 0,
+            })
+            .unwrap();
+        let before = sessions();
+        assert_eq!(before.len(), 1);
+        // Attend un message du plugin, en notant tout ce qu'il a reçu entre-temps.
+        let wait_for = |event: &str, settings: Value| {
+            let until = Instant::now() + Duration::from_secs(12);
+            let mut seen = Vec::new();
+            while Instant::now() < until {
+                if let Ok(Reply::Message(_, v)) =
+                    manager.rx.recv_timeout(Duration::from_millis(200))
+                {
+                    if v["event"] == "logMessage" {
+                        seen.push(v["payload"].clone());
+                        if v["payload"]["message"] == event && v["payload"]["settings"] == settings
+                        {
+                            return seen;
+                        }
+                    }
+                }
+            }
+            panic!("{event} {settings} jamais reçu : {seen:?}");
+        };
+        wait_for("willAppear", json!({"n":0}));
+        let (mut page, _) =
+            tungstenite::connect(format!("ws://127.0.0.1:{}", before[0].2)).unwrap();
+        let send = |page: &mut tungstenite::WebSocket<_>, message: Value| {
+            page.send(Message::Text(message.to_string().into()))
+                .unwrap()
+        };
+        send(
+            &mut page,
+            json!({"event":"registerPropertyInspector","uuid":before[0].0}),
+        );
+        // Deux enregistrements de suite ; l'application rejoue le premier, déjà dépassé.
+        send(&mut page, json!({"event":"setSettings","payload":{"n":1}}));
+        send(&mut page, json!({"event":"setSettings","payload":{"n":2}}));
+        wait_for("didReceiveSettings", json!({"n":2}));
+        manager.virtual_settings(context, json!({"n":1}));
+        send(&mut page, json!({"event":"setSettings","payload":{"n":3}}));
+        let seen = wait_for("didReceiveSettings", json!({"n":3}));
+        assert_eq!(seen.len(), 1, "anciens réglages renvoyés : {seen:?}");
+        // Plantage : même fenêtre, même liaison, plugin relancé avec les derniers réglages.
+        send(
+            &mut page,
+            json!({"event":"setSettings","payload":{"n":4,"crash":true}}),
+        );
+        wait_for("willAppear", json!({"n":4,"crash":true}));
+        assert_eq!(sessions(), before);
+        send(&mut page, json!({"event":"setSettings","payload":{"n":5}}));
+        wait_for("didReceiveSettings", json!({"n":5}));
+        manager.close_virtual_inspector(context).unwrap();
+        assert!(sessions().is_empty());
     }
     #[test]
     fn draft_inspectors_are_independent_and_survive_sync_without_keypress() {

@@ -562,3 +562,25 @@ fn set_settings_during_pending_edit_is_queued_then_applied() {
         matches!(&h.app.config.keys()[0].steps[0],Step::PluginAction{settings,..} if settings["queued"]==1)
     );
 }
+
+/// Le plugin enregistre lui-même ses réglages pendant que sa fenêtre est ouverte : elle reste.
+#[test]
+fn plugin_writing_its_own_settings_keeps_the_window_open() {
+    let (mut h, plugin, _) = setup();
+    let context = virtual_context(&mut h);
+    h.app.block_inspector_open(vec![0], false);
+    let session = h.app.block_inspector.as_ref().unwrap().context.clone();
+    h.app.gate.dirty = false;
+    h.app.plugin_message(
+        &plugin,
+        &serde_json::json!({"event":"setSettings","context":context,"payload":{"n":5}}),
+    );
+    assert!(
+        matches!(&h.app.config.keys()[0].steps[0],Step::PluginAction{settings,..} if settings["n"]==5)
+    );
+    assert!(h.app.block_inspector_valid());
+    assert_eq!(h.app.block_inspector.as_ref().unwrap().context, session);
+    // Changer la macro soi-même ferme toujours la session.
+    h.app.config.keys_mut()[0].steps.remove(1);
+    assert!(!h.app.block_inspector_valid());
+}
