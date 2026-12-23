@@ -1,4 +1,6 @@
 //! Tests of the actual egui widgets, without opening or controlling Windows.
+#[path = "ui_ai_link_tests.rs"]
+mod ai_link_tests;
 #[path = "ui_assistant015_tests.rs"]
 mod assistant015_tests;
 #[path = "ui_audit_tests.rs"]

@@ -1199,17 +1199,8 @@ impl App {
             if self.assistant.is_none() {
                 ui.colored_label(p.danger, tr("Le connecteur local n’a pas pu démarrer."));
             }
-            dialog::row(
-                ui,
-                tr("Relier ton application IA"),
-                tr("Connexion locale MCP · Claude, Codex et clients compatibles stdio. Aucune clé d’IA à saisir dans NovyDeck."),
-                |ui| {
-                    if ui.add(theme::primary(tr("Connecter une IA"))).clicked() {
-                        self.connect_window = true;
-                    }
-                },
-            );
         });
+        self.ai_clients(ui);
         dialog::group(
             ui,
             Ico::Edit,
@@ -1243,6 +1234,18 @@ impl App {
             },
         );
         egui::CollapsingHeader::new(tr("ChatGPT web / clients HTTP")).show(ui, |ui| {
+            dialog::hint(ui, tr("1. Ouvre la documentation du tunnel. 2. Copie le chemin du connecteur stdio à fournir au tunnel. 3. Dans ChatGPT : Plugins, Ajouter un serveur MCP, puis Tunnel. Disponibilité à vérifier selon ton compte. Le port HTTP reste local."));
+            ui.horizontal_wrapped(|ui| {
+                if ui.button(tr("Ouvrir la page du tunnel")).clicked() {
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(
+                        "https://developers.openai.com/api/docs/guides/secure-mcp-tunnels",
+                    ));
+                }
+                if ui.button(tr("Copier la commande stdio")).clicked() {
+                    let exe = self.path.with_file_name("novydeck-mcp.exe");
+                    ui.ctx().copy_text(exe.to_string_lossy().into_owned());
+                }
+            });
             dialog::hint(ui, tr("Le mode HTTP reste local au PC. Un tunnel ou un proxy compatible est nécessaire pour un service IA distant."));
             ui.horizontal_wrapped(|ui| {
                 let running = self.http_child.is_some();
@@ -1280,7 +1283,7 @@ impl App {
             dialog::hint(ui, tr("Le guide MCP fourni avec l’application détaille la connexion à ChatGPT et aux autres clients."));
         });
     }
-    fn set_connected_ai(&mut self, enabled: bool) {
+    pub(super) fn set_connected_ai(&mut self, enabled: bool) {
         if let Some(server) = &self.assistant {
             server.set_enabled(enabled);
         }

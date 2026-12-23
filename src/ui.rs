@@ -33,6 +33,8 @@ mod update_ui;
 #[path = "ui_key_preview.rs"]
 mod key_preview;
 
+#[path = "ui_ai_link.rs"]
+mod ai_link_ui;
 #[path = "ui_appearance.rs"]
 mod appearance;
 #[path = "ui_diagnostic.rs"]
@@ -1298,6 +1300,7 @@ pub struct App {
     assistant_cache: HashMap<String, Result<serde_json::Value, String>>,
     assistant_settings: bool,
     connect_window: bool,
+    ai_links: ai_link_ui::AiLinks,
     http_child: Option<std::process::Child>,
     preferences: Preferences,
     preferences_valid: bool,
@@ -1833,6 +1836,7 @@ impl App {
             assistant_cache: HashMap::new(),
             assistant_settings: false,
             connect_window: false,
+            ai_links: Default::default(),
             http_child: None,
             preferences,
             preferences_valid,
@@ -5209,6 +5213,7 @@ impl App {
             } else if let Some(cached) = self.assistant_cache.get(&call.id) {
                 cached.clone()
             } else {
+                self.ai_links.last_call = Some(Instant::now());
                 let result = self.assistant_call(&call.name, &call.arguments);
                 if self.assistant_cache.len() >= 128 {
                     self.assistant_cache.clear();
@@ -5373,53 +5378,6 @@ impl App {
             let _ = child.kill();
             let _ = child.wait();
         }
-    }
-    fn connect_ai_window(&mut self, ctx: &egui::Context) {
-        if !self.connect_window {
-            return;
-        }
-        let mut open = true;
-        theme::fixed_window(tr("Connecter une IA")).open(&mut open).default_width(560.0).default_height(560.0).vscroll(true).show(ctx,|ui|{
-            ui.set_max_width(ui.available_width() - 10.0);
-            dialog::intro(ui, tr("Choisis ton application IA. NovyDeck n'écrit jamais de clé dans ses réglages."));
-            let p=theme::palette(ui.ctx());
-            let locations=crate::mcp_connect::Locations::system();
-            let exe=crate::mcp_connect::connector(&self.path);
-            if let Err(e)=&exe { ui.colored_label(p.danger,e); }
-            dialog::group(ui, Ico::Connection, tr("Applications sur ce PC"), |ui| {
-            for client in [crate::mcp_connect::Client::Desktop,crate::mcp_connect::Client::Code,crate::mcp_connect::Client::Codex,crate::mcp_connect::Client::Cursor] {
-                let configured=locations.as_ref().is_ok_and(|loc|crate::mcp_connect::configured(client,loc));
-                let state=if configured {tr("Configuré sur ce PC")} else {tr("Pas encore configuré")};
-                dialog::row(ui, client.name(), state, |ui| {
-                        if configured && ui.button(tr("Retirer")).clicked() {
-                            match if client==crate::mcp_connect::Client::Code {crate::mcp_connect::configure_code(locations.as_ref().unwrap(),&self.path,true)} else {crate::mcp_connect::configure(client,locations.as_ref().unwrap(),&self.path,true)}{Ok(msg)=>self.log(msg),Err(err)=>self.fail(err)}
-                        }
-                        if ui.add_enabled(exe.is_ok() && locations.is_ok(),egui::Button::new(tr("Configurer automatiquement"))).clicked() {
-                            match if client==crate::mcp_connect::Client::Code {crate::mcp_connect::configure_code(locations.as_ref().unwrap(),exe.as_ref().unwrap(),false)} else {crate::mcp_connect::configure(client,locations.as_ref().unwrap(),exe.as_ref().unwrap(),false)}{Ok(msg)=>self.log(msg),Err(err)=>self.fail(err)}
-                        }
-                });
-            }
-            });
-            dialog::group(ui, Ico::WebPage, tr("ChatGPT : Secure MCP Tunnel"), |ui|{
-                dialog::hint(ui, tr("1. Ouvre la documentation du tunnel. 2. Copie le chemin du connecteur stdio à fournir au tunnel. 3. Dans ChatGPT : Plugins, Ajouter un serveur MCP, puis Tunnel. Disponibilité à vérifier selon ton compte. Le port HTTP reste local."));
-                ui.horizontal_wrapped(|ui|{
-                if ui.button(tr("Ouvrir la page du tunnel")).clicked(){ui.ctx().open_url(egui::OpenUrl::new_tab("https://developers.openai.com/api/docs/guides/secure-mcp-tunnels"));}
-                if ui.button(tr("Copier la commande stdio")).clicked(){ui.ctx().copy_text(self.path.with_file_name("novydeck-mcp.exe").to_string_lossy().into_owned());}
-                });
-            });
-            ui.horizontal_wrapped(|ui|{
-            if ui.add(theme::primary(tr("Tester la connexion"))).clicked(){
-                let result=if !self.assistant.as_ref().is_some_and(|s|s.enabled()) {Err(tr("Assistant désactivé : active d'abord Autoriser les IA connectées").into())} else {crate::mcp_connect::test_connection(&self.path)};
-                match result {Ok(msg)=>self.log(msg),Err(e)=>self.fail(e)}
-            }
-            if ui.button(tr("Autre client : copier le JSON standard")).clicked(){
-                let config=serde_json::json!({"mcpServers":{"novydeck":{"command":self.path.with_file_name("novydeck-mcp.exe").to_string_lossy(),"args":[]}}});
-                ui.ctx().copy_text(serde_json::to_string_pretty(&config).unwrap());
-            }
-            });
-            dialog::hint(ui, &self.notice);
-        });
-        self.connect_window = open;
     }
     fn assistant_window(&mut self, ctx: &egui::Context) {
         self.connect_ai_window(ctx);
