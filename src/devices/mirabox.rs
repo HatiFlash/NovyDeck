@@ -152,14 +152,14 @@ pub fn decode(
     let Some(index) = input_index(model, d[9]) else {
         return Vec::new();
     };
-    let instant = model.press_only()
+    let instant = model.press_only() && !state.announces.get()
         || model.control(index).is_some_and(Control::is_momentary)
         // Zones tactiles du N4 : un seul rapport par contact, toujours avec l'état 0.
         || model.layout == Layout::N4 && model.surface(index).is_some();
     if instant {
         return tap(index).to_vec();
     }
-    debug_assert_eq!(model.protocol, Protocol::MiraboxV3);
+    debug_assert!(model.protocol == Protocol::MiraboxV3 || state.announces.get());
     let down = d[10] != 0;
     if testing {
         return state.edge(index, down).into_iter().collect();
@@ -211,6 +211,31 @@ fn only_unlisted_codes_are_unknown() {
         assert!(!unknown_input(model, &report(1, 1)), "{id} : touche 1");
         assert!(unknown_input(model, &report(0xEE, 1)), "{id}");
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_press_only_deck_that_does_release_can_be_corrected() {
+    let model = super::MODELS.iter().find(|m| m.id == "akp153").unwrap();
+    assert!(model.press_only());
+    let report = |state: u8| {
+        let mut data = *b"ACK\0\0OK\0\0\0\0\0\0";
+        (data[9], data[10]) = (13, state);
+        data
+    };
+    let state = InputState::default();
+    // Sans correction, le relâchement compte pour un second appui.
+    assert_eq!(decode(model, &report(1), &state, true), tap(0));
+    assert_eq!(decode(model, &report(0), &state, true), tap(0));
+    state.announces.set(true);
+    assert_eq!(
+        decode(model, &report(1), &state, true),
+        [InputEvent(0, true)]
+    );
+    assert_eq!(
+        decode(model, &report(0), &state, true),
+        [InputEvent(0, false)]
+    );
 }
 
 #[cfg(test)]

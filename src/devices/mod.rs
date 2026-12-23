@@ -2,6 +2,7 @@
 //! La reconnaissance d'un modèle ne garantit pas que son protocole a été validé sur le matériel.
 
 pub mod catalog;
+pub mod checkup;
 pub mod elgato;
 pub mod fix;
 pub mod layout;
@@ -142,6 +143,8 @@ pub struct InputState {
     down: Cell<u64>,
     /// Le deck a envoyé au moins un vrai relâchement : inutile de les simuler.
     releases: Cell<bool>,
+    /// Correction du diagnostic : ce deck annonce ses relâchements.
+    pub announces: Cell<bool>,
     /// Loupedeck : premier point de contact de chaque doigt, jusqu'à son retrait.
     touches: Cell<[Option<(u8, u8)>; 5]>,
 }

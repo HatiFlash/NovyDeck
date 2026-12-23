@@ -94,6 +94,20 @@ impl Session {
         self.unknown = None;
         self.next += 1;
     }
+    /// État de chaque entrée : juste, fausse ou muette, ou pas encore essayée.
+    pub fn states(&self) -> Vec<Option<bool>> {
+        let count = self.order.iter().max().map_or(0, |last| last + 1);
+        let mut states = vec![None; count];
+        for &index in &self.order[..self.next] {
+            let wrong = self.silent.contains(&index)
+                || self
+                    .mismatches
+                    .iter()
+                    .any(|(expected, _)| *expected == index);
+            states[index] = Some(!wrong);
+        }
+        states
+    }
     pub fn finished(&self) -> bool {
         self.next == self.keys
     }

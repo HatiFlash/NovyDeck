@@ -5,6 +5,8 @@ mod ai_link_tests;
 mod assistant015_tests;
 #[path = "ui_audit_tests.rs"]
 mod audit_tests;
+#[path = "ui_checkup_tests.rs"]
+mod checkup_tests;
 #[path = "ui_level_tests.rs"]
 mod level_tests;
 #[path = "ui_main015_tests.rs"]

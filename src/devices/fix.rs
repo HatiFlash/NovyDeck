@@ -21,7 +21,19 @@ pub struct DeckFix {
     pub inputs: Vec<(usize, usize)>,
     /// Rapport brut que le pilote ne connaît pas → entrée touchée.
     pub codes: Vec<(Vec<u8>, usize)>,
+    /// Emplacement voulu → écran auquel envoyer son image.
+    pub screens: Vec<(usize, usize)>,
+    /// Côté des images de touches, en pixels ; 0 : celui du catalogue.
+    pub size: u16,
+    /// Rouge et bleu échangés.
+    pub swap_red_blue: bool,
+    /// Le deck annonce les relâchements, contrairement à ce que prévoit son protocole.
+    pub releases: bool,
+    /// Repos après chaque image, en millisecondes, pour un deck qui mélange les envois.
+    pub pause: u8,
 }
+/// Bornes d'une taille d'image choisie à la main.
+pub const SIZES: std::ops::RangeInclusive<u16> = 40..=200;
 /// Un rapport est complété par des zéros : seule sa partie utile l'identifie.
 pub fn code(data: &[u8]) -> &[u8] {
     let end = data
@@ -36,9 +48,57 @@ impl DeckFix {
             && !self.changes_images()
             && self.inputs.is_empty()
             && self.codes.is_empty()
+            && self.screens.is_empty()
+            && self.size == 0
+            && !self.releases
+            && self.pause == 0
     }
     pub fn changes_images(&self) -> bool {
-        self.turned != 0 || self.mirrored
+        self.turned != 0 || self.mirrored || self.swap_red_blue
+    }
+    /// La correction change ce qui est affiché : les écrans sont à redessiner.
+    pub fn redraws(&self, before: &Self) -> bool {
+        (
+            self.turned,
+            self.mirrored,
+            self.swap_red_blue,
+            self.size,
+            &self.screens,
+        ) != (
+            before.turned,
+            before.mirrored,
+            before.swap_red_blue,
+            before.size,
+            &before.screens,
+        )
+    }
+    /// Écran qui reçoit l'image de l'emplacement `index`.
+    pub fn screen(&self, index: usize) -> usize {
+        self.screens
+            .iter()
+            .find(|(place, _)| *place == index)
+            .map_or(index, |&(_, screen)| screen)
+    }
+    /// Ajoute des images vues ailleurs qu'à leur place : (emplacement allumé, emplacement touché).
+    /// Faux si deux images sont apparues au même endroit : aucune correction ne serait juste.
+    pub fn learn_screens(&mut self, seen: &[(usize, usize)]) -> bool {
+        let mut places = std::collections::HashSet::new();
+        let lit: std::collections::HashSet<_> = seen.iter().map(|(lit, _)| *lit).collect();
+        if !seen
+            .iter()
+            .all(|(_, place)| places.insert(*place) && lit.contains(place))
+        {
+            return false;
+        }
+        let learned: Vec<_> = seen
+            .iter()
+            .map(|&(lit, place)| (place, self.screen(lit)))
+            .collect();
+        self.screens.retain(|(place, _)| !places.contains(place));
+        self.screens.extend(learned);
+        self.screens.retain(|(place, screen)| place != screen);
+        self.screens.sort_unstable();
+        true
     }
     pub fn forced(&self) -> Option<&'static DeviceModel> {
         MODELS.iter().find(|model| model.id == self.model)
@@ -100,6 +160,9 @@ impl DeckFix {
         if self.mirrored {
             image = imageops::flip_horizontal(&image);
         }
+        if self.swap_red_blue {
+            image.pixels_mut().for_each(|pixel| pixel.0.swap(0, 2));
+        }
         image = match self.turned {
             90 => imageops::rotate270(&image),
             180 => imageops::rotate180(&image),
@@ -115,6 +178,43 @@ impl DeckFix {
         )?;
         Ok(out)
     }
+}
+
+/// Pilotes à essayer un par un sur un deck que NovyDeck ne reconnaît pas, les plus probables
+/// d'abord. Deux modèles pilotés exactement pareil ne sont proposés qu'une fois.
+/// `keys` : nombre de touches compté par l'utilisateur, 0 s'il ne sait pas.
+pub fn drivers(info: &HidInfo, keys: u8) -> Vec<&'static DeviceModel> {
+    use super::Family;
+    let family = match info.vid {
+        0x0fd9 => Family::Elgato,
+        0x2207 => Family::Ulanzi,
+        _ if info.usage_page >= 0xff00 => Family::Mirabox,
+        _ => return Vec::new(),
+    };
+    let mut models: Vec<_> = MODELS
+        .iter()
+        .filter(|model| model.family == family && (keys == 0 || model.keys == keys))
+        .collect();
+    models.sort_by_key(|model| {
+        (
+            (model.vid, model.pid) != (info.vid, info.pid),
+            model.vid != info.vid,
+        )
+    });
+    let mut seen = Vec::new();
+    models.retain(|model| {
+        let driver = (
+            model.layout,
+            model.protocol,
+            model.rows,
+            model.cols,
+            model.image,
+        );
+        let new = !seen.contains(&driver);
+        seen.push(driver);
+        new
+    });
+    models
 }
 
 /// Fabricants dont les identifiants désignent presque toujours un deck.
@@ -228,6 +328,65 @@ mod tests {
             assert!(seen.get_pixel(8, 8)[0] > 200, "{turned} {mirrored}");
             assert!(seen.get_pixel(56, 56)[0] < 60, "{turned} {mirrored}");
         }
+    }
+    #[test]
+    fn misplaced_images_are_sent_where_they_show_up() {
+        // Le deck affiche les images 0, 1, 2 aux emplacements 1, 2, 0.
+        let shown = |screen: usize| (screen + 1) % 3;
+        let mut fix = DeckFix::default();
+        let look = |fix: &DeckFix| {
+            (0..3)
+                .map(|lit| (lit, shown(fix.screen(lit))))
+                .collect::<Vec<_>>()
+        };
+        assert!(fix.learn_screens(&look(&fix)));
+        assert_eq!(look(&fix), [(0, 0), (1, 1), (2, 2)]);
+        // Un second passage ne change plus rien.
+        let before = fix.clone();
+        assert!(fix.learn_screens(&look(&before)) && fix == before);
+        // Deux images au même endroit, ou un essai incomplet : pas de correction au hasard.
+        assert!(!fix.learn_screens(&[(0, 1), (1, 1)]));
+        assert!(!fix.learn_screens(&[(0, 1)]));
+        assert_eq!(fix, before);
+    }
+    #[test]
+    fn swapped_colours_are_put_back() {
+        let fix = DeckFix {
+            swap_red_blue: true,
+            ..DeckFix::default()
+        };
+        assert!(!fix.is_empty() && fix.redraws(&DeckFix::default()));
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 95)
+            .encode(
+                &[250, 0, 0].repeat(64),
+                8,
+                8,
+                image::ExtendedColorType::Rgb8,
+            )
+            .unwrap();
+        let sent = image::load_from_memory(&fix.straighten(&jpeg).unwrap())
+            .unwrap()
+            .to_rgb8();
+        let pixel = sent.get_pixel(4, 4);
+        assert!(pixel[2] > 200 && pixel[0] < 40, "{pixel:?}");
+    }
+    #[test]
+    fn unknown_decks_get_a_short_list_of_drivers() {
+        let deck = info(0x0300, 0x9999, 0xffa0);
+        let all = drivers(&deck, 0);
+        assert_eq!(all[0].vid, 0x0300);
+        assert!(all
+            .iter()
+            .all(|m| m.family == crate::devices::Family::Mirabox));
+        let fifteen = drivers(&deck, 15);
+        assert!(!fifteen.is_empty() && fifteen.len() < all.len());
+        assert!(fifteen.iter().all(|m| m.keys == 15));
+        // Une souris ou un clavier n'est jamais piloté comme un deck.
+        assert!(drivers(&info(0x046d, 1, 1), 0).is_empty());
+        assert!(drivers(&info(0x0fd9, 0xdead, 0x0c), 0)
+            .iter()
+            .all(|m| m.family == crate::devices::Family::Elgato));
     }
     #[test]
     fn a_second_look_corrects_what_the_first_one_left() {

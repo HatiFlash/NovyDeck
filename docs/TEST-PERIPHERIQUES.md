@@ -14,14 +14,26 @@ son nom.
 
 NovyDeck envoie alors à cet appareil les commandes du modèle choisi. Ne sélectionne que ton deck.
 
+**Trouver mon modèle tout seul** essaie les pilotes de NovyDeck un par un sur l'appareil sélectionné : dis
+simplement si tu vois des numéros. Indiquer le nombre de touches raccourcit la liste.
+
 ## 2. Écrans
 
-**Lancer le test** affiche un numéro sur chaque écran et met tes actions en pause. Indique comment tu les
-vois : une image tournée ou en miroir est corrigée tout de suite.
+**Lancer le test** affiche une mire sur chaque écran et met tes actions en pause. NovyDeck montre ce que tu
+dois voir et pose une question à la fois. Une réponse négative déclenche la réparation, puis la question revient.
+
+| Contrôle | Réparation proposée |
+| --- | --- |
+| Sens des images | Images tournées ou remises à l'endroit |
+| Taille des images | Réglage de la taille jusqu'à voir le cadre entier |
+| Couleurs | Rouge et bleu échangés |
+| Place des images | Après les touches, le deck s'allume écran par écran pour retrouver chaque place |
+| Luminosité | Aucune : le défaut est signalé |
+| Fluidité | Envois ralentis si des images sont mélangées ; le débit est mesuré |
 
 ## 3. Touches
 
-Appuie sur la touche demandée, puis sur les écrans tactiles (S), les boutons (B), les molettes (M : appui, un
+Le schéma montre la touche attendue. Fie-toi à sa place, pas au numéro affiché. Appuie sur elle, puis sur les écrans tactiles (S), les boutons (B), les molettes (M : appui, un
 cran à gauche, un cran à droite), les leviers (L) et les glissements (G).
 
 - **Code inconnu** : NovyDeck a reçu un signal qu'il ne sait pas lire. Confirme, et il l'associe à la touche.
@@ -29,12 +41,23 @@ cran à gauche, un cran à droite), les leviers (L) et les glissements (G).
   pas si deux touches envoient le même code, car aucune correction ne serait juste.
 - **Elle ne répond pas** : passe à la suivante, le bilan la signalera.
 
-## 4. Bilan
+## 4. Gestes
 
-Indique si c'est réglé et décris ce que tu vois. **Préparer la demande GitHub** montre le rapport complet,
-l'enregistre et ouvre une demande déjà remplie : modèle choisi, modèle détecté, appareil USB, résultat du test
-et corrections. Glisse le fichier dans la demande, relis-la, puis envoie-la avec ton compte. Rien ne part tout
-seul. Une correction qui marche peut ainsi être ajoutée à NovyDeck pour tout le monde.
+- **Appui long** : NovyDeck mesure le temps entre l'appui et le relâchement. Si ton deck annonce ses
+  relâchements alors que son pilote ne le prévoit pas, l'appui long est activé.
+- **Appuis rapides** : cinq appuis très vite, pour compter ceux qui sont perdus ou en double.
+- **Deux touches à la fois** et **affichage stable** : certaines limites viennent du deck.
+- **Débranchement** : NovyDeck arrête le test, puis vérifie qu'il retrouve ton deck et tes touches.
+
+## 5. Bilan
+
+Chaque contrôle a son résultat et peut être refait. Indique si c'est réglé, décris ce que tu vois, et laisse un
+pseudo si tu veux une réponse.
+
+**Envoyer le rapport** crée une demande sur le GitHub de NovyDeck en un clic, sans compte. Elle est publique :
+**Voir ce qui sera envoyé** montre le texte exact. Si l'envoi automatique n'est pas disponible, **Préparer la
+demande GitHub** enregistre le rapport et ouvre une demande déjà remplie, à envoyer avec ton compte. Rien ne
+part sans ton clic. Une correction qui marche peut ainsi être ajoutée à NovyDeck pour tout le monde.
 
 Le rapport masque ton nom d'utilisateur, le nom du PC, les adresses e-mail et les numéros de série. Il liste
 les périphériques USB branchés : relis-le avant l'envoi.

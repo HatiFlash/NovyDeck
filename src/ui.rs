@@ -1221,6 +1221,8 @@ pub struct App {
     settings: bool,
     show_device_report: bool,
     hardware_report: Option<crate::hardware_report::Report>,
+    /// Adresse du relais qui reçoit les rapports ; vide : demande GitHub à la main.
+    report_relay: String,
     show_hardware_test: bool,
     hardware_test: Option<crate::devices::test_assistant::Session>,
     hardware_test_prior_enabled: bool,
@@ -1752,6 +1754,7 @@ impl App {
             settings: false,
             show_device_report: false,
             hardware_report: None,
+            report_relay: crate::hardware_report::RELAY.into(),
             show_hardware_test: false,
             hardware_test: None,
             hardware_test_prior_enabled: false,
@@ -1994,14 +1997,20 @@ impl App {
     }
     fn open_hardware_report(&mut self) {
         let diagnosis = self.show_hardware_test.then(|| self.diagnosis());
-        self.hardware_report = Some(crate::hardware_report::collect(
+        self.hardware_report = Some(self.collect_report(diagnosis.as_ref()));
+    }
+    fn collect_report(
+        &self,
+        diagnosis: Option<&crate::hardware_report::Diagnosis>,
+    ) -> crate::hardware_report::Report {
+        crate::hardware_report::collect(
             &self.path,
             &self.status,
             &self.device_label(),
             self.gate.connected,
             &self.logs,
-            diagnosis.as_ref(),
-        ));
+            diagnosis,
+        )
     }
     fn log(&mut self, s: String) {
         self.journal
@@ -3259,7 +3268,13 @@ impl App {
     /// Le deck annonce le relâchement de cette entrée : l'appui long y a un sens.
     fn can_hold(&self, index: usize) -> bool {
         self.shown_model().is_none_or(|model| {
-            !model.press_only() && model.control(index).is_none_or(|c| !c.is_momentary())
+            let corrected = self
+                .preferences
+                .deck_fixes
+                .iter()
+                .any(|fix| fix.releases && Some((fix.vid, fix.pid)) == self.device_usb);
+            (!model.press_only() || corrected)
+                && model.control(index).is_none_or(|c| !c.is_momentary())
         })
     }
     /// Nom complet d'un emplacement, pour l'inspecteur et les infobulles.
@@ -4373,9 +4388,8 @@ impl App {
                     let decoded = self.input_name(index);
                     let expected = self.hardware_test.as_ref().and_then(|test| test.expected());
                     let expected = expected.map_or("—".into(), |index| self.input_name(index));
-                    if let Some(test) = &mut self.hardware_test {
-                        test.press(&raw, index);
-                        let finished = test.next == test.keys;
+                    if self.hardware_test.is_some() {
+                        self.diagnostic_press(&raw, index);
                         self.log(trf(
                             "Test : brut [{raw}] ; décodé {decoded} ; attendu {expected}",
                             &[
@@ -4384,9 +4398,6 @@ impl App {
                                 ("expected", &expected),
                             ],
                         ));
-                        if finished {
-                            let _ = self.device.send(Command::TestBrightness);
-                        }
                     }
                 }
                 Event::HardwareTestUnknown(raw) => {
@@ -4397,6 +4408,15 @@ impl App {
                         }
                     }
                 }
+                Event::HardwareTestIdentity(lines) => {
+                    use crate::devices::checkup::{Check, Outcome};
+                    let first = lines.first().cloned().unwrap_or_default();
+                    let checkup = &mut self.diagnostic.checkup;
+                    checkup.identity = lines;
+                    checkup.set(Check::Link, Outcome::Ok, first);
+                }
+                Event::HardwareTestSpeed(speed) => self.diagnostic.checkup.speed = Some(speed),
+                Event::HardwareTestInput(raw, events) => self.diagnostic_input(raw, events),
                 Event::DeviceUsb(vid, pid) => self.device_usb = Some((vid, pid)),
                 Event::HardwareTestStatus(message) => {
                     if let Some(test) = &mut self.hardware_test {
@@ -4411,7 +4431,9 @@ impl App {
                         if message.starts_with("ÉCHEC")
                             || message.starts_with("Images numérotées : ÉCHEC")
                             || message.starts_with("Test arrêté")
-                            || (message.contains("100 %") && test.next == test.keys)
+                            || (message.contains("100 %")
+                                && test.next == test.keys
+                                && !self.show_hardware_test)
                         {
                             test.active = false;
                             self.gate.enabled = self.hardware_test_prior_enabled;
@@ -4471,6 +4493,7 @@ impl App {
                     // Sans périphérique, « En attente » revient toutes les ~3 s :
                     // le nettoyage et l'arrêt du moteur ne valent qu'à la transition
                     // connecté → déconnecté, sinon une macro en attente d'ACK est annulée.
+                    self.diagnostic_linked(connected);
                     if connected {
                         self.gate.connected = true;
                         self.virtual_announced = false;

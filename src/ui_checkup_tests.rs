@@ -1,0 +1,337 @@
+//! Diagnostic complet : un deck simulé, avec ses défauts, parcouru comme le ferait un utilisateur.
+use super::*;
+use crate::devices::checkup::{Check, Outcome, Pattern, Speed, GESTURES, SCREENS};
+use crate::devices::{HidInfo, InputEvent};
+use crate::ui::diagnostic_ui::Step as At;
+
+const SIZE: Vec2 = vec2(1280.0, 800.0);
+fn deck(id: &str) -> &'static crate::devices::DeviceModel {
+    crate::devices::MODELS.iter().find(|m| m.id == id).unwrap()
+}
+fn send(h: &mut Harness, event: Event) {
+    h.app.hold_events.send(event).unwrap();
+    h.app.events();
+}
+/// NovyDeck avec un deck ouvert par le pilote `id`, test en cours.
+fn running(id: &str) -> (Harness, mpsc::Receiver<Command>) {
+    let mut h = Harness::new();
+    let (tx, commands) = mpsc::channel();
+    h.app.device = tx;
+    let model = deck(id);
+    h.app.open_diagnostic();
+    h.app.refresh_diagnostic_devices(vec![HidInfo {
+        vid: model.vid,
+        pid: model.pid,
+        usage_page: 0xffa0,
+        usage: 1,
+        interface: 0,
+        product: Some("HOTSPOTEKUSB HID DEMO".into()),
+        manufacturer: None,
+        path: String::new(),
+    }]);
+    open(&mut h, model);
+    h.app.diagnostic.step = At::Screens;
+    h.warm(SIZE);
+    click(&mut h, "Lancer le test");
+    send(
+        &mut h,
+        Event::HardwareTestIdentity(vec![format!("Pilote : {}", model.name)]),
+    );
+    send(
+        &mut h,
+        Event::HardwareTestSpeed(Speed {
+            images: 60,
+            ms: 2500,
+            slowest: 48,
+        }),
+    );
+    (h, commands)
+}
+fn open(h: &mut Harness, model: &crate::devices::DeviceModel) {
+    send(h, Event::DeviceUsb(model.vid, model.pid));
+    send(
+        h,
+        Event::DeviceModel {
+            name: model.name.into(),
+            keys: model.keys,
+            rows: model.rows,
+            cols: model.cols,
+            experimental: true,
+        },
+    );
+    send(h, Event::Device(true, format!("{} connecté", model.name)));
+}
+fn click(h: &mut Harness, label: &str) {
+    let out = settle(h, SIZE);
+    let at = text_position(&out.shapes, label).unwrap_or_else(|| panic!("« {label} » absent"))
+        + vec2(4.0, 6.0);
+    h.frame(SIZE, vec![Input::PointerMoved(at)]);
+    h.frame(SIZE, vec![button(at, true)]);
+    h.frame(SIZE, vec![button(at, false)]);
+    h.warm(SIZE);
+}
+fn shot(h: &mut Harness, name: &str) {
+    let out = settle(h, SIZE);
+    if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT").map(PathBuf::from) {
+        std::fs::create_dir_all(&dir).unwrap();
+        h.png(SIZE, out, &dir.join(format!("controle-{name}.png")));
+    }
+}
+fn patterns(commands: &mpsc::Receiver<Command>) -> Vec<Pattern> {
+    commands
+        .try_iter()
+        .filter_map(|c| match c {
+            Command::TestPattern(pattern) => Some(pattern),
+            _ => None,
+        })
+        .collect()
+}
+fn outcome(h: &Harness, check: Check) -> Option<Outcome> {
+    h.app.diagnostic.checkup.get(check)
+}
+
+/// Un deck qui a tous les défauts d'affichage est réparé question après question.
+#[test]
+fn every_screen_fault_is_repaired_from_the_answers() {
+    let (mut h, commands) = running("akp153");
+    shot(&mut h, "sens");
+    click(&mut h, "Tournés d’un quart de tour à droite");
+    assert_eq!(h.app.deck_fix().turned, 90);
+    // La question revient tant que l'image n'est pas droite.
+    click(&mut h, "À l’endroit");
+    assert_eq!(outcome(&h, Check::Direction), Some(Outcome::Fixed));
+
+    shot(&mut h, "taille");
+    click(&mut h, "Il est coupé");
+    click(&mut h, "+ 5");
+    shot(&mut h, "taille-reglage");
+    let size = deck("akp153").image.width;
+    assert_eq!(h.app.deck_fix().size, size + 5);
+    click(&mut h, "C’est bon maintenant");
+    assert_eq!(outcome(&h, Check::Size), Some(Outcome::Fixed));
+
+    shot(&mut h, "couleurs");
+    click(&mut h, "Le rouge et le bleu sont échangés");
+    assert!(h.app.deck_fix().swap_red_blue);
+    click(&mut h, "Oui, les mêmes");
+    assert_eq!(outcome(&h, Check::Colours), Some(Outcome::Fixed));
+
+    shot(&mut h, "place");
+    click(&mut h, "Oui, au même endroit");
+    click(&mut h, "Non, rien n’a changé");
+    assert_eq!(outcome(&h, Check::Brightness), Some(Outcome::Problem));
+
+    shot(&mut h, "fluidite");
+    click(&mut h, "Des images sont mélangées ou cassées");
+    assert_eq!(h.app.deck_fix().pause, 5);
+    click(&mut h, "Fluide");
+    assert_eq!(outcome(&h, Check::Motion), Some(Outcome::Fixed));
+    assert_eq!(h.app.diagnostic.checkup.next(&SCREENS), None);
+    let shown = patterns(&commands);
+    for wanted in [Pattern::Frame, Pattern::Colours, Pattern::Motion] {
+        assert!(shown.contains(&wanted), "{wanted:?} jamais affichée");
+    }
+    // Tout arrive dans le rapport, avec de quoi reprendre la correction.
+    let diagnosis = h.app.diagnosis();
+    assert!(diagnosis
+        .checks
+        .iter()
+        .any(|(name, outcome, _)| name == "Couleurs" && outcome == "réparé"));
+    assert!(diagnosis.fix.contains("swap_red_blue"));
+    assert!(diagnosis
+        .identity
+        .iter()
+        .any(|line| line.contains("24 images/s")));
+}
+
+/// Images mélangées : après les touches, le deck s'allume écran par écran.
+#[test]
+fn mixed_up_images_are_put_back_by_touching_the_lit_key() {
+    let (mut h, commands) = running("fifine_d6");
+    for check in [Check::Direction, Check::Size, Check::Colours] {
+        h.app.diagnostic.checkup.set(check, Outcome::Ok, "");
+    }
+    click(&mut h, "Non, ils sont mélangés");
+    h.app.diagnostic.step = At::Keys;
+    h.warm(SIZE);
+    shot(&mut h, "touches");
+    for index in 0..15 {
+        assert!(!h.app.needs_lighting());
+        send(&mut h, Event::HardwareTestPress("01".into(), index));
+    }
+    assert_eq!(outcome(&h, Check::Keys), Some(Outcome::Ok));
+    assert!(h.app.needs_lighting());
+    h.warm(SIZE);
+    shot(&mut h, "allumee");
+    assert!(patterns(&commands).contains(&Pattern::Lit(0)));
+    // Le deck échange les images 0 et 14.
+    for lit in 0..15 {
+        let place = [14, lit, 0][usize::from(lit != 0) + usize::from(lit == 14)];
+        send(&mut h, Event::HardwareTestPress("01".into(), place));
+    }
+    assert_eq!(h.app.deck_fix().screens, [(0, 14), (14, 0)]);
+    assert_eq!(outcome(&h, Check::Placement), Some(Outcome::Fixed));
+    assert_eq!(patterns(&commands).last(), Some(&Pattern::Numbers));
+    assert!(!h.app.needs_lighting());
+}
+
+/// Un appui avant l'étape des touches ne compte pas comme une réponse.
+#[test]
+fn stray_presses_do_not_advance_the_key_test() {
+    let (mut h, _commands) = running("fifine_d6");
+    send(&mut h, Event::HardwareTestPress("01".into(), 7));
+    let test = h.app.hardware_test.as_ref().unwrap();
+    assert_eq!((test.next, test.mismatches.len()), (0, 0));
+}
+
+#[test]
+fn gestures_are_measured_and_long_press_is_unlocked() {
+    let (mut h, _commands) = running("akp153");
+    assert!(!h.app.can_hold(0), "relâchements jamais annoncés d'origine");
+    h.app.diagnostic.step = At::Gestures;
+    h.warm(SIZE);
+    shot(&mut h, "appui-long");
+    let tap = |index| vec![InputEvent(index, true), InputEvent(index, false)];
+    // Le deck envoie en réalité un second rapport au relâchement.
+    h.app.diagnostic.checkup.receive(1000, vec![65, 1], tap(4));
+    h.app.diagnostic.checkup.receive(3100, vec![65], tap(4));
+    h.app.judge_gesture(Check::Hold, 3100);
+    assert_eq!(outcome(&h, Check::Hold), Some(Outcome::Fixed));
+    assert!(h.app.deck_fix().releases && h.app.can_hold(0));
+
+    // Trois appuis sur cinq : NovyDeck demande avant de conclure.
+    h.warm(SIZE);
+    let now = h.app.started.elapsed().as_millis() as u64;
+    for n in 0..3 {
+        let events = vec![InputEvent(1, true)];
+        h.app
+            .diagnostic
+            .checkup
+            .receive(now + n * 120, vec![1], events);
+    }
+    h.app.judge_gesture(Check::Fast, now + 5000);
+    assert_eq!(outcome(&h, Check::Fast), None);
+    shot(&mut h, "doute");
+    click(&mut h, "Oui, c’est ce que j’ai fait");
+    assert_eq!(outcome(&h, Check::Fast), Some(Outcome::Problem));
+    assert!(h
+        .app
+        .diagnostic
+        .checkup
+        .detail(Check::Fast)
+        .contains("3 appuis reçus sur 5"));
+
+    h.warm(SIZE);
+    for index in [2, 3] {
+        let events = vec![InputEvent(index, true)];
+        h.app
+            .diagnostic
+            .checkup
+            .receive(now + 9000, vec![1], events);
+    }
+    h.app.judge_gesture(Check::Together, now + 9100);
+    assert_eq!(outcome(&h, Check::Together), Some(Outcome::Ok));
+    click(&mut h, "Le logo de la marque est revenu");
+    assert_eq!(outcome(&h, Check::Stays), Some(Outcome::Problem));
+
+    // Débranchement : le test s'arrête, le deck part, revient, et l'utilisateur confirme.
+    shot(&mut h, "debranchement");
+    click(&mut h, "Je suis prêt");
+    assert!(!h.app.hardware_test.as_ref().unwrap().active);
+    send(&mut h, Event::Device(false, "Connexion interrompue".into()));
+    shot(&mut h, "rebranche");
+    open(&mut h, deck("akp153"));
+    click(&mut h, "Oui");
+    assert_eq!(outcome(&h, Check::Replug), Some(Outcome::Ok));
+    assert_eq!(h.app.diagnostic.checkup.next(&GESTURES), None);
+}
+
+/// Deck inconnu : les pilotes sont essayés jusqu'à voir une image.
+#[test]
+fn an_unknown_deck_tries_drivers_until_one_shows_something() {
+    let mut h = Harness::new();
+    let (tx, commands) = mpsc::channel();
+    h.app.device = tx;
+    h.app.open_diagnostic();
+    h.app.refresh_diagnostic_devices(vec![HidInfo {
+        vid: 0x0300,
+        pid: 0x9999,
+        usage_page: 0xffa0,
+        usage: 1,
+        interface: 0,
+        product: None,
+        manufacturer: None,
+        path: String::new(),
+    }]);
+    shot(&mut h, "modele");
+    click(&mut h, "Trouver mon modèle tout seul");
+    h.app.start_finder(15);
+    let list = h.app.diagnostic.finder.as_ref().unwrap().list.clone();
+    assert!(list.len() > 1 && list.iter().all(|m| m.keys == 15));
+    assert_eq!(h.app.preferences.deck_fixes[0].model, list[0].id);
+    // Le premier pilote s'ouvre : le test se lance tout seul.
+    open(&mut h, list[0]);
+    h.app.device_usb = Some((0x0300, 0x9999));
+    commands.try_iter().for_each(drop);
+    shot(&mut h, "recherche");
+    assert!(commands.try_iter().any(|c| matches!(c, Command::TestStart)));
+    click(&mut h, "Non, essayer le suivant");
+    assert_eq!(h.app.preferences.deck_fixes[0].model, list[1].id);
+    open(&mut h, list[1]);
+    h.app.device_usb = Some((0x0300, 0x9999));
+    click(&mut h, "Oui, même de travers");
+    assert!(h.app.diagnostic.finder.is_none());
+    assert_eq!(h.app.diagnostic.step, At::Screens);
+    assert_eq!(h.app.diagnostic.model, list[1].id);
+    let findings = h.app.diagnosis().findings.join("\n");
+    assert!(findings.contains(&format!("{} — rien de lisible", list[0].name)));
+    assert!(findings.contains(&format!("{} — images visibles", list[1].name)));
+}
+
+/// Envoi en un clic avec le relais, repli sur GitHub sans lui ou en cas d'échec.
+#[test]
+fn the_report_is_sent_in_one_click_or_falls_back_to_github() {
+    let (mut h, _commands) = running("akp153e_rev2");
+    for check in SCREENS {
+        h.app.diagnostic.checkup.set(check, Outcome::Ok, "");
+    }
+    let hold = "relâchement annoncé trop tôt";
+    h.app
+        .diagnostic
+        .checkup
+        .set(Check::Hold, Outcome::Limit, hold);
+    h.app
+        .diagnostic
+        .checkup
+        .set(Check::Colours, Outcome::Fixed, "");
+    h.app
+        .diagnostic
+        .checkup
+        .set(Check::Fast, Outcome::Problem, "");
+    h.app.diagnostic.step = At::Summary;
+    h.app.report_relay = String::new();
+    let texts = |h: &mut Harness, label: &str| {
+        let out = settle(h, SIZE);
+        text_position(&out.shapes, label).is_some()
+    };
+    assert!(texts(&mut h, "Préparer la demande GitHub"));
+    assert!(!texts(&mut h, "Envoyer le rapport"));
+    // Adresse refusée avant toute connexion : aucun envoi réel depuis un test.
+    h.app.report_relay = "http://invalide".into();
+    shot(&mut h, "bilan");
+    assert!(!texts(&mut h, "Préparer la demande GitHub"));
+    click(&mut h, "Envoyer le rapport");
+    for _ in 0..200 {
+        if h.app.diagnostic.sent.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+        h.warm(SIZE);
+    }
+    assert!(matches!(h.app.diagnostic.sent, Some(Err(_))));
+    assert!(texts(&mut h, "Préparer la demande GitHub"));
+    h.app.diagnostic.sent = Some(Ok("https://github.com/HatiFlash/NovyDeck/issues/1".into()));
+    shot(&mut h, "envoye");
+    assert!(texts(&mut h, "Suivre la demande sur GitHub"));
+    assert!(!texts(&mut h, "Envoyer le rapport"));
+}

@@ -1,4 +1,5 @@
 use crate::deck::{output_report, vendor_conflict, vendor_running, Deck};
+use crate::devices::checkup::{Pattern, Speed};
 use crate::devices::report::{self, Report};
 use crate::devices::{DeckFix, InputEvent, MAX_INPUTS};
 #[cfg(test)]
@@ -62,6 +63,8 @@ pub enum Command {
     TestStart,
     TestStop,
     TestBrightness,
+    /// Mire à afficher pendant le test.
+    TestPattern(Pattern),
     /// Corrections du diagnostic guidé, appliquées tout de suite.
     Fixes(Vec<DeckFix>),
 }
@@ -327,9 +330,56 @@ fn pop_initialization_never_uploads_final_faces_and_static_path_is_unchanged() {
     );
 }
 
+/// Affiche une mire sur chaque écran du deck et mesure le débit.
+fn show_pattern(d: &Deck, pattern: Pattern) -> Result<Speed> {
+    if pattern == Pattern::Numbers {
+        return show_test_images(d);
+    }
+    let mut speed = Speed::default();
+    let started = Instant::now();
+    let mut beat = Instant::now();
+    for step in 0.. {
+        for idx in 0..d.model.displays() {
+            let side = d.model.image.width.max(60) as u32;
+            let Some(image) = pattern.image(idx, side, step) else {
+                continue;
+            };
+            // Les images de NovyDeck partent tournées d'un demi-tour, comme sur le D6.
+            let image = image::imageops::rotate180(&image);
+            let mut jpeg = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 92).encode(
+                &image,
+                side,
+                side,
+                image::ExtendedColorType::Rgb8,
+            )?;
+            send_timed(d, idx, &jpeg, &mut speed)?;
+            if d.keepalive_every()
+                .is_some_and(|every| beat.elapsed() >= every)
+            {
+                d.keepalive()?;
+                beat = Instant::now();
+            }
+        }
+        if pattern != Pattern::Motion || started.elapsed() >= Duration::from_millis(2500) {
+            break;
+        }
+    }
+    speed.ms = started.elapsed().as_millis() as u32;
+    Ok(speed)
+}
+fn send_timed(d: &Deck, idx: usize, jpeg: &[u8], speed: &mut Speed) -> Result<()> {
+    let sent = Instant::now();
+    d.set_key_image(idx, jpeg)?;
+    speed.slowest = speed.slowest.max(sent.elapsed().as_millis() as u32);
+    speed.images += 1;
+    Ok(())
+}
 /// Numérote chaque écran du deck pour le test matériel.
-fn show_test_images(d: &Deck) -> Result<()> {
+fn show_test_images(d: &Deck) -> Result<Speed> {
     let font = crate::key_render::font()?;
+    let mut speed = Speed::default();
+    let started = Instant::now();
     for idx in 0..d.model.displays() {
         let mut key = crate::model::Key::default();
         key.label = d.model.badge(idx).trim_start_matches('0').to_owned();
@@ -337,9 +387,10 @@ fn show_test_images(d: &Deck) -> Result<()> {
         key.color = [20, 56, 90];
         key.background = true;
         let image = crate::key_render::jpeg(&key, d.model.image.width.max(60) as u32, &font)?;
-        d.set_key_image(idx, &image)?;
+        send_timed(d, idx, &image, &mut speed)?;
     }
-    Ok(())
+    speed.ms = started.elapsed().as_millis() as u32;
+    Ok(speed)
 }
 
 fn worker(
@@ -367,6 +418,7 @@ fn worker(
     };
     let mut attempts = 0u32;
     let mut test_running = false;
+    let mut pattern = Pattern::default();
     let mut test_brightness_at: Option<Instant> = None;
     let mut wanted = false;
     let mut config = Config::default();
@@ -413,9 +465,12 @@ fn worker(
                             &mut last_pop_batch_at,
                         );
                         test_brightness_at = None;
-                        let result = show_test_images(d);
+                        pattern = Pattern::Numbers;
+                        let result = show_pattern(d, pattern);
                         match result {
-                            Ok(()) => {
+                            Ok(speed) => {
+                                let _ = tx.send(Event::HardwareTestIdentity(d.identity()));
+                                let _ = tx.send(Event::HardwareTestSpeed(speed));
                                 let _ = tx.send(Event::HardwareTestStatus(
                                     "Images numérotées : OK. Appuie sur les touches dans l’ordre."
                                         .into(),
@@ -433,6 +488,24 @@ fn worker(
                         let _ = tx.send(Event::HardwareTestStatus(
                             "ÉCHEC : périphérique non connecté".into(),
                         ));
+                    }
+                }
+                Ok(Command::TestPattern(wanted)) => {
+                    if let Some(d) = deck.as_ref().filter(|_| test_running) {
+                        pattern = wanted;
+                        match show_pattern(d, pattern) {
+                            Ok(speed) => {
+                                d.note(&format!("Mire {pattern:?} : {speed:?}"));
+                                if pattern == Pattern::Motion {
+                                    let _ = tx.send(Event::HardwareTestSpeed(speed));
+                                }
+                            }
+                            Err(e) => {
+                                let _ = tx.send(Event::HardwareTestStatus(format!(
+                                    "Mire {pattern:?} refusée : {e}"
+                                )));
+                            }
+                        }
                     }
                 }
                 Ok(Command::TestBrightness) => {
@@ -478,12 +551,11 @@ fn worker(
                         retry = Instant::now();
                         continue;
                     }
-                    let redraw = fix.turned != d.fix.borrow().turned
-                        || fix.mirrored != d.fix.borrow().mirrored;
+                    let redraw = fix.redraws(&d.fix.borrow());
                     d.note(&format!("Correction du diagnostic : {fix:?}"));
-                    *d.fix.borrow_mut() = fix;
+                    d.set_fix(fix);
                     if redraw && test_running {
-                        if let Err(e) = show_test_images(d) {
+                        if let Err(e) = show_pattern(d, pattern) {
                             d.note(&format!("Images du test après correction : {e}"));
                         }
                     } else if redraw {
@@ -845,6 +917,25 @@ fn worker(
                         {
                             let raw = crate::devices::fix::code(&data[..n]).to_vec();
                             send_input(&tx, &ctx, Event::HardwareTestUnknown(raw));
+                        }
+                        // Les accusés de réception des images ne disent rien des touches.
+                        if test_running
+                            && (!events.is_empty()
+                                || d.model.family != crate::devices::Family::Mirabox
+                                || crate::devices::mirabox::unknown_input(d.model, &data[..n]))
+                        {
+                            let raw = crate::devices::fix::code(&data[..n]).to_vec();
+                            let events = events
+                                .iter()
+                                .map(|&InputEvent(k, down)| {
+                                    let flip = config.flip_input_rows && d.model.is_d6();
+                                    InputEvent(
+                                        if flip && k < 15 { display_index(k) } else { k },
+                                        down,
+                                    )
+                                })
+                                .collect();
+                            send_input(&tx, &ctx, Event::HardwareTestInput(raw, events));
                         }
                         for InputEvent(mut k, down) in events {
                             if k >= d.model.inputs() || k >= config.keys().len() {
