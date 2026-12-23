@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import HeroDeck from "./HeroDeck";
+import Send from "./Send";
 import Keys from "./Keys";
 import { App, Decks, Film, Icons, Verbs, Workshop } from "./Sections";
 import { COPY, LATEST, LICENSE, REPO, type Locale } from "./content";
@@ -42,7 +43,8 @@ export default function Site({ stars: built }: { stars: number | null }) {
           <h1>{t.h1}</h1>
           <div className="hero-side">
             <p>{t.intro}</p>
-            <a className="btn" href={release.url}>{t.cta}</a>
+            <Send t={t} />
+            <a className="btn get" href={release.url}>{t.cta}</a>
             <small>{note}</small>
           </div>
           <HeroDeck t={t} onNight={onNight} />
@@ -65,7 +67,8 @@ export default function Site({ stars: built }: { stars: number | null }) {
       </section>
       <section id="telecharger" className="end">
         <h2>{t.endTitle}</h2>
-        <a className="btn" href={release.url}>{t.endCta}{release.version && ` ${release.version}`}</a>
+        <Send t={t} />
+        <a className="btn get" href={release.url}>{t.endCta}{release.version && ` ${release.version}`}</a>
         <small>{note}</small>
         <img src="assets/decks/d6.webp" width={1600} height={1000} alt="" loading="lazy" />
         <footer>

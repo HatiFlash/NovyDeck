@@ -23,7 +23,7 @@ const SITE_URL = "https://hatiflash.github.io/NovyDeck/";
 const OG_IMAGE_URL = "https://hatiflash.github.io/NovyDeck/assets/og-novydeck.png";
 const SITE_TITLE = "NovyDeck — Logiciel Windows open source pour FIFINE D6 et Stream Deck (macros, profils)";
 const SITE_DESCRIPTION =
-  "Logiciel libre et open source pour Windows qui pilote le FIFINE AmpliGame D6 et l'Elgato Stream Deck : touches personnalisées, macros visuelles, profils, médias et plugins.";
+  "Logiciel libre et open source pour Windows qui pilote le FIFINE AmpliGame D6, l'Elgato Stream Deck et près de 100 modèles : touches animées, macros visuelles, profils et plugins.";
 
 const softwareApplicationJsonLd = {
   "@context": "https://schema.org",
