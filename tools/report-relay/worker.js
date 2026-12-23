@@ -152,10 +152,21 @@ async function read(request) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (request.method !== 'POST' || url.pathname !== '/report') return answer(404, { error: 'inconnu' });
+    const checking = request.method === 'GET' && url.pathname === '/etat';
+    if (!checking && (request.method !== 'POST' || url.pathname !== '/report')) return answer(404, { error: 'inconnu' });
     // L'adresse IP sert à limiter les envois ; elle n'est ni enregistrée ni transmise.
     const ip = request.headers.get('CF-Connecting-IP') ?? 'inconnue';
     if (env.LIMITER && !(await env.LIMITER.limit({ key: ip })).success) return answer(429, { error: 'trop de rapports' });
+    if (checking) {
+      // Vérifie la connexion à GitHub sans rien créer.
+      try {
+        await installationToken(env);
+        return answer(200, { ok: true });
+      } catch (error) {
+        console.error(error.message);
+        return answer(502, { ok: false });
+      }
+    }
     const raw = await read(request);
     if (raw === null) return answer(413, { error: 'rapport trop lourd' });
     let issue = null;
