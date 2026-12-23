@@ -11911,10 +11911,10 @@ fn edit_step(
                     .size()
                     .x
                 }) + ui.spacing().button_padding.x * 2.0;
-                let width = (ui.available_width() - button - ui.spacing().item_spacing.x).max(60.0);
-                changed |= ui
-                    .add(egui::TextEdit::singleline(keys).desired_width(width))
-                    .changed();
+                let margins = 20.0 + ui.spacing().item_spacing.x;
+                let width = (ui.available_width() - button - margins).max(60.0);
+                let edit = egui::TextEdit::singleline(keys).desired_width(width);
+                changed |= crate::dialog::field(ui, edit).changed();
                 if ui.button(tr("Enregistrer…")).clicked() {
                     *record = true;
                 }
