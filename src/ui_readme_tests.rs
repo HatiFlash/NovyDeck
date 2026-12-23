@@ -22,7 +22,7 @@ fn output() -> Option<PathBuf> {
 fn shot(h: &mut Harness, dir: &std::path::Path, name: &str, lang: &str) {
     h.ctx.set_pixels_per_point(1.6);
     let out = settle(h, SIZE);
-    h.png(SIZE, out, &dir.join(format!("v0235-{name}-{lang}.png")));
+    h.png(SIZE, out, &dir.join(format!("readme-{name}-{lang}.png")));
 }
 fn main_window(lang: &str) {
     let Some(dir) = output() else { return };
@@ -119,22 +119,36 @@ fn windows(lang: &str) {
     h.app.start_tour();
     h.app.welcome.tour = Some(1);
     shot(&mut h, &dir, "tour", lang);
+    let mut h = harness(lang);
+    h.app.open_page(crate::ui::menus::Page::General);
+    shot(&mut h, &dir, "settings", lang);
+    // PC factice : Claude Desktop vient d'être branché, ChatGPT / Codex est installé.
+    let mut h = harness(lang);
+    super::ai_link_tests::install_applications(&mut h);
+    let places = crate::ui::ai_link_ui::locations(&h.app.ai_links).unwrap();
+    let exe = h.app.path.with_file_name("novydeck-mcp.exe");
+    let client = crate::mcp_connect::Client::Desktop;
+    crate::mcp_connect::configure(client, &places, &exe, false).unwrap();
+    h.app.assistant.as_ref().unwrap().set_enabled(true);
+    h.app.ai_links.outcome = Some((client, Ok(())));
+    h.app.connect_window = true;
+    shot(&mut h, &dir, "ai", lang);
     crate::i18n::set_language("fr");
 }
 #[test]
-fn readme_0235_main_fr() {
+fn readme_main_fr() {
     main_window("fr");
 }
 #[test]
-fn readme_0235_main_en() {
+fn readme_main_en() {
     main_window("en");
 }
 #[test]
-fn readme_0235_windows_fr() {
+fn readme_windows_fr() {
     windows("fr");
 }
 #[test]
-fn readme_0235_windows_en() {
+fn readme_windows_en() {
     windows("en");
 }
 /// Images d'un clip : trois actions glissées sur des touches vides. Le pointeur est donné dans
@@ -192,10 +206,10 @@ fn clip(lang: &str) {
     crate::i18n::set_language("fr");
 }
 #[test]
-fn readme_0235_clip_fr() {
+fn readme_clip_fr() {
     clip("fr");
 }
 #[test]
-fn readme_0235_clip_en() {
+fn readme_clip_en() {
     clip("en");
 }

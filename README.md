@@ -13,7 +13,7 @@ English · [Français](README.fr.md)
   </p>
 </div>
 
-![NovyDeck main window: a 15-key deck, the action library on the right and the key settings at the bottom](docs/images/v0235-main-en.webp)
+![NovyDeck main window: a 15-key deck, the action library on the right and the key settings at the bottom](docs/images/readme-main-en.webp)
 
 ## At a glance
 
@@ -28,7 +28,7 @@ English · [Français](README.fr.md)
 
 Take an action from the library and drop it on a key: it gets its icon right away. Then turn the keys on at the top of the window. You can also drop an `.exe` or a `.lnk` shortcut: NovyDeck creates the launch action and uses the app's icon.
 
-![Three playback actions are dragged from the library to empty keys, and each key gets its icon](docs/media/clips/v0235-drag-en.gif)
+![Three playback actions are dragged from the library to empty keys, and each key gets its icon](docs/media/clips/readme-drag-en.gif)
 
 ## What's new in 0.23.5
 
@@ -48,27 +48,33 @@ Take an action from the library and drop it on a key: it gets its icon right awa
 
 A knob has three actions: press, one step left, one step right. Buttons, levers, side screens and touch strips are set up the same way. You can choose a deck and prepare it before plugging it in.
 
-![The AJAZZ AKP03 in NovyDeck, with its six screens, three buttons and three knobs; one step right on the first knob turns the volume up](docs/images/v0235-knobs-en.webp)
+![The AJAZZ AKP03 in NovyDeck, with its six screens, three buttons and three knobs; one step right on the first knob turns the volume up](docs/images/readme-knobs-en.webp)
 
-![Twelve mockups drawn by NovyDeck: FIFINE D6, AJAZZ AKP153E and AKP03, Mirabox N4, XL and N1, Elgato Plus, Neo and Pedal, Corsair Galleon 100 SD, Loupedeck CT and Live](docs/images/v0235-decks.webp)
+![Twelve mockups drawn by NovyDeck: FIFINE D6, AJAZZ AKP153E and AKP03, Mirabox N4, XL and N1, Elgato Plus, Neo and Pedal, Corsair Galleon 100 SD, Loupedeck CT and Live](docs/images/readme-decks.webp)
 
 ## Icons that move
 
 The icon stays still, then moves when you press the key: the envelope opens, the lamp lights up, the die rolls. Choose the **Monochrome** or **iOS** style in the settings. Your own images always come first.
 
-![Fourteen animated NovyDeck icons, in the Monochrome style then in the iOS style](docs/media/clips/v0235-icons.gif)
+![Fourteen animated NovyDeck icons, in the Monochrome style then in the iOS style](docs/media/clips/readme-icons.gif)
 
 | iOS style on the deck | Icon library |
 |---|---|
-| ![The same deck with iOS style icons on coloured backgrounds](docs/images/v0235-main-ios-en.webp) | ![Icon picker: search, packs and animated icons with their states](docs/images/v0235-icons-en.webp) |
+| ![The same deck with iOS style icons on coloured backgrounds](docs/images/readme-main-ios-en.webp) | ![Icon picker: search, packs and animated icons with their states](docs/images/readme-icons-en.webp) |
 
 ## The block editor
 
 Build a macro block by block: shortcuts, apps, text, sound, windows, OBS, delays, conditions, loops, variables and plugin actions. **Simulate** shows what would happen without running anything.
 
-![Block editor: a five-block macro, the library on the left and the block properties on the right](docs/images/v0235-workshop-en.webp)
+![Block editor: a five-block macro, the library on the left and the block properties on the right](docs/images/readme-workshop-en.webp)
 
-An optional assistant can suggest blocks from a sentence, with a local AI or your own tool through [MCP](docs/MCP.md). It is off to begin with, and you approve every suggestion.
+## An AI to help, if you want one
+
+An optional assistant can suggest blocks or keys from a sentence, with a local AI or your own app. NovyDeck finds Claude Desktop, Claude Code, ChatGPT / Codex and Cursor: **Connect** writes the setting and checks the link, then you reopen the app. Nothing is on to begin with, and you approve every suggestion. [MCP guide](docs/MCP.md)
+
+| Connect an AI | Settings |
+|---|---|
+| ![Connect an AI window: Claude Desktop is linked, the other apps have a Connect button](docs/images/readme-ai-en.webp) | ![Settings window: pages on the left, themes with previews and interface size](docs/images/readme-settings-en.webp) |
 
 ## Getting started
 
@@ -76,7 +82,7 @@ On first launch, NovyDeck looks for your deck and your old profiles, then shows 
 
 | Setup assistant | Interface tour |
 |---|---|
-| ![First step of the assistant: deck, old profiles, tour and language choice](docs/images/v0235-welcome-en.webp) | ![The tour highlights the action library and explains how to drag an action](docs/images/v0235-tour-en.webp) |
+| ![First step of the assistant: deck, old profiles, tour and language choice](docs/images/readme-welcome-en.webp) | ![The tour highlights the action library and explains how to drag an action](docs/images/readme-tour-en.webp) |
 
 **Coming from other software?** NovyDeck fits your pages, folders, multi-actions, dials and icons to your deck. Before importing, a preview tells you whether each plugin is already installed, copied, replaced by an equivalent or impossible to bring over, and why a key will be missing. [Import guide (French)](docs/ELGATO.md)
 
@@ -84,7 +90,7 @@ On first launch, NovyDeck looks for your deck and your old profiles, then shows 
 
 | Import preview | Guided deck check |
 |---|---|
-| ![Import preview: three plugins, one imported, one replaced by a NovyDeck equivalent, one impossible to import](docs/images/v0235-import-en.webp) | ![Deck check at the Keys step: NovyDeck received an unknown code and asks whether it came from key 3](docs/images/v0235-check-en.webp) |
+| ![Import preview: three plugins, one imported, one replaced by a NovyDeck equivalent, one impossible to import](docs/images/readme-import-en.webp) | ![Deck check at the Keys step: NovyDeck received an unknown code and asks whether it came from key 3](docs/images/readme-check-en.webp) |
 
 ## Plugins
 
@@ -92,9 +98,19 @@ The store is in the **Plugins** tab: Home Assistant, System monitor, Clock, Coun
 
 | Store | Plugin page |
 |---|---|
-| ![Plugin store: a featured plugin, categories and an Install button on every card](docs/images/v0235-store-en.webp) | ![Home Assistant plugin page: picture, highlights, keys, requirements and security](docs/images/v0235-store-detail-en.webp) |
+| ![Plugin store: a featured plugin, categories and an Install button on every card](docs/images/readme-store-en.webp) | ![Home Assistant plugin page: picture, highlights, keys, requirements and security](docs/images/readme-store-detail-en.webp) |
 
 NovyDeck checks that the downloaded file is the one from the catalogue. This does not guarantee that a plugin written by someone else is safe.
+
+## Fast
+
+| Interface compute time | Version 0.23.5 | Development version |
+|---|---:|---:|
+| Draw one frame of the main page | 61 to 76 ms | **3 ms** |
+| Open a page for the first time | 930 to 1090 ms | **74 ms** |
+| Return to a page already seen | 900 ms | **3 ms** |
+
+<sub>Measured with a test build on Linux, under a Windows emulation that mostly inflates the 0.23.5 figures. The gap is smaller on a real PC. To run it again: the `perf_report` test with the `NOVYDECK_PERF` variable.</sub>
 
 ## Install
 
@@ -140,4 +156,4 @@ NovyDeck runs on 64-bit Windows 10 and 11. macOS, Linux and encrypted Elgato plu
 
 NovyDeck is created and maintained by [HatiFlash](https://github.com/HatiFlash), and distributed under the [MIT licence](LICENSE). Icons: [Phosphor](https://phosphoricons.com/) (MIT), [Simple Icons](https://simpleicons.org/) (CC0), [IconPark](https://github.com/bytedance/IconPark) (Apache 2.0) and drawings made for the project. See the [third-party notices](THIRD-PARTY-NOTICES.txt).
 
-<sub>All images come from the NovyDeck 0.23.5 interface, rendered off-screen with a demo profile. No deck was plugged in; the one in the deck check is simulated, and the plugins in the import preview are examples.</sub>
+<sub>All images come from the NovyDeck interface, rendered off-screen with a demo profile. No deck was plugged in; the one in the deck check and the AI apps are simulated, and the plugins in the import preview are examples.</sub>
