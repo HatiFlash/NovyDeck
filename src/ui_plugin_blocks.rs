@@ -55,6 +55,15 @@ impl App {
         };
         plugin == s.plugin && action == s.action && structure(steps) == s.tree
     }
+    /// Le plugin vient d'écrire ses propres réglages dans la macro : la session reste la même.
+    pub(super) fn block_inspector_refresh(&mut self) {
+        let Some(session) = &mut self.block_inspector else {
+            return;
+        };
+        if let Some(key) = self.config.keys().get(session.key) {
+            session.tree = structure(super::extras::workshop_steps(key, session.automatic));
+        }
+    }
     pub(super) fn block_inspector_open(&mut self, path: Vec<usize>, automatic: bool) {
         self.block_inspector_close();
         let Some(key) = self.config.keys().get(self.selected) else {
@@ -203,15 +212,10 @@ impl App {
                         &[("error", &error)],
                     ));
                 } else {
-                    if let Some(manager) = &self.plugins {
-                        manager.virtual_settings(context, settings);
-                    }
-                    if let Some(session) = &mut self.block_inspector {
-                        session.tree = structure(super::extras::workshop_steps(
-                            &self.config.keys()[key],
-                            automatic,
-                        ));
-                    }
+                    // Le moteur connaît déjà ces réglages. Les lui renvoyer ferait revenir une
+                    // version dépassée au plugin quand il enregistre deux fois de suite, et il
+                    // l'enregistrerait à nouveau, sans fin.
+                    self.block_inspector_refresh();
                     self.edited();
                 }
             }

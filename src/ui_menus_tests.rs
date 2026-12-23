@@ -322,3 +322,34 @@ fn menus_captures_e() {
 fn menus_captures_f() {
     captures(&["demarrage", "obs", "export", "connecter-ia"], true);
 }
+
+/// Changer de page ne fait jamais disparaître la fenêtre, même le temps d'une image.
+#[test]
+fn settings_window_never_blinks_between_pages() {
+    let mut h = Harness::new();
+    h.app.settings = true;
+    h.warm(SIZE);
+    for label in [
+        "Assistant IA",
+        "Général",
+        "À propos de NovyDeck",
+        "Mon deck",
+        "Assistant IA",
+        "À propos de NovyDeck",
+    ] {
+        let shown = h.warm(SIZE);
+        let at = text_position(&shown.shapes, label).unwrap() + vec2(4.0, 4.0);
+        for step in 0..8 {
+            let events = match step {
+                0 => vec![Input::PointerMoved(at), button(at, true)],
+                1 => vec![button(at, false)],
+                _ => vec![],
+            };
+            let frame = h.frame(SIZE, events);
+            assert!(
+                text_position(&frame.shapes, "Raccourcis").is_some(),
+                "{label} : fenêtre absente à l'image {step}"
+            );
+        }
+    }
+}

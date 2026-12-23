@@ -10121,10 +10121,15 @@ impl App {
                         && self.config.page == self.applied.page
                         && !self.gate.dirty
                     {
+                        // La fenêtre de réglages ouverte dans l'Atelier survit à cette écriture.
+                        let inspecting = self.block_inspector_valid();
                         if let Some(crate::model::Step::PluginAction { settings, .. }) =
                             extras::step_mut(&mut self.config.keys_mut()[index].steps, &path)
                         {
                             *settings = new.clone();
+                            if inspecting {
+                                self.block_inspector_refresh();
+                            }
                             self.plugin_save_pending = true;
                             self.flush_plugin_save(Instant::now(), false);
                             if let Some(manager) = &self.plugins {

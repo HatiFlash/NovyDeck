@@ -5644,11 +5644,8 @@ fn fixed_windows_resist_title_drag_and_stay_onscreen() {
                 }
             };
             let output = h.warm(size);
-            let id = if kind == 0 {
-                egui::Id::new("device_settings")
-            } else {
-                egui::Id::new(title)
-            };
+            // Une seule fenêtre, quelle que soit la page ouverte.
+            let id = egui::Id::new("device_settings");
             let before = h.ctx.memory(|m| m.area_rect(id)).expect("fenêtre affichée");
             assert!(
                 before.left() >= 0.0

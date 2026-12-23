@@ -571,12 +571,80 @@ pub struct Host {
     pub folder: std::path::PathBuf,
     pub uuid: String,
     child: Child,
+    native: bool,
     worker: Option<thread::JoinHandle<()>>,
     stop: Arc<AtomicBool>,
     inspector_children: Mutex<Vec<InspectorChild>>,
     #[cfg(test)]
     simulated_inspectors: AtomicBool,
     _http: Option<crate::plugin_http::HtmlServer>,
+}
+/// Commande d'un plugin natif ou Node, avec les arguments d'enregistrement du SDK.
+fn native_command(plugin: &Plugin, port: u16, info: &Value) -> anyhow::Result<Command> {
+    let mut process = match &plugin.runtime {
+        Runtime::Exe(p) => Command::new(p),
+        Runtime::Node(p) => {
+            let required = required_node(plugin);
+            let node = node_executable(required).ok_or_else(|| {
+                anyhow::anyhow!("Node.js >= {required} introuvable (système, FIFINE ou Elgato)")
+            })?;
+            let mut c = Command::new(node);
+            c.arg(p);
+            c
+        }
+        _ => anyhow::bail!("Plugin protégé ou type non pris en charge"),
+    };
+    process
+        .arg("-port")
+        .arg(port.to_string())
+        .arg("-pluginUUID")
+        .arg(&plugin.uuid)
+        .arg("-registerEvent")
+        .arg("registerPlugin")
+        .arg("-info")
+        .arg(info.to_string());
+    Ok(process)
+}
+fn spawn_plugin(
+    mut process: Command,
+    plugin: &Plugin,
+    stdin: Stdio,
+    log_config: Option<&std::path::Path>,
+) -> anyhow::Result<Child> {
+    // Process-wide mode is inherited by plugin children. Keep stderr/exit errors in NovyDeck's
+    // own log; only Windows system crash/loader dialog boxes are suppressed.
+    #[cfg(windows)]
+    static ERROR_MODE: std::sync::Once = std::sync::Once::new();
+    #[cfg(windows)]
+    ERROR_MODE.call_once(|| unsafe {
+        use windows_sys::Win32::System::Diagnostics::Debug::{
+            GetErrorMode, SetErrorMode, SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX,
+        };
+        SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+    });
+    anyhow::ensure!(
+        !crate::plugin_runtime::shutting_down(),
+        "Session Windows en cours de fermeture : démarrage plugin interdit"
+    );
+    // Comme Stream Dock/Stream Deck sous Windows : un exécutable natif démarre dans son propre dossier
+    // (ex. bin/ ou plugin/), ses chemins relatifs y sont résolus ; Node et HTML restent à la racine du plugin.
+    let mut child = process
+        .current_dir(working_dir(plugin))
+        .stdin(stdin)
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .creation_flags(0x08000000)
+        .spawn()?;
+    if let Some(mut stderr) = child.stderr.take() {
+        if let Some(config) = log_config {
+            crate::app_log::plugin_stderr(config, &plugin.uuid, stderr);
+        } else {
+            thread::spawn(move || {
+                let _ = std::io::copy(&mut stderr, &mut std::io::sink());
+            });
+        }
+    }
+    Ok(child)
 }
 impl Host {
     #[cfg(test)]
@@ -602,25 +670,14 @@ impl Host {
         };
         let listener = TcpListener::bind("127.0.0.1:0")?;
         let port = listener.local_addr()?.port();
-        let mut process = match &plugin.runtime {
-            Runtime::Exe(p) => Command::new(p),
-            Runtime::Node(p) => {
-                let required = required_node(plugin);
-                let node = node_executable(required).ok_or_else(|| {
-                    anyhow::anyhow!("Node.js >= {required} introuvable (système, FIFINE ou Elgato)")
-                })?;
-                let mut c = Command::new(node);
-                c.arg(p);
-                c
-            }
-            Runtime::Html(_) => {
-                let mut c = Command::new(inspector_exe()?);
-                c.arg("--isolated-inspector");
-                c
-            }
-            _ => anyhow::bail!("Plugin protégé ou type non pris en charge"),
-        };
         let info = launch_info(plugin, device);
+        let process = if html_runtime.is_some() {
+            let mut c = Command::new(inspector_exe()?);
+            c.arg("--isolated-inspector");
+            c
+        } else {
+            native_command(plugin, port, &info)?
+        };
         let needs_http = html_runtime.is_some()
             || plugin.inspector.is_some()
             || plugin.actions.iter().any(|a| a.inspector.is_some());
@@ -656,57 +713,16 @@ impl Host {
                 .insert(token, crate::plugin_http::RUNTIME_SESSION.into());
             Some(url)
         } else {
-            process
-                .arg("-port")
-                .arg(port.to_string())
-                .arg("-pluginUUID")
-                .arg(&plugin.uuid)
-                .arg("-registerEvent")
-                .arg("registerPlugin")
-                .arg("-info")
-                .arg(info.to_string());
             None
         };
         #[cfg(windows)]
         let job = Job::new()?;
-        // Comme Stream Dock/Stream Deck sous Windows : un exécutable natif démarre dans son propre dossier
-        // (ex. bin/ ou plugin/), ses chemins relatifs y sont résolus ; Node et HTML restent à la racine du plugin.
         let stdin = if runtime_url.is_some() {
             Stdio::piped()
         } else {
             Stdio::null()
         };
-        // Process-wide mode is inherited by plugin children. Keep stderr/exit errors in NovyDeck's
-        // own log; only Windows system crash/loader dialog boxes are suppressed.
-        #[cfg(windows)]
-        static ERROR_MODE: std::sync::Once = std::sync::Once::new();
-        #[cfg(windows)]
-        ERROR_MODE.call_once(|| unsafe {
-            use windows_sys::Win32::System::Diagnostics::Debug::{
-                GetErrorMode, SetErrorMode, SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX,
-            };
-            SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
-        });
-        anyhow::ensure!(
-            !crate::plugin_runtime::shutting_down(),
-            "Session Windows en cours de fermeture : démarrage plugin interdit"
-        );
-        let mut child = process
-            .current_dir(working_dir(plugin))
-            .stdin(stdin)
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .creation_flags(0x08000000)
-            .spawn()?;
-        if let Some(mut stderr) = child.stderr.take() {
-            if let Some(config) = log_config {
-                crate::app_log::plugin_stderr(config, &plugin.uuid, stderr);
-            } else {
-                thread::spawn(move || {
-                    let _ = std::io::copy(&mut stderr, &mut std::io::sink());
-                });
-            }
-        }
+        let mut child = spawn_plugin(process, plugin, stdin, log_config)?;
         #[cfg(windows)]
         if let Err(e) = job.assign(&child) {
             let _ = child.kill();
@@ -757,6 +773,7 @@ impl Host {
             folder: plugin.folder.clone(),
             uuid: plugin.uuid.clone(),
             child,
+            native: html_runtime.is_none(),
             worker: Some(worker),
             stop,
             inspector_children: Mutex::new(Vec::new()),
@@ -764,6 +781,28 @@ impl Host {
             simulated_inspectors: AtomicBool::new(false),
             _http: http,
         })
+    }
+    /// Une page HTML s'enregistre avec un jeton à usage unique : elle repart avec un nouvel hôte.
+    pub fn can_respawn(&self) -> bool {
+        self.native
+    }
+    /// Relance le programme du plugin après un arrêt inattendu, sur la même liaison : les fenêtres
+    /// de réglages ouvertes restent à l'écran et continuent de fonctionner.
+    pub fn respawn(
+        &mut self,
+        plugin: &Plugin,
+        device: &crate::plugin_runtime::Device,
+        log_config: Option<&std::path::Path>,
+    ) -> anyhow::Result<()> {
+        anyhow::ensure!(self.native, "Plugin protégé ou type non pris en charge");
+        let process = native_command(plugin, self.ws_port, &launch_info(plugin, device))?;
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let child = spawn_plugin(process, plugin, Stdio::null(), log_config)?;
+        self.child = child;
+        #[cfg(windows)]
+        self.job.assign(&self.child)?;
+        Ok(())
     }
     pub fn open_inspector(&self, path: &str, action_info: Value) -> anyhow::Result<String> {
         self.open_inspector_with_title(path, action_info, crate::i18n::tr("Réglages du plugin"))
