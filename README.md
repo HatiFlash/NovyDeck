@@ -30,23 +30,23 @@ Take an action from the library and drop it on a key: it gets its icon right awa
 
 ![Three playback actions are dragged from the library to empty keys, and each key gets its icon](docs/media/clips/readme-drag-en.gif)
 
-## What's new in 0.23.5
+## What's new in 0.24.0
 
 | | |
 |---|---|
-| **Every deck** | Nearly 100 models, each with its 3D mockup and every control configurable |
-| **Animated icons by default** | 127 icons redrawn, 76 new ones, and a background colour per key with the iOS style |
-| **Import** | Profiles from other software fitted to your deck, with a list of what will be missing |
-| **First launch** | An assistant finds the deck, offers the import, then shows you around |
-| **Guided deck check** | Screens, keys and gestures tested one by one, suggested repairs, report sent in one click without a GitHub account |
-| **Plugin store** | Categories, one-click install and a full page for each plugin |
-| **Interface** | Larger deck, no shine over the keys, icons centred at their largest size |
+| **Live deck** | The animations of the deck also play in the app |
+| **Widgets** | Time, date, processor, memory, disk and battery on a key or a side screen |
+| **Plugin store** | A moving banner, real captures on every page, animated keys for all NovyDeck plugins |
+| **Deck check** | Screens, knobs, side screens and gestures, repairs, report sent in one click without a GitHub account |
+| **Interface** | One settings window, a clearer key panel, natural movements |
+| **Speed** | Smooth page changes and less work at rest |
+| **AI** | Claude, ChatGPT / Codex or Cursor connected in one click |
 
-[Everything new in 0.23.5](docs/RELEASE-0.23.5.md) · [Earlier versions](https://github.com/HatiFlash/NovyDeck/releases)
+[Everything new in 0.24.0](docs/RELEASE-0.24.0.md) · [Earlier versions](https://github.com/HatiFlash/NovyDeck/releases)
 
 ## Every control, not only the keys
 
-A knob has three actions: press, one step left, one step right. Buttons, levers, side screens and touch strips are set up the same way. You can choose a deck and prepare it before plugging it in.
+A knob has three actions: press, one step left, one step right. Buttons, levers, side screens and touch strips are set up the same way. A side screen can also show a widget: time, date, processor, memory, disk or battery. You can choose a deck and prepare it before plugging it in.
 
 ![The AJAZZ AKP03 in NovyDeck, with its six screens, three buttons and three knobs; one step right on the first knob turns the volume up](docs/images/readme-knobs-en.webp)
 
@@ -98,13 +98,13 @@ The store is in the **Plugins** tab: Home Assistant, System monitor, Clock, Coun
 
 | Store | Plugin page |
 |---|---|
-| ![Plugin store: a featured plugin, categories and an Install button on every card](docs/images/readme-store-en.webp) | ![Home Assistant plugin page: picture, highlights, keys, requirements and security](docs/images/readme-store-detail-en.webp) |
+| ![Plugin store: a large moving banner, categories and an Install button on every card](docs/images/readme-store-en.webp) | ![Home Assistant plugin page: real captures, highlights and every key it adds](docs/images/readme-store-detail-en.webp) |
 
 NovyDeck checks that the downloaded file is the one from the catalogue. This does not guarantee that a plugin written by someone else is safe.
 
 ## Fast
 
-| Interface compute time | Version 0.23.5 | Development version |
+| Interface compute time | Version 0.23.5 | Version 0.24.0 |
 |---|---:|---:|
 | Draw one frame of the main page | 61 to 76 ms | **3 ms** |
 | Open a page for the first time | 930 to 1090 ms | **74 ms** |
@@ -112,9 +112,21 @@ NovyDeck checks that the downloaded file is the one from the catalogue. This doe
 
 <sub>Measured with a test build on Linux, under a Windows emulation that mostly inflates the 0.23.5 figures. The gap is smaller on a real PC. To run it again: the `perf_report` test with the `NOVYDECK_PERF` variable.</sub>
 
+### Compared with the FIFINE software
+
+| Same PC, same FIFINE D6 | NovyDeck | FIFINE Control Deck 3.10 |
+|---|---:|---:|
+| Installed size | **236 MB** | 931 MB |
+| Window opens in | **0.7 to 1 s** | 4.5 s |
+| Processes of the software | **1** | 10 |
+| Memory, hidden near the clock | 320 MB | **279 MB** |
+| Processor, hidden (share of one core) | 2% | **1%** |
+
+<sub>Measured on December 23, 2026 on Windows 11 with a Ryzen 7 9800X3D, without the plugins, which differ on each side. NovyDeck: development version of 0.24.0, size of 0.23.5, several runs. FIFINE: a single run. Memory: as shown by Task Manager. Processor: average over 40 s.</sub>
+
 ## Install
 
-1. Download `NovyDeck-0.23.5-Setup.exe` from the [latest release](https://github.com/HatiFlash/NovyDeck/releases/latest).
+1. Download `NovyDeck-0.24.0-Setup.exe` from the [latest release](https://github.com/HatiFlash/NovyDeck/releases/latest).
 2. Run the installer. It does not need administrator rights and keeps your settings when updating.
 3. Close the brand's software (FIFINE Control Deck, Elgato Stream Deck, Stream Dock), plug in your deck and open NovyDeck.
 

@@ -30,23 +30,23 @@ Prenez une action dans la bibliothèque et posez-la sur une touche : elle reçoi
 
 ![Trois actions de lecture sont glissées de la bibliothèque vers des touches vides, qui reçoivent chacune leur icône](docs/media/clips/readme-drag-fr.gif)
 
-## Nouveautés de la version 0.23.5
+## Les nouveautés de la 0.24.0
 
 | | |
 |---|---|
-| **Tous les decks** | Près de 100 modèles, chacun avec sa maquette 3D et toutes ses commandes réglables |
-| **Icônes animées par défaut** | 127 icônes refaites, 76 nouvelles, et une couleur de fond au choix par touche en style iOS |
-| **Import** | Profils d'autres logiciels adaptés à votre deck, avec la liste de ce qui manquera |
-| **Premier lancement** | Un assistant trouve le deck, propose l'import, puis fait visiter l'interface |
-| **Diagnostic guidé** | Écrans, touches et gestes testés un par un, réparations proposées, rapport envoyé en un clic sans compte GitHub |
-| **Magasin de plugins** | Catégories, installation en un clic et vraie fiche pour chaque plugin |
-| **Interface** | Deck plus grand, touches sans reflet, icônes centrées à leur taille maximale |
+| **Deck en direct** | Les animations du deck se jouent aussi dans l'application |
+| **Widgets** | Heure, date, processeur, mémoire, disque et batterie sur une touche ou un écran latéral |
+| **Magasin de plugins** | Un bandeau qui défile, de vraies captures sur chaque fiche, des touches animées pour tous les plugins NovyDeck |
+| **Diagnostic** | Écrans, molettes, écrans latéraux et gestes, réparations, rapport envoyé en un clic sans compte GitHub |
+| **Interface** | Une seule fenêtre de réglages, un bandeau de touche plus clair, des mouvements naturels |
+| **Vitesse** | Des changements de page fluides et moins de travail au repos |
+| **IA** | Claude, ChatGPT / Codex ou Cursor branchés en un clic |
 
-[Toutes les nouveautés de la 0.23.5](docs/RELEASE-0.23.5.md) · [Versions précédentes](https://github.com/HatiFlash/NovyDeck/releases)
+[Toutes les nouveautés de la 0.24.0](docs/RELEASE-0.24.0.md) · [Versions précédentes](https://github.com/HatiFlash/NovyDeck/releases)
 
 ## Toutes les commandes, pas seulement les touches
 
-Une molette a trois actions : appui, un cran à gauche, un cran à droite. Les boutons, leviers, écrans latéraux et bandes tactiles se règlent de la même façon. Vous pouvez choisir un deck et le préparer avant de le brancher.
+Une molette a trois actions : appui, un cran à gauche, un cran à droite. Les boutons, leviers, écrans latéraux et bandes tactiles se règlent de la même façon. Un écran latéral peut aussi afficher un widget : heure, date, processeur, mémoire, disque ou batterie. Vous pouvez choisir un deck et le préparer avant de le brancher.
 
 ![L'AJAZZ AKP03 dans NovyDeck, avec ses six écrans, ses trois boutons et ses trois molettes ; le cran droit de la première molette monte le volume](docs/images/readme-knobs-fr.webp)
 
@@ -98,13 +98,13 @@ Le magasin est dans l'onglet **Plugins** : Home Assistant, Moniteur système, Ho
 
 | Magasin | Fiche d'un plugin |
 |---|---|
-| ![Magasin de plugins : plugin à découvrir, catégories et bouton Installer sur chaque carte](docs/images/readme-store-fr.webp) | ![Fiche du plugin Home Assistant : image, points forts, touches, prérequis et sécurité](docs/images/readme-store-detail-fr.webp) |
+| ![Magasin de plugins : grand bandeau qui défile, catégories et bouton Installer sur chaque carte](docs/images/readme-store-fr.webp) | ![Fiche du plugin Home Assistant : vraies captures, points forts et toutes ses touches](docs/images/readme-store-detail-fr.webp) |
 
 NovyDeck vérifie que le fichier téléchargé est bien celui du catalogue. Cela ne garantit pas qu'un plugin écrit par un tiers soit sans danger.
 
 ## Rapide
 
-| Temps de calcul de l'interface | Version 0.23.5 | Version en développement |
+| Temps de calcul de l'interface | Version 0.23.5 | Version 0.24.0 |
 |---|---:|---:|
 | Afficher une image de la page principale | 61 à 76 ms | **3 ms** |
 | Ouvrir une page jamais vue | 930 à 1090 ms | **74 ms** |
@@ -112,9 +112,21 @@ NovyDeck vérifie que le fichier téléchargé est bien celui du catalogue. Cela
 
 <sub>Mesures d'une version de test sous Linux, avec une émulation de Windows qui exagère surtout les temps de la 0.23.5. L'écart est plus petit sur un vrai PC. Pour les refaire : test `perf_report` avec la variable `NOVYDECK_PERF`.</sub>
 
+### Face au logiciel FIFINE
+
+| Sur le même PC, avec le même FIFINE D6 | NovyDeck | FIFINE Control Deck 3.10 |
+|---|---:|---:|
+| Taille installée | **236 Mo** | 931 Mo |
+| Ouverture de la fenêtre | **0,7 à 1 s** | 4,5 s |
+| Processus du logiciel | **1** | 10 |
+| Mémoire, caché près de l'horloge | 320 Mo | **279 Mo** |
+| Processeur, caché (part d'un seul cœur) | 2 % | **1 %** |
+
+<sub>Mesuré le 23 décembre 2026 sous Windows 11 avec un Ryzen 7 9800X3D, sans compter les plugins, qui ne sont pas les mêmes des deux côtés. NovyDeck : version de développement de la 0.24.0, taille de la 0.23.5, plusieurs passages. FIFINE : un seul passage. Mémoire : celle du Gestionnaire des tâches. Processeur : moyenne sur 40 s.</sub>
+
 ## Installer
 
-1. Téléchargez `NovyDeck-0.23.5-Setup.exe` depuis la [dernière version publiée](https://github.com/HatiFlash/NovyDeck/releases/latest).
+1. Téléchargez `NovyDeck-0.24.0-Setup.exe` depuis la [dernière version publiée](https://github.com/HatiFlash/NovyDeck/releases/latest).
 2. Lancez l'installation. Elle ne demande pas les droits administrateur et conserve vos réglages lors d'une mise à jour.
 3. Fermez le logiciel de la marque (FIFINE Control Deck, Elgato Stream Deck, Stream Dock), branchez votre deck et ouvrez NovyDeck.
 

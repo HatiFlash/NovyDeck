@@ -240,3 +240,9 @@ Le bloc `math` accepte `name`, `op` (`set`, `add`, `subtract`, `multiply`, `divi
 ## Variables enregistrées (B3)
 
 Les blocs `set_variable`, `math` et `text_op` acceptent `persistent` (booléen, défaut `false`). Avec `true`, la valeur est enregistrée dans `variables.json` près de `config.json` et disponible via `{nom}` dans les macros suivantes. La simulation ne modifie jamais ce fichier. Limites : 256 noms, 4 Ko UTF-8 par valeur. Menu Réglages → Variables enregistrées pour les modifier ou les supprimer.
+
+## Bloc `widget` — information en direct sur l'écran
+
+`{"type":"widget","widget":"clock"}`
+
+`widget` accepte `clock`, `date`, `cpu`, `ram`, `disk` et `battery`. Le bloc se pose sur une touche ou sur un écran latéral, tactile ou non, et s'y met à jour tout seul. Un appui ne fait rien de plus ; une autre valeur est refusée.
