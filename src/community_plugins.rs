@@ -43,8 +43,19 @@ pub struct Entry {
     pub summary_fr: Option<String>,
     #[serde(default)]
     pub icon: Option<String>,
+    /// Grande illustration du carrousel, sombre à gauche pour laisser la place au texte.
+    #[serde(default)]
+    pub banner: Option<String>,
     #[serde(default)]
     pub screenshots: Vec<String>,
+    /// Les mêmes captures avec l'interface en français.
+    #[serde(default)]
+    pub screenshots_fr: Vec<String>,
+    /// Légende de chaque capture, dans le même ordre.
+    #[serde(default)]
+    pub captions: Vec<String>,
+    #[serde(default)]
+    pub captions_fr: Vec<String>,
     #[serde(default)]
     pub actions: Vec<Action>,
     #[serde(default)]
@@ -313,11 +324,17 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<Entry>> {
             https_url(icon)?;
         }
         anyhow::ensure!(
-            entry.screenshots.len() <= 6 && entry.tags.len() <= 8 && entry.actions.len() <= 100,
+            entry.screenshots.len() <= 6
+                && entry.screenshots_fr.len() <= 6
+                && entry.tags.len() <= 8
+                && entry.actions.len() <= 100,
             "Fiche communautaire trop longue"
         );
-        for screenshot in &entry.screenshots {
-            https_url(screenshot)?;
+        for image in (entry.screenshots.iter())
+            .chain(&entry.screenshots_fr)
+            .chain(&entry.banner)
+        {
+            https_url(image)?;
         }
         anyhow::ensure!(
             entry
@@ -343,6 +360,8 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<Entry>> {
             https_url(icon)?;
         }
         for list in [
+            &entry.captions,
+            &entry.captions_fr,
             &entry.highlights,
             &entry.highlights_fr,
             &entry.setup,
@@ -377,7 +396,9 @@ pub fn fetch() -> Result<Vec<Entry>> {
 }
 
 /// Network and image decoding are performed by callers on a worker thread, never on the UI thread.
-pub fn image(url: &str, icon: bool) -> Result<eframe::egui::ColorImage> {
+///
+/// `width` réduit une grande image avant l'affichage : une vignette reste nette et légère.
+pub fn image(url: &str, icon: bool, width: Option<u32>) -> Result<eframe::egui::ColorImage> {
     https_url(url)?;
     let limit = if icon { 256 * 1024 } else { 2 * 1024 * 1024 };
     let bytes = crate::https_get::get(url, limit)?;
@@ -393,9 +414,13 @@ pub fn image(url: &str, icon: bool) -> Result<eframe::egui::ColorImage> {
         w > 0 && h > 0 && w <= 4096 && h <= 4096 && (!icon || w == h),
         "Dimensions d'image invalides"
     );
-    let decoded = image::load_from_memory_with_format(&bytes, format)?.to_rgba8();
+    let mut decoded = image::load_from_memory_with_format(&bytes, format)?;
+    if let Some(width) = width.filter(|width| *width < w) {
+        decoded = decoded.resize(width, h, image::imageops::FilterType::CatmullRom);
+    }
+    let decoded = decoded.to_rgba8();
     Ok(eframe::egui::ColorImage::from_rgba_unmultiplied(
-        [w as usize, h as usize],
+        [decoded.width() as usize, decoded.height() as usize],
         decoded.as_raw(),
     ))
 }
@@ -532,10 +557,10 @@ mod tests {
         for entry in &entries {
             assert!(entry.compatible, "{} incompatible", entry.id);
             if let Some(icon) = &entry.icon {
-                image(icon, true).unwrap_or_else(|e| panic!("icône {}: {e}", entry.id));
+                image(icon, true, None).unwrap_or_else(|e| panic!("icône {}: {e}", entry.id));
             }
-            for shot in &entry.screenshots {
-                image(shot, false).unwrap_or_else(|e| panic!("capture {}: {e}", entry.id));
+            for shot in (entry.screenshots.iter()).chain(&entry.screenshots_fr) {
+                image(shot, false, None).unwrap_or_else(|e| panic!("capture {}: {e}", entry.id));
             }
             let dest = tempfile::tempdir().unwrap();
             let installed = install(entry, dest.path())
@@ -563,7 +588,14 @@ mod tests {
         };
         let full = with("highlights", serde_json::json!(["Fast", "Local"])).unwrap();
         assert_eq!(full[0].highlights, ["Fast", "Local"]);
-        for key in ["highlights", "highlights_fr", "setup", "setup_fr"] {
+        for key in [
+            "captions",
+            "captions_fr",
+            "highlights",
+            "highlights_fr",
+            "setup",
+            "setup_fr",
+        ] {
             assert!(with(key, vec!["x"; 6].into()).is_ok(), "{key}");
             assert!(with(key, vec!["x"; 7].into()).is_err(), "{key}");
             assert!(with(key, vec!["x".repeat(201)].into()).is_err(), "{key}");

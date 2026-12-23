@@ -1,6 +1,6 @@
 //! Contrôle complet d'un deck : ce qui a été vérifié, ce qui a été réparé et chaque rapport reçu.
 //! État pur : aucun accès HID, le pilote affiche les mires et transmet ce qu'il reçoit.
-use super::{DeviceModel, InputEvent};
+use super::{Control, DeviceModel, InputEvent};
 use std::collections::BTreeMap;
 
 /// Contrôles, dans l'ordre où ils sont proposés.
@@ -12,9 +12,13 @@ pub enum Check {
     Size,
     Colours,
     Placement,
+    /// Écrans annexes : colonne latérale, bande, mini-écrans.
+    Sides,
     Brightness,
     Motion,
     Keys,
+    /// Molettes : chaque cran arrive, dans le bon sens, et l'écran suit.
+    Knobs,
     Hold,
     Fast,
     Together,
@@ -22,15 +26,17 @@ pub enum Check {
     Stays,
     Replug,
 }
-pub const SCREENS: [Check; 6] = [
+pub const SCREENS: [Check; 7] = [
     Check::Direction,
     Check::Size,
     Check::Colours,
     Check::Placement,
+    Check::Sides,
     Check::Brightness,
     Check::Motion,
 ];
-pub const GESTURES: [Check; 5] = [
+pub const GESTURES: [Check; 6] = [
+    Check::Knobs,
     Check::Hold,
     Check::Fast,
     Check::Together,
@@ -42,13 +48,15 @@ impl Check {
     pub fn all(model: Option<&DeviceModel>) -> Vec<Self> {
         let screens = model.is_none_or(|model| model.displays() > 0);
         std::iter::once(Self::Link)
-            .chain(SCREENS.into_iter().filter(|_| screens))
+            .chain(SCREENS)
             .chain([Self::Keys])
-            .chain(
-                GESTURES
-                    .into_iter()
-                    .filter(|check| screens || *check != Self::Stays),
-            )
+            .chain(GESTURES)
+            .filter(|check| match check {
+                Self::Sides => model.is_some_and(|model| !model.surfaces().is_empty()),
+                Self::Knobs => model.is_some_and(|model| !knobs(model).is_empty()),
+                Self::Stays => screens,
+                check => screens || !SCREENS.contains(check),
+            })
             .collect()
     }
     /// Nom dans le rapport, toujours en français : il est lu par le mainteneur.
@@ -59,9 +67,11 @@ impl Check {
             Self::Size => "Taille des images",
             Self::Colours => "Couleurs",
             Self::Placement => "Place des images",
+            Self::Sides => "Écrans annexes",
             Self::Brightness => "Luminosité",
             Self::Motion => "Fluidité",
             Self::Keys => "Touches et commandes",
+            Self::Knobs => "Molettes",
             Self::Hold => "Appui long",
             Self::Fast => "Appuis rapides",
             Self::Together => "Deux touches à la fois",
@@ -69,6 +79,21 @@ impl Check {
             Self::Replug => "Débranchement",
         }
     }
+}
+/// Molettes du deck : numéro, puis entrées « vers la gauche » et « vers la droite ».
+pub fn knobs(model: &DeviceModel) -> Vec<(u8, usize, usize)> {
+    model
+        .controls()
+        .iter()
+        .filter_map(|control| match control {
+            Control::EncoderLeft(n) => Some((
+                *n,
+                model.control_index(*control)?,
+                model.control_index(Control::EncoderRight(*n))?,
+            )),
+            _ => None,
+        })
+        .collect()
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -103,6 +128,8 @@ pub enum Pattern {
     Lit(usize),
     /// Barre qui défile, aussi vite que le deck l'accepte.
     Motion,
+    /// Niveau de 0 à 100 % sur tous les écrans, piloté par une molette.
+    Level(u8),
 }
 /// Couleurs de la mire, une par touche et en boucle.
 pub const COLOURS: [[u8; 3]; 5] = [
@@ -146,6 +173,16 @@ impl Pattern {
                     [0, 0, 0]
                 }),
             ),
+            Self::Level(level) => {
+                let top = side - side * u32::from(level.min(100)) / 100;
+                image::RgbImage::from_fn(side, side, |_, y| {
+                    Rgb(if y >= top {
+                        [72, 155, 244]
+                    } else {
+                        [12, 18, 30]
+                    })
+                })
+            }
             Self::Motion => {
                 let bar = (side / 5).max(1);
                 let at = (step * bar / 2 + index as u32 * bar / 3) % side;
@@ -208,8 +245,8 @@ pub struct Checkup {
     pub identity: Vec<String>,
     pub speed: Option<Speed>,
     pub trace: Vec<Received>,
-    /// Début du geste en cours dans `trace`.
-    from: usize,
+    /// Rapports du geste en cours : complets, même quand `trace` est pleine.
+    heard: Vec<Received>,
     /// (emplacement allumé, emplacement touché)
     pub lit: Vec<(usize, usize)>,
     /// Débranchement : instant de la coupure.
@@ -245,22 +282,23 @@ impl Checkup {
             .find(|check| !self.results.contains_key(check))
     }
     pub fn receive(&mut self, at: u64, raw: Vec<u8>, events: Vec<InputEvent>) {
+        let received = Received { at, raw, events };
         if self.trace.len() < TRACE {
-            self.trace.push(Received { at, raw, events });
+            self.trace.push(received.clone());
+        }
+        if self.heard.len() < 10 * TRACE {
+            self.heard.push(received);
         }
     }
     /// Oublie ce qui précède : le geste demandé commence maintenant.
     pub fn listen(&mut self) {
-        self.from = self.trace.len();
-    }
-    fn heard(&self) -> &[Received] {
-        &self.trace[self.from.min(self.trace.len())..]
+        self.heard.clear();
     }
     pub fn heard_nothing(&self) -> bool {
-        self.heard().is_empty()
+        self.heard.is_empty()
     }
     fn presses(&self) -> Vec<(u64, usize)> {
-        self.heard()
+        self.heard
             .iter()
             .flat_map(|r| {
                 r.events
@@ -286,7 +324,7 @@ impl Checkup {
             }
         } else {
             let release = self
-                .heard()
+                .heard
                 .iter()
                 .find(|r| r.events.contains(&InputEvent(key, false)));
             if let Some(release) = release {
@@ -326,7 +364,7 @@ impl Checkup {
             .find(|&&(at, index)| index != first && at <= start + 1500);
         if let Some(&(at, _)) = second {
             let released = self
-                .heard()
+                .heard
                 .iter()
                 .any(|r| r.at < at && r.events.contains(&InputEvent(first, false)));
             return Gesture::Two(!released);
@@ -336,6 +374,39 @@ impl Checkup {
         } else {
             Gesture::Waiting
         }
+    }
+    /// Crans reçus d'une molette, vers la gauche et vers la droite.
+    pub fn turns(&self, (_, left, right): (u8, usize, usize)) -> (usize, usize) {
+        let presses = self.presses();
+        let count = |wanted| presses.iter().filter(|(_, index)| *index == wanted).count();
+        (count(left), count(right))
+    }
+    /// Niveau affiché : la dernière molette tournée part du milieu, 5 % par cran.
+    pub fn level(&self, knobs: &[(u8, usize, usize)]) -> u8 {
+        let presses = self.presses();
+        let last = presses
+            .iter()
+            .rev()
+            .find_map(|&(_, index)| knobs.iter().find(|k| k.1 == index || k.2 == index));
+        let Some(&(_, left, right)) = last else {
+            return 50;
+        };
+        presses.iter().fold(50, |level: u8, &(_, index)| {
+            if index == left {
+                level.saturating_sub(5)
+            } else if index == right {
+                (level + 5).min(100)
+            } else {
+                level
+            }
+        })
+    }
+    /// Plus petit écart entre deux crans : la réactivité réelle du deck.
+    pub fn quickest(&self) -> Option<u64> {
+        self.presses()
+            .windows(2)
+            .map(|pair| pair[1].0 - pair[0].0)
+            .min()
     }
     /// Suit la connexion pendant le débranchement ; rend la durée de l'absence au retour.
     pub fn linked(&mut self, at: u64, connected: bool) -> Option<u64> {
@@ -548,6 +619,33 @@ mod tests {
         let moved = |step| Pattern::Motion.image(0, 80, step).unwrap();
         assert_ne!(moved(0), moved(1));
         assert!(Pattern::Numbers.image(0, 8, 0).is_none());
+    }
+    #[test]
+    fn knobs_and_side_screens_are_only_asked_when_they_exist() {
+        let model = |id: &str| crate::devices::MODELS.iter().find(|m| m.id == id);
+        let has = |id: &str, check| Check::all(model(id)).contains(&check);
+        assert!(!has("fifine_d6", Check::Knobs) && !has("fifine_d6", Check::Sides));
+        assert!(!has("akp153", Check::Knobs) && has("akp153", Check::Sides));
+        assert!(has("akp03", Check::Knobs) && !has("akp03", Check::Sides));
+        let knobs = knobs(model("akp03").unwrap());
+        assert_eq!(knobs.len(), 3);
+        let (_, left, right) = knobs[1];
+        let mut c = Checkup::default();
+        // Un long test ne prive pas les gestes suivants de leurs rapports.
+        for at in 0..2 * TRACE as u64 {
+            press(&mut c, at, 0, true);
+        }
+        c.listen();
+        assert_eq!((c.level(&knobs), c.quickest()), (50, None));
+        for (at, index) in [(1000, left), (1012, left), (1100, right)] {
+            let tap = vec![InputEvent(index, true), InputEvent(index, false)];
+            c.receive(at, vec![1], tap);
+        }
+        assert_eq!(c.turns(knobs[1]), (2, 1));
+        assert_eq!(c.turns(knobs[0]), (0, 0));
+        assert_eq!((c.level(&knobs), c.quickest()), (45, Some(12)));
+        let half = Pattern::Level(50).image(0, 10, 0).unwrap();
+        assert_ne!(half.get_pixel(5, 2), half.get_pixel(5, 8));
     }
     #[test]
     fn descriptors_and_versions_are_readable() {

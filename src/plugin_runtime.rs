@@ -871,6 +871,17 @@ impl Manager {
     pub fn new(plugins: Vec<Plugin>) -> Self {
         Self::new_with_config(plugins, None)
     }
+    /// Catalogue et touches visibles sans démarrer aucun plugin, pour les captures.
+    #[cfg(test)]
+    pub fn still(plugins: Vec<Plugin>, config: &Config) -> Self {
+        let mut manager = Self::new(Vec::new());
+        manager.tx = mpsc::channel().0;
+        manager.rx = mpsc::channel().1;
+        manager.catalog = plugins.clone();
+        manager.inventory = std::sync::Arc::new(plugins);
+        manager.visible = visible(config);
+        manager
+    }
     pub fn new_with_config(plugins: Vec<Plugin>, config_path: Option<std::path::PathBuf>) -> Self {
         let (tx, requests) = mpsc::channel();
         let (reply, rx) = mpsc::channel();
@@ -1320,7 +1331,7 @@ fn run(
                 }
                 let host = &hosts[&v.plugin];
                 let info = json!({"action":v.action,"context":v.context,"device":device.id,"payload":{"settings":v.settings,"coordinates":{"column":v.index%device.columns,"row":v.index/device.columns}}});
-                let title = crate::plugin_host::inspector_title(&p.name, &action.name);
+                let title = crate::plugin_host::inspector_title(&p.name, action.display_name());
                 match host.open_inspector_with_title(path, info, &title) {
                     Ok(id) => {
                         if !current.contains_key(&v.context) {

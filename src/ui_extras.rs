@@ -161,16 +161,16 @@ fn plugin_choices(
                 let plugin_name = plugin.display_name();
                 let mut actions = plugin.actions.iter().collect::<Vec<_>>();
                 actions.sort_by(|a, b| {
-                    a.name
+                    a.display_name()
                         .to_lowercase()
-                        .cmp(&b.name.to_lowercase())
+                        .cmp(&b.display_name().to_lowercase())
                         .then_with(|| a.uuid.cmp(&b.uuid))
                 });
                 let matching = actions
                     .into_iter()
                     .filter(|a| {
                         needle.is_empty()
-                            || format!("{} {} {}", plugin_name, a.name, a.uuid)
+                            || format!("{plugin_name} {} {} {}", a.display_name(), a.name, a.uuid)
                                 .to_lowercase()
                                 .contains(&needle)
                     })
@@ -184,11 +184,7 @@ fn plugin_choices(
                         .default_open(!search.is_empty())
                         .show(ui, |ui| {
                             for action in matching {
-                                let title = if action.name.is_empty() {
-                                    action.uuid.as_str()
-                                } else {
-                                    action.name.as_str()
-                                };
+                                let title = action.display_name();
                                 ui.push_id(&action.uuid, |ui| {
                                     ui.horizontal(|ui| {
                                         if let Some(texture) =
@@ -274,11 +270,7 @@ fn plugin_fields(
     }
     if let Some(p) = plugins.iter().find(|p| p.uuid == *plugin) {
         if let Some(a) = p.actions.iter().find(|a| a.uuid == *action) {
-            ui.label(format!(
-                "{} › {}",
-                p.display_name(),
-                if a.name.is_empty() { &a.uuid } else { &a.name }
-            ));
+            ui.label(format!("{} › {}", p.display_name(), a.display_name()));
         } else {
             ui.colored_label(
                 theme::palette(ui.ctx()).warning,
@@ -378,6 +370,7 @@ const BLOCK_CATEGORIES: &[(&str, &[usize])] = &[
     ("Clavier", &[0, 45]),
     ("Streaming", &[19, 20, 21, 22, 23, 24, 25, 30, 31, 0, 4]),
     ("Système", &[0, 2, 4, 26, 27, 28, 29, 32, 33]),
+    ("Widgets", &[47, 48, 49, 50, 51, 52]),
     ("Texte", &[1, 43, 44]),
     ("Applications et sites", &[2, 3]),
     ("Médias et audio", &[4, 13, 37, 38]),
@@ -425,6 +418,12 @@ fn block_name(kind: usize) -> &'static str {
         31 => crate::i18n::tr("Arrêter les sons"),
         32 => crate::i18n::tr("Luminosité du périphérique"),
         33 => crate::i18n::tr("Veille du périphérique"),
+        47 => crate::i18n::tr("Widget : heure"),
+        48 => crate::i18n::tr("Widget : date"),
+        49 => crate::i18n::tr("Widget : processeur"),
+        50 => crate::i18n::tr("Widget : mémoire"),
+        51 => crate::i18n::tr("Widget : disque"),
+        52 => crate::i18n::tr("Widget : batterie"),
         34 => crate::i18n::tr("Envoyer en UDP"),
         35 => crate::i18n::tr("Requête HTTP"),
         36 => crate::i18n::tr("Basculer entre deux actions"),
@@ -468,6 +467,7 @@ fn category_name(category: &str) -> &'static str {
         "Clavier" => crate::i18n::tr("Clavier"),
         "Streaming" => crate::i18n::tr("Streaming"),
         "Système" => crate::i18n::tr("Système"),
+        "Widgets" => crate::i18n::tr("Widgets"),
         "Texte" => crate::i18n::tr("Texte"),
         "Applications et sites" => crate::i18n::tr("Applications et sites"),
         "Médias et audio" => crate::i18n::tr("Médias et audio"),
@@ -514,6 +514,7 @@ fn block_help(kind: usize) -> &'static str {
         19..=25 => crate::i18n::tr("Commande OBS Studio par WebSocket local (OBS 28 ou plus)."),
         32 => crate::i18n::tr("Règle ou ajuste la luminosité du périphérique (0 à 100 %)."),
         33 => crate::i18n::tr("Met le périphérique en veille ; le prochain appui le réveille."),
+        47..=52 => crate::i18n::tr("Affiche une valeur en direct sur la touche ou l’écran."),
         18 => crate::i18n::tr("Exécute un script AutoHotkey v2."), _ => crate::i18n::tr("Change la page, le dossier ou le profil affiché."),
     }
 }
@@ -531,13 +532,7 @@ pub(super) fn plugin_names(
     let plugin_name = owner.map(|p| p.display_name()).unwrap_or(plugin).to_owned();
     let action_name = owner
         .and_then(|p| p.actions.iter().find(|a| a.uuid == action))
-        .map(|a| {
-            if a.name.is_empty() {
-                action
-            } else {
-                a.name.as_str()
-            }
-        })
+        .map(|a| a.display_name())
         .unwrap_or_else(|| if label.is_empty() { action } else { label })
         .to_owned();
     (plugin_name, action_name)
@@ -1574,7 +1569,13 @@ fn card_texts(step: &Step, plugins: &[crate::plugins::Plugin]) -> (String, Strin
     } = step.active()
     {
         let (plugin_name, action_name) = plugin_names(plugin, action, label, plugins);
-        let custom = !label.is_empty() && label.as_str() != action_name && label != action;
+        // Le nom du manifeste, enregistré dans une autre langue, n'est pas un nom choisi.
+        let original = plugins
+            .iter()
+            .flat_map(|p| &p.actions)
+            .any(|a| a.uuid == *action && a.name == *label);
+        let custom =
+            !label.is_empty() && !original && label.as_str() != action_name && label != action;
         let mut subtitle = if custom {
             format!("{plugin_name} · {label}")
         } else {

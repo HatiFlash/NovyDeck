@@ -29,10 +29,11 @@ fn every_screen_and_every_input_has_a_distinct_number() {
 
         let mut inputs: Vec<_> = (0..=255u8).filter_map(|t| input_index(model, t)).collect();
         inputs.sort_unstable();
-        // Un écran purement décoratif n'a pas d'entrée ; tout le reste en a exactement une.
-        let expected: Vec<_> = (0..model.inputs())
-            .filter(|&i| model.surface(i).is_none_or(|surface| surface.touch))
-            .collect();
+        // Un écran d'affichage n'attend aucun appui, mais une variante tactile resterait lue ;
+        // tout le reste a exactement une entrée.
+        let shown_only = |i: &usize| model.surface(*i).is_some_and(|surface| !surface.touch);
+        inputs.retain(|i| !shown_only(i));
+        let expected: Vec<_> = (0..model.inputs()).filter(|i| !shown_only(i)).collect();
         assert_eq!(inputs, expected, "entrées de {}", model.id);
         assert_eq!(input_index(model, 0), None);
         assert_eq!(input_index(model, 0xff), None);

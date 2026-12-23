@@ -316,7 +316,7 @@ fn management_successful_update_refreshes_disk_inventory_and_disables_button() {
     );
     let mut state = super::plugin_store_ui::community_state().lock().unwrap();
     *state = Default::default();
-    state.consent = true;
+    state.asked = true;
     state.entries = vec![entry.clone()];
     drop(state);
     super::plugin_market_ui::test_view(Some(&entry.id));
@@ -408,7 +408,7 @@ fn management_store_widgets_show_installed_versions_and_refuse_downgrades_in_bot
         {
             let mut state = super::plugin_store_ui::community_state().lock().unwrap();
             *state = Default::default();
-            state.consent = true;
+            state.asked = true;
             state.entries = vec![entry.clone()];
         }
         for version in ["1.0", "2.0", "3.0"] {
@@ -567,7 +567,7 @@ fn store_card_installs_opens_its_page_and_tabs_follow_the_installed_plugins() {
     {
         let mut state = community_state().lock().unwrap_or_else(|e| e.into_inner());
         *state = Default::default();
-        state.consent = true;
+        state.asked = true;
         state.entries = entries;
     }
     plugin_market_ui::test_view(None);
@@ -591,14 +591,94 @@ fn store_card_installs_opens_its_page_and_tabs_follow_the_installed_plugins() {
     // La carte ouvre la fiche, avec ses touches et sa mise en route.
     let name = find(&mut h, "NovyDeck Clock").unwrap();
     h.click(size, name);
+    // Les captures passent avant les touches : une fenêtre haute montre toute la fiche.
+    let page = h.warm(vec2(size.x, 2000.0));
     for text in [
         "Informations",
         "Sécurité",
         "Les touches ajoutées à votre deck",
     ] {
-        assert!(find(&mut h, text).is_some(), "{text}");
+        assert!(text_position(&page.shapes, text).is_some(), "{text}");
     }
     assert!(find(&mut h, "Installés (1)").is_none());
     plugin_market_ui::test_close();
     *community_state().lock().unwrap_or_else(|e| e.into_inner()) = Default::default();
+}
+
+/// Les vignettes défilent seules, s'arrêtent sous la souris et suivent les flèches.
+#[test]
+fn store_slides_turn_alone_and_pause_under_the_pointer() {
+    use super::plugin_store_ui::community_state;
+    let size = vec2(1600.0, 1000.0);
+    let mut h = Harness::new();
+    h.app.preferences.reduce_motion = false;
+    let mut entries =
+        crate::community_plugins::parse(include_bytes!("../tests/fixtures/readme/registry.json"))
+            .unwrap();
+    for entry in &mut entries {
+        entry.compatible = true;
+    }
+    {
+        let mut state = community_state().lock().unwrap_or_else(|e| e.into_inner());
+        *state = Default::default();
+        state.asked = true;
+        state.entries = entries;
+    }
+    plugin_market_ui::test_view(None);
+    h.warm(size);
+    let start = plugin_market_ui::test_slide();
+    let wait = |h: &mut Harness, frames: usize| {
+        for _ in 0..frames {
+            h.frame(size, vec![]);
+        }
+    };
+    // Le banc avance d'une seconde toutes les vingt images.
+    let turned = (0..300).any(|_| {
+        wait(&mut h, 1);
+        plugin_market_ui::test_slide() == start + 1
+    });
+    assert!(turned, "le carrousel avance tout seul");
+    // Sous la souris, plus rien ne bouge ; la flèche de droite passe à la suivante.
+    let next = egui::pos2(1600.0 - 24.0 - 10.0 - 30.0, 378.0);
+    h.frame(size, vec![egui::Event::PointerMoved(next)]);
+    wait(&mut h, 300);
+    assert_eq!(plugin_market_ui::test_slide(), start + 1);
+    h.click(size, next);
+    assert_eq!(plugin_market_ui::test_slide(), start + 2);
+    plugin_market_ui::test_close();
+    *community_state().lock().unwrap_or_else(|e| e.into_inner()) = Default::default();
+}
+
+/// Une touche confiée à un plugin n'est pas une touche vide : rien ne l'écrase, et le bas de la
+/// fenêtre propose ses réglages plutôt que d'y glisser une action.
+#[test]
+fn a_plugin_key_is_never_taken_for_an_empty_one() {
+    let mut h = Harness::new();
+    let owned = Key {
+        plugin: Some(crate::model::PluginBinding {
+            plugin: "test.a".into(),
+            action: "test.a.show".into(),
+            settings: serde_json::json!({}),
+            state: 0,
+        }),
+        ..Key::default()
+    };
+    assert!(!App::empty_key(&owned) && App::empty_key(&Key::default()));
+    for key in h.app.config.keys_mut() {
+        *key = owned.clone();
+    }
+    h.app.config.keys_mut()[0].plugin.as_mut().unwrap().action = "test.a.first".into();
+    h.app.duplicate_key(0);
+    assert_eq!(
+        h.app.config.keys()[1].plugin,
+        owned.plugin,
+        "la touche voisine est gardée"
+    );
+    h.app.selected = 1;
+    let out = h.warm(vec2(1600.0, 1000.0));
+    let shown = |text: &'static str| text_position(&out.shapes, tr(text)).is_some();
+    assert!(!shown(
+        "Glisse une action ou un raccourci sur cette touche."
+    ));
+    assert!(shown("Ouvrir l’Atelier de blocs"));
 }

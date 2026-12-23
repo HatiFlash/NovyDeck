@@ -31,6 +31,8 @@ mod readme_tests;
 mod release013_tests;
 #[path = "ui_release0151_tests.rs"]
 mod release0151_tests;
+#[path = "ui_store_capture_tests.rs"]
+mod store_capture_tests;
 #[path = "ui_toggle_device_tests.rs"]
 mod toggle_device_tests;
 #[path = "ui_017_tests.rs"]
@@ -4379,7 +4381,7 @@ fn inspector_recrop_button_stays_visible_under_the_key_preview() {
 }
 
 #[test]
-fn community_library_waits_for_consent_below_local_plugins() {
+fn store_button_is_first_and_nothing_loads_before_it_is_opened() {
     let mut h = Harness::new();
     h.app.catalog_tab = 3;
     let out = h.warm(vec2(1180.0, 800.0));
@@ -4391,7 +4393,10 @@ fn community_library_waits_for_consent_below_local_plugins() {
         "le magasin doit précéder l'inventaire local"
     );
     assert!(
-        text_position(&out.shapes, "Se connecter au magasin").is_none(),
+        !super::plugin_store_ui::community_state()
+            .lock()
+            .unwrap()
+            .loading,
         "aucune connexion avant ouverture du magasin"
     );
 }
@@ -4856,11 +4861,13 @@ fn market_opens_offline_and_displays_localized_detail() {
     assert!(store.y < installed.y);
     h.click(size, store);
     let waiting = h.warm(size);
-    assert!(text_position(&waiting.shapes, "Se connecter au magasin").is_some());
+    // Aucune page intermédiaire : le catalogue se charge dès l'ouverture.
+    assert!(text_position(&waiting.shapes, "Rechercher un plugin…").is_some());
+    assert!(community_state().lock().unwrap().loading);
     assert!(text_position(&waiting.shapes, "Plugin témoin").is_none());
     {
         let mut state = community_state().lock().unwrap();
-        state.consent = true;
+        state.loading = false;
         state.entries = fixture;
     }
     super::plugin_market_ui::test_image(&h.ctx, "https://example.org/icon.png");
@@ -4885,16 +4892,18 @@ fn market_opens_offline_and_displays_localized_detail() {
             &PathBuf::from(dir).join("market-detail.png"),
         );
     }
+    // Les grandes captures précèdent la description : toute la fiche tient dans une fenêtre haute.
+    let detail = h.warm(vec2(size.x, 1600.0));
     for text in ["Description française", "Installer", "Captures"] {
         assert!(text_position(&detail.shapes, text).is_some(), "{text}");
     }
     crate::i18n::set_language("en");
-    let english = h.warm(size);
+    let english = h.warm(vec2(size.x, 1600.0));
     assert!(text_position(&english.shapes, "English details").is_some());
     crate::i18n::set_language("fr");
     {
         let mut state = community_state().lock().unwrap();
-        state.consent = false;
+        state.asked = false;
         state.entries.clear();
     }
     super::plugin_market_ui::test_close();
@@ -5198,7 +5207,7 @@ fn key_actions_add_menu_scrolls_to_last_action_at_hidpi() {
         assert!(
             matches!(
                 h.app.config.keys()[0].steps.as_slice(),
-                [Step::WindowOp { .. }]
+                [Step::Widget { widget }] if widget == "battery"
             ),
             "dernière action du menu Ajouter non ajoutée à {physical:?}/{dpi}"
         );
@@ -5240,7 +5249,9 @@ fn installed_plugin_cards_expand_independently_and_keep_inventory_cache() {
                 }
                 None
             })
-            .min_by(|a, b| (a.y - header.y).abs().total_cmp(&(b.y - header.y).abs()))
+            // Le premier sous le titre : celui de la fiche précédente peut être plus proche.
+            .filter(|pos| pos.y > header.y)
+            .min_by(|a, b| a.y.total_cmp(&b.y))
             .expect("bouton Étendre visible dans sa fiche");
         h.click(size, button);
         h.warm(size);
@@ -5250,10 +5261,7 @@ fn installed_plugin_cards_expand_independently_and_keep_inventory_cache() {
             Some(true),
             "l'autre plugin doit rester replié"
         );
-        let action = format!(
-            "+ {}",
-            crate::plugin_import::action_name(plugin, &plugin.actions[0])
-        );
+        let action = format!("+ {}", plugin.actions[0].display_name());
         navigation_seek(&mut h, size, &action, panel.center(), -80.0);
         navigation_seek(&mut h, size, &label, panel.center(), 100.0);
         let output = h.warm(size);
@@ -5368,7 +5376,7 @@ fn plugin_store_grid_cards_keep_badges_horizontal_and_inside_viewport() {
             {
                 let mut s = super::plugin_store_ui::community_state().lock().unwrap();
                 *s = Default::default();
-                s.consent = true;
+                s.asked = true;
                 s.entries = entries;
             }
             super::plugin_market_ui::test_view(None);
@@ -5402,10 +5410,18 @@ fn plugin_store_grid_cards_keep_badges_horizontal_and_inside_viewport() {
 #[test]
 fn readme_captures_plugin_store_workshop_and_startup() {
     use super::plugin_store_ui::community_state;
-    let Some(out) = std::env::var_os("NOVYDECK_UI_OUTPUT").map(PathBuf::from) else {
+    // Images et plugins viennent d'une copie du dépôt novydeck-plugins, jamais d'une maquette.
+    let (Some(out), Some(repo)) = (
+        std::env::var_os("NOVYDECK_UI_OUTPUT").map(PathBuf::from),
+        std::env::var_os("NOVYDECK_PLUGINS_REPO").map(PathBuf::from),
+    ) else {
         return;
     };
     let fixtures = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/readme");
+    let published = |url: &str| match url.split_once("novydeck-plugins/main/") {
+        Some((_, path)) => std::fs::read(repo.join(path)).unwrap(),
+        None => std::fs::read(fixtures.join("icons/com.elgato.cpu.png")).unwrap(),
+    };
     let size = vec2(1600.0, 1000.0);
     for lang in ["fr", "en"] {
         crate::i18n::set_language(lang);
@@ -5413,37 +5429,20 @@ fn readme_captures_plugin_store_workshop_and_startup() {
         let mut h = Harness::new();
         crate::i18n::set_language(lang);
         h.app.catalog_tab = 3;
-        let mut entries = crate::community_plugins::parse(
-            &std::fs::read(fixtures.join("registry.json")).unwrap(),
-        )
-        .unwrap();
+        let mut entries =
+            crate::community_plugins::parse(&std::fs::read(repo.join("registry.json")).unwrap())
+                .unwrap();
         for entry in &mut entries {
             entry.compatible = true;
         }
         for entry in &entries {
-            if let Some(icon) = &entry.icon {
-                if let Ok(bytes) =
-                    std::fs::read(fixtures.join("icons").join(format!("{}.png", entry.id)))
-                {
-                    super::plugin_market_ui::test_image_png(&h.ctx, icon, &bytes);
-                }
-            }
-            for icon in entry.actions.iter().filter_map(|a| a.icon.as_ref()) {
-                let mut parts = icon.rsplit('/');
-                let (file, plugin) = (parts.next().unwrap(), parts.nth(1).unwrap());
-                let path = fixtures.join("actions").join(format!("{plugin}-{file}"));
-                super::plugin_market_ui::test_image_png(
-                    &h.ctx,
-                    icon,
-                    &std::fs::read(path).unwrap(),
-                );
-            }
-            for shot in &entry.screenshots {
-                let name = shot.rsplit('/').nth(1).unwrap_or("");
-                if let Ok(bytes) = std::fs::read(fixtures.join("shots").join(format!("{name}.png")))
-                {
-                    super::plugin_market_ui::test_image_png(&h.ctx, shot, &bytes);
-                }
+            let images = (entry.icon.iter())
+                .chain(&entry.banner)
+                .chain(&entry.screenshots)
+                .chain(&entry.screenshots_fr)
+                .chain(entry.actions.iter().filter_map(|a| a.icon.as_ref()));
+            for url in images {
+                super::plugin_market_ui::test_image_png(&h.ctx, url, &published(url));
             }
         }
         let scans = crate::community_plugins::parse_scans(
@@ -5452,7 +5451,7 @@ fn readme_captures_plugin_store_workshop_and_startup() {
         .unwrap();
         {
             let mut state = community_state().lock().unwrap();
-            state.consent = true;
+            state.asked = true;
             state.entries = entries;
             state.scans = scans;
             state.message.clear();
@@ -5478,7 +5477,7 @@ fn readme_captures_plugin_store_workshop_and_startup() {
         super::plugin_market_ui::test_view(None);
         {
             let mut state = community_state().lock().unwrap();
-            state.consent = false;
+            state.asked = false;
             state.entries.clear();
             state.scans.clear();
         }
@@ -5491,7 +5490,7 @@ fn readme_captures_plugin_store_workshop_and_startup() {
         for id in ["com.novydeck.clock", "com.novydeck.googleassistant"] {
             let folder = h.dir.path().join(format!("{id}.sdPlugin"));
             std::fs::create_dir_all(folder.join("bin")).unwrap();
-            let src = fixtures.join("plugins").join(format!("{id}.sdPlugin"));
+            let src = (repo.join("first-party/plugins")).join(format!("{id}.sdPlugin"));
             for entry in walk(&src) {
                 let rel = entry.strip_prefix(&src).unwrap();
                 let dst = folder.join(rel);
@@ -5513,13 +5512,9 @@ fn readme_captures_plugin_store_workshop_and_startup() {
             plugins.push(crate::plugins::parse(&folder, &manifest).unwrap());
         }
         let (clock, google) = (plugins[0].clone(), plugins[1].clone());
-        let stopwatch = clock
-            .actions
-            .iter()
+        let stopwatch = (clock.actions.iter())
             .find(|a| a.uuid.ends_with(".stopwatch"))
-            .unwrap()
-            .uuid
-            .clone();
+            .unwrap();
         let phrase = if lang == "fr" {
             "allume la lumière du salon"
         } else {
@@ -5529,7 +5524,7 @@ fn readme_captures_plugin_store_workshop_and_startup() {
         h.app.config.keys_mut()[h.app.selected].steps = vec![
             Step::PluginAction {
                 plugin: clock.uuid.clone(),
-                action: stopwatch,
+                action: stopwatch.uuid.clone(),
                 settings: serde_json::json!({}),
                 label: String::new(),
             },
@@ -5557,7 +5552,7 @@ fn readme_captures_plugin_store_workshop_and_startup() {
             "aucun bloc ajouté par la capture"
         );
         assert!(
-            text_position(&workshop.shapes, "Stopwatch").is_some()
+            text_position(&workshop.shapes, stopwatch.display_name()).is_some()
                 && text_position(&workshop.shapes, clock.display_name()).is_some(),
             "carte nommée du plugin Horloge (titre = action, résumé = plugin)"
         );
@@ -6076,6 +6071,7 @@ fn plugin_state_condition_configure_connection_without_temp_key() {
         folder: PathBuf::from("."),
         runtime: Runtime::Node(PathBuf::from("index.js")),
         actions: vec![Action {
+            local_name: None,
             uuid: "com.novydeck.homeassistant.toggle".into(),
             name: "Toggle entity".into(),
             icon: None,

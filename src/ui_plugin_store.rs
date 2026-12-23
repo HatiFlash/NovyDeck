@@ -16,7 +16,8 @@ use std::sync::{
 
 #[derive(Default)]
 pub(super) struct CommunityState {
-    pub(super) consent: bool,
+    /// Le catalogue a été demandé : ouvrir le magasin suffit.
+    pub(super) asked: bool,
     pub(super) entries: Vec<Entry>,
     pub(super) scans: Vec<community_plugins::Scan>,
     pub(super) loading: bool,
@@ -56,19 +57,40 @@ impl App {
       let title=format!("{} · v{}",plugin.display_name(),plugin.version);
       ui.add(egui::Label::new(RichText::new(&title).strong()).truncate()).on_hover_text(title);
      });
+     let error=self.plugin_errors.get(&plugin.uuid);
+     let used=self.plugins.as_ref().is_some_and(|m|m.visible().values().any(|v|v.plugin==plugin.uuid));
+     let state=error.map(String::as_str).unwrap_or(if used {crate::i18n::tr("Actif")}else{crate::i18n::tr("pas encore sur une touche")});
+     let count=match plugin.actions.len(){1=>crate::i18n::tr("1 action").to_owned(),n=>crate::i18n::trf("{count} actions",&[("count",&n)])};
+     let status=format!("{count} · {state}");
+     ui.add(egui::Label::new(RichText::new(&status).small().color(if error.is_some(){palette.warning}else{palette.muted})).truncate()).on_hover_text(status);
      ui.horizontal(|ui|{
       if ui.button(if expanded {crate::i18n::tr("Replier")}else{crate::i18n::tr("Étendre")}).clicked(){ui.ctx().data_mut(|d|d.insert_persisted(expanded_id,!expanded));}
       if ui.add_enabled(self.plugin_management.working.is_none(),egui::Button::new(crate::i18n::tr("Désinstaller"))).clicked(){self.plugin_management.confirmation=Some(super::plugin_management_ui::Request::Remove{id:plugin.uuid.clone(),name:plugin.display_name().to_owned(),version:plugin.version.clone()});}
-      let status=crate::i18n::trf("{count} actions · {status}", &[("count", &(plugin.actions.len())), ("status", &(self.plugin_errors.get(&plugin.uuid).map(String::as_str).unwrap_or(crate::i18n::tr("arrêté"))))]);
-      ui.add(egui::Label::new(RichText::new(&status).small()).truncate()).on_hover_text(status);
      });
      if !expanded{return;}
+     if let Some(reason)=&plugin.prerequisite {ui.colored_label(egui::Color32::YELLOW,crate::i18n::trf("Prérequis manquant : {reason}", &[("reason", &(reason))] ));}
+     if crate::plugin_runtime::plugin_has_inspector(plugin) && ui.button(crate::i18n::tr("Réglages du plugin")).clicked(){self.open_plugin_inspector(&plugin.uuid);}
+     ui.add(egui::Label::new(RichText::new(crate::i18n::tr("Glissez une action sur une touche, ou cliquez pour la poser sur la touche choisie.")).small().color(palette.muted)).wrap());
+     for action in &plugin.actions{
+      let name=action.display_name().to_owned();
+      let mut key=Key{label:name.clone(),show_label:Some(false),..Key::default()};
+      key.image=action.states.first().and_then(|p|p.as_ref()).or(action.icon.as_ref()).map(|p|p.to_string_lossy().into_owned()).unwrap_or_default();
+      key.plugin=Some(PluginBinding{plugin:plugin.uuid.clone(),action:action.uuid.clone(),settings:serde_json::json!({}),state:0});
+      let size=egui::vec2(ui.available_width(),36.0);
+      let button=match super::icon_ui::texture(ui.ctx(),&key.image){
+       Some(icon)=>egui::Button::image_and_text(egui::load::SizedTexture::new(icon.id(),egui::vec2(24.0,24.0)),&name),
+       None=>egui::Button::new(format!("+ {name}")),
+      };
+      let response=ui.add(button.min_size(size).truncate());
+      self.drag_sources.push((response.rect.intersect(ui.clip_rect()),DragItem::Bind(key.clone())));
+      if response.clicked(){self.assign(DragItem::Bind(key),self.selected);}
+      response.on_hover_text(crate::i18n::tr("Placer sur la touche sélectionnée, ou glisser sur une touche"));
+     }
+     egui::CollapsingHeader::new(RichText::new(crate::i18n::tr("Détails techniques")).small()).id_salt(("plugin_details",&plugin.uuid)).show(ui,|ui|{
      ui.label(crate::i18n::trf("Auteur : {author} · Origine : import local", &[("author", &(if plugin.author.trim().is_empty(){crate::i18n::tr("inconnu")}else{&plugin.author}))] ));
      ui.label(crate::i18n::trf("Runtime : {ty} · Windows · Compatibilité : non vérifiée · Installé / inactif si aucune touche liée", &[("ty", &(ty))] ));
-     if let Some(reason)=&plugin.prerequisite {ui.colored_label(egui::Color32::YELLOW,crate::i18n::trf("Prérequis manquant : {reason}", &[("reason", &(reason))] ));}
      if let Some(version)=&plugin.node_version {ui.label(crate::i18n::trf("Node.js demandé : {version}", &[("version", &(version))] ));}
      ui.label(crate::i18n::tr("Droits de redistribution : non évalués ; processus tiers = droits utilisateur, aucune sandbox."));
-     ui.label(crate::i18n::trf("{count} actions · {status}", &[("count", &(plugin.actions.len())), ("status", &(self.plugin_errors.get(&plugin.uuid).map(String::as_str).unwrap_or(crate::i18n::tr("arrêté"))))] ));
      let unsupported=crate::plugin_host::unsupported_events(&plugin.uuid);
      ui.label(crate::i18n::trf("Événements non pris en charge : {events}", &[("events", &(if unsupported.is_empty(){crate::i18n::tr("aucun observé (ou trace désactivée)").into()}else{unsupported.join(", " )}))] ));
      let cache_key=format!("{}-{}",plugin.uuid,plugin.version);
@@ -79,21 +101,10 @@ impl App {
        ui.label(format!("{} : {verdict} · {} · {} · {} UTC",result.action,result.reason,result.mode,report_date(result.tested_at_unix)));
       }
      } else { ui.label(crate::i18n::tr("Validation : non vérifiée (aucun rapport pour cette version).")); }
-     if crate::plugin_runtime::plugin_has_inspector(plugin) && ui.button(crate::i18n::tr("Configurer la connexion…")).clicked(){self.open_plugin_inspector(&plugin.uuid);}
      if ui.add(iconset::button(ui.ctx(),Ico::Play,crate::i18n::tr("Tester le plugin (simulation uniquement)"))).clicked(){self.plugin_test_request(plugin.clone(),false);}
      let oracle=self.plugin_oracle_cache.entry(format!("{}-{}",plugin.uuid,plugin.version)).or_insert_with(||plugin_validation::load_oracle(&plugin).ok().flatten());
      if oracle.as_ref().is_some_and(|o|o.actions.iter().any(|a|a.real_effects)) && ui.button(crate::i18n::tr("Essai réel…")).clicked(){self.plugin_real_confirmation=Some(plugin.clone());}
-     ui.label(crate::i18n::tr("Actions disponibles (placer sur une touche peut lancer le plugin) :"));
-     for action in &plugin.actions{
-      let name=plugin_import::action_name(&plugin,action);
-      let mut key=Key{label:name.clone(),show_label:Some(false),..Key::default()};
-      key.image=action.states.first().and_then(|p|p.as_ref()).or(action.icon.as_ref()).map(|p|p.to_string_lossy().into_owned()).unwrap_or_default();
-      key.plugin=Some(PluginBinding{plugin:plugin.uuid.clone(),action:action.uuid.clone(),settings:serde_json::json!({}),state:0});
-      let response=ui.button(format!("+ {name}"));
-      self.drag_sources.push((response.rect.intersect(ui.clip_rect()),DragItem::Bind(key.clone())));
-      if response.clicked(){self.assign(DragItem::Bind(key),self.selected);}
-      response.on_hover_text(crate::i18n::tr("Placer sur la touche sélectionnée, ou glisser sur une touche"));
-     }
+     });
     });
    }}
    ui.separator();
@@ -161,7 +172,7 @@ impl App {
     if ui.add(iconset::button(ui.ctx(),Ico::Install,crate::i18n::tr("Importer ce plugin"))).clicked(){self.plugin_import_request(Some(plugin.folder.clone()));}
     ui.collapsing(crate::i18n::trf("Détails et actions ({count})", &[("count", &(plugin.actions.len()))] ),|ui|{
      ui.add(egui::Label::new(crate::i18n::trf("Origine locale · Analyse : {analysis} · Compatibilité non vérifiée · Redistribution non évaluée", &[("analysis", &format!("{:?}", plugin_import::compatibility(plugin)))] )).wrap());
-     for action in &plugin.actions {ui.add(egui::Label::new(crate::i18n::trf("Action : {action}", &[("action", &(plugin_import::action_name(plugin,action)))] )).wrap());}
+     for action in &plugin.actions {ui.add(egui::Label::new(crate::i18n::trf("Action : {action}", &[("action", &(action.display_name()))] )).wrap());}
     });
    }));}
    if !built_in.is_empty() {
@@ -183,156 +194,6 @@ impl App {
   });
         self.community_confirmation(ui);
         self.plugin_confirm_real(ui);
-    }
-    fn community_section(&mut self, ui: &mut egui::Ui, search: &str) {
-        let mut state = community_state().lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(rx) = state.fetching.as_ref() {
-            if let Ok(result) = rx.try_recv() {
-                state.loading = false;
-                state.fetching = None;
-                match result {
-                    Ok((entries, scans)) => {
-                        state.entries = entries;
-                        state.scans = scans;
-                        state.message = crate::i18n::tr("Bibliothèque actualisée.").into();
-                    }
-                    Err(error) => {
-                        state.message = crate::i18n::trf(
-                            "Bibliothèque indisponible : {error}",
-                            &[("error", &(error))],
-                        )
-                    }
-                }
-            }
-        }
-        if let Some(rx) = state.installing.as_ref() {
-            if let Ok(result) = rx.try_recv() {
-                state.installing = None;
-                match result {
-                    Ok(installed) => {
-                        state.message = if installed {
-                            crate::i18n::tr("Plugin communautaire importé.")
-                        } else {
-                            crate::i18n::tr("Plugin déjà présent.")
-                        }
-                        .into();
-                        self.refresh_plugin_catalog();
-                    }
-                    Err(error) => {
-                        state.message = crate::i18n::trf(
-                            "Installation impossible : {error}",
-                            &[("error", &(error))],
-                        )
-                    }
-                }
-            }
-        }
-        ui.separator();
-        iconset::heading(
-            ui,
-            Ico::Store,
-            RichText::new(crate::i18n::tr("Communauté")).strong(),
-        );
-        if !state.consent {
-            ui.add(
-                egui::Label::new(crate::i18n::tr(
-                    "La bibliothèque communautaire nécessite une connexion à GitHub.",
-                ))
-                .wrap(),
-            );
-            if ui
-                .button(crate::i18n::tr("Se connecter à la bibliothèque"))
-                .clicked()
-            {
-                state.consent = true;
-                start_community_fetch(&mut state, ui.ctx());
-            }
-            return;
-        }
-        if ui
-            .add_enabled(
-                !state.loading,
-                egui::Button::new(crate::i18n::tr("Actualiser la bibliothèque")),
-            )
-            .clicked()
-        {
-            start_community_fetch(&mut state, ui.ctx());
-        }
-        if state.loading {
-            ui.label(crate::i18n::tr("Chargement de la bibliothèque…"));
-        }
-        if !state.message.is_empty() {
-            ui.add(egui::Label::new(&state.message).wrap());
-        }
-        if !state.loading && state.entries.is_empty() {
-            ui.label(crate::i18n::tr(
-                "Aucun plugin communautaire pour l'instant.",
-            ));
-            if ui.button(crate::i18n::tr("Proposer un plugin")).clicked() {
-                ui.ctx()
-                    .open_url(egui::OpenUrl::new_tab(community_plugins::CONTRIBUTE_URL));
-            }
-        }
-        for entry in state.entries.clone() {
-            if !community_matches(&entry, search) {
-                continue;
-            }
-            ui.push_id(&entry.id, |ui| {
-                ui.group(|ui| {
-                    ui.set_max_width(ui.available_width());
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(format!("{} · {}", entry.name, entry.version)).strong(),
-                        )
-                        .wrap(),
-                    );
-                    ui.label(crate::i18n::tr("Communauté — non vérifié"));
-                    ui.add(
-                        egui::Label::new(format!("{} · {}", entry.author, entry.license)).wrap(),
-                    );
-                    ui.add(
-                        egui::Label::new(if crate::i18n::current() == "fr" {
-                            entry
-                                .description_fr
-                                .as_deref()
-                                .unwrap_or(&entry.description)
-                        } else {
-                            &entry.description
-                        })
-                        .wrap(),
-                    );
-                    if !entry.tested_decks.is_empty() {
-                        ui.add(
-                            egui::Label::new(crate::i18n::trf(
-                                "Decks testés : {decks}",
-                                &[("decks", &(entry.tested_decks.join(", ")))],
-                            ))
-                            .wrap(),
-                        );
-                    }
-                    if !entry.compatible {
-                        ui.label(crate::i18n::trf(
-                            "Incompatible : nécessite NovyDeck {version} ou plus récent",
-                            &[("version", &(entry.min_novydeck))],
-                        ));
-                    }
-                    ui.horizontal_wrapped(|ui| {
-                        if ui.button(crate::i18n::tr("Voir la page")).clicked() {
-                            ui.ctx().open_url(egui::OpenUrl::new_tab(&entry.homepage));
-                        }
-                        if ui
-                            .add_enabled(
-                                entry.compatible && state.installing.is_none(),
-                                egui::Button::new(crate::i18n::tr("Installer…")),
-                            )
-                            .clicked()
-                        {
-                            state.confirmation = Some(entry.clone());
-                        }
-                    });
-                })
-            });
-        }
     }
     pub(super) fn community_confirmation(&mut self, ui: &egui::Ui) {
         let mut state = community_state().lock().unwrap_or_else(|e| e.into_inner());
@@ -522,6 +383,10 @@ pub(super) fn start_community_fetch(state: &mut CommunityState, ctx: &egui::Cont
     state.fetching = Some(rx);
     state.loading = true;
     state.message.clear();
+    // Un test ne contacte jamais le réseau : il montre l'attente, puis remplit la liste lui-même.
+    if cfg!(test) {
+        return;
+    }
     let ctx = ctx.clone();
     std::thread::spawn(move || {
         let result = community_plugins::fetch_with_scans().map_err(|e| e.to_string());
@@ -677,6 +542,9 @@ mod tests {
     #[test]
     fn community_search_covers_author_version_license_and_decks() {
         let entry = Entry {
+            banner: None,
+            captions: vec![],
+            captions_fr: vec![],
             id: "x".into(),
             name: "Nom".into(),
             author: "Alice".into(),
@@ -695,6 +563,7 @@ mod tests {
             summary_fr: None,
             icon: None,
             screenshots: vec![],
+            screenshots_fr: vec![],
             actions: vec![],
             tags: vec![],
             requires: None,

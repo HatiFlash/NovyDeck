@@ -242,3 +242,25 @@ fn brightness_ring_moves_between_whole_percents() {
         }
     }
 }
+
+/// Un widget occupe toute la touche : aucun pictogramme, aucun fond coloré par-dessus.
+#[test]
+fn a_widget_key_shows_only_its_widget() {
+    let font = font().unwrap();
+    for (n, widget) in crate::widgets::KINDS.into_iter().enumerate() {
+        let key = crate::catalog::library_action(crate::automation::FIRST_WIDGET + n, "Bureau");
+        let shown = image::load_from_memory(&jpeg(&key, 96, &font).unwrap())
+            .unwrap()
+            .into_rgb8();
+        // L'image part vers le deck tête en bas.
+        let shown = image::imageops::rotate180(&shown);
+        let expected = widget_sample(widget, 96);
+        save(&format!("widget-{widget}"), &shown);
+        let far = shown
+            .pixels()
+            .zip(expected.pixels())
+            .filter(|(a, b)| (0..3).any(|c| a[c].abs_diff(b[c]) > 70))
+            .count();
+        assert!(far < 60, "{widget} : {far} pixels étrangers");
+    }
+}

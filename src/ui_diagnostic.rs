@@ -1,9 +1,7 @@
 //! Diagnostic guidé d'un deck : modèle, écrans, touches, gestes, puis bilan à envoyer. Chaque
 //! défaut constaté propose sa réparation, et chaque réponse complète le rapport.
 use super::*;
-use crate::devices::checkup::{
-    Check, Checkup, Gesture, Outcome, Pattern, COLOURS, GESTURES, SCREENS,
-};
+use crate::devices::checkup::{knobs, Check, Checkup, Gesture, Outcome, Pattern, COLOURS, SCREENS};
 use crate::devices::{fix, test_assistant::Session, DeckFix, DeviceModel, HidInfo, MODELS};
 use crate::hardware_report::Diagnosis;
 use egui::{vec2, Align, Layout};
@@ -61,6 +59,8 @@ pub(super) struct Diagnostic {
     doubt: Option<Gesture>,
     /// Durée du débranchement, une fois le deck revenu.
     back: Option<u64>,
+    /// Niveau envoyé au deck pendant le test des molettes, et quand.
+    level: Option<(u8, Instant)>,
     pub finder: Option<Finder>,
     tried: Vec<String>,
     contact: String,
@@ -158,14 +158,25 @@ fn check_name(check: Check) -> &'static str {
         Check::Size => tr("Taille des images"),
         Check::Colours => tr("Couleurs"),
         Check::Placement => tr("Place des images"),
+        Check::Sides => tr("Écrans annexes"),
         Check::Brightness => tr("Luminosité"),
         Check::Motion => tr("Fluidité"),
         Check::Keys => tr("Touches et commandes"),
+        Check::Knobs => tr("Molettes"),
         Check::Hold => tr("Appui long"),
         Check::Fast => tr("Appuis rapides"),
         Check::Together => tr("Deux touches à la fois"),
         Check::Stays => tr("Affichage stable"),
         Check::Replug => tr("Débranchement"),
+    }
+}
+/// Étape où se fait un contrôle.
+fn step_of(check: Check) -> Step {
+    match check {
+        Check::Link => Step::Model,
+        Check::Keys => Step::Keys,
+        check if SCREENS.contains(&check) => Step::Screens,
+        _ => Step::Gestures,
     }
 }
 fn outcome_name(outcome: Option<Outcome>) -> &'static str {
@@ -335,6 +346,9 @@ impl App {
     fn start_hardware_test(&mut self) {
         self.close_folder_overlay();
         self.engine.stop();
+        if self.sleep.press(Instant::now()) {
+            self.wake_display();
+        }
         self.hardware_test_prior_enabled = self.gate.enabled;
         self.gate.enabled = false;
         self.cancel_app_holds();
@@ -392,15 +406,55 @@ impl App {
         state.doubt = None;
         state.resizing = None;
         state.back = None;
-        state.step = match check {
-            Check::Link => Step::Model,
-            Check::Keys => Step::Keys,
-            check if SCREENS.contains(&check) => Step::Screens,
-            _ => Step::Gestures,
-        };
+        state.step = step_of(check);
         if check == Check::Keys && self.test_running() {
             self.start_hardware_test();
         }
+    }
+    /// Contrôles d'une étape qui ont un sens sur ce deck.
+    fn checks_of(&self, step: Step) -> Vec<Check> {
+        Check::all(self.shown_model())
+            .into_iter()
+            .filter(|&check| check != Check::Link && step_of(check) == step)
+            .collect()
+    }
+    /// Contrôles jamais faits ni passés, dans l'ordre du parcours. Un deck qui ne s'ouvre pas, ou
+    /// qui n'affiche rien, n'a pas à les faire : le rapport part avec ce qu'on sait déjà.
+    pub(super) fn missing(&self) -> Vec<Check> {
+        if !self.gate.connected && !self.diagnostic.checkup.waiting_replug {
+            return Vec::new();
+        }
+        let blank = self.diagnostic.blank;
+        STEPS
+            .into_iter()
+            .flat_map(|step| self.checks_of(step))
+            .filter(|&check| self.diagnostic.checkup.get(check).is_none())
+            .filter(|&check| !blank || step_of(check) != Step::Screens)
+            .collect()
+    }
+    /// Va à une étape ; le test se lance tout seul la première fois.
+    fn go_to(&mut self, step: Step) {
+        self.diagnostic.step = step;
+        self.diagnostic.focus = None;
+        let tests = matches!(step, Step::Screens | Step::Keys | Step::Gestures);
+        if tests && self.gate.connected && self.hardware_test.is_none() {
+            self.start_hardware_test();
+        }
+    }
+    /// L'utilisateur renonce à ce qui reste de l'étape : le rapport le dira.
+    fn pass_step(&mut self) {
+        let step = self.diagnostic.step;
+        for check in self.missing() {
+            if step_of(check) == step {
+                self.diagnostic
+                    .checkup
+                    .set(check, Outcome::Skipped, "étape passée");
+            }
+        }
+        self.diagnostic.checkup.waiting_replug = false;
+        self.diagnostic.back = None;
+        self.diagnostic.doubt = None;
+        self.diagnostic.resizing = None;
     }
     /// Contrôle à montrer dans cette étape ; lance sa mire ou son écoute la première fois.
     fn current_check(&mut self, among: &[Check]) -> Option<Check> {
@@ -413,10 +467,12 @@ impl App {
             state.entered = Some(check);
             state.doubt = None;
             state.checkup.listen();
+            state.level = None;
             let pattern = match check {
                 Check::Size => Pattern::Frame,
                 Check::Colours => Pattern::Colours,
                 Check::Motion => Pattern::Motion,
+                Check::Knobs => Pattern::Level(50),
                 _ => Pattern::Numbers,
             };
             let _ = self.device.send(Command::TestPattern(pattern));
@@ -638,6 +694,13 @@ impl App {
             .show(ctx, |ui| {
                 ui.set_min_width(720.0);
                 let p = theme::palette(ui.ctx());
+                let missing = self.missing();
+                let left = |step| {
+                    missing
+                        .iter()
+                        .filter(|&&check| step_of(check) == step)
+                        .count()
+                };
                 ui.horizontal(|ui| {
                     for (index, step) in STEPS.into_iter().enumerate() {
                         let name = match step {
@@ -648,12 +711,20 @@ impl App {
                             Step::Summary => tr("Bilan"),
                         };
                         let current = step == self.diagnostic.step;
-                        let text =
-                            RichText::new(format!("{}. {name}", index + 1)).color(if current {
-                                p.on_accent
-                            } else {
-                                p.text_secondary
-                            });
+                        let checks = self.checks_of(step).len();
+                        let done = checks > 0 && self.hardware_test.is_some() && left(step) == 0;
+                        let text = if done {
+                            format!("✓ {name}")
+                        } else {
+                            format!("{}. {name}", index + 1)
+                        };
+                        let text = RichText::new(text).color(if current {
+                            p.on_accent
+                        } else if done {
+                            p.success
+                        } else {
+                            p.text_secondary
+                        });
                         if ui
                             .add(
                                 egui::Button::new(text)
@@ -662,7 +733,7 @@ impl App {
                             )
                             .clicked()
                         {
-                            self.diagnostic.step = step;
+                            self.go_to(step);
                         }
                     }
                 });
@@ -684,7 +755,11 @@ impl App {
                 if summary {
                     ui.separator();
                     let passed = self.diagnostic_passed();
-                    self.diagnostic_send(ui, passed);
+                    if missing.is_empty() || self.diagnostic.sent.is_some() {
+                        self.diagnostic_send(ui, passed);
+                    } else {
+                        self.diagnostic_missing(ui, &missing, passed);
+                    }
                 }
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
@@ -693,12 +768,31 @@ impl App {
                         .position(|step| *step == self.diagnostic.step)
                         .unwrap_or(0);
                     if at > 0 && ui.button(tr("Précédent")).clicked() {
-                        self.diagnostic.step = STEPS[at - 1];
+                        self.go_to(STEPS[at - 1]);
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if let Some(next) = STEPS.get(at + 1) {
-                            if ui.add(theme::primary(tr("Continuer"))).clicked() {
-                                self.diagnostic.step = *next;
+                        if let Some(&next) = STEPS.get(at + 1) {
+                            // Une étape inachevée ne se quitte pas par le bouton principal.
+                            let rest = left(self.diagnostic.step);
+                            if rest == 0 {
+                                if ui.add(theme::primary(tr("Continuer"))).clicked() {
+                                    self.go_to(next);
+                                }
+                            } else {
+                                if ui
+                                    .add(theme::ghost_button(tr("Passer cette étape")))
+                                    .clicked()
+                                {
+                                    self.pass_step();
+                                    self.go_to(next);
+                                }
+                                ui.label(
+                                    RichText::new(trf(
+                                        "{count} contrôle(s) à faire dans cette étape",
+                                        &[("count", &rest)],
+                                    ))
+                                    .color(p.muted),
+                                );
                             }
                         } else if ui.button(tr("Terminer")).clicked() {
                             finish = true;
@@ -1034,7 +1128,7 @@ impl App {
         }
         note(
             ui,
-            tr("Le test affiche un numéro sur chaque touche et met tes actions en pause. Tout est rétabli à la fin."),
+            tr("Le test est arrêté. Il affiche une mire sur le deck et met tes actions en pause ; tout est rétabli à la fin."),
         );
         let text = if self.hardware_test.is_some() {
             tr("Refaire le test")
@@ -1098,7 +1192,7 @@ impl App {
             return;
         }
         if self.diagnostic.blank && self.diagnostic.focus.is_none() {
-            self.check_chips(ui, &SCREENS, None);
+            self.check_chips(ui, &self.checks_of(Step::Screens), None);
             ui.add_space(8.0);
             note(
                 ui,
@@ -1109,8 +1203,9 @@ impl App {
             }
             return;
         }
-        let current = self.current_check(&SCREENS);
-        self.check_chips(ui, &SCREENS, current);
+        let among = self.checks_of(Step::Screens);
+        let current = self.current_check(&among);
+        self.check_chips(ui, &among, current);
         let Some(check) = current else {
             ui.add_space(8.0);
             note(
@@ -1140,6 +1235,7 @@ impl App {
                     },
                 );
             }
+            Check::Sides => self.check_sides(ui),
             Check::Brightness => {
                 let cell = self.number_cell();
                 self.check_page(
@@ -1309,6 +1405,49 @@ impl App {
             },
         );
     }
+    /// Écrans annexes : souvent de simples afficheurs, où l'on pose des widgets et des images.
+    fn check_sides(&mut self, ui: &mut egui::Ui) {
+        let Some(model) = self.grid().model else {
+            return;
+        };
+        let badges: Vec<_> = (0..model.displays())
+            .filter(|&index| model.surface(index).is_some())
+            .map(|index| model.badge(index))
+            .collect();
+        let numbers = self.number_cell();
+        let cell = move |ui: &egui::Ui, index: usize| {
+            if model.surface(index).is_some() {
+                (Color32::from_rgb(40, 146, 192), model.badge(index))
+            } else {
+                (numbers(ui, index).0.gamma_multiply(0.45), String::new())
+            }
+        };
+        let question = trf(
+            "Vois-tu {screens} sur les écrans annexes de ton deck ?",
+            &[("screens", &badges.join(", "))],
+        );
+        self.check_page(ui, &question, cell, |app, ui| {
+            let shown = badges.join(", ");
+            if answer(ui, tr("Oui, tous et bien lisibles"), true) {
+                app.set_check(Check::Sides, Outcome::Ok, shown);
+            }
+            for (text, detail) in [
+                (tr("Rien ne s’affiche dessus"), "rien ne s'affiche"),
+                (
+                    tr("Ils sont coupés, tournés ou mal placés"),
+                    "images mal cadrées",
+                ),
+                (
+                    tr("Mon deck n’a pas ces écrans"),
+                    "écrans absents de ce deck",
+                ),
+            ] {
+                if answer(ui, text, false) {
+                    app.set_check(Check::Sides, Outcome::Problem, detail);
+                }
+            }
+        });
+    }
     fn check_colours(&mut self, ui: &mut egui::Ui) {
         let model = self.grid().model;
         let cell = move |ui: &egui::Ui, index: usize| {
@@ -1395,10 +1534,7 @@ impl App {
         );
     }
     fn diagnostic_gestures(&mut self, ui: &mut egui::Ui) {
-        let among: Vec<_> = Check::all(self.shown_model())
-            .into_iter()
-            .filter(|check| GESTURES.contains(check))
-            .collect();
+        let among = self.checks_of(Step::Gestures);
         let replugging = self.diagnostic.checkup.waiting_replug || self.diagnostic.back.is_some();
         if !replugging && !self.diagnostic_start(ui) {
             return;
@@ -1417,6 +1553,7 @@ impl App {
         match check {
             Check::Stays => self.check_stays(ui),
             Check::Replug => self.check_replug(ui),
+            Check::Knobs => self.check_knobs(ui),
             _ => self.check_gesture(ui, check),
         }
         ui.add_space(6.0);
@@ -1541,6 +1678,109 @@ impl App {
                 self.set_check(check, outcome, detail);
             }
         });
+    }
+    /// Molettes : les crans sont comptés en direct et une jauge les suit, ici et sur le deck.
+    fn check_knobs(&mut self, ui: &mut egui::Ui) {
+        let p = theme::palette(ui.ctx());
+        let Some(model) = self.grid().model else {
+            return;
+        };
+        let all = knobs(model);
+        let checkup = &self.diagnostic.checkup;
+        let turns: Vec<_> = all.iter().map(|&knob| checkup.turns(knob)).collect();
+        let level = checkup.level(&all);
+        let shown = self.diagnostic.level.map_or(50, |(level, _)| level);
+        // Une image toutes les 40 ms au plus : le deck suit la main sans prendre de retard.
+        if level != shown
+            && self
+                .diagnostic
+                .level
+                .is_none_or(|(_, at)| at.elapsed() >= Duration::from_millis(40))
+        {
+            self.diagnostic.level = Some((level, Instant::now()));
+            let _ = self
+                .device
+                .send(Command::TestPattern(Pattern::Level(level)));
+        }
+        ui.label(
+            RichText::new(tr("Tourne chaque molette à gauche, puis à droite."))
+                .size(18.0)
+                .strong(),
+        );
+        note(
+            ui,
+            if model.displays() > 0 {
+                tr("La jauge doit suivre ta main tout de suite, ici et sur les écrans du deck.")
+            } else {
+                tr("La jauge doit suivre ta main tout de suite.")
+            },
+        );
+        ui.add_space(6.0);
+        ui.add(
+            egui::ProgressBar::new(f32::from(level) / 100.0)
+                .fill(p.accent)
+                .text(format!("{level} %")),
+        );
+        ui.add_space(6.0);
+        for (&(n, ..), &(left, right)) in all.iter().zip(&turns) {
+            ui.horizontal(|ui| {
+                let done = left > 0 && right > 0;
+                let name = trf("Molette {n}", &[("n", &(n + 1))]);
+                ui.label(RichText::new(name).strong().color(p.ink));
+                ui.label(
+                    RichText::new(trf(
+                        "{left} cran(s) à gauche · {right} à droite",
+                        &[("left", &left), ("right", &right)],
+                    ))
+                    .color(if done { p.success } else { p.text_secondary }),
+                );
+            });
+        }
+        ui.add_space(6.0);
+        let detail = all
+            .iter()
+            .zip(&turns)
+            .map(|(&(n, ..), &(left, right))| format!("M{} : {left} ← {right} →", n + 1))
+            .chain(
+                self.diagnostic
+                    .checkup
+                    .quickest()
+                    .map(|ms| format!("{ms} ms entre deux crans au plus court")),
+            )
+            .collect::<Vec<_>>()
+            .join(" ; ");
+        let complete = turns.iter().all(|&(left, right)| left > 0 && right > 0);
+        if complete && answer(ui, tr("Oui, tout suit bien"), true) {
+            self.set_check(Check::Knobs, Outcome::Ok, detail.clone());
+        }
+        let turned = turns.iter().any(|&(left, right)| left + right > 0);
+        if turned && answer(ui, tr("Le sens est inversé"), false) {
+            let mut fix = self.deck_fix();
+            for &(_, left, right) in &all {
+                fix.learn(&[(left, right), (right, left)]);
+            }
+            self.save_deck_fix(fix);
+            self.set_check(Check::Knobs, Outcome::Fixed, "sens inversé, corrigé");
+            self.diagnostic.focus = Some(Check::Knobs);
+            self.diagnostic.entered = None;
+            self.notice = tr("Sens corrigé : tourne encore tes molettes pour vérifier.").into();
+        }
+        if turned && answer(ui, tr("Des crans se perdent ou arrivent en retard"), false) {
+            let detail = format!("crans perdus ou en retard ; {detail}");
+            self.set_check(Check::Knobs, Outcome::Problem, detail);
+        }
+        if turned
+            && model.displays() > 0
+            && answer(ui, tr("Rien ne bouge sur les écrans du deck"), false)
+        {
+            let detail = format!("les écrans ne suivent pas ; {detail}");
+            self.set_check(Check::Knobs, Outcome::Problem, detail);
+        }
+        if !complete && answer(ui, tr("Une molette ne réagit pas"), false) {
+            let detail = format!("molette sans réponse ; {detail}");
+            self.set_check(Check::Knobs, Outcome::Problem, detail);
+        }
+        ui.ctx().request_repaint_after(Duration::from_millis(33));
     }
     fn check_stays(&mut self, ui: &mut egui::Ui) {
         ui.label(
@@ -1846,6 +2086,43 @@ impl App {
             self.stop_hardware_test();
             self.open_hardware_report();
         }
+    }
+    /// Contrôles oubliés : on les propose avant l'envoi, sans l'interdire.
+    fn diagnostic_missing(&mut self, ui: &mut egui::Ui, missing: &[Check], passed: bool) {
+        let p = theme::palette(ui.ctx());
+        ui.label(
+            RichText::new(trf(
+                "Il manque {count} contrôle(s) : ton rapport sera plus utile avec eux.",
+                &[("count", &missing.len())],
+            ))
+            .strong()
+            .color(p.warning),
+        );
+        let names: Vec<_> = missing.iter().map(|&check| check_name(check)).collect();
+        note(ui, &names.join(" · "));
+        ui.horizontal(|ui| {
+            if ui
+                .add(theme::primary(tr("Faire les contrôles manquants")))
+                .clicked()
+            {
+                self.go_to(step_of(missing[0]));
+                self.diagnostic.entered = None;
+                if !self.test_running() {
+                    self.start_hardware_test();
+                }
+            }
+            if ui
+                .add(theme::ghost_button(tr("Envoyer sans eux")))
+                .clicked()
+            {
+                for &check in missing {
+                    self.diagnostic
+                        .checkup
+                        .set(check, Outcome::Skipped, "passé avant l'envoi");
+                }
+                self.diagnostic.solved = Some(self.diagnostic.solved.unwrap_or(passed));
+            }
+        });
     }
     /// Tableau des contrôles : résultat, détail et reprise.
     fn diagnostic_results(&mut self, ui: &mut egui::Ui) {

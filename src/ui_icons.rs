@@ -222,9 +222,28 @@ pub(super) fn texture(ctx: &egui::Context, path: &str) -> Option<egui::TextureHa
 }
 /// L'icône que recevra la touche, sur le même fond sombre qu'à l'écran du deck.
 /// `false` si rien n'a pu être dessiné : l'appelant garde alors son icône d'interface.
+/// Exemple fixe d'un widget dans une liste ; la valeur en direct reste sur la touche.
+fn paint_widget(ui: &egui::Ui, rect: egui::Rect, widget: &str) {
+    let id = egui::Id::new(("widget-artwork", widget, crate::i18n::current()));
+    let cached = ui.ctx().data_mut(|d| d.get_temp::<egui::TextureHandle>(id));
+    let texture = cached.unwrap_or_else(|| {
+        let face = crate::key_render::widget_sample(widget, 96);
+        let image = egui::ColorImage::from_rgb([96, 96], face.as_raw());
+        let loaded = ui
+            .ctx()
+            .load_texture(widget, image, egui::TextureOptions::LINEAR);
+        ui.ctx().data_mut(|d| d.insert_temp(id, loaded.clone()));
+        loaded
+    });
+    theme::rounded_image(ui.painter(), texture.id(), rect, 7.0);
+}
 pub(super) fn paint_key_artwork(ui: &egui::Ui, rect: egui::Rect, key: &Key) -> bool {
     // Une ligne hors de la partie visible d'une liste ne charge ni ne dessine rien.
     if !ui.is_rect_visible(rect) {
+        return true;
+    }
+    if let Some(widget) = crate::widgets::of(key) {
+        paint_widget(ui, rect, widget);
         return true;
     }
     let style = crate::base_icons::style();

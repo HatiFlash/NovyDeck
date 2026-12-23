@@ -16,7 +16,7 @@ pub fn step_kind(step: &Step) -> usize {
         Step::PlaySound { .. } | Step::StopSounds => 6,
         Step::Toggle { .. } => 30,
         Step::UdpSend { .. } | Step::HttpRequest { .. } => 4,
-        Step::D6Brightness { .. } | Step::D6Sleep => 9,
+        Step::D6Brightness { .. } | Step::D6Sleep | Step::Widget { .. } => 9,
         Step::CloseWindow | Step::WindowOp { .. } => 5,
         Step::Delay { .. } => 0,
         Step::PluginAction { .. } => 3,

@@ -483,6 +483,121 @@ fn should_clear_app_pictogram(k: &crate::model::Key, source_path: &str) -> bool 
     generic_ring || detected_catalog_face
 }
 
+/// Une ligne centrée en `middle`, posée sur `baseline`, réduite si elle dépasse la touche.
+fn draw_line(
+    image: &mut RgbImage,
+    font: &FontArc,
+    text: &str,
+    wanted: f32,
+    baseline: f32,
+    ink: [u8; 3],
+) {
+    let side = image.width() as f32;
+    let width = |px: f32| -> f32 {
+        let scaled = font.as_scaled(PxScale::from(px));
+        text.chars()
+            .map(|c| scaled.h_advance(scaled.glyph_id(c)))
+            .sum()
+    };
+    let px = wanted * (side * 0.92 / width(wanted).max(1.0)).min(1.0);
+    let scaled = font.as_scaled(PxScale::from(px));
+    let mut x = (side - width(px)) / 2.0;
+    for c in text.chars() {
+        let id = scaled.glyph_id(c);
+        let glyph = id.with_scale_and_position(scaled.scale(), ab_glyph::point(x, baseline));
+        if let Some(outline) = font.outline_glyph(glyph) {
+            let bounds = outline.px_bounds();
+            outline.draw(|gx, gy, coverage| {
+                let px = bounds.min.x as i64 + i64::from(gx);
+                let py = bounds.min.y as i64 + i64::from(gy);
+                if px >= 0 && py >= 0 && px < side as i64 && py < i64::from(image.height()) {
+                    blend(image.get_pixel_mut(px as u32, py as u32), ink, coverage);
+                }
+            });
+        }
+        x += scaled.h_advance(id);
+    }
+}
+fn blend(pixel: &mut Rgb<u8>, ink: [u8; 3], coverage: f32) {
+    let coverage = coverage.clamp(0.0, 1.0);
+    for (channel, ink) in pixel.0.iter_mut().zip(ink) {
+        *channel = (f32::from(*channel) * (1.0 - coverage) + f32::from(ink) * coverage) as u8;
+    }
+}
+/// Heure, date ou jauge en direct. Un titre choisi par l'utilisateur remplace la légende.
+fn draw_widget(
+    image: &mut RgbImage,
+    reading: &crate::widgets::Reading,
+    title: &str,
+    font: &FontArc,
+) {
+    const MUTED: [u8; 3] = [158, 172, 196];
+    let side = image.width() as f32;
+    let caption = if title.is_empty() {
+        &reading.caption
+    } else {
+        title
+    };
+    let Some(level) = reading.level else {
+        // L'heure tient sur la largeur ; un numéro de jour, plus court, est plus grand.
+        let big = if reading.text.contains(':') {
+            0.42
+        } else {
+            0.62
+        };
+        draw_line(
+            image,
+            font,
+            &reading.text,
+            side * big,
+            side * 0.60,
+            [255; 3],
+        );
+        draw_line(
+            image,
+            font,
+            caption,
+            side * 0.17,
+            side * 0.83,
+            [90, 170, 255],
+        );
+        return;
+    };
+    let colour = if reading.alert {
+        [255, 110, 84]
+    } else {
+        [72, 175, 255]
+    };
+    // Un arc de 270 degrés, ouvert vers le bas pour laisser sa place à la légende.
+    let (centre, radius, half) = (
+        (side / 2.0, side * 0.45),
+        side * 0.355,
+        (side * 0.042).max(1.5),
+    );
+    let filled = 270.0 * f32::from(level.min(100)) / 100.0;
+    for (x, y, pixel) in image.enumerate_pixels_mut() {
+        let (dx, dy) = (x as f32 + 0.5 - centre.0, y as f32 + 0.5 - centre.1);
+        let edge = half + 0.5 - (dx.hypot(dy) - radius).abs();
+        // Degrés parcourus depuis le bas à gauche, dans le sens des aiguilles d'une montre.
+        let turned = (dy.atan2(dx).to_degrees() - 135.0).rem_euclid(360.0);
+        if edge > 0.0 && turned <= 270.0 {
+            blend(pixel, [44, 52, 68], edge);
+            if turned <= filled {
+                blend(pixel, colour, edge);
+            }
+        }
+    }
+    draw_line(
+        image,
+        font,
+        &reading.text,
+        side * 0.27,
+        side * 0.54,
+        [255; 3],
+    );
+    draw_line(image, font, caption, side * 0.155, side * 0.93, MUTED);
+}
+
 /// Compose a decoded executable icon beneath the existing direction badge.
 /// The same pixels are used by both LCD sizes; resizing always starts from the original icon.
 fn draw_app_icon(image: &mut RgbImage, icon: &image::RgbaImage) {
@@ -871,6 +986,14 @@ mod direction_badge_tests {
     }
 }
 
+/// Exemple de widget pour la bibliothèque ; noir si la police de Windows manque.
+pub fn widget_sample(widget: &str, size: u32) -> RgbImage {
+    let mut image = RgbImage::new(size, size);
+    if let Ok(font) = font() {
+        draw_widget(&mut image, &crate::widgets::sample(widget), "", &font);
+    }
+    image
+}
 pub fn jpeg(k: &crate::model::Key, size: u32, font: &FontArc) -> Result<Vec<u8>> {
     jpeg_with_options(k, size, font, None, None)
 }
@@ -937,6 +1060,11 @@ fn jpeg_with_overlay_frame(
     let title = k.title();
     let background = if k.background { k.color } else { [0, 0, 0] };
     let mut image = RgbImage::from_pixel(size, size, Rgb(background));
+    let widget = crate::widgets::of(k).filter(|_| frame.is_none());
+    if let Some(widget) = widget {
+        draw_widget(&mut image, &crate::widgets::reading(widget), title, font);
+    }
+    let title = if widget.is_some() { "" } else { title };
     let brightness_bulb = if frame.is_none() && k.image.is_empty() && k.display_kind.is_none() {
         k.runtime_brightness
             .map(|level| k.runtime_level.unwrap_or(f32::from(level)))
@@ -1108,7 +1236,7 @@ fn jpeg_with_overlay_frame(
         }
     }
     let has_artwork = !source_path.is_empty() || brightness_bulb.is_some();
-    let has_icon = !has_artwork && !k.steps.is_empty() && !app_gauge;
+    let has_icon = !has_artwork && !k.steps.is_empty() && !app_gauge && widget.is_none();
     if has_icon {
         if let Some(ico) = crate::key_icons::for_key(k) {
             // Icône par défaut IconPark (aucun visuel choisi) ; pastille seulement sur fond noir.

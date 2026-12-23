@@ -18,8 +18,11 @@ struct Signature {
     image: String,
     icon_style: crate::model::IconStyle,
     kind: usize,
-    /// Actions et choix d'icône : le pictogramme par défaut en dépend.
+    /// Actions, plugin et choix d'icône : le pictogramme par défaut en dépend.
     content: u64,
+    brightness: Option<u8>,
+    widget: Option<crate::widgets::Reading>,
+    animated_on: bool,
     size: u32,
     file: Option<(u64, Option<std::time::SystemTime>)>,
 }
@@ -40,6 +43,9 @@ impl Signature {
             icon_style: crate::base_icons::style(),
             kind: crate::icons::kind(key),
             content: content(key),
+            brightness: key.runtime_brightness,
+            widget: crate::widgets::of(key).map(crate::widgets::reading),
+            animated_on: key.runtime_animated_on,
             size,
             file: if key.image.is_empty() {
                 None
@@ -65,7 +71,16 @@ fn content(key: &Key) -> u64 {
         }
     }
     let mut sink = Sink(Default::default());
-    let _ = serde_json::to_writer(&mut sink, &(&key.steps, &key.audio_icon, key.display_kind));
+    let _ = serde_json::to_writer(
+        &mut sink,
+        &(
+            &key.steps,
+            &key.audio_icon,
+            key.display_kind,
+            &key.plugin,
+            &key.plugin_state,
+        ),
+    );
     sink.0.finish()
 }
 impl Signature {
@@ -89,9 +104,25 @@ struct Cached {
     fixed: bool,
     /// Face remplacée, encore visible pendant un changement de page.
     previous: Option<egui::TextureHandle>,
+    /// Arrivée de cette face.
+    born: Instant,
 }
+/// Image d'une animation en cours sur le deck, montrée aussi dans la fenêtre.
+struct Live {
+    /// Pas encore décodée : rien n'est calculé si la touche n'est pas à l'écran.
+    jpeg: Option<Vec<u8>>,
+    texture: Option<egui::TextureHandle>,
+    at: Instant,
+}
+/// Après la dernière image, qui est la face au repos, l'aperçu normal reprend la main.
+const LIVE: Duration = Duration::from_millis(1500);
+/// Attente de la première image : l'ancienne face reste, sinon l'aperçu sauterait à la fin.
+const LIVE_START: Duration = Duration::from_millis(150);
 pub(super) struct Cache {
     entries: HashMap<usize, Cached>,
+    live: HashMap<usize, Live>,
+    /// Animations demandées, dont la première image n'est pas encore arrivée.
+    expected: std::cell::RefCell<HashMap<usize, Instant>>,
     tx: Sender<(usize, Signature, Frames)>,
     rx: Receiver<(usize, Signature, Frames)>,
     next_repaint: Option<Duration>,
@@ -110,6 +141,8 @@ impl Default for Cache {
         let (tx, rx) = mpsc::channel();
         Self {
             entries: HashMap::new(),
+            live: HashMap::new(),
+            expected: Default::default(),
             tx,
             rx,
             next_repaint: None,
@@ -195,8 +228,69 @@ impl Cache {
             return false;
         }
         self.page = Some((profile, page.to_owned()));
+        self.live.clear();
+        self.expected.borrow_mut().clear();
         self.turn += 1;
         true
+    }
+    /// Une animation vient d'être demandée pour cette touche.
+    pub(super) fn expect(&self, index: usize) {
+        self.expected.borrow_mut().insert(index, Instant::now());
+    }
+    /// Image d'animation envoyée au deck, tournée comme lui.
+    pub(super) fn play(&mut self, index: usize, jpeg: &[u8]) {
+        let texture = self.live.remove(&index).and_then(|live| live.texture);
+        self.live.insert(
+            index,
+            Live {
+                jpeg: Some(jpeg.to_vec()),
+                texture,
+                at: Instant::now(),
+            },
+        );
+    }
+    /// Face à montrer pendant une animation, à la place de l'aperçu fixe.
+    fn animated(&mut self, ctx: &egui::Context, index: usize) -> Option<egui::TextureHandle> {
+        let entry = self.entries.get(&index)?;
+        let born = entry.born;
+        let started = self.expected.borrow().get(&index).copied();
+        // Une face changée par cette animation attend sa première image.
+        let starting = started.is_some_and(|at| at.elapsed() < LIVE_START);
+        let live = self.live.get_mut(&index);
+        // Un GIF choisi par l'utilisateur reprend dès que l'animation se tait.
+        let keep = if entry.animation.is_empty() {
+            LIVE
+        } else {
+            LIVE_START
+        };
+        match live {
+            Some(live) if live.at.elapsed() < keep && (live.at >= born || starting) => {
+                if let Some(jpeg) = live.jpeg.take() {
+                    let image = image::load_from_memory(&jpeg).ok()?.into_rgb8();
+                    let image = image::imageops::rotate180(&image);
+                    let size = [image.width() as usize, image.height() as usize];
+                    let image = egui::ColorImage::from_rgb(size, &image);
+                    match &mut live.texture {
+                        Some(texture) => texture.set(image, egui::TextureOptions::LINEAR),
+                        None => {
+                            live.texture = Some(ctx.load_texture(
+                                format!("lcd-live-{index}"),
+                                image,
+                                egui::TextureOptions::LINEAR,
+                            ));
+                        }
+                    }
+                }
+                let left = keep.saturating_sub(live.at.elapsed());
+                self.next_repaint = Some(self.next_repaint.map_or(left, |old| old.min(left)));
+                live.texture.clone()
+            }
+            _ if starting && started.is_some_and(|at| born >= at) => {
+                self.next_repaint = Some(LIVE_START / 4);
+                entry.previous.clone()
+            }
+            _ => None,
+        }
     }
     /// Rend ensemble, sur plusieurs cœurs, les faces d'une page qui ne sont pas déjà connues :
     /// l'image qui suit n'attend que la plus lente au lieu de leur somme.
@@ -327,6 +421,7 @@ impl Cache {
                     turn: self.turn,
                     fixed,
                     previous,
+                    born: Instant::now(),
                 },
             );
             if loading {
@@ -379,7 +474,11 @@ impl Cache {
             };
             self.next_repaint = Some(self.next_repaint.map_or(delay, |old| old.min(delay)));
         }
-        cached.texture.clone()
+        let texture = cached.texture.clone();
+        match self.animated(ctx, index) {
+            Some(live) => Ok(live),
+            None => texture,
+        }
     }
 }
 

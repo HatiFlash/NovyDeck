@@ -833,9 +833,15 @@ pub fn action(kind: usize, profile: &str) -> Key {
             },
         }
     };
+    // Un widget se lit mieux sur un écran presque noir.
+    let color = if matches!(step, Step::Widget { .. }) {
+        [15, 18, 25]
+    } else {
+        [108, 135, 236]
+    };
     Key {
         label: step.name().into(),
-        color: [108, 135, 236],
+        color,
         steps: vec![step],
         ..Key::default()
     }

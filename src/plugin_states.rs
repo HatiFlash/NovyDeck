@@ -377,12 +377,16 @@ pub fn parse_manifest_states(manifest: &Value) -> Vec<PluginStateDecl> {
 }
 
 /// Construit l'événement hôte → plugin d'annonce de capacités à l'enregistrement.
+///
+/// `ownEffects` : un `showOk` ou `showAlert` avec `novydeckAnimated` ne joue pas l'effet de
+/// NovyDeck, car le plugin dessine déjà sa propre réponse à l'appui.
 pub fn capabilities_event() -> Value {
     json!({
         "event": "novydeckCapabilities",
         "payload": {
             "pluginStates": CAPABILITY_PLUGIN_STATES_VERSION,
-            "actionAck": 1
+            "actionAck": 1,
+            "ownEffects": 1
         }
     })
 }
@@ -991,7 +995,7 @@ mod tests {
     fn protocol_events_match_contract_exactly() {
         assert_eq!(
             capabilities_event(),
-            json!({"event": "novydeckCapabilities", "payload": {"pluginStates": 1, "actionAck": 1}})
+            json!({"event": "novydeckCapabilities", "payload": {"pluginStates": 1, "actionAck": 1, "ownEffects": 1}})
         );
         assert_eq!(
             state_subscriptions_event("ha.entity", &["binary_sensor.presence".into()]),

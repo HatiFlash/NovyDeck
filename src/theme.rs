@@ -124,6 +124,16 @@ pub fn rounded_gradient(
 pub fn rounded_image(p: &egui::Painter, texture: egui::TextureId, r: egui::Rect, radius: f32) {
     rounded_image_tinted(p, texture, r, radius, Color32::WHITE);
 }
+/// Remplit `r` avec la partie `crop` de l'image (coordonnées de 0 à 1), sans déformer le masque.
+pub fn rounded_image_crop(
+    p: &egui::Painter,
+    texture: egui::TextureId,
+    r: egui::Rect,
+    radius: f32,
+    crop: egui::Rect,
+) {
+    rounded_image_part(p, texture, r, radius, Color32::WHITE, crop);
+}
 pub fn rounded_image_tinted(
     p: &egui::Painter,
     texture: egui::TextureId,
@@ -131,12 +141,23 @@ pub fn rounded_image_tinted(
     radius: f32,
     tint: Color32,
 ) {
+    let whole = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+    rounded_image_part(p, texture, r, radius, tint, whole);
+}
+fn rounded_image_part(
+    p: &egui::Painter,
+    texture: egui::TextureId,
+    r: egui::Rect,
+    radius: f32,
+    tint: Color32,
+    crop: egui::Rect,
+) {
     let radius = radius.clamp(0.0, r.width().min(r.height()) * 0.5);
     let feather = 1.0 / p.ctx().pixels_per_point();
     let uv = |pos: egui::Pos2| {
         egui::pos2(
-            (pos.x - r.left()) / r.width(),
-            (pos.y - r.top()) / r.height(),
+            crop.left() + (pos.x - r.left()) / r.width() * crop.width(),
+            crop.top() + (pos.y - r.top()) / r.height() * crop.height(),
         )
     };
     let segments = ((radius * p.ctx().pixels_per_point()).sqrt().ceil() as usize).clamp(2, 12);
