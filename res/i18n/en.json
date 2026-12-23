@@ -1821,6 +1821,7 @@
     "{name} est relié à NovyDeck": "{name} is connected to NovyDeck",
     "{name} est sur ce PC : il peut lire tes profils et te proposer des touches. Rien ne change sans ton accord.": "{name} is on this PC: it can read your profiles and suggest keys. Nothing changes without your approval.",
     "Liaison impossible avec {name}": "Could not connect to {name}",
-    "Chemin :": "Path:"
+    "Chemin :": "Path:",
+    "Insérer un bloc ici": "Insert a block here"
   }
 }

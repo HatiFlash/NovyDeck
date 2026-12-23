@@ -1727,6 +1727,119 @@ fn workshop_dragging(ctx: &egui::Context) -> bool {
                 .is_some()
     })
 }
+/// Colonne de la séquence : centrée et bornée, pour que titre et boutons d'un bloc restent proches.
+fn workshop_column(area: egui::Rect) -> egui::Rect {
+    let width = area.width().min(780.0);
+    egui::Rect::from_min_size(
+        egui::pos2(area.center().x - width / 2.0, area.top()),
+        egui::vec2(width, area.height()),
+    )
+}
+/// Abscisse du fil qui relie les blocs, depuis leur bord gauche : le milieu de leur pastille.
+const WIRE: f32 = 47.0;
+/// Fil entre deux blocs, dans l'ordre d'exécution. `insert` : bouton « + » pour insérer ici
+/// (`Some(true)` = c'est l'emplacement choisi). Rend `true` si on a cliqué dessus.
+fn connector(ui: &mut egui::Ui, insert: Option<bool>) -> bool {
+    let p = theme::palette(ui.ctx());
+    let (rect, area) =
+        ui.allocate_exact_size(egui::vec2(ui.available_width(), 12.0), egui::Sense::hover());
+    let gap = ui.spacing().item_spacing.y;
+    let x = rect.left() + WIRE;
+    ui.painter().line_segment(
+        [
+            egui::pos2(x, rect.top() - gap),
+            egui::pos2(x, rect.bottom() + gap),
+        ],
+        egui::Stroke::new(2.0_f32, p.border_strong),
+    );
+    let Some(chosen) = insert else {
+        return false;
+    };
+    let button = egui::Rect::from_center_size(egui::pos2(x, rect.center().y), Vec2::splat(18.0));
+    let response = ui
+        .interact(button, area.id.with("insert"), egui::Sense::click())
+        .on_hover_text(crate::i18n::tr("Insérer un bloc ici"));
+    #[cfg(test)]
+    ui.ctx().data_mut(|d| {
+        let id = egui::Id::new("workshop_plus_rects");
+        d.get_temp_mut_or_default::<Vec<egui::Rect>>(id)
+            .push(button);
+    });
+    let near = response.hovered() || chosen;
+    if near || area.hovered() {
+        let (fill, ink) = if near {
+            (p.accent, p.on_accent)
+        } else {
+            (p.raised, p.text_secondary)
+        };
+        ui.painter().circle(
+            button.center(),
+            9.0,
+            fill,
+            egui::Stroke::new(1.0_f32, p.border_strong),
+        );
+        for arm in [egui::vec2(4.0, 0.0), egui::vec2(0.0, 4.0)] {
+            ui.painter().line_segment(
+                [button.center() - arm, button.center() + arm],
+                egui::Stroke::new(1.6_f32, ink),
+            );
+        }
+    }
+    response.clicked()
+}
+/// Choix exclusif : fond d'accent (`strong`) ou teinté pour l'option active, rien pour les autres.
+fn choice(ui: &mut egui::Ui, on: bool, strong: bool, text: &str) -> egui::Response {
+    let p = theme::palette(ui.ctx());
+    let (fill, ink) = match (on, strong) {
+        (true, true) => (p.accent, p.on_accent),
+        (true, false) => (p.accent_soft, p.text_primary),
+        (false, _) => (Color32::TRANSPARENT, p.text_secondary),
+    };
+    ui.add(
+        egui::Button::new(RichText::new(text).color(ink))
+            .fill(fill)
+            .stroke(egui::Stroke::NONE),
+    )
+}
+/// Départ de la séquence : ce qui la déclenche.
+fn start_node(ui: &mut egui::Ui, automatic: &mut bool) {
+    let p = theme::palette(ui.ctx());
+    egui::Frame::new()
+        .fill(p.accent_soft)
+        .corner_radius(10)
+        .inner_margin(egui::Margin::symmetric(10, 5))
+        .show(ui, |ui| {
+            // Même largeur que les blocs.
+            ui.set_width(ui.available_width() - 20.0);
+            ui.horizontal(|ui| {
+                let (slot, _) = ui.allocate_exact_size(Vec2::splat(30.0), egui::Sense::hover());
+                let center = egui::pos2(ui.min_rect().left() + WIRE - 10.0, slot.center().y);
+                ui.painter().circle_filled(center, 13.0, p.accent);
+                ui.painter().add(egui::Shape::convex_polygon(
+                    vec![
+                        center + egui::vec2(-3.5, -5.5),
+                        center + egui::vec2(6.0, 0.0),
+                        center + egui::vec2(-3.5, 5.5),
+                    ],
+                    p.on_accent,
+                    egui::Stroke::NONE,
+                ));
+                ui.add_space(26.0);
+                ui.label(RichText::new(crate::i18n::tr("Chemin :")).strong());
+                ui.spacing_mut().item_spacing.x = 2.0;
+                let manual = choice(ui, !*automatic, true, crate::i18n::tr("À l'appui"));
+                let auto = choice(ui, *automatic, true, crate::i18n::tr("Automatiquement"))
+                    .on_hover_text(crate::i18n::tr(
+                        "La règle automatique s'applique même si le profil ou la page n'est pas affiché.",
+                    ));
+                if manual.clicked() {
+                    *automatic = false;
+                } else if auto.clicked() {
+                    *automatic = true;
+                }
+            });
+        });
+}
 // A compact card tree; structural edits are applied only after the immutable render pass.
 // Toute la carte est saisissable (Sense::click_and_drag enregistré avant son contenu, donc sous
 // les boutons) ; les libellés ne sont pas sélectionnables pour qu'un appui-glissé ne surligne rien.
@@ -1784,12 +1897,9 @@ fn sequence_cards(
         ui.push_id(&path, |ui| {
             let chosen = selection.as_ref() == Some(&path);
             if i > 0 && !slot_here {
-                let line = ui.allocate_response(egui::vec2(ui.available_width().min(520.0).max(120.0), 6.0), egui::Sense::hover());
-                ui.painter().line_segment([egui::pos2(line.rect.center().x, line.rect.top()),
-                    egui::pos2(line.rect.center().x, line.rect.bottom())], egui::Stroke::new(1.0_f32, p.line));
-                if line.hovered() && !dragging {
-                    let plus = egui::Rect::from_center_size(line.rect.center(), egui::vec2(22.0, 16.0));
-                    if ui.put(plus, egui::Button::new("+").small()).clicked() { *insert_at = Some(path.clone()); }
+                let here = insert_at.as_ref() == Some(&path);
+                if connector(ui, (!dragging).then_some(here)) {
+                    *insert_at = if here { None } else { Some(path.clone()) };
                 }
             }
             // Bloc Action de plugin : (installé, réglages disponibles). « Manquant » seulement quand l'inventaire est connu.
@@ -1969,7 +2079,7 @@ fn sequence_cards(
                     });
                 // Liseré gauche de la catégorie (gris quand le bloc est désactivé).
                 let rect = framed.response.rect;
-                ui.painter().rect_filled(egui::Rect::from_min_max(rect.min, egui::pos2(rect.min.x + 4.0, rect.max.y)),
+                ui.painter().rect_filled(egui::Rect::from_min_max(rect.min, egui::pos2(rect.min.x + 3.0, rect.max.y)),
                     egui::CornerRadius { nw: 10, sw: 10, ne: 0, se: 0 }, if disabled { p.muted } else { color });
             });
             let card = scope.response;
@@ -2564,6 +2674,31 @@ impl App {
         self.engine
             .start_workshop(key, dry, self.config.obs.clone());
     }
+    /// Aperçu et nom de la touche en cours de construction.
+    fn workshop_title(&mut self, ui: &mut egui::Ui) {
+        if self.plugin_face(self.selected).is_none() {
+            let shown = self.presented_key(self.selected);
+            let size = self.config.image_size;
+            let preview = self
+                .key_previews
+                .texture(ui.ctx(), self.selected, &shown, size, None);
+            if let Ok(texture) = preview {
+                let (rect, _) = ui.allocate_exact_size(Vec2::splat(28.0), egui::Sense::hover());
+                theme::rounded_image(ui.painter(), texture.id(), rect, 6.0);
+            }
+        }
+        let key = &self.config.keys()[self.selected];
+        let number = format!("{:02}", self.selected + 1);
+        let title = if key.label.is_empty() {
+            crate::i18n::trf("Atelier · Touche {key}", &[("key", &number)])
+        } else {
+            crate::i18n::trf(
+                "Atelier · Touche {key} · {label}",
+                &[("key", &number), ("label", &key.label)],
+            )
+        };
+        ui.add(egui::Label::new(RichText::new(title).strong()).truncate());
+    }
     pub(super) fn workflow(&mut self, ctx: &egui::Context) {
         if !self.show_workflow {
             return;
@@ -2747,44 +2882,37 @@ impl App {
             palette_open = false;
         }
         egui::TopBottomPanel::top("workshop_header").show(ctx, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                if ui.button(crate::i18n::tr("← Retour au deck")).clicked() { self.show_workflow = false; selection = None; }
-                let key = &self.config.keys()[self.selected];
-                let number = format!("{:02}", self.selected + 1);
-                let title = if key.label.is_empty() { crate::i18n::trf("Atelier · Touche {key}", &[("key", &number)]) }
-                    else { crate::i18n::trf("Atelier · Touche {key} · {label}", &[("key", &number), ("label", &key.label)]) };
-                ui.label(RichText::new(title).strong());
-                ui.separator();
-                if ui.selectable_value(&mut self.preferences.workshop_advanced, false, crate::i18n::tr("Simple")).changed() { self.save_preferences(); }
-                if ui.selectable_value(&mut self.preferences.workshop_advanced, true, crate::i18n::tr("Avancé")).changed() { self.save_preferences(); }
-                if compact && ui.button(if palette_open { crate::i18n::tr("Masquer les blocs") } else { crate::i18n::tr("Blocs") }).clicked() { palette_open = !palette_open; }
-                template_menu(ui, &mut template_choice);
-                if self.preferences.workshop_advanced && ui.button(crate::i18n::tr("Exporter AHK")).clicked() { export = true; }
-                if ui.add(egui::Button::new(crate::i18n::tr("Enregistrer")).fill(accent())).clicked() { self.save(); }
-            });
+            ui.add_space(4.0);
             ui.horizontal(|ui| {
-                ui.label(crate::i18n::tr("Chemin :"));
-                let manual = ui.selectable_label(!automatic, crate::i18n::tr("À l'appui"));
-                let auto = ui
-                    .selectable_label(automatic, crate::i18n::tr("Automatiquement"))
-                    .on_hover_text(crate::i18n::tr(
-                        "La règle automatique s'applique même si le profil ou la page n'est pas affiché.",
-                    ));
-                if (manual.clicked() && automatic) || (auto.clicked() && !automatic) {
-                    automatic = auto.clicked();
+                if ui.button(crate::i18n::tr("← Retour au deck")).clicked() {
+                    self.show_workflow = false;
                     selection = None;
-                    insert_at = None;
-                    template_choice = None;
-                    self.block_inspector_close();
-                    ctx.data_mut(|d| {
-                        d.insert_temp(automatic_id, automatic);
-                        d.remove::<Vec<usize>>(egui::Id::new("workshop_path"));
-                        d.remove::<Vec<usize>>(egui::Id::new("workshop_drag"));
-                        d.remove::<Vec<usize>>(egui::Id::new("workshop_drop_at"));
-                        d.remove::<usize>(pending_id);
-                    });
                 }
+                if compact {
+                    let text = if palette_open { crate::i18n::tr("Masquer les blocs") } else { crate::i18n::tr("Blocs") };
+                    if ui.button(text).clicked() { palette_open = !palette_open; }
+                }
+                // Tout ce qui agit sur la macro est à droite, l'action principale au bord.
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.add(theme::primary(crate::i18n::tr("Enregistrer"))).clicked() { self.save(); }
+                    if self.preferences.workshop_advanced && ui.button(crate::i18n::tr("Exporter AHK")).clicked() { export = true; }
+                    template_menu(ui, &mut template_choice);
+                    ui.scope(|ui| {
+                        ui.spacing_mut().item_spacing.x = 2.0;
+                        for (value, text) in [(true, crate::i18n::tr("Avancé")), (false, crate::i18n::tr("Simple"))] {
+                            let on = self.preferences.workshop_advanced == value;
+                            if choice(ui, on, false, text).clicked() && !on {
+                                self.preferences.workshop_advanced = value;
+                                self.save_preferences();
+                            }
+                        }
+                    });
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        self.workshop_title(ui);
+                    });
+                });
             });
+            ui.add_space(4.0);
             if let Some(index) = template_choice {
                 let existing = workshop_steps(&self.config.keys()[self.selected], automatic).len();
                 if existing == 0 { template_action = Some((index, false)); }
@@ -2912,58 +3040,60 @@ impl App {
         let can_run =
             !self.engine.running.load(Ordering::SeqCst) && !self.workshop_journal.confirm_real;
         egui::TopBottomPanel::bottom("workshop_journal_bar").show(ctx, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                let arrow = if self.workshop_journal.open {
+            ui.add_space(3.0);
+            ui.horizontal(|ui| {
+                let label = if self.workshop_journal.open {
                     crate::i18n::tr("Masquer")
                 } else {
                     crate::i18n::tr("Journal")
                 };
-                if ui.add(iconset::button(ui.ctx(), Ico::Log, arrow)).clicked() {
+                if ui.add(iconset::button(ui.ctx(), Ico::Log, label)).clicked() {
                     self.workshop_journal.open = !self.workshop_journal.open;
                 }
-                ui.add(egui::Label::new(self.workshop_journal.summary()).truncate());
-                if ui
-                    .add_enabled(
-                        can_run,
-                        iconset::button(ui.ctx(), Ico::Play, crate::i18n::tr("Simuler")),
-                    )
-                    .on_hover_text(crate::i18n::tr(
-                        "Déroule les actions dans le journal, sans aucun effet sur le PC",
-                    ))
-                    .clicked()
-                {
-                    self.start_workshop_run_path(true, automatic);
-                }
-                if ui
-                    .add_enabled(
-                        can_run,
-                        iconset::button(
-                            ui.ctx(),
-                            Ico::Actions,
-                            crate::i18n::tr("Tester pour de vrai"),
-                        ),
-                    )
-                    .on_hover_text(crate::i18n::tr(
-                        "Exécute réellement les actions, après confirmation",
-                    ))
-                    .clicked()
-                {
-                    self.workshop_journal.confirm_real = true;
-                }
-                if ui
-                    .add(iconset::button(
+                // À droite, dans l'ordre d'usage : simuler d'abord, exécuter ensuite.
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let run = iconset::button(
                         ui.ctx(),
-                        Ico::Robot,
-                        if self.workshop_chat.open {
-                            crate::i18n::tr("Fermer l’assistant")
-                        } else {
-                            crate::i18n::tr("Assistant")
-                        },
-                    ))
-                    .clicked()
-                {
-                    self.workshop_chat.open = !self.workshop_chat.open;
-                }
+                        Ico::Actions,
+                        crate::i18n::tr("Tester pour de vrai"),
+                    );
+                    if ui
+                        .add_enabled(can_run, run)
+                        .on_hover_text(crate::i18n::tr(
+                            "Exécute réellement les actions, après confirmation",
+                        ))
+                        .clicked()
+                    {
+                        self.workshop_journal.confirm_real = true;
+                    }
+                    let simulate = iconset::button(ui.ctx(), Ico::Play, crate::i18n::tr("Simuler"))
+                        .fill(theme::palette(ui.ctx()).accent_soft);
+                    if ui
+                        .add_enabled(can_run, simulate)
+                        .on_hover_text(crate::i18n::tr(
+                            "Déroule les actions dans le journal, sans aucun effet sur le PC",
+                        ))
+                        .clicked()
+                    {
+                        self.start_workshop_run_path(true, automatic);
+                    }
+                    let assistant = if self.workshop_chat.open {
+                        crate::i18n::tr("Fermer l’assistant")
+                    } else {
+                        crate::i18n::tr("Assistant")
+                    };
+                    if ui
+                        .add(iconset::button(ui.ctx(), Ico::Robot, assistant))
+                        .clicked()
+                    {
+                        self.workshop_chat.open = !self.workshop_chat.open;
+                    }
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        let muted = theme::palette(ui.ctx()).text_secondary;
+                        let summary = RichText::new(self.workshop_journal.summary()).color(muted);
+                        ui.add(egui::Label::new(summary).truncate());
+                    });
+                });
             });
             if self.workshop_journal.open {
                 ui.separator();
@@ -3141,14 +3271,35 @@ impl App {
         };
         let motion_enabled = self.animations();
         ctx.data_mut(|d| d.insert_temp(egui::Id::new("workshop_motion_enabled"), motion_enabled));
+        let mut switched = false;
         egui::CentralPanel::default().show(ctx, |ui| {
             // Un appui-glissé sur une carte déplace le bloc : jamais de sélection de texte dans l'Atelier.
             ui.style_mut().interaction.selectable_labels = false;
-            ui.label(
-                RichText::new(crate::i18n::tr("Construis ton automatisation"))
-                    .size(21.0)
-                    .strong(),
-            );
+            let column = workshop_column(ui.available_rect_before_wrap());
+            let mut chosen = automatic;
+            ui.scope_builder(egui::UiBuilder::new().max_rect(column), |ui| {
+                ui.label(
+                    RichText::new(crate::i18n::tr("Construis ton automatisation"))
+                        .size(21.0)
+                        .strong(),
+                );
+                ui.add_space(4.0);
+                start_node(ui, &mut chosen);
+            });
+            if chosen != automatic {
+                automatic = chosen;
+                selection = None;
+                insert_at = None;
+                template_choice = None;
+                switched = true;
+                ctx.data_mut(|d| {
+                    d.insert_temp(automatic_id, automatic);
+                    d.remove::<Vec<usize>>(egui::Id::new("workshop_path"));
+                    d.remove::<Vec<usize>>(egui::Id::new("workshop_drag"));
+                    d.remove::<Vec<usize>>(egui::Id::new("workshop_drop_at"));
+                    d.remove::<usize>(pending_id);
+                });
+            }
             if self.preferences.workshop_advanced {
                 egui::ScrollArea::vertical()
                     .id_salt("workflow_advanced_scroll")
@@ -3174,86 +3325,90 @@ impl App {
             } else {
                 egui::ScrollArea::vertical()
                     .id_salt("workflow_scroll")
+                    .auto_shrink([false, false])
                     .show(ui, |ui| {
                         let clip = ui.clip_rect();
-                        #[cfg(test)]
-                        ctx.data_mut(|d| {
-                            d.insert_temp(egui::Id::new("workshop_scroll_clip"), clip)
-                        });
-                        let steps = &workshop_steps(&self.config.keys()[selected], automatic);
-                        if steps.is_empty() {
-                            ui.add_space(24.0);
-                            ui.label(
-                                RichText::new(crate::i18n::tr("Ajoute ton premier bloc"))
-                                    .size(20.0)
-                                    .strong(),
-                            );
-                            ui.label(crate::i18n::tr(
-                                "Commence par une action, puis compose ta séquence.",
-                            ));
-                            ui.horizontal_wrapped(|ui| {
-                                for kind in [0, 2, 5, 39] {
-                                    if ui.button(block_name(kind)).clicked() {
-                                        add = Some(kind);
-                                    }
-                                }
+                        let column = workshop_column(ui.available_rect_before_wrap());
+                        ui.scope_builder(egui::UiBuilder::new().max_rect(column), |ui| {
+                            #[cfg(test)]
+                            ctx.data_mut(|d| {
+                                d.insert_temp(egui::Id::new("workshop_scroll_clip"), clip)
                             });
-                            if ui
-                                .button(crate::i18n::tr("Demander à l'assistant"))
-                                .clicked()
-                            {
-                                self.workshop_chat.open = true;
-                            }
-                        } else {
-                            // Give the first card breathing room below the section heading.
-                            // In short viewports this also keeps the next nested row from
-                            // appearing only half-visible at the bottom of the scroll area.
-                            ui.add_space(16.0);
-                            sequence_cards(
-                                ui,
-                                steps,
-                                &[],
-                                "",
-                                &mut selection,
-                                &mut action,
-                                &mut insert_at,
-                                &validation_config,
-                                &installed_plugins,
-                            );
-                        }
-                        scrolling_menu(
-                            ui,
-                            crate::i18n::tr("+ Ajouter un bloc"),
-                            "workshop_add_menu_scroll",
-                            |ui| {
-                                for &(category, kinds) in BLOCK_CATEGORIES {
-                                    scrolling_menu(
-                                        ui,
-                                        category_name(category),
-                                        "workshop_add_category_scroll",
-                                        |ui| {
-                                            for &kind in kinds {
-                                                if !self.preferences.workshop_advanced && kind == 18
-                                                {
-                                                    continue;
-                                                }
-                                                if ui.button(block_name(kind)).clicked() {
-                                                    add = Some(kind);
-                                                    ui.close_menu();
-                                                }
-                                            }
-                                        },
-                                    );
-                                }
-                                if let Some(step) = plugin_choices_menu(ui, &installed_plugins, "")
+                            let steps = &workshop_steps(&self.config.keys()[selected], automatic);
+                            if steps.is_empty() {
+                                ui.add_space(24.0);
+                                ui.label(
+                                    RichText::new(crate::i18n::tr("Ajoute ton premier bloc"))
+                                        .size(20.0)
+                                        .strong(),
+                                );
+                                ui.label(crate::i18n::tr(
+                                    "Commence par une action, puis compose ta séquence.",
+                                ));
+                                ui.horizontal_wrapped(|ui| {
+                                    for kind in [0, 2, 5, 39] {
+                                        if ui.button(block_name(kind)).clicked() {
+                                            add = Some(kind);
+                                        }
+                                    }
+                                });
+                                if ui
+                                    .button(crate::i18n::tr("Demander à l'assistant"))
+                                    .clicked()
                                 {
-                                    add_plugin = Some(step);
+                                    self.workshop_chat.open = true;
                                 }
-                                if add.is_some() || add_plugin.is_some() {
-                                    ui.close_menu();
-                                }
-                            },
-                        );
+                            } else {
+                                connector(ui, None);
+                                sequence_cards(
+                                    ui,
+                                    steps,
+                                    &[],
+                                    "",
+                                    &mut selection,
+                                    &mut action,
+                                    &mut insert_at,
+                                    &validation_config,
+                                    &installed_plugins,
+                                );
+                                connector(ui, None);
+                            }
+                            scrolling_menu(
+                                ui,
+                                crate::i18n::tr("+ Ajouter un bloc"),
+                                "workshop_add_menu_scroll",
+                                |ui| {
+                                    for &(category, kinds) in BLOCK_CATEGORIES {
+                                        scrolling_menu(
+                                            ui,
+                                            category_name(category),
+                                            "workshop_add_category_scroll",
+                                            |ui| {
+                                                for &kind in kinds {
+                                                    if !self.preferences.workshop_advanced
+                                                        && kind == 18
+                                                    {
+                                                        continue;
+                                                    }
+                                                    if ui.button(block_name(kind)).clicked() {
+                                                        add = Some(kind);
+                                                        ui.close_menu();
+                                                    }
+                                                }
+                                            },
+                                        );
+                                    }
+                                    if let Some(step) =
+                                        plugin_choices_menu(ui, &installed_plugins, "")
+                                    {
+                                        add_plugin = Some(step);
+                                    }
+                                    if add.is_some() || add_plugin.is_some() {
+                                        ui.close_menu();
+                                    }
+                                },
+                            );
+                        });
                         // Evaluate after the cards: the handle registers drag_started during
                         // this frame's card rendering, not before the scroll area is shown.
                         let dragging = ctx.data(|d| {
@@ -3289,6 +3444,9 @@ impl App {
                 );
             }
         });
+        if switched {
+            self.block_inspector_close();
+        }
         // Un clic sur un bloc doit afficher ses propriétés : en fenêtre compacte, la
         // bibliothèque et l'assistant occupent la même colonne et sont donc refermés.
         if selection.is_some()
@@ -3451,7 +3609,12 @@ impl App {
                 d.remove::<(egui::Pos2, f64)>(egui::Id::new("workshop_float_pos"));
             });
         }
-        let signature_after = structure_signature(self, automatic);
+        // Calculée seulement quand un emplacement est choisi : elle relit toute la séquence.
+        let signature_after = if insert_at.is_some() {
+            structure_signature(self, automatic)
+        } else {
+            0
+        };
         if insert_at == insert_at_loaded
             && insert_at.is_some()
             && ctx.data(|d| d.get_temp::<u64>(signature_id)) != Some(signature_after)
