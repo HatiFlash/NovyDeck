@@ -48,7 +48,15 @@ pub const NAMES: &[&str] = &[
     "Presse-papiers",
     "Maintenir une touche",
     "Opération sur une fenêtre",
+    "Widget : heure",
+    "Widget : date",
+    "Widget : processeur",
+    "Widget : mémoire",
+    "Widget : disque",
+    "Widget : batterie",
 ];
+/// Premier widget de la liste, dans l'ordre de `widgets::KINDS`.
+pub const FIRST_WIDGET: usize = 47;
 pub fn step(kind: usize) -> Step {
     match kind {
         46 => Step::WindowOp {
@@ -158,6 +166,9 @@ pub fn step(kind: usize) -> Step {
             value: 70,
         },
         33 => Step::D6Sleep,
+        FIRST_WIDGET..=52 => Step::Widget {
+            widget: crate::widgets::KINDS[kind - FIRST_WIDGET].into(),
+        },
         34 => Step::UdpSend {
             host: "127.0.0.1".into(),
             port: 8099,
@@ -528,8 +539,9 @@ mod native_close_tests {
 mod clipboard_export_tests {
     use super::*;
     #[test]
-    fn window_op_is_last_and_ahk_export_refuses_it() {
-        assert_eq!(NAMES.len(), 47);
+    fn widgets_close_the_list_and_ahk_export_refuses_window_op() {
+        assert_eq!(FIRST_WIDGET, 47);
+        assert_eq!(NAMES.len(), FIRST_WIDGET + crate::widgets::KINDS.len());
         let key = Key {
             steps: vec![step(46)],
             ..Key::default()

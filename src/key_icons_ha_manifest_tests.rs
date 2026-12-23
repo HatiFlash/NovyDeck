@@ -10,6 +10,7 @@ fn action(uuid: &str, filename: &str) -> Action {
     Action {
         uuid: format!("com.novydeck.homeassistant.{uuid}"),
         name: filename.into(),
+        local_name: None,
         icon: Some(PathBuf::from(format!(
             "C:/plugins/images/{filename}-icon.png"
         ))),

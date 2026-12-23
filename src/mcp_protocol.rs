@@ -30,6 +30,7 @@ pub fn tools() -> Value {
     step_schema["oneOf"].as_array_mut().unwrap().extend([
         json!({"type":"object","properties":{"type":{"const":"d6_brightness"},"mode":{"enum":["set","up","down"]},"value":{"type":"integer","minimum":0,"maximum":100}},"required":["type","mode","value"],"additionalProperties":false}),
         json!({"type":"object","properties":{"type":{"const":"d6_sleep"}},"required":["type"],"additionalProperties":false}),
+        json!({"type":"object","properties":{"type":{"const":"widget"},"widget":{"enum":["clock","date","cpu","ram","disk","battery"]}},"required":["type","widget"],"additionalProperties":false}),
     ]);
     step_schema["oneOf"].as_array_mut().unwrap().extend([
         json!({"type":"object","properties":{"type":{"const":"udp_send"},"host":{"type":"string","minLength":1,"maxLength":253},"port":{"type":"integer","minimum":1,"maximum":65535},"text":{"type":"string","maxLength":65507}},"required":["type","host","port","text"],"additionalProperties":false}),

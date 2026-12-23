@@ -234,6 +234,10 @@ pub enum Step {
         value: u8,
     },
     D6Sleep,
+    /// Affichage seul : la touche montre une valeur, l'appui passe aux blocs suivants.
+    Widget {
+        widget: String,
+    },
     CloseWindow,
     MouseClick {
         #[serde(default = "default_mouse_button")]
@@ -732,6 +736,7 @@ impl Step {
             Self::HttpRequest { .. } => "Requête HTTP",
             Self::D6Brightness { .. } => "Luminosité du périphérique",
             Self::D6Sleep => "Mettre le périphérique en veille",
+            Self::Widget { widget } => crate::widgets::name(widget),
             Self::CloseWindow => "Fermer la fenêtre active",
             Self::ObsScene { .. } => "OBS : scène",
             Self::ObsRecord { .. } => "OBS : enregistrement",
@@ -2182,6 +2187,10 @@ pub fn validate_key(key: &Key, config: &Config) -> Result<()> {
                 bail!("Mode ou luminosité invalide")
             }
             Step::D6Sleep => {}
+            Step::Widget { widget } if !crate::widgets::KINDS.contains(&widget.as_str()) => {
+                bail!("Widget inconnu")
+            }
+            Step::Widget { .. } => {}
             Step::CloseWindow => {}
             Step::ObsScene { name } if name.trim().is_empty() || name.len() > 256 => {
                 bail!("Scène OBS invalide")
@@ -3572,6 +3581,9 @@ mod tests {
         }
         for step in [
             Step::D6Sleep,
+            Step::Widget {
+                widget: "clock".into(),
+            },
             Step::D6Brightness {
                 mode: "up".into(),
                 value: 10,

@@ -351,27 +351,6 @@ fn import_archive_limited(archive: &Path, dest: &Path, limit: u64) -> anyhow::Re
     }
     anyhow::bail!("Archive : un dossier de plugin attendu")
 }
-pub fn action_name(plugin: &Plugin, action: &crate::plugins::Action) -> String {
-    for lang in ["fr", "en"] {
-        for base in [
-            plugin.folder.join("localization"),
-            plugin.folder.join("Localization"),
-        ] {
-            let p = base.join(format!("{lang}.json"));
-            if let Ok(data) = fs::read(p) {
-                if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&data) {
-                    if let Some(name) = v["Actions"][&action.uuid]["Name"]
-                        .as_str()
-                        .or_else(|| v["Actions"][&action.uuid].as_str())
-                    {
-                        return name.to_owned();
-                    }
-                }
-            }
-        }
-    }
-    action.name.clone()
-}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -622,7 +601,11 @@ mod tests {
         .unwrap();
         let p =
             plugins::parse(d.path(), &fs::read(d.path().join("manifest.json")).unwrap()).unwrap();
-        assert_eq!(action_name(&p, &p.actions[0]), "Bonjour");
+        assert_eq!(p.actions[0].display_name(), "Bonjour");
+        assert_eq!(
+            p.actions[0].name, "Original",
+            "le nom du manifeste reste connu"
+        );
     }
 }
 

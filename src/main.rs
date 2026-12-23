@@ -89,6 +89,7 @@ mod ui_media_crop;
 mod video_mf;
 #[allow(dead_code)] // Cadence opt-in : branchement HID/audio dans la tranche suivante.
 mod volume_hold;
+mod widgets;
 mod workshop_journal;
 mod workshop_ops;
 
@@ -153,6 +154,8 @@ pub enum Event {
     },
     D6Brightness(String, u8),
     D6Sleep,
+    /// La valeur d'au moins un widget affiché a changé.
+    Widgets,
     ToggleVisual,
     StateDisplay(u64, usize, bool),
     Open,

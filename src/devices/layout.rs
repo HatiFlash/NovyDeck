@@ -173,7 +173,8 @@ const fn akp153_side(tag: u8, size: u16) -> Surface {
     Surface {
         address: Address::Tag(tag),
         image: ImageSpec::new(size, size, ImageFormat::Jpeg, 90).mirrored(),
-        touch: true,
+        // Un écran d'affichage au bord du boîtier, sans dalle tactile.
+        touch: false,
     }
 }
 const AKP153_SIDE_V1: &[Surface] = &[

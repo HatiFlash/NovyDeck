@@ -14,15 +14,7 @@ fn action_name(catalog: Option<&[Plugin]>, plugin: &str, action: &str) -> String
             .find(|p| p.uuid == plugin)
             .and_then(|p| p.actions.iter().find(|a| a.uuid == action).map(|a| (p, a)))
     }) {
-        return format!(
-            "{} · {}",
-            owner.display_name(),
-            if entry.name.is_empty() {
-                action
-            } else {
-                &entry.name
-            }
-        );
+        return format!("{} · {}", owner.display_name(), entry.display_name());
     }
     format!("{plugin} · {action}")
 }

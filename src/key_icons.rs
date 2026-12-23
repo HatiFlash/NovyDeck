@@ -79,6 +79,7 @@ pub fn audio_symbol(kind: usize) -> Option<std::path::PathBuf> {
 /// Icône par défaut d'une touche, ou `None` si l'utilisateur a choisi un visuel.
 pub fn for_key(key: &Key) -> Option<Ico> {
     if progressive_app_face(key)
+        || crate::widgets::of(key).is_some()
         || !key.image.is_empty()
         || key.display_kind.is_some()
         || key.steps.is_empty()
@@ -404,6 +405,7 @@ pub fn animated_default(key: &Key) -> Option<AnimatedDefault> {
         Step::Launch { .. } => ("system/launch", REST, "launch.gif", None, None),
         Step::Url { .. } => ("system/browser", REST, "navigate.gif", None, None),
         Step::Clipboard { .. } => ("system/clipboard", REST, "copied.gif", None, None),
+        Step::Widget { .. } => return None,
         Step::D6Sleep => ("system/sleep", "rest-eveille.png", "sleep.gif", None, None),
         Step::D6Brightness { mode, .. } if mode == "down" => (
             "system/brightness",

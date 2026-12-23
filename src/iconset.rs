@@ -475,6 +475,8 @@ pub fn for_step(step: &Step) -> Ico {
         Step::PagePrevious => Ico::PagePrevious,
         Step::Back => Ico::Back,
         Step::D6Brightness { .. } | Step::D6Sleep => Ico::Brightness,
+        Step::Widget { widget } if matches!(widget.as_str(), "clock" | "date") => Ico::Delay,
+        Step::Widget { .. } => Ico::Application,
         Step::ObsRecord { .. } | Step::ObsReplay { .. } => Ico::Record,
         Step::ObsStream { .. } => Ico::Broadcast,
         Step::ObsVirtualCam { .. } | Step::ObsScene { .. } | Step::ObsSourceVisibility { .. } => {

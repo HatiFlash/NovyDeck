@@ -225,8 +225,10 @@ fn every_action_and_preset_is_animated_by_default() {
         ..Key::default()
     };
     for key in blocks.chain(presets).chain(defaults).chain([several]) {
-        // La jauge de l'application active est déjà animée par le volume.
-        if key.steps.is_empty() || progressive_app_face(&key) {
+        // La jauge de l'application active est déjà animée par le volume, et un widget
+        // affiche sa valeur en direct à la place d'une icône.
+        if key.steps.is_empty() || progressive_app_face(&key) || crate::widgets::of(&key).is_some()
+        {
             continue;
         }
         let name = key.label.as_str();

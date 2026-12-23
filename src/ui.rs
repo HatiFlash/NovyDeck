@@ -203,6 +203,8 @@ struct PluginFace {
     state: u8,
     brightness: FeedbackBrightness,
     flash: Option<(bool, Instant)>,
+    /// Le plugin dessine lui-même sa réponse à l'appui : aucun effet de NovyDeck par-dessus.
+    own_effects: bool,
     version: u64,
 }
 
@@ -474,7 +476,7 @@ fn resolve_file_drop_target(
         return Some(index);
     }
     keys.iter()
-        .position(|key| key.steps.is_empty() && key.image.is_empty() && key.label.is_empty())
+        .position(App::empty_key)
         .or_else(|| (!keys.is_empty()).then_some(0))
 }
 enum FileDropPlan {
@@ -554,6 +556,12 @@ fn plan_file_drop(paths: &[PathBuf], total_files: usize, target: Option<usize>) 
 fn append_action(current: &mut Key, key: Key) {
     if current.steps.is_empty() {
         *current = key;
+    } else if matches!(key.steps.as_slice(), [Step::Widget { .. }]) {
+        // Un seul widget par touche, en tête : les autres actions restent lancées par l'appui.
+        current
+            .steps
+            .retain(|step| !matches!(step, Step::Widget { .. }));
+        current.steps.splice(0..0, key.steps);
     } else if current.steps.len() == 1
         && matches!(&current.steps[0], Step::Launch { program, .. } if program.trim().is_empty())
         && matches!(key.steps.as_slice(), [Step::Launch { .. }])
@@ -575,6 +583,21 @@ fn apply_app_artwork(key: &mut Key, artwork: Option<String>) -> bool {
 #[cfg(test)]
 mod launch_drop_tests {
     use super::*;
+
+    #[test]
+    fn a_key_keeps_one_widget_in_front_of_its_actions() {
+        let action = |kind| catalog::library_action(kind, "Bureau");
+        let mut key = Key::default();
+        append_action(&mut key, action(crate::automation::FIRST_WIDGET));
+        assert_eq!(crate::widgets::of(&key), Some("clock"));
+        append_action(&mut key, action(3));
+        append_action(&mut key, action(crate::automation::FIRST_WIDGET + 2));
+        assert_eq!(crate::widgets::of(&key), Some("cpu"));
+        assert!(matches!(
+            key.steps.as_slice(),
+            [Step::Widget { .. }, Step::Url { .. }]
+        ));
+    }
 
     #[test]
     fn dropped_executable_creates_exactly_one_launch_action() {
@@ -1154,7 +1177,7 @@ impl DeviceGrid {
             hints.push(tr("Flèches : glissement du doigt sur la bande"));
         }
         if model.surfaces().iter().any(|surface| !surface.touch) {
-            hints.push(tr("Écrans S : affichage seul"));
+            hints.push(tr("Écrans S : affichage seul, pour un widget ou une image"));
         }
         if model.press_only() {
             hints.push(tr("Appui long indisponible sur ce modèle"));
@@ -1672,6 +1695,7 @@ impl App {
         let state_monitor = if isolated || smoke {
             mpsc::channel().0
         } else {
+            crate::widgets::spawn(tx.clone());
             crate::state_display::spawn(tx.clone())
         };
         let hold_events = tx.clone();
@@ -2044,6 +2068,7 @@ impl App {
     fn sync_state_display(&mut self) {
         self.state_generation = self.state_generation.wrapping_add(1);
         self.state_values = [None; MAX_INPUTS];
+        crate::widgets::watch(self.config.keys());
         for index in 0..self.config.keys().len().min(self.state_values.len()) {
             if self.config.keys()[index].plugin_state.is_none()
                 && self.config.keys()[index]
@@ -2464,6 +2489,7 @@ impl App {
                         effect: Some((crate::key_anim::Effect::AudioGif, rest)),
                         fade_from: None,
                     });
+                    self.key_previews.expect(index);
                     continue;
                 }
             }
@@ -2797,10 +2823,17 @@ impl App {
                     effect: Some((effect, target)),
                     fade_from: Some(from),
                 });
+                self.key_previews.expect(index);
                 return;
             }
         }
         let _ = self.device.send(Command::KeyImage(index, target));
+    }
+    /// Montre dans la fenêtre l'animation qui joue sur le deck, si c'est la même page.
+    fn show_live_face(&mut self, index: usize, jpeg: &[u8]) {
+        if self.config.active == self.applied.active && self.config.page == self.applied.page {
+            self.key_previews.play(index, jpeg);
+        }
     }
     /// Jauge à niveau exact affichée par cette touche, s'il y en a une.
     fn shown_level(key: &Key) -> Option<f32> {
@@ -2849,6 +2882,7 @@ impl App {
         }
         levels.shown.insert(id.clone(), to);
         levels.live.insert(id.clone(), generation);
+        self.key_previews.expect(index);
         // Un clip du catalogue encore en cours écraserait la jauge.
         let _ = self.key_anim.send(crate::key_anim::Request {
             id,
@@ -3281,6 +3315,12 @@ impl App {
             (!model.press_only() || corrected)
                 && model.control(index).is_none_or(|c| !c.is_momentary())
         })
+    }
+    /// Écran annexe sans dalle tactile : il affiche, mais ne reçoit aucun appui.
+    fn shows_only(&self, index: usize) -> bool {
+        self.shown_model()
+            .and_then(|model| model.surface(index))
+            .is_some_and(|surface| !surface.touch)
     }
     /// Nom complet d'un emplacement, pour l'inspecteur et les infobulles.
     fn input_name(&self, index: usize) -> String {
@@ -3891,6 +3931,7 @@ impl App {
                                         effect: Some((crate::key_anim::Effect::AudioGif, rest)),
                                         fade_from: None,
                                     });
+                                    self.key_previews.expect(index);
                                     continue;
                                 }
                             }
@@ -4104,6 +4145,16 @@ impl App {
                             continue;
                         }
                         if self.wanted && self.gate.connected && !self.sleep.sleeping {
+                            // La fenêtre a déjà sa propre transition entre deux pages.
+                            if !matches!(
+                                effect,
+                                Some(
+                                    crate::key_anim::Effect::NavNext
+                                        | crate::key_anim::Effect::NavBack
+                                )
+                            ) {
+                                self.show_live_face(index, &jpeg);
+                            }
                             let _ = self.device.send(Command::KeyImage(index, jpeg));
                         }
                     }
@@ -4139,6 +4190,7 @@ impl App {
                         self.face_frames
                             .borrow_mut()
                             .insert(key, (jpeg.clone(), Instant::now()));
+                        self.show_live_face(index, &jpeg);
                         let _ = self.device.send(Command::KeyImage(index, jpeg));
                     }
                 }
@@ -4252,6 +4304,19 @@ impl App {
                 }
                 // La face d'état est envoyée seule par toggle_key_face : aucun ré-envoi complet du deck.
                 Event::ToggleVisual => {}
+                Event::Widgets => {
+                    let shown: Vec<_> = self
+                        .applied
+                        .keys()
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, key)| crate::widgets::of(key).is_some())
+                        .map(|(index, _)| index)
+                        .collect();
+                    for index in shown {
+                        self.send_applied_face(index);
+                    }
+                }
                 Event::D6Sleep => {
                     self.sleep.sleeping = true;
                     self.cancel_boot();
@@ -5044,6 +5109,10 @@ impl App {
     }
     fn housekeeping(&mut self) {
         self.update_auto_profile();
+        // Un test matériel garde le deck allumé : ses appuis n'exécutent rien, mais comptent.
+        if self.hardware_test.as_ref().is_some_and(|test| test.active) {
+            self.sleep.activity(Instant::now());
+        }
         if self.wanted
             && self.gate.connected
             && self.sleep.due(Instant::now(), self.config.sleep_after_min)
@@ -6225,7 +6294,7 @@ impl App {
         self.assign(DragItem::Bind(key), target);
     }
     fn empty_key(key: &Key) -> bool {
-        key.label.is_empty() && key.image.is_empty() && key.steps.is_empty()
+        key.label.is_empty() && key.image.is_empty() && key.steps.is_empty() && key.plugin.is_none()
     }
     fn shortcuts(&mut self, ctx: &egui::Context) {
         if self.plugin_management.confirmation.is_some()
@@ -6937,8 +7006,14 @@ impl App {
             let source_observation = self.plugin_states.lookup(&self.config, selected, &self.config.keys()[selected]);
             let plugin_catalog = self.plugins.as_ref().map(|m| m.catalog.as_slice());
             let inspector_enabled = self.animations();
+            let shown_only = self.shows_only(selected);
             let key=&mut self.config.keys_mut()[selected];
             let mut removed_step=false; let mut changed=false; let mut add_kind=None; let mut record_step=None; let mut open_icons=false; let mut recrop=false; let mut state_icon=None; let mut state_file=None; let mut pick_audio=None; let mut open_workflow=false; let mut open_assistant=false; let mut open_model=false; let mut advanced: Option<u8>=None;
+            let mut open_plugin=false;
+            let plugin_owner=key.plugin.as_ref().map(|binding| {
+                let (plugin,action)=extras::plugin_names(&binding.plugin,&binding.action,"",plugin_catalog.unwrap_or(&[]));
+                (action,plugin,self.plugins.as_ref().is_some_and(|m|m.inspector_path(selected).is_some()))
+            });
             if let Some(binding)=key.plugin.clone(){
                 // Boutons d'abord, à droite : l'identifiant long du plugin est tronqué à gauche.
                 let status=self.plugin_errors.get(&binding.plugin).cloned();
@@ -7401,8 +7476,39 @@ impl App {
                             });
                         }
                         egui::ScrollArea::vertical().id_salt(("step_detail", chosen)).auto_shrink([false, false]).max_height(ui.available_height().max(50.0)).show(ui, |ui| {
-                        if steps.is_empty(){ui.add_space(8.0);if let Some(image)=iconset::image(ui.ctx(), Ico::Actions, 20.0){ui.add(image);}ui.label(RichText::new(tr("Glisse une action ou un raccourci sur cette touche.")).font(theme::strong(15.0)));ui.scope(|ui| {ui.set_max_width(ui.available_width().min(580.0));ui.add(egui::Label::new(RichText::new(tr("La bibliothèque à droite propose des raccourcis prêts à l’emploi. Tu peux ensuite combiner et modifier leurs actions ici.")).color(p.text_tertiary)).wrap());});ui.add_space(6.0);}
-                        if steps.is_empty(){ui.horizontal_wrapped(|ui| {if ui.add(theme::ghost_button(tr("Ouvrir l’Atelier de blocs"))).clicked(){open_workflow=true;}if ui.add(theme::ghost_button(tr("Partir d’un modèle"))).clicked(){open_model=true;}if ui.add(theme::ghost_button(tr("Demander à l’IA"))).clicked(){open_assistant=true;}});}
+                        if steps.is_empty() && plugin_owner.is_some(){
+                            // Touche confiée à un plugin : ses réglages d'abord.
+                            let (action, plugin, settings) = plugin_owner.as_ref().unwrap();
+                            ui.add_space(8.0);
+                            if let Some(image)=iconset::image(ui.ctx(), Ico::Plug, 20.0){ui.add(image);}
+                            ui.add(egui::Label::new(RichText::new(action).font(theme::strong(15.0))).truncate());
+                            ui.scope(|ui| {
+                                ui.set_max_width(ui.available_width().min(580.0));
+                                ui.add(egui::Label::new(RichText::new(trf("{plugin} dessine cette touche et répond à l’appui.", &[("plugin", plugin)])).color(p.text_tertiary)).wrap());
+                            });
+                            ui.add_space(6.0);
+                            ui.horizontal_wrapped(|ui| {
+                                if *settings && ui.add(theme::primary(tr("Régler cette touche"))).clicked() { open_plugin=true; }
+                                if ui.add(theme::ghost_button(tr("Ouvrir l’Atelier de blocs"))).clicked(){open_workflow=true;}
+                            });
+                        } else if steps.is_empty(){ui.add_space(8.0);if let Some(image)=iconset::image(ui.ctx(), Ico::Actions, 20.0){ui.add(image);}let (title, help) = if shown_only {
+                                (tr("Cet écran affiche ce que tu y mets."), tr("Il ne réagit pas au toucher. Choisis un widget, ou glisse une image, une action ou un plugin."))
+                            } else {
+                                (tr("Glisse une action ou un raccourci sur cette touche."), tr("La bibliothèque à droite propose des raccourcis prêts à l’emploi. Tu peux ensuite combiner et modifier leurs actions ici."))
+                            };
+                            ui.label(RichText::new(title).font(theme::strong(15.0)));ui.scope(|ui| {ui.set_max_width(ui.available_width().min(580.0));ui.add(egui::Label::new(RichText::new(help).color(p.text_tertiary)).wrap());});ui.add_space(6.0);
+                            if shown_only {
+                                ui.horizontal_wrapped(|ui| {
+                                    for (n, widget) in crate::widgets::KINDS.into_iter().enumerate() {
+                                        if ui.add(theme::secondary_button(crate::widgets::short(widget))).clicked() {
+                                            add_kind = Some(crate::automation::FIRST_WIDGET + n);
+                                        }
+                                    }
+                                });
+                                ui.add_space(6.0);
+                            }
+                        }
+                        if steps.is_empty() && !shown_only && plugin_owner.is_none(){ui.horizontal_wrapped(|ui| {if ui.add(theme::ghost_button(tr("Ouvrir l’Atelier de blocs"))).clicked(){open_workflow=true;}if ui.add(theme::ghost_button(tr("Partir d’un modèle"))).clicked(){open_model=true;}if ui.add(theme::ghost_button(tr("Demander à l’IA"))).clicked(){open_assistant=true;}});}
                         if let Some(step) = steps.get_mut(chosen) { let i = chosen; ui.push_id(i, |ui| {
                                 if matches!(step,Step::AutoHotkey{..}) {ui.label(RichText::new(tr("Pas besoin d’écrire du code : compose tes actions dans l’Atelier de blocs")).small().color(p.muted));if ui.button(tr("Ouvrir l’Atelier de blocs")).clicked(){open_workflow=true;}}
                                 let hold_eligible = !long_editor && count == 1 && key_long_empty && key_repeat == 1;
@@ -7445,6 +7551,7 @@ impl App {
             motion::end_slide(&body_ui, inspector_slide);
             if let Some(long) = press_choice { self.long_editor = long; }
             match advanced { Some(0)=>self.copy_key(), Some(1)=>self.paste_key(self.selected), Some(2)=>self.duplicate_key(self.selected), _=>{} }
+            if open_plugin { if let Some(m)=&self.plugins { m.open_inspector(selected); } }
             if open_workflow || open_model || open_assistant { self.show_workflow = true; }
             if open_assistant { self.workshop_chat.open = true; self.pending_chat_focus = true; }
             if let Some(path)=record_step {self.recording=Some((active,self.config.page.clone(),self.selected,path,self.gate.enabled));self.recording_error.clear();self.gate.enabled=false;self.pause_keys();self.refresh_hotkeys();}
@@ -7608,7 +7715,7 @@ impl App {
             );
         }
         let color = motion::deck_color(ctx, self.preferences.deck_color, enabled);
-        let empty = key.steps.is_empty() && key.image.is_empty() && key.label.is_empty();
+        let empty = Self::empty_key(&key);
         let configured = !empty || !key.long_steps.is_empty() || face.is_some();
         let look = crate::deck_mockup::Look {
             selected,
@@ -9326,6 +9433,7 @@ mod plugin_image_priority_tests {
 
     fn cpu_action() -> crate::plugins::Action {
         crate::plugins::Action {
+            local_name: None,
             uuid: "com.novydeck.sysmonitor.cpu".into(),
             name: "CPU".into(),
             icon: None,
@@ -9669,6 +9777,7 @@ impl App {
             effect: Some((crate::key_anim::Effect::AudioGif, rest)),
             fade_from: None,
         });
+        self.key_previews.expect(index);
     }
     fn send_key_effect(&self, index: usize, effect: crate::key_anim::Effect) {
         if self.folder_overlay.is_some()
@@ -9749,7 +9858,7 @@ impl App {
         let bytes = self.plugin_image_bytes(index, Some(face), &self.applied);
         let flash = face
             .flash
-            .filter(|(_, when)| when.elapsed() < Duration::from_secs(1))
+            .filter(|(_, when)| !face.own_effects && when.elapsed() < Duration::from_secs(1))
             .map(|(ok, _)| ok);
         if bytes.is_none() && flash.is_none() && self.send_level_face(index, &key) {
             return;
@@ -10228,6 +10337,10 @@ impl App {
                 }
                 let face = self.plugin_faces.entry(context.to_owned()).or_default();
                 let previous = face.clone();
+                let own_effects = message["payload"]["novydeckAnimated"] == true;
+                if matches!(name, "showOk" | "showAlert") {
+                    face.own_effects = own_effects;
+                }
                 match name {
                     "setTitle" => {
                         if let Some(title) = message["payload"]["title"].as_str() {
@@ -10274,7 +10387,7 @@ impl App {
                         self.send_plugin_face(v.index);
                     }
                 }
-                if matches!(name, "showOk" | "showAlert") {
+                if matches!(name, "showOk" | "showAlert") && !own_effects {
                     if let Some(v) = visible {
                         self.send_plugin_effect(
                             v.index,
@@ -11949,6 +12062,18 @@ fn edit_step(
         Step::D6Sleep => {
             ui.label(tr("Met le périphérique en veille maintenant. Un appui le réveille sans lancer la macro."));
         }
+        Step::Widget { widget } => {
+            ui.label(tr("Cette touche affiche la valeur en direct. Pour lancer quelque chose en appuyant dessus, ajoute une autre action après."));
+            ui.horizontal_wrapped(|ui| {
+                for kind in crate::widgets::KINDS {
+                    let short = crate::widgets::short(kind);
+                    if ui.selectable_label(widget == kind, short).clicked() && widget != kind {
+                        *widget = kind.into();
+                        changed = true;
+                    }
+                }
+            });
+        }
         Step::CloseWindow => {
             ui.label(tr("Ferme la fenêtre active (jamais NovyDeck)."));
         }
@@ -12513,6 +12638,7 @@ fn step_summary(step: &Step) -> String {
             &[("mode", &mode), ("value", &value)],
         ),
         Step::D6Sleep => tr("Veille du périphérique").into(),
+        Step::Widget { widget } => crate::widgets::short(widget).into(),
         Step::CloseWindow => tr("Fermer la fenêtre active").into(),
         Step::Media { command } => trf("Média : {command}", &[("command", &command)]),
         Step::Url { url } => url.clone(),

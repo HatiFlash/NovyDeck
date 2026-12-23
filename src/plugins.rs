@@ -13,6 +13,8 @@ pub enum Runtime {
 pub struct Action {
     pub uuid: String,
     pub name: String,
+    /// Nom dans la langue de NovyDeck, si le plugin la connaît.
+    pub local_name: Option<String>,
     pub icon: Option<PathBuf>,
     pub states: Vec<Option<PathBuf>>,
     pub titles: Vec<Option<String>>,
@@ -149,6 +151,44 @@ fn read_windows_build() -> Option<String> {
 fn read_windows_build() -> Option<String> {
     None
 }
+/// Textes du plugin dans la langue de NovyDeck, sinon en français puis en anglais : `fr.json` à
+/// côté du manifeste (Stream Deck) ou dans `localization`.
+fn localization(folder: &Path) -> Vec<Value> {
+    let mut languages = vec![crate::i18n::current(), "fr", "en"];
+    languages.dedup();
+    // Le manifeste est en anglais : une interface anglaise n'a pas à chercher plus loin.
+    if languages[0] == "en" {
+        languages.truncate(1);
+    }
+    languages
+        .iter()
+        .flat_map(|language| {
+            ["", "localization", "Localization"]
+                .map(|base| folder.join(base).join(format!("{language}.json")))
+        })
+        .filter_map(|path| std::fs::read(path).ok())
+        .filter_map(|data| serde_json::from_slice(&data).ok())
+        .collect()
+}
+fn local_name(words: &[Value], action: &str) -> Option<String> {
+    words.iter().find_map(|words| {
+        let known = [&words[action], &words["Actions"][action]];
+        let name = known
+            .into_iter()
+            .find_map(|entry| entry["Name"].as_str().or_else(|| entry.as_str()))?;
+        (!name.trim().is_empty()).then(|| name.trim().chars().take(120).collect())
+    })
+}
+impl Action {
+    /// Nom à montrer ; l'identifiant quand le plugin n'en donne aucun.
+    pub fn display_name(&self) -> &str {
+        match self.local_name.as_deref() {
+            Some(name) => name,
+            None if self.name.trim().is_empty() => &self.uuid,
+            None => &self.name,
+        }
+    }
+}
 pub fn parse(folder: &Path, bytes: &[u8]) -> anyhow::Result<Plugin> {
     anyhow::ensure!(bytes.len() <= 2_000_000, "Manifeste trop volumineux");
     if bytes.starts_with(b"ELGATO\x01") {
@@ -214,6 +254,7 @@ pub fn parse(folder: &Path, bytes: &[u8]) -> anyhow::Result<Plugin> {
         .take(64)
         .map(str::to_owned)
         .collect();
+    let words = localization(folder);
     let actions = v["Actions"]
         .as_array()
         .into_iter()
@@ -223,6 +264,7 @@ pub fn parse(folder: &Path, bytes: &[u8]) -> anyhow::Result<Plugin> {
             Some(Action {
                 uuid: a["UUID"].as_str()?.into(),
                 name: a["Name"].as_str().unwrap_or("").into(),
+                local_name: local_name(&words, a["UUID"].as_str()?),
                 icon: a["Icon"].as_str().and_then(|s| icon(folder, s)),
                 states: a["States"]
                     .as_array()

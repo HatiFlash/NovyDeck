@@ -128,11 +128,23 @@ fn replace_home(s: &str, home: &str) -> String {
     result.push_str(rest);
     result
 }
+/// Octets en hexadécimal ; un long remplissage de zéros est seulement compté.
 pub fn hex(data: &[u8]) -> String {
-    data.iter()
+    let used = data
+        .iter()
+        .rposition(|&b| b != 0)
+        .map_or(0, |last| last + 1);
+    let padding = data.len() - used;
+    let shown = if padding > 8 { used } else { data.len() };
+    let mut text = data[..shown]
+        .iter()
         .map(|b| format!("{b:02X}"))
         .collect::<Vec<_>>()
-        .join(" ")
+        .join(" ");
+    if shown < data.len() {
+        text += &format!(" (+ {padding} zéros)");
+    }
+    text
 }
 impl Report {
     pub fn start(config: &Path) -> io::Result<Self> {
@@ -215,6 +227,9 @@ mod tests {
     #[test]
     fn hex_format() {
         assert_eq!(hex(&[0, 1, 0xfe, 0xff]), "00 01 FE FF");
+        let mut long = vec![0x41, 0x43];
+        long.resize(512, 0);
+        assert_eq!(hex(&long), "41 43 (+ 510 zéros)");
     }
     #[test]
     fn rotation_keeps_ten_latest() {

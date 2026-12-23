@@ -1,4 +1,4 @@
-//! Fenêtre du magasin communautaire ; aucune requête tant que l'utilisateur n'a pas consenti.
+//! Magasin communautaire ; aucune requête tant que l'utilisateur ne l'a pas ouvert.
 use super::plugin_management_ui::{choice, Choice, Request};
 use super::plugin_store_ui::{community_state, start_community_fetch};
 use super::App;
@@ -24,9 +24,43 @@ struct Market {
     selected: Option<String>,
     /// Plugin demandé ailleurs (identifiant, nom), à ouvrir dès que la liste est chargée.
     wanted: Option<(String, String)>,
-    enlarged: Option<String>,
+    /// Capture agrandie, par son rang dans la fiche ouverte.
+    enlarged: Option<usize>,
     tab: Tab,
+    /// Capture amenée au bord gauche de la galerie.
     shot: usize,
+    shot_moved: bool,
+    carousel: Carousel,
+}
+/// Temps d'arrêt sur chaque vignette, puis durée du glissement.
+const SLIDE_REST: f64 = 6.0;
+const SLIDE_MOVE: f64 = 0.65;
+const MAX_SLIDES: usize = 6;
+#[derive(Default)]
+struct Carousel {
+    /// Vignette visée, sans retour à zéro : la dernière mène à la première vers l'avant.
+    target: i64,
+    from: f64,
+    started: f64,
+    /// Dernier changement, ou dernier instant avec la souris dessus.
+    rested: f64,
+}
+impl Carousel {
+    fn position(&self, now: f64) -> f64 {
+        let t = ((now - self.started) / SLIDE_MOVE).clamp(0.0, 1.0);
+        let eased = 1.0 - (1.0 - t).powi(4);
+        self.from + (self.target as f64 - self.from) * eased
+    }
+    fn go(&mut self, target: i64, now: f64, motion: bool) {
+        self.from = if motion {
+            self.position(now)
+        } else {
+            target as f64
+        };
+        self.target = target;
+        self.started = now;
+        self.rested = now;
+    }
 }
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Tab {
@@ -98,6 +132,11 @@ pub(super) fn test_view(selected: Option<&str>) {
     view.tab = Tab::Discover;
     view.shot = 0;
 }
+/// Vignette du carrousel visée.
+#[cfg(test)]
+pub(super) fn test_slide() -> i64 {
+    market().lock().unwrap().carousel.target
+}
 #[cfg(test)]
 pub(super) fn test_image(ctx: &egui::Context, url: &str) {
     let image = egui::ColorImage::new([2, 2], egui::Color32::WHITE);
@@ -141,8 +180,24 @@ struct Picture {
     size: egui::Vec2,
     color: Option<Color32>,
 }
-fn picture(ctx: &egui::Context, url: Option<&str>, icon: bool) -> Option<Picture> {
-    let url = url?;
+/// Comment une image est affichée, donc comment elle est décodée.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Fit {
+    Icon,
+    /// Carte ou galerie : réduite à l'avance, sinon ses détails scintillent.
+    Small,
+    Full,
+}
+const SMALL_WIDTH: u32 = 960;
+fn picture(ctx: &egui::Context, url: Option<&str>, fit: Fit) -> Option<Picture> {
+    let address = url?;
+    let small = format!("{address}#petite");
+    // Les tests fournissent une seule taille.
+    let url = if fit == Fit::Small && !cfg!(test) {
+        small.as_str()
+    } else {
+        address
+    };
     let mut cache = images().lock().unwrap_or_else(|e| e.into_inner());
     if !cache.contains_key(url) {
         // Les tests n'accèdent jamais au réseau.
@@ -158,9 +213,10 @@ fn picture(ctx: &egui::Context, url: Option<&str>, icon: bool) -> Option<Picture
             return None;
         }
         let (tx, rx) = mpsc::channel();
-        let (address, repaint) = (url.to_owned(), ctx.clone());
+        let (address, repaint) = (address.to_owned(), ctx.clone());
         std::thread::spawn(move || {
-            let _ = tx.send(community_plugins::image(&address, icon).ok());
+            let width = (fit == Fit::Small).then_some(SMALL_WIDTH);
+            let _ = tx.send(community_plugins::image(&address, fit == Fit::Icon, width).ok());
             repaint.request_repaint();
         });
         cache.insert(url.to_owned(), ImageSlot::Pending(rx));
@@ -185,7 +241,7 @@ fn picture(ctx: &egui::Context, url: Option<&str>, icon: bool) -> Option<Picture
 }
 /// Couleur du plugin, tirée de son icône.
 fn accent(ctx: &egui::Context, entry: &Entry) -> Color32 {
-    picture(ctx, entry.icon.as_deref(), true)
+    picture(ctx, entry.icon.as_deref(), Fit::Icon)
         .and_then(|picture| picture.color)
         .unwrap_or(theme::palette(ctx).border_strong)
 }
@@ -193,7 +249,7 @@ fn plugin_icon(ui: &egui::Ui, entry: &Entry, rect: Rect) {
     if !ui.is_rect_visible(rect) {
         return;
     }
-    match picture(ui.ctx(), entry.icon.as_deref(), true) {
+    match picture(ui.ctx(), entry.icon.as_deref(), Fit::Icon) {
         Some(icon) => theme::rounded_image(ui.painter(), icon.id, rect, rect.width() * 0.2),
         None => {
             let p = theme::palette(ui.ctx());
@@ -232,8 +288,8 @@ fn key_tile(ui: &egui::Ui, entry: &Entry, action: Option<&community_plugins::Act
     );
     painter.rect_filled(rect, radius, Color32::from_rgb(24, 27, 34));
     let lcd = rect.shrink(rect.width() * 0.07);
-    let image = picture(ui.ctx(), action.and_then(|a| a.icon.as_deref()), true)
-        .or_else(|| picture(ui.ctx(), entry.icon.as_deref(), true));
+    let image = picture(ui.ctx(), action.and_then(|a| a.icon.as_deref()), Fit::Icon)
+        .or_else(|| picture(ui.ctx(), entry.icon.as_deref(), Fit::Icon));
     match image {
         Some(image) => theme::rounded_image(painter, image.id, lcd, lcd.width() * 0.16),
         None => iconset::paint(
@@ -247,13 +303,28 @@ fn key_tile(ui: &egui::Ui, entry: &Entry, action: Option<&community_plugins::Act
         ),
     }
 }
+/// Illustration du plugin qui remplit `rect` ; le côté gauche, réservé au texte, est coupé en premier.
+fn artwork(ui: &egui::Ui, entry: &Entry, rect: Rect, radius: f32, fit: Fit) -> bool {
+    let Some(art) = picture(ui.ctx(), entry.banner.as_deref(), fit) else {
+        return false;
+    };
+    let (wanted, own) = (rect.aspect_ratio(), art.size.x / art.size.y);
+    let crop = if wanted < own {
+        Rect::from_min_max(pos2(1.0 - wanted / own, 0.0), pos2(1.0, 1.0))
+    } else {
+        let margin = (1.0 - own / wanted) / 2.0;
+        Rect::from_min_max(pos2(0.0, margin), pos2(1.0, 1.0 - margin))
+    };
+    theme::rounded_image_crop(ui.painter(), art.id, rect, radius, crop);
+    true
+}
 /// Image entière dans son cadre, sans déformation.
-fn screenshot(ui: &mut egui::Ui, url: &str, size: egui::Vec2, selected: bool) -> egui::Response {
+fn screenshot(ui: &mut egui::Ui, url: &str, size: egui::Vec2, fit: Fit) -> egui::Response {
     let p = theme::palette(ui.ctx());
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     if ui.is_rect_visible(rect) {
         ui.painter().rect_filled(rect, theme::RADIUS_MD, p.sunken);
-        match picture(ui.ctx(), Some(url), false) {
+        match picture(ui.ctx(), Some(url), fit) {
             Some(shot) => {
                 let scale = (rect.width() / shot.size.x).min(rect.height() / shot.size.y);
                 let inside = Rect::from_center_size(rect.center(), shot.size * scale);
@@ -269,18 +340,14 @@ fn screenshot(ui: &mut egui::Ui, url: &str, size: egui::Vec2, selected: bool) ->
                 25,
             ),
         }
-        let stroke = if selected {
-            Stroke::new(2.0_f32, p.accent)
-        } else {
-            Stroke::new(
-                1.0_f32,
-                if response.hovered() {
-                    p.accent
-                } else {
-                    p.hairline
-                },
-            )
-        };
+        let stroke = Stroke::new(
+            1.0_f32,
+            if response.hovered() {
+                p.accent
+            } else {
+                p.hairline
+            },
+        );
         ui.painter()
             .rect_stroke(rect, theme::RADIUS_MD, stroke, egui::StrokeKind::Inside);
     }
@@ -463,8 +530,8 @@ fn tinted(ui: &egui::Ui, rect: Rect, radius: f32, color: Color32) {
     );
 }
 
-const CARD_HEIGHT: f32 = 246.0;
-const CARD_BAND: f32 = 96.0;
+const CARD_HEIGHT: f32 = 294.0;
+const CARD_BAND: f32 = 144.0;
 fn card(ui: &mut egui::Ui, item: &Item, width: f32) -> Option<Act> {
     let p = theme::palette(ui.ctx());
     let entry = item.entry;
@@ -484,10 +551,16 @@ fn card(ui: &mut egui::Ui, item: &Item, width: f32) -> Option<Act> {
     let radius = theme::RADIUS_LG as f32;
     ui.painter().rect_filled(rect, radius, p.raised);
     let band = Rect::from_min_size(rect.min, vec2(width, CARD_BAND));
-    tinted(ui, band, radius, accent(ui.ctx(), entry));
+    let illustrated = artwork(ui, entry, band, radius, Fit::Small);
+    if !illustrated {
+        tinted(ui, band, radius, accent(ui.ctx(), entry));
+    }
     // Le bas du bandeau est droit : il se raccorde au corps de la carte.
     ui.painter().rect_filled(
-        Rect::from_min_max(pos2(rect.left(), band.bottom() - 0.5), rect.right_bottom()),
+        Rect::from_min_max(
+            pos2(rect.left(), band.bottom() - radius),
+            rect.right_bottom(),
+        ),
         egui::CornerRadius {
             nw: 0,
             ne: 0,
@@ -496,15 +569,18 @@ fn card(ui: &mut egui::Ui, item: &Item, width: f32) -> Option<Act> {
         },
         p.raised,
     );
-    let (key, gap) = (58.0, 11.0);
+    let (key, gap) = (64.0, 11.0);
     let room = (((width - 32.0 + gap) / (key + gap)).floor() as usize).clamp(1, 5);
     let total = key_count(entry);
-    let shown = total.clamp(1, room);
+    let shown = if illustrated { 0 } else { total.clamp(1, room) };
     let start = band.center().x - (shown as f32 * (key + gap) - gap) / 2.0;
     let hidden = total.saturating_sub(shown);
     for i in 0..shown {
         let tile = Rect::from_min_size(
-            pos2(start + i as f32 * (key + gap), band.center().y - key / 2.0),
+            pos2(
+                start + i as f32 * (key + gap),
+                band.center().y - radius / 2.0 - key / 2.0,
+            ),
             egui::Vec2::splat(key),
         );
         key_tile(ui, entry, entry.actions.get(i), tile);
@@ -521,7 +597,7 @@ fn card(ui: &mut egui::Ui, item: &Item, width: f32) -> Option<Act> {
         }
     }
     let inner = Rect::from_min_max(
-        pos2(rect.left() + 14.0, band.bottom() + 12.0),
+        pos2(rect.left() + 14.0, band.bottom() - radius + 12.0),
         rect.right_bottom() - vec2(14.0, 12.0),
     );
     let icon = Rect::from_min_size(inner.min, egui::Vec2::splat(38.0));
@@ -611,10 +687,15 @@ fn card(ui: &mut egui::Ui, item: &Item, width: f32) -> Option<Act> {
     );
     act.or_else(|| open.clicked().then(|| Act::Open(entry.id.clone())))
 }
-fn grid(ui: &mut egui::Ui, items: &[Item]) -> Option<Act> {
-    let (available, gap) = (ui.available_width(), 14.0);
+/// Nombre de cartes par ligne et leur largeur.
+fn columns(available: f32, gap: f32) -> (usize, f32) {
     let cols = (((available + gap) / (300.0 + gap)).floor() as usize).clamp(1, 5);
     let width = ((available - (cols - 1) as f32 * gap) / cols as f32).floor();
+    (cols, width)
+}
+fn grid(ui: &mut egui::Ui, items: &[Item]) -> Option<Act> {
+    let gap = 14.0;
+    let (cols, width) = columns(ui.available_width(), gap);
     let mut act = None;
     for row in items.chunks(cols) {
         ui.horizontal(|ui| {
@@ -628,106 +709,246 @@ fn grid(ui: &mut egui::Ui, items: &[Item]) -> Option<Act> {
     act
 }
 
-/// Bandeau d'accueil : le plugin officiel le plus fourni que l'utilisateur n'a pas encore.
-fn featured<'a, 'b>(items: &'b [Item<'a>]) -> Option<&'b Item<'a>> {
-    items
+/// Vignettes de l'accueil : les plugins officiels, illustrés d'abord, déjà installés à la fin.
+fn featured<'a, 'b>(items: &'b [Item<'a>]) -> Vec<&'b Item<'a>> {
+    let mut slides: Vec<_> = items
         .iter()
-        .filter(|i| i.badges.official && !i.badges.warning && i.choice == Choice::Install)
-        .max_by_key(|i| (i.entry.actions.len(), std::cmp::Reverse(&i.entry.name)))
-}
-fn header_text(ui: &mut egui::Ui, item: &Item, title: f32) {
-    let p = theme::palette(ui.ctx());
-    let entry = item.entry;
-    ui.add(
-        egui::Label::new(
-            RichText::new(&entry.name)
-                .font(theme::strong(title))
-                .color(p.ink),
+        .filter(|i| i.badges.official && !i.badges.warning && i.entry.compatible)
+        .collect();
+    slides.sort_by_key(|i| {
+        (
+            i.entry.banner.is_none(),
+            i.choice != Choice::Install,
+            std::cmp::Reverse(i.entry.actions.len()),
+            &i.entry.name,
         )
-        .wrap()
-        .selectable(false),
-    );
-    ui.label(
-        RichText::new(format!("{} · {}", entry.author, category_of(entry))).color(p.text_secondary),
-    );
-    ui.add_space(4.0);
+    });
+    slides.truncate(MAX_SLIDES);
+    slides
+}
+fn slide_height(ui: &egui::Ui, width: f32) -> f32 {
+    (width / 3.0)
+        .min(ui.clip_rect().height() * 0.5)
+        .clamp(232.0, 460.0)
+}
+/// Vignettes qui défilent toutes seules, s'arrêtent sous la souris et suivent flèches et points.
+fn carousel(
+    ui: &mut egui::Ui,
+    state: &mut Carousel,
+    slides: &[&Item],
+    motion: bool,
+) -> Option<Act> {
+    let width = ui.available_width();
+    let height = slide_height(ui, width);
+    let (rect, area) = ui.allocate_exact_size(vec2(width, height), egui::Sense::hover());
+    let now = ui.input(|i| i.time);
+    let hovered = ui.rect_contains_pointer(rect);
+    if hovered || state.rested == 0.0 {
+        state.rested = now;
+    }
+    // Une liste raccourcie (recherche, installation) garde une vignette valable.
+    let count = slides.len() as i64;
+    if count > 1 && motion && !hovered {
+        let left = SLIDE_REST - (now - state.rested);
+        if left <= 0.0 {
+            state.go(state.target + 1, now, true);
+        } else if ui.is_rect_visible(rect) {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_secs_f64(left));
+        }
+    }
+    if !ui.is_rect_visible(rect) {
+        return None;
+    }
+    let position = state.position(now);
+    if (position - state.target as f64).abs() > 0.0005 {
+        ui.ctx().request_repaint();
+    }
+    let mut act = None;
+    let mut stage = child(ui, rect, Layout::top_down(Align::Min));
+    let step = width + 18.0;
+    for n in position.floor() as i64..=position.ceil() as i64 {
+        let slide = rect.translate(vec2((n as f64 - position) as f32 * step, 0.0));
+        let item = slides[n.rem_euclid(count) as usize];
+        let shown = stage
+            .push_id(("slide", n), |ui| showcase(ui, item, slide, false))
+            .inner;
+        act = shown.or(act);
+    }
+    if count < 2 {
+        return act;
+    }
+    let mut wanted = None;
+    if hovered {
+        for (label, x, turn) in [
+            (tr("Précédent"), rect.left() + 30.0, -1),
+            (tr("Suivant"), rect.right() - 30.0, 1),
+        ] {
+            let c = pos2(x, rect.center().y);
+            let arrow = arrow(&stage, c, turn as f32, label);
+            if arrow.clicked() {
+                wanted = Some(state.target + turn);
+            }
+        }
+    }
+    let current = state.target.rem_euclid(count);
+    let mut x = rect.right() - 24.0 - (count as f32 * 16.0 + 14.0);
+    for i in 0..count {
+        let long = if i == current { 22.0 } else { 8.0 };
+        let dot = Rect::from_min_size(pos2(x, rect.bottom() - 24.0), vec2(long, 8.0));
+        x += long + 8.0;
+        let click = stage
+            .interact(
+                dot.expand2(vec2(4.0, 8.0)),
+                area.id.with(("dot", i)),
+                egui::Sense::click(),
+            )
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let name = &slides[i as usize].entry.name;
+        click.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, name));
+        let alpha = if i == current || click.hovered() {
+            240
+        } else {
+            110
+        };
+        stage
+            .painter()
+            .rect_filled(dot, 4.0, Color32::from_white_alpha(alpha));
+        if click.clicked() {
+            wanted = Some(state.target + i - current);
+        }
+    }
+    if let Some(target) = wanted {
+        state.go(target, now, motion);
+        ui.ctx().request_repaint();
+        return None;
+    }
+    act
+}
+/// Flèche ronde posée sur une image.
+fn arrow(ui: &egui::Ui, c: egui::Pos2, turn: f32, label: &str) -> egui::Response {
+    let response = ui
+        .interact(
+            Rect::from_center_size(c, egui::Vec2::splat(40.0)),
+            ui.id().with(("arrow", turn as i32)),
+            egui::Sense::click(),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    let alpha = if response.hovered() { 210 } else { 140 };
+    ui.painter()
+        .circle_filled(c, 19.0, Color32::from_black_alpha(alpha));
+    let tip = vec2(3.5 * turn, 0.0);
+    ui.painter().add(egui::Shape::line(
+        vec![c - tip + vec2(0.0, -7.0), c + tip, c - tip + vec2(0.0, 7.0)],
+        Stroke::new(2.4_f32, Color32::WHITE),
+    ));
+    response
+}
+/// Grand bandeau d'un plugin : illustration, nom, résumé et boutons.
+fn showcase(ui: &mut egui::Ui, item: &Item, rect: Rect, detail: bool) -> Option<Act> {
+    let entry = item.entry;
+    if !ui.is_rect_visible(rect) {
+        return None;
+    }
+    let p = theme::palette(ui.ctx());
+    let mut act = None;
+    if !detail {
+        // Toute la vignette ouvre la fiche ; les boutons, ajoutés ensuite, gardent la priorité.
+        let open = ui
+            .interact(rect, ui.id().with("open"), egui::Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        open.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &entry.name));
+        if open.clicked() {
+            act = Some(Act::Open(entry.id.clone()));
+        }
+    }
+    let illustrated = artwork(ui, entry, rect, theme::RADIUS_LG as f32, Fit::Full);
+    let inner = rect.shrink2(vec2(if detail { 26.0 } else { 36.0 }, 24.0));
+    let mut right = inner.right();
+    // L'illustration est sombre à gauche, quel que soit le thème.
+    let (ink, quiet) = if illustrated {
+        (Color32::WHITE, Color32::from_rgb(200, 208, 222))
+    } else {
+        (p.ink, p.text_secondary)
+    };
+    if illustrated {
+        right = inner.left() + (inner.width() * 0.46).max(330.0).min(inner.width());
+    } else {
+        tinted(ui, rect, theme::RADIUS_LG as f32, accent(ui.ctx(), entry));
+        if rect.width() >= 820.0 {
+            right = keys(ui, entry, inner) - 24.0;
+        }
+    }
+    let side = if detail { 96.0 } else { 0.0 };
+    if detail {
+        let icon = Rect::from_min_size(inner.min, egui::Vec2::splat(side));
+        plugin_icon(ui, entry, icon);
+    }
+    let left = inner.left() + if detail { side + 20.0 } else { 0.0 };
     let summary = localized(
         entry.summary_fr.as_deref(),
         entry.summary.as_deref().unwrap_or(&entry.description),
     );
-    ui.add(egui::Label::new(RichText::new(summary).size(15.0).color(p.ink)).wrap());
-}
-/// Grand bandeau coloré avec, à droite, les touches du plugin quand la place le permet.
-fn hero(ui: &mut egui::Ui, item: &Item, detail: bool) -> Option<Act> {
-    let entry = item.entry;
-    let width = ui.available_width();
-    let wide = width >= 820.0;
-    let height = if detail { 212.0 } else { 188.0 };
-    let (rect, _) = ui.allocate_exact_size(vec2(width, height), egui::Sense::hover());
-    if !ui.is_rect_visible(rect) {
-        return None;
-    }
-    tinted(ui, rect, theme::RADIUS_LG as f32, accent(ui.ctx(), entry));
-    let inner = rect.shrink2(vec2(24.0, 20.0));
-    let mut right = inner.right();
-    if wide {
-        let count = key_count(entry).clamp(1, 8);
-        let rows = if count > 3 { 2 } else { 1 };
-        let cols = count.div_ceil(rows);
-        let (key, gap) = (if rows == 2 { 72.0 } else { 88.0 }, 12.0);
-        let size = vec2(
-            cols as f32 * (key + gap) - gap,
-            rows as f32 * (key + gap) - gap,
-        );
-        let origin = pos2(inner.right() - size.x, inner.center().y - size.y / 2.0);
-        for i in 0..count {
-            let tile = Rect::from_min_size(
-                origin + vec2((i % cols) as f32, (i / cols) as f32) * (key + gap),
-                egui::Vec2::splat(key),
-            );
-            key_tile(ui, entry, entry.actions.get(i), tile);
-        }
-        right = origin.x - 24.0;
-    }
-    let icon = Rect::from_min_size(
-        inner.min,
-        egui::Vec2::splat(if detail { 96.0 } else { 80.0 }),
-    );
-    plugin_icon(ui, entry, icon);
+    let heading = if detail {
+        format!("{} · {}", entry.author, category_of(entry))
+    } else {
+        category_of(entry).to_uppercase()
+    };
+    let title = if detail { 28.0 } else { 34.0 };
+    let name = RichText::new(&entry.name)
+        .font(theme::strong(title))
+        .color(ink);
+    let line = |text: RichText| egui::Label::new(text).wrap().selectable(false);
     let mut text = child(
         ui,
-        Rect::from_min_max(
-            pos2(icon.right() + 20.0, inner.top()),
-            pos2(right, inner.bottom()),
-        ),
-        Layout::top_down(Align::Min),
+        Rect::from_min_max(pos2(left, inner.top()), pos2(right, inner.bottom() - 50.0)),
+        if detail {
+            Layout::top_down(Align::Min)
+        } else {
+            Layout::bottom_up(Align::Min)
+        },
     );
-    text.spacing_mut().item_spacing.y = 3.0;
-    let mut act = None;
-    if !detail {
-        theme::overline(&mut text, tr("À découvrir"));
+    text.spacing_mut().item_spacing.y = 6.0;
+    let small = RichText::new(heading).size(12.5).color(quiet);
+    let summary = RichText::new(summary)
+        .size(if detail { 15.0 } else { 16.0 })
+        .color(quiet);
+    if detail {
+        text.add(line(name));
+        text.add(line(small));
+        text.add_space(2.0);
+        text.add(line(summary));
+    } else {
+        // Posé juste au-dessus des boutons, le titre au-dessus du résumé.
+        text.add_space(8.0);
+        text.add(line(summary));
+        text.add(line(name));
+        text.add(line(small));
     }
-    header_text(&mut text, item, if detail { 27.0 } else { 23.0 });
     let buttons = Rect::from_min_max(
-        pos2(icon.right() + 20.0, inner.bottom() - 42.0),
+        pos2(left, inner.bottom() - 42.0),
         pos2(right, inner.bottom()),
     );
     child(ui, buttons, Layout::left_to_right(Align::Center)).horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
-        act = item.action(ui, true);
+        let quiet_button = |label: &str| {
+            let button = theme::ghost_button(RichText::new(label).color(ink));
+            let button = if illustrated {
+                button.fill(Color32::from_white_alpha(30))
+            } else {
+                button
+            };
+            button.min_size(vec2(0.0, 40.0))
+        };
+        act = item.action(ui, true).or(act.take());
         if !detail {
-            if ui
-                .add(theme::ghost_button(tr("Voir la fiche")).min_size(vec2(0.0, 40.0)))
-                .clicked()
-            {
+            if ui.add(quiet_button(tr("Voir la fiche"))).clicked() {
                 act = Some(Act::Open(entry.id.clone()));
             }
         } else if let Some(local) = item.local {
             if ui
-                .add_enabled(
-                    !item.busy,
-                    theme::ghost_button(tr("Désinstaller")).min_size(vec2(0.0, 40.0)),
-                )
+                .add_enabled(!item.busy, quiet_button(tr("Désinstaller")))
                 .clicked()
             {
                 act = Some(Act::Manage(Box::new(Request::Remove {
@@ -739,6 +960,23 @@ fn hero(ui: &mut egui::Ui, item: &Item, detail: bool) -> Option<Act> {
         }
     });
     act
+}
+/// Les touches du plugin à droite d'un bandeau sans illustration ; renvoie leur bord gauche.
+fn keys(ui: &egui::Ui, entry: &Entry, inner: Rect) -> f32 {
+    let count = key_count(entry).clamp(1, 8);
+    let rows = if count > 3 { 2 } else { 1 };
+    let cols = count.div_ceil(rows);
+    let (key, gap) = (if rows == 2 { 76.0 } else { 92.0 }, 12.0);
+    let size = vec2(cols as f32, rows as f32) * (key + gap) - egui::Vec2::splat(gap);
+    let origin = pos2(inner.right() - size.x, inner.center().y - size.y / 2.0);
+    for i in 0..count {
+        let tile = Rect::from_min_size(
+            origin + vec2((i % cols) as f32, (i / cols) as f32) * (key + gap),
+            egui::Vec2::splat(key),
+        );
+        key_tile(ui, entry, entry.actions.get(i), tile);
+    }
+    origin.x
 }
 
 fn section(ui: &mut egui::Ui, title: &str) {
@@ -831,27 +1069,110 @@ fn check(ui: &egui::Ui, c: egui::Pos2, color: Color32) {
         Stroke::new(2.0_f32, color),
     ));
 }
+/// Captures dans la langue de l'interface, quand la fiche les fournit.
+fn screenshots(entry: &Entry) -> &[String] {
+    localized_list(&entry.screenshots_fr, &entry.screenshots)
+}
+fn captions(entry: &Entry) -> &[String] {
+    localized_list(&entry.captions_fr, &entry.captions)
+}
+/// Captures en grand, l'une à côté de l'autre, qui glissent avec les flèches.
 fn gallery(ui: &mut egui::Ui, view: &mut Market, entry: &Entry) {
-    let shots = &entry.screenshots;
-    view.shot = view.shot.min(shots.len() - 1);
-    let height = (ui.available_width() * 9.0 / 16.0).min(540.0);
-    let size = vec2(height * 16.0 / 9.0, height);
-    if screenshot(ui, &shots[view.shot], size, false).clicked() {
-        view.enlarged = Some(shots[view.shot].clone());
-    }
-    if shots.len() > 1 {
-        egui::ScrollArea::horizontal()
-            .id_salt("market_shots")
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    for (i, url) in shots.iter().enumerate() {
-                        if screenshot(ui, url, vec2(128.0, 72.0), i == view.shot).clicked() {
-                            view.shot = i;
+    let (shots, captions) = (screenshots(entry), captions(entry));
+    let width = ui.available_width();
+    let shot = (width * 0.62).clamp(280.0, 760.0);
+    let shot = vec2(shot, shot * 9.0 / 16.0);
+    let area = Rect::from_min_size(ui.next_widget_position(), vec2(width, shot.y));
+    let moved = std::mem::take(&mut view.shot_moved);
+    egui::ScrollArea::horizontal()
+        .id_salt(("market_shots", &entry.id))
+        .show(ui, |ui| {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 14.0;
+                for (i, url) in shots.iter().enumerate() {
+                    ui.vertical(|ui| {
+                        ui.set_width(shot.x);
+                        let picture = screenshot(ui, url, shot, Fit::Small);
+                        if picture.clicked() {
+                            view.enlarged = Some(i);
                         }
-                    }
-                });
+                        if moved && view.shot == i {
+                            picture.scroll_to_me(Some(Align::Min));
+                        }
+                        if let Some(caption) = captions.get(i) {
+                            let p = theme::palette(ui.ctx());
+                            let caption = RichText::new(caption).color(p.text_secondary);
+                            ui.add_space(2.0);
+                            ui.add(egui::Label::new(caption).wrap());
+                        }
+                    });
+                }
             });
+        });
+    if !ui.rect_contains_pointer(area) {
+        return;
     }
+    for (label, x, turn) in [
+        (tr("Précédent"), area.left() + 28.0, -1),
+        (tr("Suivant"), area.right() - 28.0, 1),
+    ] {
+        let Some(next) = view
+            .shot
+            .checked_add_signed(turn)
+            .filter(|n| *n < shots.len())
+        else {
+            continue;
+        };
+        if arrow(ui, pos2(x, area.center().y), turn as f32, label).clicked() {
+            view.shot = next;
+            view.shot_moved = true;
+            ui.ctx().request_repaint();
+        }
+    }
+}
+/// Capture en grand ; flèches de l'écran ou du clavier pour passer à la suivante.
+fn viewer(
+    ctx: &egui::Context,
+    shots: &[String],
+    captions: &[String],
+    index: usize,
+) -> Option<usize> {
+    let mut open = true;
+    let mut next = index as i64;
+    let screen = ctx.screen_rect().size();
+    let width = (screen.x - 96.0)
+        .min((screen.y - 170.0) * 16.0 / 9.0)
+        .clamp(320.0, 1600.0);
+    theme::fixed_window(tr("Capture du plugin"))
+        .open(&mut open)
+        .show(ctx, |ui| {
+            let picture = screenshot(
+                ui,
+                &shots[index],
+                vec2(width, width * 9.0 / 16.0),
+                Fit::Full,
+            );
+            let y = picture.rect.center().y;
+            if index > 0 {
+                let c = pos2(picture.rect.left() + 30.0, y);
+                next -= i64::from(arrow(ui, c, -1.0, tr("Précédent")).clicked());
+            }
+            if index + 1 < shots.len() {
+                let c = pos2(picture.rect.right() - 30.0, y);
+                next += i64::from(arrow(ui, c, 1.0, tr("Suivant")).clicked());
+            }
+            let place = format!("{} / {}", index + 1, shots.len());
+            ui.label(match captions.get(index) {
+                Some(caption) => format!("{caption}  ·  {place}"),
+                None => place,
+            });
+        });
+    ctx.input(|i| {
+        next += i64::from(i.key_pressed(egui::Key::ArrowRight));
+        next -= i64::from(i.key_pressed(egui::Key::ArrowLeft));
+        open &= !i.key_pressed(egui::Key::Escape);
+    });
+    open.then(|| next.clamp(0, shots.len() as i64 - 1) as usize)
 }
 fn fact(ui: &mut egui::Ui, text: String) {
     let p = theme::palette(ui.ctx());
@@ -1018,7 +1339,9 @@ fn detail(
     scans: &[Scan],
 ) -> Option<Act> {
     let entry = item.entry;
-    let mut act = hero(ui, item, true);
+    let size = vec2(ui.available_width(), 236.0);
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let mut act = showcase(ui, item, rect, true);
     ui.add_space(6.0);
     let width = ui.available_width();
     let two = width >= 940.0;
@@ -1045,28 +1368,11 @@ fn detail(
                 false,
             );
         };
-        if entry.screenshots.is_empty() {
-            about(ui);
-        } else if main >= 960.0 {
-            // Grand écran : la présentation se lit d'un seul regard.
-            let picture = (main * 0.58).min(860.0);
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing.x = 26.0;
-                ui.vertical(|ui| {
-                    ui.set_width(picture);
-                    section(ui, tr("Captures"));
-                    gallery(ui, view, entry);
-                });
-                ui.vertical(|ui| {
-                    ui.set_width(main - picture - 26.0);
-                    about(ui);
-                });
-            });
-        } else {
+        if !screenshots(entry).is_empty() {
             section(ui, tr("Captures"));
             gallery(ui, view, entry);
-            about(ui);
         }
+        about(ui);
         if !entry.actions.is_empty() {
             section(ui, tr("Les touches ajoutées à votre deck"));
             actions(ui, entry);
@@ -1113,45 +1419,36 @@ fn chip(ui: &mut egui::Ui, selected: bool, text: String) -> bool {
     )
     .clicked()
 }
-/// Accueil avant toute connexion : ce que le magasin fait, puis un seul bouton.
-fn welcome(ui: &mut egui::Ui) -> bool {
+/// Silhouette de l'accueil pendant le premier chargement : la page garde sa forme.
+fn skeleton(ui: &mut egui::Ui, motion: bool) {
     let p = theme::palette(ui.ctx());
-    let mut connect = false;
-    ui.add_space((ui.available_height() * 0.16).max(16.0));
-    ui.vertical_centered(|ui| {
-        if let Some(image) = iconset::image(ui.ctx(), Ico::Store, 64.0) {
-            ui.add(image);
-        }
-        ui.add_space(12.0);
-        ui.label(
-            RichText::new(tr("Ajoutez des touches à votre deck"))
-                .font(theme::strong(26.0))
-                .color(p.ink),
-        );
-        ui.add_space(6.0);
-        ui.label(
-            RichText::new(tr(
-                "Météo, minuteur, moniteur système, maison connectée : choisissez un plugin, puis glissez ses actions sur vos touches.",
-            ))
-            .size(15.0)
-            .color(p.text_secondary),
-        );
-        ui.add_space(18.0);
-        connect = ui
-            .add(
-                theme::primary(RichText::new(tr("Se connecter au magasin")).size(15.0))
-                    .min_size(vec2(230.0, 42.0)),
-            )
-            .clicked();
-        ui.add_space(10.0);
-        ui.label(
-            RichText::new(tr(
-                "Le magasin se connecte à GitHub. Rien n'est installé sans confirmation.",
-            ))
-            .color(p.text_tertiary),
-        );
-    });
-    connect
+    let time = ui.input(|i| i.time) as f32;
+    let breath = if motion {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(50));
+        0.55 + 0.25 * (time * 3.0).sin()
+    } else {
+        0.6
+    };
+    let color = theme::mix(p.surface, p.raised, breath);
+    let (width, gap) = (ui.available_width(), 14.0);
+    let block = |ui: &mut egui::Ui, size: egui::Vec2| {
+        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+        ui.painter()
+            .rect_filled(rect, theme::RADIUS_LG as f32, color);
+    };
+    block(ui, vec2(width, slide_height(ui, width)));
+    ui.add_space(10.0);
+    let (cols, card) = columns(width, gap);
+    for _ in 0..2 {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            for _ in 0..cols {
+                block(ui, vec2(card, CARD_HEIGHT));
+            }
+        });
+        ui.add_space(gap - ui.spacing().item_spacing.y);
+    }
 }
 
 impl App {
@@ -1219,29 +1516,22 @@ impl App {
                 self.community_confirmation(ui);
             });
         view.open = open;
-        if let Some(url) = view.enlarged.clone() {
-            let mut enlarged = true;
-            let screen = ctx.screen_rect().size();
-            let width = (screen.x - 96.0)
-                .min((screen.y - 150.0) * 16.0 / 9.0)
-                .clamp(320.0, 1280.0);
-            theme::fixed_window(tr("Capture du plugin"))
-                .open(&mut enlarged)
-                .show(ctx, |ui| {
-                    screenshot(ui, &url, vec2(width, width * 9.0 / 16.0), false);
-                });
-            if !enlarged || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-                view.enlarged = None;
-            }
+        if let Some(index) = view.enlarged {
+            let shots = community_state()
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .entries
+                .iter()
+                .find(|entry| Some(&entry.id) == view.selected.as_ref())
+                .map(|entry| (screenshots(entry).to_vec(), captions(entry).to_vec()));
+            view.enlarged = shots
+                .filter(|(shots, _)| index < shots.len())
+                .and_then(|(shots, captions)| viewer(ctx, &shots, &captions, index));
         }
     }
     fn market_page(&mut self, ui: &mut egui::Ui, view: &mut Market, open: &mut bool) {
         let ctx = ui.ctx().clone();
         let p = theme::palette(&ctx);
-        let consent = community_state()
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .consent;
         let mut refresh = false;
         ui.horizontal(|ui| {
             let back = if view.selected.is_some() {
@@ -1265,7 +1555,7 @@ impl App {
                     .font(theme::strong(20.0))
                     .color(p.ink),
             );
-            if consent && view.selected.is_none() {
+            if view.selected.is_none() {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     refresh = ui
                         .add(iconset::secondary_button(&ctx, Ico::Redo, tr("Actualiser")))
@@ -1280,15 +1570,17 @@ impl App {
         ui.add_space(8.0);
         let installed = self.plugin_inventory();
         let mut state = community_state().lock().unwrap_or_else(|e| e.into_inner());
-        if !state.consent {
-            if welcome(ui) {
-                state.consent = true;
-                start_community_fetch(&mut state, &ctx);
-            }
-            return;
+        // Ouvrir le magasin suffit à charger le catalogue ; une installation reste confirmée.
+        if !state.asked {
+            state.asked = true;
+            start_community_fetch(&mut state, &ctx);
         }
         if refresh && !state.loading {
             start_community_fetch(&mut state, &ctx);
+        }
+        if state.loading && state.entries.is_empty() {
+            skeleton(ui, self.animations());
+            return;
         }
         if state.loading {
             ui.horizontal(|ui| {
@@ -1334,6 +1626,7 @@ impl App {
             .selected
             .as_ref()
             .and_then(|id| items.iter().position(|item| &item.entry.id == id));
+        let motion = self.animations();
         let act = egui::ScrollArea::vertical()
             .id_salt(("market_content", &view.selected))
             .auto_shrink([false, false])
@@ -1350,7 +1643,7 @@ impl App {
                         items.truncate(((ui.available_width() + 14.0) / 314.0) as usize);
                         detail(ui, view, &item, &items, &state.scans)
                     }
-                    None => browse(ui, view, items, state.loading),
+                    None => browse(ui, view, items, state.loading, motion),
                 }
             })
             .inner;
@@ -1365,7 +1658,13 @@ impl App {
         }
     }
 }
-fn browse(ui: &mut egui::Ui, view: &mut Market, items: Vec<Item>, loading: bool) -> Option<Act> {
+fn browse(
+    ui: &mut egui::Ui,
+    view: &mut Market,
+    items: Vec<Item>,
+    loading: bool,
+    motion: bool,
+) -> Option<Act> {
     let p = theme::palette(ui.ctx());
     let own = items.iter().filter(|i| i.local.is_some()).count();
     let updates = items.iter().filter(|i| i.updatable()).count();
@@ -1403,9 +1702,10 @@ fn browse(ui: &mut egui::Ui, view: &mut Market, items: Vec<Item>, loading: bool)
     let home = view.tab == Tab::Discover && view.search.trim().is_empty();
     // Fenêtre basse : la place va aux cartes.
     if home && view.category.is_empty() && ui.clip_rect().height() >= 480.0 {
-        if let Some(item) = featured(&shown) {
-            act = hero(ui, item, false);
-            ui.add_space(8.0);
+        let slides = featured(&shown);
+        if !slides.is_empty() {
+            act = carousel(ui, &mut view.carousel, &slides, motion);
+            ui.add_space(10.0);
         }
     }
     if view.tab == Tab::Discover && !shown.is_empty() {
