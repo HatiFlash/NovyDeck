@@ -166,6 +166,11 @@ pub enum Event {
     Device(bool, String),
     HardwareTestPress(String, usize),
     HardwareTestStatus(String),
+    /// Ce que le deck dit de lui-même.
+    HardwareTestIdentity(Vec<String>),
+    HardwareTestSpeed(devices::checkup::Speed),
+    /// Rapport brut et entrées reconnues.
+    HardwareTestInput(Vec<u8>, Vec<devices::InputEvent>),
     /// Rapport que le pilote ne sait pas lire, reçu pendant le test.
     HardwareTestUnknown(Vec<u8>),
     /// Identifiants USB du deck ouvert, annoncés avant son modèle.

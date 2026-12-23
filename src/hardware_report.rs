@@ -10,9 +10,62 @@ use url::form_urlencoded;
 
 const ISSUE: &str = "https://github.com/HatiFlash/NovyDeck/issues/new?template=hardware-report.yml";
 
+/// Relais qui transforme un rapport en demande GitHub, sans compte pour l'utilisateur. Vide tant
+/// qu'il n'est pas en ligne : le diagnostic propose alors la demande préremplie.
+/// Le code du relais est dans `tools/report-relay`.
+pub const RELAY: &str = "";
+const MAX_PAYLOAD: usize = 400_000;
+
 pub struct Report {
     pub text: String,
     pub issue_url: String,
+    /// Champs envoyés au relais, déjà anonymisés.
+    pub payload: serde_json::Value,
+}
+impl Report {
+    /// Envoie le rapport et rend l'adresse de la demande créée.
+    pub fn send(&self, relay: &str) -> anyhow::Result<String> {
+        let (status, body) = crate::https_get::post_json(relay, &self.payload.to_string())?;
+        reply(status, &body)
+    }
+}
+/// Le relais répond l'adresse de la demande ; toute autre adresse est refusée.
+fn reply(status: u16, body: &[u8]) -> anyhow::Result<String> {
+    anyhow::ensure!(status != 429, "trop de rapports reçus, réessaie plus tard");
+    anyhow::ensure!(
+        (200..300).contains(&status),
+        "le serveur a répondu {status}"
+    );
+    let value: serde_json::Value = serde_json::from_slice(body)?;
+    let url = value["url"].as_str().unwrap_or_default();
+    anyhow::ensure!(
+        url.starts_with("https://github.com/HatiFlash/NovyDeck/issues/"),
+        "réponse inattendue du serveur"
+    );
+    Ok(url.into())
+}
+fn payload(diagnosis: &Diagnosis, windows: &str, text: &str) -> serde_json::Value {
+    let safe = |text: &str, max: usize| anonymize(cut(text, max));
+    let checks: Vec<_> = diagnosis
+        .checks
+        .iter()
+        .map(|(name, outcome, detail)| [name.clone(), outcome.clone(), safe(detail, 300)])
+        .collect();
+    serde_json::json!({
+        "format": 1,
+        "version": env!("CARGO_PKG_VERSION"),
+        "windows": windows,
+        "deck": safe(&diagnosis.chosen, 120),
+        "detected": safe(&diagnosis.detected, 120),
+        "usb": safe(&diagnosis.usb, 160),
+        "solved": diagnosis.solved,
+        "problem": safe(&diagnosis.problem, 4000),
+        "contact": safe(&diagnosis.contact, 60),
+        "findings": diagnosis.findings.iter().take(60).map(|line| safe(line, 300)).collect::<Vec<_>>(),
+        "checks": checks,
+        "fix": safe(&diagnosis.fix, 4000),
+        "report": cut(text, MAX_PAYLOAD),
+    })
 }
 
 fn replace_ci(text: &str, needle: &str, replacement: &str) -> String {
@@ -197,6 +250,14 @@ pub struct Diagnosis {
     pub fix: String,
     /// Détail appui par appui.
     pub test: String,
+    /// Contrôles : nom, résultat, détail.
+    pub checks: Vec<(String, String, String)>,
+    /// Ce que le deck dit de lui-même, et le débit mesuré.
+    pub identity: Vec<String>,
+    /// Rapports bruts reçus pendant le test.
+    pub trace: String,
+    /// Pseudo laissé pour une réponse.
+    pub contact: String,
 }
 impl Diagnosis {
     fn title(&self) -> String {
@@ -226,6 +287,13 @@ impl Diagnosis {
         ));
         for line in &self.findings {
             text.push_str(&format!("- {line}\n"));
+        }
+        for (name, outcome, detail) in &self.checks {
+            text.push_str(&format!("- {name} : {outcome}"));
+            if !detail.is_empty() {
+                text.push_str(&format!(" ({detail})"));
+            }
+            text.push('\n');
         }
         text.push_str(&format!("Correction : {}\n", self.fix));
         text
@@ -302,16 +370,30 @@ pub fn collect(
         .and_then(|path| fs::read_to_string(path).ok())
         .unwrap_or_else(|| "Journal périphérique indisponible".into());
     let guided = diagnosis.map_or_else(String::new, |d| {
-        format!("Diagnostic guidé\n{}\n{}\n", d.summary(), d.test)
+        format!(
+            "Diagnostic guidé\n{}\n{}\nAppareil :\n{}\n\nRapports reçus pendant le test :\n{}\n",
+            d.summary(),
+            d.test,
+            d.identity.join("\n"),
+            d.trace
+        )
     });
-    let text = format!("Rapport matériel NovyDeck\n\n{guided}Version : {version}\nWindows : build {windows}\nArchitecture : {}\nPériphérique connu de NovyDeck : {model}\nConnecté : {}\nÉtat : {status}\n\nInventaire HID (aucun numéro de série) :\n{}\n\nJournal de l'application (300 lignes maximum) :\n{}\n\nJournal périphérique :\n{}\n",
+    let text = format!("Rapport matériel NovyDeck\n\n{guided}Version : {version}\nWindows : build {windows}\nArchitecture : {}\nPériphérique connu de NovyDeck : {model}\nConnecté : {}\nÉtat : {status}\nLogiciels de fabricant ouverts : {}\n\nInventaire HID (aucun numéro de série) :\n{}\n\nJournal de l'application (300 lignes maximum) :\n{}\n\nJournal périphérique :\n{}\n",
         std::env::consts::ARCH, if connected { "oui" } else { "non" },
+        Some(crate::deck::vendor_names().join(", ")).filter(|names| !names.is_empty()).unwrap_or_else(|| "aucun".into()),
         inventory_error.unwrap_or_else(|| hid.join("\n")),
         logs.iter().rev().take(300).collect::<Vec<_>>().into_iter().rev().map(String::as_str).collect::<Vec<_>>().join("\n"), peripheral);
     let text = anonymize(&text);
     let environment = anonymize(&summary);
     let issue_url = issue_url(&environment, diagnosis);
-    Report { text, issue_url }
+    let payload = diagnosis.map_or(serde_json::Value::Null, |diagnosis| {
+        payload(diagnosis, &windows, &text)
+    });
+    Report {
+        text,
+        issue_url,
+        payload,
+    }
 }
 
 fn timestamp(secs: u64) -> String {
@@ -428,6 +510,31 @@ mod tests {
         assert!(!safe.contains("Alice") && !safe.contains("bob") && !safe.contains("example.org"));
         assert!(!safe.contains("1234") && !safe.contains("SECRET"));
         assert!(safe.contains("%USERPROFILE%") && safe.contains("<EMAIL>"));
+    }
+    #[test]
+    fn the_relay_receives_anonymous_fields_and_only_github_is_trusted() {
+        let diagnosis = Diagnosis {
+            chosen: "AJAZZ AKP03".into(),
+            problem: "écris à moi@example.org, C:\\Users\\Alice\\x".into(),
+            contact: "Alex".into(),
+            checks: vec![("Couleurs".into(), "réparé".into(), "bob@example.org".into())],
+            ..Diagnosis::default()
+        };
+        let sent = payload(&diagnosis, "26100", &"é".repeat(MAX_PAYLOAD));
+        let text = sent.to_string();
+        assert!(!text.contains("example.org") && !text.contains("Alice"));
+        assert_eq!(sent["deck"], "AJAZZ AKP03");
+        assert_eq!(sent["checks"][0][1], "réparé");
+        assert!(sent["report"].as_str().unwrap().len() <= MAX_PAYLOAD);
+        let url = "https://github.com/HatiFlash/NovyDeck/issues/12";
+        let body = |url: &str| serde_json::json!({ "url": url }).to_string().into_bytes();
+        assert_eq!(reply(201, &body(url)).unwrap(), url);
+        assert!(reply(201, &body("https://example.org/issues/12")).is_err());
+        assert!(reply(429, b"")
+            .unwrap_err()
+            .to_string()
+            .contains("plus tard"));
+        assert!(reply(500, &body(url)).is_err() && reply(200, b"<html>").is_err());
     }
     #[test]
     fn report_filename_is_utc_and_stable() {

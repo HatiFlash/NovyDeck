@@ -1,0 +1,12 @@
+name = "novydeck-rapports"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[observability]
+enabled = true
+
+# Cinq rapports par minute et par connexion.
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+simple = { limit = 5, period = 60 }

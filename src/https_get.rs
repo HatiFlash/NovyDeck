@@ -196,6 +196,98 @@ pub fn get(raw: &str, max_bytes: usize) -> Result<Vec<u8>> {
     anyhow::bail!("Trop de redirections HTTPS")
 }
 
+/// Envoi HTTPS d'un document JSON, sans redirection. Rend le code HTTP et le début de la réponse.
+pub fn post_json(raw: &str, json: &str) -> Result<(u16, Vec<u8>)> {
+    const MAX_REPLY: usize = 64 * 1024;
+    let url = checked_url(raw)?;
+    let length = u32::try_from(json.len()).context("Document trop volumineux")?;
+    let agent = wide(&format!("NovyDeck/{}", env!("CARGO_PKG_VERSION")));
+    let session = Handle::new(unsafe {
+        WinHttpOpen(
+            agent.as_ptr(),
+            WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+            ptr::null(),
+            ptr::null(),
+            0,
+        )
+    })?;
+    ok(
+        unsafe { WinHttpSetTimeouts(session.0, 15_000, 15_000, 30_000, 30_000) },
+        "Délais WinHTTP impossibles",
+    )?;
+    let host = wide(url.host_str().context("Hôte HTTPS absent")?);
+    let port = url.port_or_known_default().unwrap_or(443);
+    let connect = Handle::new(unsafe { WinHttpConnect(session.0, host.as_ptr(), port, 0) })?;
+    let (verb, resource) = (wide("POST"), wide(url.path()));
+    let request = Handle::new(unsafe {
+        WinHttpOpenRequest(
+            connect.0,
+            verb.as_ptr(),
+            resource.as_ptr(),
+            ptr::null(),
+            ptr::null(),
+            ptr::null(),
+            WINHTTP_FLAG_SECURE,
+        )
+    })?;
+    let policy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+    ok(
+        unsafe {
+            WinHttpSetOption(
+                request.0,
+                WINHTTP_OPTION_REDIRECT_POLICY,
+                (&policy as *const u32).cast(),
+                std::mem::size_of_val(&policy) as u32,
+            )
+        },
+        "Politique de redirection impossible",
+    )?;
+    let headers = wide("Content-Type: application/json; charset=utf-8");
+    ok(
+        unsafe {
+            WinHttpSendRequest(
+                request.0,
+                headers.as_ptr(),
+                headers.len() as u32 - 1,
+                json.as_ptr().cast(),
+                length,
+                length,
+                0,
+            )
+        },
+        "Requête HTTPS impossible",
+    )?;
+    ok(
+        unsafe { WinHttpReceiveResponse(request.0, ptr::null_mut()) },
+        "Réponse HTTPS impossible",
+    )?;
+    let status = header(&request, WINHTTP_QUERY_STATUS_CODE)?
+        .context("Code HTTP absent")?
+        .parse()
+        .context("Code HTTP invalide")?;
+    let mut body = Vec::new();
+    let mut chunk = [0u8; 4096];
+    while body.len() < MAX_REPLY {
+        let mut read = 0u32;
+        ok(
+            unsafe {
+                WinHttpReadData(
+                    request.0,
+                    chunk.as_mut_ptr().cast(),
+                    chunk.len() as u32,
+                    &mut read,
+                )
+            },
+            "Lecture HTTPS impossible",
+        )?;
+        if read == 0 {
+            break;
+        }
+        body.extend_from_slice(&chunk[..read as usize]);
+    }
+    Ok((status, body))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

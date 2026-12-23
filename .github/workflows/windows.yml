@@ -31,6 +31,8 @@ jobs:
         run: node tests/mcp-transport.cjs
       - name: MCP HTTP transport
         run: node tests/mcp-http.cjs
+      - name: Diagnostic report relay
+        run: node tests/report-relay.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: NovyDeck-Windows

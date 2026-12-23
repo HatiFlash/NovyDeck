@@ -78,14 +78,25 @@ fn bat_tail(model: &DeviceModel, index: usize, len: usize) -> Result<[u8; 8]> {
 }
 
 /// Image d'une touche ou d'un écran annexe, dans le format attendu par le deck.
-fn device_image(jpeg: &[u8], model: &DeviceModel, index: usize) -> Result<Vec<u8>> {
+/// `size` : côté corrigé par le diagnostic, 0 pour celui du catalogue.
+fn device_image(jpeg: &[u8], model: &DeviceModel, index: usize, size: u16) -> Result<Vec<u8>> {
     if model.is_d6() {
         return Ok(jpeg.to_vec());
     }
-    let spec = model
+    let mut spec = model
         .image_spec(index)
         .with_context(|| format!("Entrée sans écran : {index}"))?;
+    if can_resize(model) && index < model.keys as usize && devices::fix::SIZES.contains(&size) {
+        (spec.width, spec.height) = (size, size);
+    }
     transform_image(jpeg, spec)
+}
+/// Seule une image JPEG de touche carrée peut changer de taille sans casser le protocole.
+pub fn can_resize(model: &DeviceModel) -> bool {
+    !model.is_d6()
+        && model.layout.keys_have_screens()
+        && model.image.format == ImageFormat::Jpeg
+        && model.image.width == model.image.height
 }
 fn transform_image(jpeg: &[u8], spec: ImageSpec) -> Result<Vec<u8>> {
     // key_render produces D6-oriented pixels (180 degrees). Undo that transform,
@@ -243,6 +254,13 @@ fn running_vendor_apps() -> Vec<VendorApp> {
         CloseHandle(snap);
     }
     found
+}
+/// Logiciels de fabricants ouverts, pour le rapport du diagnostic.
+pub fn vendor_names() -> Vec<&'static str> {
+    running_vendor_apps()
+        .into_iter()
+        .map(VendorApp::name)
+        .collect()
 }
 pub fn vendor_running() -> bool {
     running_vendor_apps().contains(&VendorApp::Fifine)
@@ -466,7 +484,12 @@ impl Deck {
             return Ok(());
         }
         let started = Instant::now();
-        let data = device_image(&self.straighten(jpeg)?, self.model, idx)?;
+        let (idx, resized, pause) = {
+            let fix = self.fix.borrow();
+            let screen = fix.screen(idx).min(self.model.displays() - 1);
+            (screen, fix.size, fix.pause)
+        };
+        let data = device_image(&self.straighten(jpeg)?, self.model, idx, resized)?;
         let size = data.len();
         let result = match self.model.family {
             Family::Elgato => self.reports(elgato::image_reports(self.model, idx, &data)?),
@@ -487,6 +510,9 @@ impl Deck {
         };
         if result.is_ok() {
             self.note_first_side_send(idx);
+        }
+        if pause > 0 {
+            self.pause(pause.into());
         }
         self.note(&format!(
             "Image {} : {size} octets en {} ms ; résultat {:?}",
@@ -616,7 +642,8 @@ impl Deck {
         self.command(&[b'C', b'L', b'E', 0, 0, 0, 0xFF])?;
         for (idx, jpeg) in images.iter().enumerate() {
             let jpeg = self.straighten(jpeg)?;
-            self.command(&bat_tail(self.model, idx, jpeg.len())?)?;
+            let screen = self.fix.borrow().screen(idx);
+            self.command(&bat_tail(self.model, screen, jpeg.len())?)?;
             let started = Instant::now();
             for chunk in jpeg.chunks(self.packet) {
                 self.report(chunk)?;
@@ -659,7 +686,11 @@ impl Deck {
                 .iter()
                 .enumerate()
                 .map(|(idx, jpeg)| {
-                    Ok((idx, device_image(&self.straighten(jpeg)?, self.model, idx)?))
+                    let fix = self.fix.borrow();
+                    let screen = fix.screen(idx);
+                    let image =
+                        device_image(&self.straighten(jpeg)?, self.model, screen, fix.size)?;
+                    Ok((screen, image))
                 })
                 .collect::<Result<Vec<_>>>()?;
             return self.reports(ulanzi::buttons(self.model, &icons, true)?);
@@ -820,9 +851,61 @@ impl Deck {
             if !fix.is_empty() {
                 self.note(&format!("Correction du diagnostic appliquée : {fix:?}"));
             }
-            self.fix = RefCell::new(fix.clone());
+            self.set_fix(fix.clone());
         }
         self
+    }
+    pub fn set_fix(&self, fix: DeckFix) {
+        self.state.announces.set(fix.releases);
+        *self.fix.borrow_mut() = fix;
+    }
+    /// Ce que l'appareil dit de lui-même, pour le rapport du diagnostic. Lecture seule ; aucun
+    /// numéro de série n'est demandé.
+    pub fn identity(&self) -> Vec<String> {
+        let mut lines = vec![format!(
+            "Pilote : {} ({}) ; protocole {:?} ; {} octets par rapport",
+            self.model.name, self.model.id, self.model.protocol, self.packet
+        )];
+        let Link::Hid { device, .. } = &self.link else {
+            lines.push("Liaison : port série".into());
+            return lines;
+        };
+        let mut descriptor = [0u8; 4096];
+        match device.get_report_descriptor(&mut descriptor) {
+            Ok(n) => {
+                let descriptor = &descriptor[..n.min(4096)];
+                lines.extend(devices::checkup::reports(descriptor));
+                lines.push(format!("Descripteur HID : {}", report::hex(descriptor)));
+            }
+            Err(e) => lines.push(format!("Descripteur HID indisponible : {e}")),
+        }
+        // Version interne : rapport 1 chez Mirabox et AJAZZ, propre au modèle chez Elgato.
+        let (id, len) = match self.model.family {
+            Family::Elgato => {
+                let (id, len, _) = elgato::firmware_layout(self.model);
+                (id, len)
+            }
+            Family::Mirabox if !self.model.is_d6() => (1, 32),
+            _ => return lines,
+        };
+        let mut data = vec![0; len];
+        data[0] = id;
+        lines.push(match device.get_feature_report(&mut data) {
+            Ok(n) => {
+                let data = &data[..n.min(len)];
+                let text = if self.model.family == Family::Elgato {
+                    elgato::firmware(self.model, data)
+                } else {
+                    devices::checkup::printable(data)
+                };
+                match text {
+                    Some(text) => format!("Version interne : {text}"),
+                    None => format!("Version interne illisible : {}", report::hex(data)),
+                }
+            }
+            Err(e) => format!("Version interne indisponible : {e}"),
+        });
+        lines
     }
 }
 fn experimental(model: &DeviceModel) -> &'static str {

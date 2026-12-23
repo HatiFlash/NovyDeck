@@ -121,7 +121,7 @@ fn d6_packets_preserve_legacy_bytes() {
     assert!(bat_tail(d6, 15, 1).is_err());
     assert!(bat_tail(d6, 0, 65536).is_err());
     let jpeg = quadrant_jpeg();
-    assert_eq!(device_image(&jpeg, d6, 0).unwrap(), jpeg);
+    assert_eq!(device_image(&jpeg, d6, 0, 0).unwrap(), jpeg);
 }
 #[test]
 fn other_mirabox_decks_are_cleared_once_then_only_repainted() {
@@ -173,7 +173,7 @@ fn every_deck_receives_one_well_sized_image_per_screen() {
                 continue;
             }
             seen.push(spec);
-            let bytes = device_image(&jpeg, model, index).unwrap();
+            let bytes = device_image(&jpeg, model, index, 0).unwrap();
             let swapped = matches!(spec.rotation, 90 | 270);
             let (w, h) = (u32::from(spec.width), u32::from(spec.height));
             let expected = if swapped { (h, w) } else { (w, h) };
@@ -201,7 +201,7 @@ fn every_deck_receives_one_well_sized_image_per_screen() {
                 assert_eq!(quadrants(&shown), [0, 1, 2, 3], "{} {index}", model.id);
             }
         }
-        assert!(device_image(&jpeg, model, model.displays()).is_err());
+        assert!(device_image(&jpeg, model, model.displays(), 0).is_err());
     }
 }
 #[test]
