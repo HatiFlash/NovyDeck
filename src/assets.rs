@@ -704,6 +704,14 @@ mod video_tests {
 }
 
 pub fn decode_image(bytes: &[u8], size: u32) -> Result<image::DynamicImage> {
+    decode(bytes, size, true)
+}
+/// Comme `decode_image`, mais une image plus petite que `size` garde ses pixels : l'agrandir pour
+/// la réduire ensuite à la taille d'une touche coûte cher et la rend floue.
+pub fn decode_at_most(bytes: &[u8], size: u32) -> Result<image::DynamicImage> {
+    decode(bytes, size, false)
+}
+fn decode(bytes: &[u8], size: u32, enlarge: bool) -> Result<image::DynamicImage> {
     ensure!(
         bytes.len() <= 20_000_000 && (1..=512).contains(&size),
         "Image trop volumineuse"
@@ -715,7 +723,11 @@ pub fn decode_image(bytes: &[u8], size: u32) -> Result<image::DynamicImage> {
         limits.max_image_height = Some(4096);
         limits.max_alloc = Some(64 * 1024 * 1024);
         reader.limits(limits);
-        return Ok(reader.decode()?.thumbnail(size, size));
+        let image = reader.decode()?;
+        if !enlarge && image.width() <= size && image.height() <= size {
+            return Ok(image);
+        }
+        return Ok(image.thumbnail(size, size));
     }
     let mut options = resvg::usvg::Options::default();
     // Static vector paths only: never resolve local files, URLs or embedded images.

@@ -442,7 +442,7 @@ impl App {
         let p = theme::palette(ctx);
         let deck = self.shown_grid().map(|grid| grid.name.clone());
         let import = &mut self.import;
-        let (mut open, mut install) = (true, false);
+        let (mut open, mut install, mut cancel) = (true, false, false);
         let title = if import.reports.len() > 1 {
             tr("Importer mes profils — aperçu")
         } else {
@@ -541,11 +541,14 @@ impl App {
                 } else {
                     tr("Importer ce profil").into()
                 };
-                install = ui.add_enabled(count > 0, theme::primary(text)).clicked();
+                crate::dialog::footer(ui, |ui| {
+                    install = ui.add_enabled(count > 0, theme::primary(text)).clicked();
+                    cancel = ui.button(tr("Annuler")).clicked();
+                });
             });
         if install {
             self.apply_import();
-        } else if !open {
+        } else if cancel || !open {
             self.import = Import::default();
         }
     }
@@ -595,7 +598,9 @@ impl App {
                         }
                     });
                 ui.add_space(8.0);
-                close = ui.add(theme::primary(tr("Voir mes touches"))).clicked();
+                crate::dialog::footer(ui, |ui| {
+                    close = ui.add(theme::primary(tr("Voir mes touches"))).clicked();
+                });
             });
         if let Some(need) = store {
             plugin_market_ui::look_for(&need.plugin, &need.name);

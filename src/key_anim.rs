@@ -40,8 +40,18 @@ fn transition_steps(effect: Effect, value: f32) -> usize {
     }
 }
 
-/// Intervalle minimal par touche, y compris pendant une reprise de maintien.
-pub const FRAME_INTERVAL: std::time::Duration = std::time::Duration::from_millis(67);
+/// Écart minimal entre deux images d'une même touche, y compris pendant une reprise de maintien.
+const MIN_GAP: std::time::Duration = std::time::Duration::from_millis(33);
+
+/// Cadence de chaque effet : 30 images/s pour un fondu, 25 pour une jauge ou un titre qui défile.
+/// Les flashs et les GIF du catalogue gardent leur rythme propre de 20 images/s.
+fn frame_interval(effect: Option<Effect>) -> std::time::Duration {
+    std::time::Duration::from_millis(match effect {
+        Some(Effect::StateFade) => 33,
+        None | Some(Effect::TitleRoll | Effect::NavNext | Effect::NavBack) => 40,
+        _ => 50,
+    })
+}
 
 struct Active {
     request: Request,
@@ -56,9 +66,11 @@ struct Active {
     cycle_left: u32,
 }
 
-/// Plafond de la boucle `run` : 5 min à 10 images/s, puis l'arc reste fixe.
-pub const RUN_LOOP_MAX: u32 = 3000;
-const RING_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
+/// Images par tour de l'arc `run`, qui fait un tour par seconde.
+const RUN_TURN: usize = 20;
+/// Plafond de la boucle `run` : 5 min, puis l'arc reste fixe.
+pub const RUN_LOOP_MAX: u32 = 300 * RUN_TURN as u32;
+const RING_INTERVAL: std::time::Duration = std::time::Duration::from_millis(50);
 
 fn is_ring_effect(effect: Effect) -> bool {
     matches!(
@@ -106,8 +118,11 @@ fn ring_plan(
                         frames.push_back((0.0, jpeg));
                     }
                 }
-                cycle = (0..10)
-                    .filter_map(|k| ring(rest, -90.0 + 36.0 * k as f32, 90.0, 1.0, 0.0).ok())
+                cycle = (0..RUN_TURN)
+                    .filter_map(|k| {
+                        let start = -90.0 + 360.0 * k as f32 / RUN_TURN as f32;
+                        ring(rest, start, 90.0, 1.0, 0.0).ok()
+                    })
                     .collect();
             }
         }
@@ -143,7 +158,10 @@ fn ring_plan(
                     }
                 }
             } else {
-                let steps = (threshold / 100).clamp(2, 40);
+                // L'anneau est plein au moment exact où l'appui long se déclenche.
+                let span = threshold.saturating_sub(150).max(100);
+                let steps = (span / 33).clamp(2, 45);
+                interval = std::time::Duration::from_millis(span / steps);
                 for step in 1..=steps {
                     let frac = step as f32 / steps as f32;
                     if let Ok(jpeg) = ring(rest, -90.0, 360.0 * frac, 1.0, 0.35) {
@@ -352,6 +370,7 @@ pub fn spawn_with_ack(
             let mut last_boot_frame = None;
             let mut last_boot_sent_at = None;
             let mut boot_failed = false;
+            let mut precise = None;
             loop {
                 // Process pending replacements before any frame due from an older transition.
                 let queued = rx.try_recv().ok();
@@ -400,6 +419,7 @@ pub fn spawn_with_ack(
                         boot_started = true;
                     }
                 }
+                let mut relayed = false;
                 let ready: Vec<_> = if queued.is_some() {
                     Vec::new()
                 } else {
@@ -494,7 +514,7 @@ pub fn spawn_with_ack(
                             )))
                             .max(state.hold_until)
                         } else {
-                            now + state.interval
+                            crate::pace::next_due(state.due, now, state.interval)
                         };
                         let is_boot = state.request.effect.as_ref().map(|(effect, _)| *effect)
                             == Some(Effect::Boot);
@@ -515,6 +535,7 @@ pub fn spawn_with_ack(
                         if tx.send(event).is_err() {
                             return;
                         }
+                        relayed = true;
                     } else if state.request.effect.as_ref().map(|(effect, _)| *effect)
                         == Some(Effect::Run)
                     {
@@ -525,6 +546,15 @@ pub fn spawn_with_ack(
                         active.remove(&id);
                     }
                 }
+                if relayed {
+                    crate::pace::wake();
+                }
+                crate::pace::Precise::hold(
+                    &mut precise,
+                    active
+                        .values()
+                        .any(|state| state.due.saturating_duration_since(now) < MIN_GAP * 5),
+                );
                 let next = active
                     .values()
                     .map(|state| state.due)
@@ -595,7 +625,7 @@ pub fn spawn_with_ack(
                 }
                 if let Some((effect, rest)) = &request.effect {
                     let mut frames = std::collections::VecDeque::new();
-                    let mut interval = FRAME_INTERVAL;
+                    let mut interval = frame_interval(Some(*effect));
                     let mut delay = std::time::Duration::ZERO;
                     let mut cycle = Vec::new();
                     if *effect == Effect::Boot {
@@ -666,6 +696,7 @@ pub fn spawn_with_ack(
                         if !request.reduce_motion {
                             match crate::key_render::animated(&request.key, request.size, &font) {
                                 Ok(rendered) if !rendered.is_empty() => {
+                                    interval = rendered[0].delay.clamp(MIN_GAP, 3 * MIN_GAP);
                                     for frame in rendered {
                                         frames.push_back((0.0, frame.jpeg));
                                     }
@@ -745,8 +776,7 @@ pub fn spawn_with_ack(
                                 due: if is_boot {
                                     now + std::time::Duration::from_secs(60)
                                 } else {
-                                    previous_sent
-                                        .map_or(now, |last| (last + FRAME_INTERVAL).max(now))
+                                    previous_sent.map_or(now, |last| (last + MIN_GAP).max(now))
                                         + delay
                                 },
                                 hold_until: now,
@@ -768,7 +798,7 @@ pub fn spawn_with_ack(
                 let start = previous.map_or(request.value, |state| state.displayed);
                 let due = previous
                     .and_then(|state| state.last_sent)
-                    .map_or(now, |last| (last + FRAME_INTERVAL).max(now));
+                    .map_or(now, |last| (last + MIN_GAP).max(now));
                 let hold_until =
                     now + std::time::Duration::from_millis(u64::from(anim.overlay.hold_ms));
                 if previous
@@ -836,7 +866,7 @@ pub fn spawn_with_ack(
                             due,
                             hold_until,
                             last_sent: previous_sent,
-                            interval: FRAME_INTERVAL,
+                            interval: frame_interval(None),
                             cycle: Vec::new(),
                             cycle_pos: 0,
                             cycle_left: 0,
@@ -1625,6 +1655,66 @@ mod tests {
             .send(ring_request("tap", Effect::LongPressEnd, 1.0, false, &rest))
             .unwrap();
         assert!(drain(&rx, 500).is_empty());
+    }
+
+    /// Un anneau d'appui long avance d'au plus 1/10 de tour par image et finit plein au seuil.
+    #[test]
+    fn longpress_ring_is_smooth_and_full_when_the_press_fires() {
+        let (_, rest) = two_faces();
+        for threshold in [500.0f32, 800.0, 1500.0, 3000.0] {
+            let RingPlan::Frames {
+                frames,
+                interval,
+                delay,
+                ..
+            } = ring_plan(Effect::LongPress, threshold, false, &rest, None)
+            else {
+                panic!("anneau attendu");
+            };
+            let fills: Vec<f32> = frames.iter().map(|(value, _)| *value).collect();
+            let (last, fills) = fills.split_last().unwrap();
+            assert_eq!(*last, 0.0, "retour au repos");
+            assert!(fills.windows(2).all(|p| p[1] > p[0] && p[1] - p[0] <= 0.11));
+            assert_eq!(*fills.last().unwrap(), 1.0);
+            assert!(interval >= MIN_GAP && interval <= MIN_GAP * 2);
+            let full = delay + interval * fills.len() as u32;
+            let gap = (full.as_secs_f32() * 1000.0 - threshold).abs();
+            assert!(gap <= 50.0, "{threshold} ms : plein à {full:?}");
+        }
+    }
+
+    /// Le fondu d'état dure un quart de seconde, sans trou de plus de deux images.
+    #[test]
+    fn state_fade_keeps_a_regular_pace() {
+        let (from, rest) = two_faces();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let input = spawn(tx);
+        input
+            .send(Request {
+                id: "pace".into(),
+                key: crate::model::Key::default(),
+                size: 85,
+                value: 0.0,
+                reduce_motion: false,
+                effect: Some((Effect::StateFade, rest.clone())),
+                fade_from: Some(from),
+            })
+            .unwrap();
+        let mut at = Vec::new();
+        while let Ok(crate::Event::AnimFrame { jpeg, .. }) =
+            rx.recv_timeout(std::time::Duration::from_secs(3))
+        {
+            at.push(std::time::Instant::now());
+            if jpeg == rest {
+                break;
+            }
+        }
+        assert_eq!(at.len(), 8);
+        let total = at[7] - at[0];
+        assert!(
+            (200..600).contains(&total.as_millis()),
+            "durée du fondu : {total:?}"
+        );
     }
 
     #[test]

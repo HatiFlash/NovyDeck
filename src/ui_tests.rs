@@ -1,12 +1,20 @@
 //! Tests of the actual egui widgets, without opening or controlling Windows.
+#[path = "ui_ai_link_tests.rs"]
+mod ai_link_tests;
 #[path = "ui_assistant015_tests.rs"]
 mod assistant015_tests;
 #[path = "ui_audit_tests.rs"]
 mod audit_tests;
+#[path = "ui_level_tests.rs"]
+mod level_tests;
 #[path = "ui_main015_tests.rs"]
 mod main015_tests;
+#[path = "ui_menus_tests.rs"]
+mod menus_tests;
 #[path = "ui_onoff_tests.rs"]
 mod onoff_tests;
+#[path = "ui_perf_tests.rs"]
+mod perf_tests;
 #[path = "ui_plugin_block_tests.rs"]
 mod plugin_block_tests;
 #[path = "ui_plugin_management_tests.rs"]
