@@ -12,6 +12,10 @@ fn real_connector() -> Option<std::ffi::OsString> {
 /// PC factice : Claude Desktop du Microsoft Store et Codex installés, connecteur présent.
 fn computer() -> Harness {
     let mut h = Harness::new();
+    install_applications(&mut h);
+    h
+}
+pub(super) fn install_applications(h: &mut Harness) {
     let root = h.app.path.with_file_name("pc");
     for dir in ["AppData/Local/Packages/Claude_abc", ".codex"] {
         std::fs::create_dir_all(root.join(dir)).unwrap();
@@ -24,7 +28,6 @@ fn computer() -> Harness {
     h.app.ai_links.fake = Some(root);
     let server = crate::mcp_server::Server::new(h.app.path.with_file_name("mcp-connection.json"));
     h.app.assistant = Some(server.unwrap());
-    h
 }
 fn wait_for_the_link(h: &mut Harness) {
     let start = Instant::now();

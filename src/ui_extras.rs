@@ -1846,6 +1846,10 @@ fn start_node(ui: &mut egui::Ui, automatic: &mut bool) {
 // Chaque carte : liseré et pastille de la catégorie, titre semi-gras, résumé sur une ligne ; un conteneur
 // (Toggle, Si/Sinon, Répéter) a un chevron, des chips de branche et une ligne de liaison colorée.
 const FOLD_HOVER_SECS: f64 = 0.6;
+/// Panneaux de côté de l'Atelier : le contenu ne touche ni les bords ni l'en-tête.
+fn workshop_side_frame(ctx: &egui::Context) -> egui::Frame {
+    egui::Frame::side_top_panel(&ctx.style()).inner_margin(egui::Margin::symmetric(12, 10))
+}
 fn sequence_cards(
     ui: &mut egui::Ui,
     steps: &[Step],
@@ -2953,6 +2957,7 @@ impl App {
                 .default_width(if compact { 240.0 } else { 280.0 })
                 .min_width(200.0)
                 .max_width(if compact { 260.0 } else { 350.0 })
+                .frame(workshop_side_frame(ctx))
                 .show(ctx, |ui| {
                     ui.label(RichText::new(crate::i18n::tr("BIBLIOTHÈQUE DE BLOCS")).strong());
                     let response = library::search_field(ui, &mut search);
@@ -3153,13 +3158,15 @@ impl App {
                     .default_width(if compact { 300.0 } else { 340.0 })
                     .min_width(260.0)
                     .max_width(360.0)
+                    .frame(workshop_side_frame(ctx))
                     .show(ctx, |ui| {
                         if ui
-                            .small_button(crate::i18n::tr("× Fermer les propriétés"))
+                            .button(crate::i18n::tr("× Fermer les propriétés"))
                             .clicked()
                         {
                             close = true;
                         }
+                        ui.add_space(6.0);
                         egui::ScrollArea::vertical()
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
@@ -3177,12 +3184,18 @@ impl App {
                                     ),
                                     &path,
                                 ) {
+                                    let muted = theme::palette(ui.ctx()).text_secondary;
                                     ui.label(
                                         RichText::new(crate::i18n::tr("Propriétés du bloc"))
-                                            .strong(),
+                                            .small()
+                                            .color(muted),
                                     );
-                                    ui.label(RichText::new(step_label(step)).strong());
-                                    ui.label(named_summary(step, &installed_plugins));
+                                    ui.label(RichText::new(step_label(step)).size(18.0).strong());
+                                    ui.label(
+                                        RichText::new(named_summary(step, &installed_plugins))
+                                            .color(muted),
+                                    );
+                                    ui.add_space(8.0);
                                     if !step.is_disabled() {
                                         if let Err(e) = validate_key(
                                             &Key {
