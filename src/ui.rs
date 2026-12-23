@@ -201,6 +201,16 @@ struct PluginFace {
     version: u64,
 }
 
+/// Niveaux affichés par les jauges du deck, par touche.
+#[derive(Default)]
+struct ShownLevels {
+    /// Dernier niveau envoyé (la cible, si la jauge est en mouvement).
+    shown: HashMap<String, f32>,
+    /// Jauges en mouvement, avec la génération de leur dernière demande.
+    live: HashMap<String, u64>,
+    generation: u64,
+}
+
 /// Prefer exact feedback over the title emitted by older HA plugins.
 fn ha_brightness_from_face(face: &PluginFace) -> Option<u8> {
     match face.brightness {
@@ -1257,6 +1267,9 @@ pub struct App {
     app_icon_generation: u64,
     volume_changed_since_apply: HashSet<String>,
     face_frames: std::cell::RefCell<HashMap<String, (Vec<u8>, Instant)>>,
+    /// Remplissage continu des jauges ; absent sans deck (tests, démonstration isolée).
+    level_anim: Option<mpsc::Sender<crate::level_anim::Request>>,
+    levels: std::cell::RefCell<ShownLevels>,
     face_titles: std::cell::RefCell<HashMap<String, String>>,
     plugins: Option<crate::plugin_runtime::Manager>,
     block_inspector: Option<plugin_blocks::BlockInspector>,
@@ -1651,6 +1664,7 @@ impl App {
         let hold_events = tx.clone();
         let boot_ack = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let key_anim = crate::key_anim::spawn_with_ack(tx.clone(), boot_ack.clone());
+        let level_anim = (!isolated).then(|| crate::level_anim::spawn(tx.clone()));
         let engine = Engine::new(tx);
         let mut gate = InputGate::default();
         let ui_test = isolated || std::env::args().any(|a| a == "--ui-test");
@@ -1776,6 +1790,8 @@ impl App {
             app_icon_generation: 0,
             volume_changed_since_apply: HashSet::new(),
             face_frames: std::cell::RefCell::new(HashMap::new()),
+            level_anim,
+            levels: Default::default(),
             face_titles: std::cell::RefCell::new(HashMap::new()),
             plugin_faces: HashMap::new(),
             plugin_states: Default::default(),
@@ -2095,6 +2111,7 @@ impl App {
                     ) {
                         if crate::key_icons::automatic_volume_image(&key.image, &root, icon) {
                             key.image = rest.to_string_lossy().into_owned();
+                            key.runtime_level = Some(level.0.clamp(0.0, 100.0));
                         }
                     }
                 }
@@ -2720,6 +2737,7 @@ impl App {
         let Some((key, target)) = self.rendered_face(index) else {
             return;
         };
+        self.note_level(index, Self::shown_level(&key));
         let id = self.face_id(index);
         let previous = self.face_frames.borrow().get(&id).cloned();
         self.face_frames
@@ -2756,6 +2774,81 @@ impl App {
             }
         }
         let _ = self.device.send(Command::KeyImage(index, target));
+    }
+    /// Jauge à niveau exact affichée par cette touche, s'il y en a une.
+    fn shown_level(key: &Key) -> Option<f32> {
+        key.runtime_brightness.map(f32::from).or(key
+            .runtime_level
+            .filter(|_| crate::key_render::exact_gauge_style()))
+    }
+    /// Retient le niveau d'une face envoyée directement ; ses images en route sont périmées.
+    fn note_level(&self, index: usize, level: Option<f32>) {
+        let id = self.face_id(index);
+        let mut levels = self.levels.borrow_mut();
+        levels.live.remove(&id);
+        match level {
+            Some(level) => levels.shown.insert(id, level),
+            None => levels.shown.remove(&id),
+        };
+    }
+    /// Fait avancer la jauge jusqu'à son nouveau niveau. Faux : la face doit partir directement.
+    fn send_level_face(&self, index: usize, key: &Key) -> bool {
+        let (Some(sender), Some(to)) = (&self.level_anim, Self::shown_level(key)) else {
+            return false;
+        };
+        if !self.applied.d6_animations || self.preferences.reduce_motion || self.boot_active {
+            return false;
+        }
+        let id = self.face_id(index);
+        let mut levels = self.levels.borrow_mut();
+        let Some(from) = levels.shown.get(&id).copied() else {
+            return false;
+        };
+        if (from - to).abs() < 0.5 && !levels.live.contains_key(&id) {
+            return false;
+        }
+        levels.generation = levels.generation.wrapping_add(1);
+        let generation = levels.generation;
+        let request = crate::level_anim::Request {
+            id: id.clone(),
+            generation,
+            key: key.clone(),
+            size: self.applied.image_size,
+            from,
+            to,
+        };
+        if sender.send(request).is_err() {
+            return false;
+        }
+        levels.shown.insert(id.clone(), to);
+        levels.live.insert(id.clone(), generation);
+        // Un clip du catalogue encore en cours écraserait la jauge.
+        let _ = self.key_anim.send(crate::key_anim::Request {
+            id,
+            key: Key::default(),
+            size: self.applied.image_size,
+            value: 0.0,
+            reduce_motion: false,
+            effect: Some((crate::key_anim::Effect::AudioCancel, Vec::new())),
+            fade_from: None,
+        });
+        true
+    }
+    /// Après un envoi complet au deck, les jauges repartent du niveau qu'il affiche.
+    fn reset_levels(&self) {
+        {
+            let mut levels = self.levels.borrow_mut();
+            levels.shown.clear();
+            levels.live.clear();
+        }
+        for index in 0..self.device_keys().min(self.applied.keys().len()) {
+            let key = self.state_key_in(&self.applied, index, self.applied.keys()[index].clone());
+            let key = match self.plugin_face(index) {
+                Some(face) => self.plugin_render_key(index, key, face, &self.applied),
+                None => key,
+            };
+            self.note_level(index, Self::shown_level(&key));
+        }
     }
     fn send_state_face(&self, index: usize) {
         if self.gate.dirty {
@@ -2820,13 +2913,14 @@ impl App {
                     }
                 }
             }
-            if let Ok(jpeg) = crate::key_render::for_plugin(
-                &key,
-                self.applied.image_size,
-                &font,
-                self.plugin_image_bytes(index, face, &self.applied),
-                None,
-            ) {
+            let bytes = self.plugin_image_bytes(index, face, &self.applied);
+            if bytes.is_none() && self.send_level_face(index, &key) {
+                return;
+            }
+            self.note_level(index, Self::shown_level(&key).filter(|_| bytes.is_none()));
+            if let Ok(jpeg) =
+                crate::key_render::for_plugin(&key, self.applied.image_size, &font, bytes, None)
+            {
                 self.face_frames
                     .borrow_mut()
                     .insert(self.face_id(index), (jpeg.clone(), Instant::now()));
@@ -3741,8 +3835,14 @@ impl App {
                                             || !self.applied.d6_animations,
                                     )
                                 });
-                        if let Some((_, Some(gif))) = face {
+                        // La jauge avance seule entre deux niveaux ; le clip du catalogue ne sert
+                        // plus qu'à couper ou rétablir le son.
+                        let level_only = self.level_anim.is_some()
+                            && crate::key_render::exact_gauge_style()
+                            && previous.is_some_and(|(_, before)| before == muted);
+                        if let Some((_, Some(gif))) = face.filter(|_| !level_only) {
                             if !self.sleep.sleeping && self.folder_overlay.is_none() {
+                                self.note_level(index, Some(level));
                                 if let Some((mut rendered, rest)) = self.rendered_face(index) {
                                     rendered.image = gif.to_string_lossy().into_owned();
                                     let _ = self.key_anim.send(crate::key_anim::Request {
@@ -3969,6 +4069,40 @@ impl App {
                         if self.wanted && self.gate.connected && !self.sleep.sleeping {
                             let _ = self.device.send(Command::KeyImage(index, jpeg));
                         }
+                    }
+                }
+                Event::LevelFrame {
+                    key,
+                    generation,
+                    jpeg,
+                    done,
+                } => {
+                    // Une image d'une demande remplacée reste valable : la jauge continue. Celle
+                    // d'une demande annulée (face envoyée directement) ne l'est plus.
+                    let live = self.levels.borrow().live.get(&key).copied();
+                    let Some(current) = live else {
+                        continue;
+                    };
+                    if done && current == generation {
+                        self.levels.borrow_mut().live.remove(&key);
+                    }
+                    if !self.wanted
+                        || !self.gate.connected
+                        || self.gate.dirty
+                        || self.pending.is_some()
+                        || self.sleep.sleeping
+                        || self.boot_active
+                        || self.folder_overlay.is_some()
+                    {
+                        continue;
+                    }
+                    if let Some(index) = (0..self.device_keys().min(self.applied.keys().len()))
+                        .find(|&index| self.face_id(index) == key)
+                    {
+                        self.face_frames
+                            .borrow_mut()
+                            .insert(key, (jpeg.clone(), Instant::now()));
+                        let _ = self.device.send(Command::KeyImage(index, jpeg));
                     }
                 }
                 Event::AnimRest(key) => {
@@ -4453,6 +4587,7 @@ impl App {
                                 self.send_state_face(index);
                             }
                         }
+                        self.reset_levels();
                         if self.folder_overlay.is_some() {
                             self.draw_folder_overlay(self.nav_faces());
                         }
@@ -9647,7 +9782,19 @@ impl Runner {
         std::thread::spawn(move || {
             while !stopped.load(Ordering::SeqCst) {
                 run_tick(&state);
-                std::thread::sleep(Duration::from_millis(50));
+                // Entre deux ticks, les images de jauge partent dès qu'elles sont prêtes : relayées
+                // toutes les 50 ms, elles arriveraient par à-coups sur le deck.
+                let next = Instant::now() + Duration::from_millis(50);
+                loop {
+                    let left = next.saturating_duration_since(Instant::now());
+                    if left.is_zero() || stopped.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    if crate::level_anim::wait(left) {
+                        yield_to_ui();
+                        state.lock().unwrap_or_else(|e| e.into_inner()).events();
+                    }
+                }
             }
         });
         Self { app, stop }
@@ -10103,16 +10250,19 @@ impl App {
         }
         let key = self.state_key_in(&self.applied, index, self.applied.keys()[index].clone());
         let key = self.plugin_render_key(index, key, face, &self.applied);
+        let bytes = self.plugin_image_bytes(index, Some(face), &self.applied);
+        let flash = face
+            .flash
+            .filter(|(_, when)| when.elapsed() < Duration::from_secs(1))
+            .map(|(ok, _)| ok);
+        if bytes.is_none() && flash.is_none() && self.send_level_face(index, &key) {
+            return;
+        }
+        self.note_level(index, Self::shown_level(&key).filter(|_| bytes.is_none()));
         if let Ok(font) = crate::key_render::font() {
-            if let Ok(jpeg) = crate::key_render::for_plugin(
-                &key,
-                self.applied.image_size,
-                &font,
-                self.plugin_image_bytes(index, Some(face), &self.applied),
-                face.flash
-                    .filter(|(_, when)| when.elapsed() < Duration::from_secs(1))
-                    .map(|(ok, _)| ok),
-            ) {
+            if let Ok(jpeg) =
+                crate::key_render::for_plugin(&key, self.applied.image_size, &font, bytes, flash)
+            {
                 self.face_frames
                     .borrow_mut()
                     .insert(self.face_id(index), (jpeg.clone(), Instant::now()));

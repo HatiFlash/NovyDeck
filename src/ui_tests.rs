@@ -3,6 +3,8 @@
 mod assistant015_tests;
 #[path = "ui_audit_tests.rs"]
 mod audit_tests;
+#[path = "ui_level_tests.rs"]
+mod level_tests;
 #[path = "ui_main015_tests.rs"]
 mod main015_tests;
 #[path = "ui_onoff_tests.rs"]

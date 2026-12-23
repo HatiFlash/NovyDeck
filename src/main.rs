@@ -35,6 +35,7 @@ mod ios_tile;
 mod key_anim;
 mod key_icons;
 mod key_render;
+mod level_anim;
 #[allow(dead_code)]
 mod local_assistant;
 mod local_llm;
@@ -112,6 +113,13 @@ pub enum Event {
         effect: Option<key_anim::Effect>,
     },
     AnimRest(String),
+    /// Image d'un anneau de niveau en mouvement ; `done` : le niveau exact est affiché.
+    LevelFrame {
+        key: String,
+        generation: u64,
+        jpeg: Vec<u8>,
+        done: bool,
+    },
     BootFrame {
         index: usize,
         frame: usize,
