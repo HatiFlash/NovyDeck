@@ -24,25 +24,25 @@ Certains firmwares n'annoncent que l'appui, jamais le relâchement : l'appui lon
 | Deck | USB | Touches | Autres commandes | État |
 |---|---|---|---|---|
 | FIFINE D6 | 3142:0060 | 15 (3 × 5) | — | **Validé** |
-| AJAZZ AKP153 | 5548:6674 | 15 (3 × 5) | 3 écrans tactiles | Expérimental |
-| AJAZZ AKP153E | 0300:1010 | 15 (3 × 5) | 3 écrans tactiles | Expérimental |
-| AJAZZ AKP153R | 0300:1020 | 15 (3 × 5) | 3 écrans tactiles | Expérimental |
-| AJAZZ AKP153E rev. 2 (0300:3010) | 0300:3010 | 15 (3 × 5) | 3 écrans tactiles | Expérimental |
-| AJAZZ AKP153R rev. 2 | 0300:3011 | 15 (3 × 5) | 3 écrans tactiles | Expérimental |
-| Mirabox HSV293S | 5548:6670 | 15 (3 × 5) | 3 écrans tactiles | Expérimental |
-| Mirabox HSV293S V3 | 6603:1014 | 15 (3 × 5) | 3 écrans tactiles | Expérimental |
-| Mars Gaming MSD-ONE | 0B00:1000 | 15 (3 × 5) | 3 écrans tactiles | Expérimental |
-| Mars Gaming MSD-ONE V3 | 0B00:1005 | 15 (3 × 5) | 3 écrans tactiles | Expérimental |
-| Mad Dog GK150K | 0C00:1000 | 15 (3 × 5) | 3 écrans tactiles | Expérimental |
-| Mad Dog GK150K V3 | 1200:2014 | 15 (3 × 5) | 3 écrans tactiles | Expérimental |
-| Risemode Vision 01 | 0A00:1001 | 15 (3 × 5) | 3 écrans tactiles | Expérimental |
-| Soomfon Stream Controller | 1500:3003 | 15 (3 × 5) | 3 écrans tactiles | Expérimental |
-| Exibel XF-A3503A | 1500:3004 | 15 (3 × 5) | 3 écrans tactiles | Expérimental |
-| Streonor S15 | 1500:3005 | 15 (3 × 5) | 3 écrans tactiles | Expérimental |
-| TMICE Stream Controller | 0500:1001 | 15 (3 × 5) | 3 écrans tactiles | Expérimental |
-| Womier D15 | 0600:1000 | 15 (3 × 5) | 3 écrans tactiles | Expérimental |
-| Monstargear MonstarDeck TS115 | 0400:1000 | 15 (3 × 5) | 3 écrans tactiles | Expérimental |
-| Anko Shortcut Dock | 0100:1008 | 15 (3 × 5) | 3 écrans tactiles | Expérimental |
+| AJAZZ AKP153 | 5548:6674 | 15 (3 × 5) | 3 écrans | Expérimental |
+| AJAZZ AKP153E | 0300:1010 | 15 (3 × 5) | 3 écrans | Expérimental |
+| AJAZZ AKP153R | 0300:1020 | 15 (3 × 5) | 3 écrans | Expérimental |
+| AJAZZ AKP153E rev. 2 (0300:3010) | 0300:3010 | 15 (3 × 5) | 3 écrans | Expérimental |
+| AJAZZ AKP153R rev. 2 | 0300:3011 | 15 (3 × 5) | 3 écrans | Expérimental |
+| Mirabox HSV293S | 5548:6670 | 15 (3 × 5) | 3 écrans | Expérimental |
+| Mirabox HSV293S V3 | 6603:1014 | 15 (3 × 5) | 3 écrans | Expérimental |
+| Mars Gaming MSD-ONE | 0B00:1000 | 15 (3 × 5) | 3 écrans | Expérimental |
+| Mars Gaming MSD-ONE V3 | 0B00:1005 | 15 (3 × 5) | 3 écrans | Expérimental |
+| Mad Dog GK150K | 0C00:1000 | 15 (3 × 5) | 3 écrans | Expérimental |
+| Mad Dog GK150K V3 | 1200:2014 | 15 (3 × 5) | 3 écrans | Expérimental |
+| Risemode Vision 01 | 0A00:1001 | 15 (3 × 5) | 3 écrans | Expérimental |
+| Soomfon Stream Controller | 1500:3003 | 15 (3 × 5) | 3 écrans | Expérimental |
+| Exibel XF-A3503A | 1500:3004 | 15 (3 × 5) | 3 écrans | Expérimental |
+| Streonor S15 | 1500:3005 | 15 (3 × 5) | 3 écrans | Expérimental |
+| TMICE Stream Controller | 0500:1001 | 15 (3 × 5) | 3 écrans | Expérimental |
+| Womier D15 | 0600:1000 | 15 (3 × 5) | 3 écrans | Expérimental |
+| Monstargear MonstarDeck TS115 | 0400:1000 | 15 (3 × 5) | 3 écrans | Expérimental |
+| Anko Shortcut Dock | 0100:1008 | 15 (3 × 5) | 3 écrans | Expérimental |
 | AJAZZ AKP03 | 0300:1001 | 6 (2 × 3) | 3 molettes, 3 boutons | Expérimental |
 | AJAZZ AKP03E (0300:1002) | 0300:1002 | 6 (2 × 3) | 3 molettes, 3 boutons | Expérimental |
 | AJAZZ AKP03E | 0300:3002 | 6 (2 × 3) | 3 molettes, 3 boutons | Expérimental |

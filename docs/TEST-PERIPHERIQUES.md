@@ -19,8 +19,10 @@ simplement si tu vois des numéros. Indiquer le nombre de touches raccourcit la 
 
 ## 2. Écrans
 
-**Lancer le test** affiche une mire sur chaque écran et met tes actions en pause. NovyDeck montre ce que tu
-dois voir et pose une question à la fois. Une réponse négative déclenche la réparation, puis la question revient.
+Le test démarre tout seul : une mire s'affiche sur chaque écran et tes actions sont en pause. NovyDeck montre ce
+que tu dois voir et pose une question à la fois. Une réponse négative déclenche la réparation, puis la question
+revient. **Continuer** n'apparaît qu'une fois tous les contrôles de l'étape faits ; avant, seul **Passer cette
+étape** est proposé.
 
 | Contrôle | Réparation proposée |
 | --- | --- |
@@ -28,6 +30,7 @@ dois voir et pose une question à la fois. Une réponse négative déclenche la 
 | Taille des images | Réglage de la taille jusqu'à voir le cadre entier |
 | Couleurs | Rouge et bleu échangés |
 | Place des images | Après les touches, le deck s'allume écran par écran pour retrouver chaque place |
+| Écrans annexes | Seulement si ton deck en a (S1, S2…) : le défaut est signalé |
 | Luminosité | Aucune : le défaut est signalé |
 | Fluidité | Envois ralentis si des images sont mélangées ; le débit est mesuré |
 
@@ -43,6 +46,8 @@ cran à gauche, un cran à droite), les leviers (L) et les glissements (G).
 
 ## 4. Gestes
 
+- **Molettes** (si ton deck en a) : tourne-les, la jauge doit suivre ta main dans NovyDeck et sur le deck. Si le
+  sens est inversé, il est corrigé.
 - **Appui long** : NovyDeck mesure le temps entre l'appui et le relâchement. Si ton deck annonce ses
   relâchements alors que son pilote ne le prévoit pas, l'appui long est activé.
 - **Appuis rapides** : cinq appuis très vite, pour compter ceux qui sont perdus ou en double.
@@ -51,7 +56,7 @@ cran à gauche, un cran à droite), les leviers (L) et les glissements (G).
 
 ## 5. Bilan
 
-Chaque contrôle a son résultat et peut être refait. Indique si c'est réglé, décris ce que tu vois, et laisse un
+Chaque contrôle a son résultat et peut être refait. S'il en manque, NovyDeck propose de les faire avant l'envoi. Indique si c'est réglé, décris ce que tu vois, et laisse un
 pseudo si tu veux une réponse.
 
 **Envoyer le rapport** crée une demande sur le GitHub de NovyDeck en un clic, sans compte. Elle est publique :
