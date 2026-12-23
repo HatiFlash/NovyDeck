@@ -9993,8 +9993,9 @@ impl App {
         {
             return;
         }
-        // Une jauge choisie pour cette touche a déjà sa propre animation.
-        if key.anim.is_some() {
+        // Une jauge choisie pour cette touche a déjà sa propre animation ; une intensité connue
+        // aussi : le clip générique ferait sauter l'anneau à une autre valeur.
+        if key.anim.is_some() || key.runtime_brightness.is_some() {
             return;
         }
         let Some(icon) = crate::key_icons::animated_default(&key) else {
