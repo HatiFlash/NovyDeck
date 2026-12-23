@@ -392,7 +392,7 @@ impl App {
             let mut open = true;
             let mut confirm = false;
             let mut cancel = false;
-            let shown=crate::theme::fixed_window(crate::i18n::tr("Confirmer la gestion du plugin")).id(egui::Id::new("plugin_management_confirmation")).order(egui::Order::Foreground).open(&mut open).collapsible(false).movable(false).resizable(false).anchor(egui::Align2::CENTER_CENTER,egui::Vec2::ZERO).default_width(440.0).show(ctx,|ui|{
+            let shown=crate::theme::fixed_window(crate::i18n::tr("Confirmer la gestion du plugin")).backdrop(false).id(egui::Id::new("plugin_management_confirmation")).order(egui::Order::Foreground).open(&mut open).default_width(440.0).show(ctx,|ui|{
                 ui.label(RichText::new(request.name()).strong());
                 match &request {
                     Request::Update{entry,old,..}=>{ui.label(format!("{old} → {}",entry.version));ui.label(crate::i18n::tr("Ce plugin exécute du code avec vos droits utilisateur."));if community_plugins::badges(entry,&super::plugin_store_ui::community_state().lock().unwrap_or_else(|e|e.into_inner()).scans).warning {ui.label(crate::i18n::tr("Analyse de sécurité à examiner avant mise à jour."));}},
@@ -404,8 +404,14 @@ impl App {
                         egui::ScrollArea::vertical().max_height(160.0).show(ui,|ui|{for item in uses {ui.label(item);}});
                     }
                 }
-                ui.horizontal(|ui|{if ui.button(crate::i18n::tr("Annuler")).clicked(){cancel=true;}
-                    if ui.button(if matches!(request,Request::Remove{..}){crate::i18n::tr("Confirmer la désinstallation")}else{crate::i18n::tr("Confirmer la mise à jour")}).clicked(){confirm=true;}});
+                crate::dialog::footer(ui,|ui|{
+                    confirm = if matches!(request,Request::Remove{..}) {
+                        crate::dialog::destructive(ui,crate::i18n::tr("Confirmer la désinstallation"))
+                    } else {
+                        ui.add(crate::theme::primary(crate::i18n::tr("Confirmer la mise à jour")))
+                    }.clicked();
+                    if ui.button(crate::i18n::tr("Annuler")).clicked(){cancel=true;}
+                });
             });
             if let Some(shown) = shown {
                 let layer = shown.response.layer_id;
@@ -420,12 +426,9 @@ impl App {
         }
         if self.plugin_management.working.is_some() {
             let shown = crate::theme::fixed_window(crate::i18n::tr("Gestion du plugin en cours"))
+                .backdrop(false)
                 .id(egui::Id::new("plugin_management_progress"))
                 .order(egui::Order::Foreground)
-                .collapsible(false)
-                .movable(false)
-                .resizable(false)
-                .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
                 .show(ctx, |ui| {
                     ui.horizontal(|ui| {
                         ui.spinner();

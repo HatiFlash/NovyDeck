@@ -974,6 +974,9 @@ pub struct Preferences {
     /// Animation des éléments de l'interface (indépendante des médias envoyés au deck).
     #[serde(default = "default_true")]
     pub interface_animations: bool,
+    /// Taille de l'interface en pour cent (voir [`UI_SCALES`]).
+    #[serde(default = "default_ui_scale")]
+    pub ui_scale: u16,
     /// Langue de l'interface (`fr`, `en`, …) ; vide = langue de Windows.
     #[serde(default)]
     pub language: String,
@@ -996,6 +999,11 @@ pub struct Preferences {
 }
 fn default_chat_mode() -> String {
     "auto".into()
+}
+/// Tailles proposées dans Réglages → Général.
+pub const UI_SCALES: [u16; 5] = [90, 100, 110, 125, 150];
+fn default_ui_scale() -> u16 {
+    100
 }
 fn default_true() -> bool {
     true
@@ -1040,6 +1048,7 @@ impl Default for Preferences {
             activity_collapsed: false,
             local_ai: LocalAi::default(),
             reduce_motion: false,
+            ui_scale: 100,
             boot_animation: true,
             plugin_ok_animation: true,
             interface_animations: true,

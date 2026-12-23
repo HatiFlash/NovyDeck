@@ -5,6 +5,8 @@ mod assistant015_tests;
 mod audit_tests;
 #[path = "ui_main015_tests.rs"]
 mod main015_tests;
+#[path = "ui_menus_tests.rs"]
+mod menus_tests;
 #[path = "ui_onoff_tests.rs"]
 mod onoff_tests;
 #[path = "ui_plugin_block_tests.rs"]

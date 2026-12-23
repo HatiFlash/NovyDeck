@@ -795,56 +795,21 @@ impl App {
 
     /// Réglages → IA locale : moteur, modèle et test de connexion. Aucun téléchargement implicite.
     pub(super) fn local_ai_settings(&mut self, ui: &mut egui::Ui, p: &theme::Palette) {
-        ui.label(
-            RichText::new(crate::i18n::tr("Comprend les demandes libres en français et en anglais quand les règles intégrées ne suffisent pas. Tout reste sur ce PC ; chaque proposition est montrée avant ajout. Environ 1,2 Go de mémoire vidéo (ou de RAM)."))
-                .small()
-                .color(p.muted),
-        );
-        let mut changed = ui
-            .checkbox(
-                &mut self.preferences.local_ai.enabled,
-                crate::i18n::tr("Utiliser une IA locale"),
-            )
-            .changed();
-        // Fichier de connaissances : applications, consignes et exemples, modifiables par l'utilisateur.
-        let dir = self
-            .path
-            .parent()
-            .map(std::path::Path::to_path_buf)
-            .unwrap_or_default();
-        let file = crate::local_llm::Knowledge::path(&dir);
-        ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new(crate::i18n::tr("Connaissances")).strong());
-            if ui.add(crate::iconset::button(ui.ctx(), crate::iconset::Ico::Edit, crate::i18n::tr("Modifier ia-locale.json")))
-                .on_hover_text(crate::i18n::tr("Applications (nom → programme .exe), consignes et exemples « demande → blocs ». Relu à chaque demande."))
-                .clicked()
-            {
-                let _ = crate::local_llm::Knowledge::load(&dir);
-                if let Err(e) = std::process::Command::new("notepad.exe").arg(&file).spawn() {
-                    self.local_ai_status = crate::i18n::trf("Impossible d'ouvrir le fichier : {e}", &[("e", &(e))] );
-                }
-            }
-            if ui.small_button(crate::i18n::tr("Revenir aux valeurs d'origine")).clicked() {
-                let _ = std::fs::remove_file(&file);
-                let _ = crate::local_llm::Knowledge::load(&dir);
-                self.local_ai_status = crate::i18n::tr("Connaissances d'origine rétablies.").into();
-            }
-        });
-        ui.label(
-            RichText::new(file.display().to_string())
-                .size(11.0)
-                .color(p.muted),
-        );
-        ui.horizontal_wrapped(|ui| {
-            ui.label(crate::i18n::tr("Moteur"));
+        crate::dialog::hint(ui, crate::i18n::tr("Comprend les demandes libres en français et en anglais quand les règles intégrées ne suffisent pas. Tout reste sur ce PC ; chaque proposition est montrée avant ajout. Environ 1,2 Go de mémoire vidéo (ou de RAM)."));
+        let mut changed = crate::dialog::switch(
+            ui,
+            &mut self.preferences.local_ai.enabled,
+            crate::i18n::tr("Utiliser une IA locale"),
+            "",
+        )
+        .changed();
+        crate::dialog::row(ui, crate::i18n::tr("Moteur"), "", |ui| {
             for (id, label) in [
-                ("integre", crate::i18n::tr("Intégré à NovyDeck")),
                 ("ollama", "Ollama"),
+                ("integre", crate::i18n::tr("Intégré à NovyDeck")),
             ] {
-                if ui
-                    .selectable_label(self.preferences.local_ai.backend == id, label)
-                    .clicked()
-                {
+                let chosen = self.preferences.local_ai.backend == id;
+                if crate::iconset::plain_tab(ui, chosen, label).clicked() {
                     self.preferences.local_ai.backend = id.into();
                     self.local_ai.stop();
                     changed = true;
@@ -852,22 +817,16 @@ impl App {
             }
         });
         if self.preferences.local_ai.backend == "ollama" {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(crate::i18n::tr("Adresse"));
-                changed |= ui
-                    .add(
-                        egui::TextEdit::singleline(&mut self.preferences.local_ai.endpoint)
-                            .desired_width(190.0),
-                    )
-                    .lost_focus();
-                ui.label(crate::i18n::tr("Modèle"));
-                changed |= ui
-                    .add(
-                        egui::TextEdit::singleline(&mut self.preferences.local_ai.model)
-                            .desired_width(120.0),
-                    )
-                    .lost_focus();
-            });
+            let ai = &mut self.preferences.local_ai;
+            for (title, value) in [
+                (crate::i18n::tr("Adresse"), &mut ai.endpoint),
+                (crate::i18n::tr("Modèle"), &mut ai.model),
+            ] {
+                crate::dialog::row(ui, title, "", |ui| {
+                    let edit = egui::TextEdit::singleline(value).desired_width(230.0);
+                    changed |= crate::dialog::field(ui, edit).lost_focus();
+                });
+            }
             ui.label(
                 RichText::new(crate::i18n::trf(
                     "Installer Ollama (ollama.com), puis dans un terminal : ollama pull {model}",
@@ -955,6 +914,36 @@ impl App {
             if !self.local_ai_status.is_empty() {
                 ui.label(RichText::new(&self.local_ai_status).small());
             }
+        });
+        egui::CollapsingHeader::new(crate::i18n::tr("Connaissances")).show(ui, |ui| {
+        // Fichier de connaissances : applications, consignes et exemples, modifiables par l'utilisateur.
+        let dir = self
+            .path
+            .parent()
+            .map(std::path::Path::to_path_buf)
+            .unwrap_or_default();
+        let file = crate::local_llm::Knowledge::path(&dir);
+        ui.horizontal_wrapped(|ui| {
+            if ui.add(crate::iconset::button(ui.ctx(), crate::iconset::Ico::Edit, crate::i18n::tr("Modifier ia-locale.json")))
+                .on_hover_text(crate::i18n::tr("Applications (nom → programme .exe), consignes et exemples « demande → blocs ». Relu à chaque demande."))
+                .clicked()
+            {
+                let _ = crate::local_llm::Knowledge::load(&dir);
+                if let Err(e) = std::process::Command::new("notepad.exe").arg(&file).spawn() {
+                    self.local_ai_status = crate::i18n::trf("Impossible d'ouvrir le fichier : {e}", &[("e", &(e))] );
+                }
+            }
+            if ui.small_button(crate::i18n::tr("Revenir aux valeurs d'origine")).clicked() {
+                let _ = std::fs::remove_file(&file);
+                let _ = crate::local_llm::Knowledge::load(&dir);
+                self.local_ai_status = crate::i18n::tr("Connaissances d'origine rétablies.").into();
+            }
+        });
+        ui.label(
+            RichText::new(file.display().to_string())
+                .size(11.0)
+                .color(p.muted),
+        );
         });
         if changed {
             self.save_preferences();

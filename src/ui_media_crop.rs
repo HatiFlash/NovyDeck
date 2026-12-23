@@ -229,7 +229,6 @@ impl CropSession {
 
         crate::theme::fixed_window(title)
             .open(open)
-            .collapsible(false)
             .default_width(740.0)
             .default_height(500.0)
             .resizable(true)

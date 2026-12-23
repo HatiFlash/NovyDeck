@@ -15,7 +15,7 @@ soit. Tes profils actuels ne changent pas, et les touches restent en pause aprè
 
 ## Adaptation à ton deck
 
-La disposition suit le deck branché, ou celui choisi dans **Réglages → Périphérique → Deck affiché**.
+La disposition suit le deck branché, ou celui choisi dans **Réglages → Mon deck → Deck affiché**.
 
 - Une touche garde sa colonne et sa rangée quand elles existent sur ton deck.
 - Les touches en trop remplissent les places libres, puis des dossiers « suite » avec leur touche Retour.

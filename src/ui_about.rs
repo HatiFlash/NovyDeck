@@ -29,15 +29,15 @@ pub(super) fn hardware_report_window(ctx: &egui::Context, app: &mut App) {
     let mut save = false;
     let mut cancel = false;
     crate::theme::fixed_window(crate::i18n::tr("Signaler un problème avec mon deck"))
-        .open(&mut open).collapsible(false).resizable(true).default_width(650.0)
+        .open(&mut open).resizable(true).default_width(650.0)
         .show(ctx, |ui| {
-            ui.label(crate::i18n::tr("Vérifie l’aperçu avant de continuer. Le rapport reste sur ton PC : rien n’est envoyé automatiquement. Indique la marque, le modèle exact et le problème sur GitHub, puis glisse le fichier texte dans l’issue."));
+            crate::dialog::intro(ui, crate::i18n::tr("Vérifie l’aperçu avant de continuer. Le rapport reste sur ton PC : rien n’est envoyé automatiquement. Indique la marque, le modèle exact et le problème sur GitHub, puis glisse le fichier texte dans l’issue."));
             ui.label(RichText::new(crate::i18n::tr("APERÇU DU RAPPORT ANONYMISÉ")).strong());
             egui::ScrollArea::vertical().max_height(330.0).show(ui, |ui| {
                 ui.add(egui::TextEdit::multiline(&mut preview).desired_width(f32::INFINITY).interactive(false));
             });
-            ui.horizontal(|ui| {
-                if ui.button(crate::i18n::tr("Enregistrer le rapport et ouvrir GitHub")).clicked() { save = true; }
+            crate::dialog::footer(ui, |ui| {
+                if ui.add(crate::theme::primary(crate::i18n::tr("Enregistrer le rapport et ouvrir GitHub"))).clicked() { save = true; }
                 if ui.button(crate::i18n::tr("Annuler")).clicked() { cancel = true; }
             });
         });

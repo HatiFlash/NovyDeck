@@ -20,6 +20,7 @@ mod demo_profile;
 mod desktop;
 mod device;
 mod devices;
+mod dialog;
 mod elgato;
 mod engine;
 mod flicker_diagnostic;

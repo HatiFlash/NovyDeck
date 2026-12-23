@@ -52,7 +52,7 @@ Choisis une carte : Claude Desktop, Claude Code, Codex CLI ou Cursor. **Configur
 Pour ChatGPT, la carte décrit le tunnel sécurisé : ouvrir la documentation, copier le chemin du connecteur stdio, puis ChatGPT → Plugins → Ajouter un serveur MCP → Tunnel. Ce parcours dépend du compte ChatGPT et reste à vérifier ; NovyDeck n'expose pas son port HTTP sur le réseau.
 ## Client local : Claude, Codex et autres clients stdio
 
-1. Ouvre NovyDeck, puis **Réglages → Assistant IA / MCP**, et active l’assistant.
+1. Ouvre NovyDeck, puis **Réglages → Tous les réglages… → Assistant IA**, et active l’assistant.
 2. Clique **Copier la configuration MCP**.
 3. Ajoute cette entrée à la configuration MCP du client choisi, sans remplacer
    ses autres serveurs, puis reconnecte ce client.
