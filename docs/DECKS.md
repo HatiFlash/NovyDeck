@@ -1,6 +1,6 @@
 # Decks reconnus par NovyDeck
 
-NovyDeck dessine une maquette pour chaque deck de cette liste : touches, écrans, molettes, leviers, boutons et bandes tactiles sont tous configurables. **Réglages → Périphérique → Deck affiché** permet de préparer un profil avant de brancher l'appareil.
+NovyDeck dessine une maquette pour chaque deck de cette liste : touches, écrans, molettes, leviers, boutons et bandes tactiles sont tous configurables. **Réglages → Mon deck → Deck affiché** permet de préparer un profil avant de brancher l'appareil.
 
 **Seul le FIFINE D6 est validé sur le matériel.** Les autres decks sont expérimentaux : leur protocole suit des projets publics, sans essai sur l'appareil réel. Pour aider à en valider un, voir [Tester un périphérique](TEST-PERIPHERIQUES.md).
 

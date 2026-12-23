@@ -2474,7 +2474,6 @@ impl App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         self.asset_browser(ctx);
-        self.desktop_settings(ctx);
         self.saved_variables_window(ctx);
     }
     fn saved_variables_window(&mut self, ctx: &egui::Context) {
@@ -2483,30 +2482,33 @@ impl App {
         }
         let mut open = self.show_saved_variables;
         crate::theme::fixed_window(crate::i18n::tr("Variables enregistrées"))
+            .default_width(480.0)
             .open(&mut open)
             .resizable(true)
             .show(ctx, |ui| {
-                ui.label(crate::i18n::tr(
+                dialog::intro(ui, crate::i18n::tr(
                     "Conservées dans variables.json ; {nom} les utilise dans les macros suivantes.",
                 ));
                 let mut remove = None;
-                for (name, original) in crate::persistent_variables::snapshot() {
-                    ui.horizontal(|ui| {
-                        ui.label(format!("{name} :"));
-                        let mut value = original.clone();
-                        if ui.text_edit_singleline(&mut value).changed() && value != original {
+                let variables = crate::persistent_variables::snapshot();
+                if variables.is_empty() {
+                    dialog::hint(ui, crate::i18n::tr("Aucune variable pour l’instant. Le bloc « Définir une variable » de l’Atelier en crée avec « Conserver entre les macros »."));
+                }
+                for (name, original) in variables {
+                    let mut value = original.clone();
+                    dialog::row(ui, &name, "", |ui| {
+                        let delete = crate::i18n::tr("Supprimer");
+                        if theme::icon_button(ui, Ico::Delete, delete).clicked() {
+                            remove = Some(name.clone());
+                        }
+                        let edit = egui::TextEdit::singleline(&mut value).desired_width(230.0);
+                        if dialog::field(ui, edit).changed() && value != original {
                             if let Err(e) = crate::persistent_variables::set(&name, &value) {
                                 self.fail(crate::i18n::trf(
                                     "Variable non enregistrée : {e}",
                                     &[("e", &(e))],
                                 ));
                             }
-                        }
-                        if ui
-                            .add(theme::danger_button(crate::i18n::tr("Supprimer")))
-                            .clicked()
-                        {
-                            remove = Some(name);
                         }
                     });
                 }
@@ -3107,16 +3109,15 @@ impl App {
             }
         }
         if self.workshop_journal.confirm_real {
-            crate::theme::fixed_window(crate::i18n::tr("Confirmer l'exécution réelle")).collapsible(false).resizable(false)
-                .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+            crate::theme::fixed_window(crate::i18n::tr("Confirmer l'exécution réelle")).show(ctx, |ui| {
                     ui.label(crate::i18n::trf("Ceci va réellement exécuter {count} blocs sur ce PC.", &[("count", &(workshop_steps(&self.config.keys()[selected], automatic).len()))] ));
                     ui.label(crate::i18n::tr("Les actions peuvent modifier les applications, le son et les périphériques."));
-                    ui.horizontal(|ui| {
-                        if ui.button(crate::i18n::tr("Annuler")).clicked() { self.workshop_journal.confirm_real = false; }
-                        if ui.add(theme::danger_button(crate::i18n::tr("Confirmer l'exécution réelle"))).clicked() {
+                    dialog::footer(ui, |ui| {
+                        if dialog::destructive(ui, crate::i18n::tr("Confirmer l'exécution réelle")).clicked() {
                             self.workshop_journal.confirm_real = false;
                             self.start_workshop_run_path(false, automatic);
                         }
+                        if ui.button(crate::i18n::tr("Annuler")).clicked() { self.workshop_journal.confirm_real = false; }
                     });
                 });
         }
@@ -3570,126 +3571,6 @@ impl App {
             }
         };
         self.available_plugins = crate::assets::plugins();
-    }
-    fn desktop_settings(&mut self, ctx: &egui::Context) {
-        if !self.show_desktop_settings {
-            return;
-        }
-        let mut open = true;
-        let mut changed = false;
-        let mut startup = None;
-        let mut hotkeys = false;
-        let mut capture = false;
-        crate::theme::fixed_window(crate::i18n::tr("Windows et raccourcis")).open(&mut open).default_width(510.0).show(ctx,|ui|{
-            let mut enabled=self.preferences.start_with_windows;
-            if ui.checkbox(&mut enabled,crate::i18n::tr("Lancer NovyDeck au démarrage de Windows")).changed(){startup=Some(enabled);}
-            ui.indent("start_minimized",|ui|{
-                let mut minimized=self.preferences.start_minimized;
-                if ui.add_enabled(self.preferences.start_with_windows,egui::Checkbox::new(&mut minimized,crate::i18n::tr("Démarrer réduit près de l’horloge, sans afficher la fenêtre"))).changed(){
-                    self.preferences.start_minimized=minimized;
-                    startup=Some(true);
-                }
-            });
-            changed|=ui.checkbox(&mut self.preferences.close_to_tray,crate::i18n::tr("Fermer la fenêtre garde NovyDeck près de l’horloge")).changed();
-            if ui.add_enabled(self.tray_ready,egui::Button::new(crate::i18n::tr("Masquer maintenant"))).clicked(){ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));}
-            ui.separator();ui.label(crate::i18n::tr("OBS Studio (WebSocket local)"));
-            changed |= ui.text_edit_singleline(&mut self.config.obs.host).changed();
-            changed |= ui.add(egui::DragValue::new(&mut self.config.obs.port).range(1..=65535)).changed();
-            changed |= ui.add(egui::TextEdit::singleline(&mut self.config.obs.password).password(true).hint_text(crate::i18n::tr("Mot de passe OBS"))).changed();
-            ui.label(crate::obs_monitor::snapshot().status);
-            if ui.button(crate::i18n::tr("Tester la connexion")).clicked() { crate::obs_monitor::update(&self.config.obs, true); }
-            ui.separator();ui.label(RichText::new(crate::i18n::trf("Raccourci global · touche {key}", &[("key", &(format!("{:02}",self.selected+1)))] )).strong());
-            ui.label(crate::i18n::tr("Actif sur la page actuellement ouverte. Les raccourcis restent disponibles sans périphérique branché."));
-            let name=self.config.profiles[self.config.active].name.clone();let page=self.config.page.clone();let key=self.selected;
-            let index=self.preferences.triggers.iter().position(|t|t.kind=="hotkey"&&t.profile==name&&t.page==page&&t.key==key);
-            let mut text=index.map(|i|self.preferences.triggers[i].keys.clone()).unwrap_or_default();
-            ui.horizontal(|ui|{if ui.text_edit_singleline(&mut text).changed(){hotkeys=true;}if ui.button(crate::i18n::tr("Enregistrer…")).clicked(){capture=true;}});
-            if !text.is_empty() { match crate::desktop::chord(&text) { Ok(_) => {}, Err(e) => { ui.colored_label(Color32::LIGHT_RED,e.to_string()); } } }
-            ui.label(RichText::new(crate::i18n::tr("Exemple : CTRL+ALT+F9. Vide le champ pour désactiver. Windows signale les combinaisons déjà utilisées dans le journal.")).small());
-            if hotkeys {if let Some(i)=index {if text.is_empty(){self.preferences.triggers.remove(i);}else{self.preferences.triggers[i].keys=text;}}else if !text.is_empty()&&self.preferences.triggers.len()<256{self.preferences.triggers.push(crate::desktop::Trigger::hotkey(name.clone(),page.clone(),key,text));}changed=true;}
-            ui.separator();
-            ui.label(RichText::new(crate::i18n::tr("Déclencheurs automatiques")).strong());
-            ui.label(crate::i18n::tr("Surveillance toutes les secondes, sans action au démarrage. La pause globale bloque également ces déclencheurs."));
-            egui::ComboBox::from_id_salt("automatic_trigger_kind").selected_text(match self.trigger_kind.as_str() {
-                "app_open" => crate::i18n::tr("Ouverture d’application"), "app_close" => crate::i18n::tr("Fermeture d’application"),
-                "clock" => crate::i18n::tr("Heure fixe"), "timer" => crate::i18n::tr("Minuteur"),
-                "audio_connect" => crate::i18n::tr("Branchement audio"),
-                "plugin_state" => crate::i18n::tr("Quand un état de plugin change"),
-                _ => crate::i18n::tr("Débranchement audio"),
-            }).show_ui(ui, |ui| {
-                for (kind, _label) in [("app_open", "Ouverture d’application"), ("app_close", "Fermeture d’application"), ("clock", "Heure fixe"), ("timer", "Minuteur"), ("audio_connect", "Branchement audio"), ("audio_disconnect", "Débranchement audio"), ("plugin_state", "Quand un état de plugin change")] {
-                    ui.selectable_value(&mut self.trigger_kind, kind.into(), match kind { "app_open" => crate::i18n::tr("Ouverture d’application"), "app_close" => crate::i18n::tr("Fermeture d’application"), "clock" => crate::i18n::tr("Heure fixe"), "timer" => crate::i18n::tr("Minuteur"), "audio_connect" => crate::i18n::tr("Branchement audio"), "plugin_state" => crate::i18n::tr("Quand un état de plugin change"), _ => crate::i18n::tr("Débranchement audio") });
-                }
-            });
-            match self.trigger_kind.as_str() {
-                "timer" => { ui.horizontal(|ui| { ui.label(crate::i18n::tr("Toutes les (minutes)")); ui.add(egui::DragValue::new(&mut self.trigger_minutes).range(1..=1440)); }); },
-                "clock" => {
-                    ui.horizontal(|ui| { ui.label(crate::i18n::tr("Heure HH:MM")); ui.text_edit_singleline(&mut self.trigger_value); });
-                    ui.horizontal_wrapped(|ui| {
-                        ui.label(crate::i18n::tr("Jours (aucun = tous) :"));
-                        for (d, label) in ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"].iter().enumerate() {
-                            let mut selected = self.trigger_days.contains(&(d as u8));
-                            if ui.checkbox(&mut selected, match d { 0 => crate::i18n::tr("Dim"), 1 => crate::i18n::tr("Lun"), 2 => crate::i18n::tr("Mar"), 3 => crate::i18n::tr("Mer"), 4 => crate::i18n::tr("Jeu"), 5 => crate::i18n::tr("Ven"), _ => crate::i18n::tr("Sam") }).changed() {
-                                if selected { self.trigger_days.push(d as u8); } else { self.trigger_days.retain(|&n| n != d as u8); }
-                            }
-                        }
-                    });
-                },
-                "plugin_state" => {
-                    ui.label(crate::i18n::tr("S’abonne aux états de plugins utilisés dans les blocs « Si… sinon » de la touche."));
-                },
-                _ => {
-                    ui.horizontal(|ui| { ui.label(if self.trigger_kind.starts_with("app_") { crate::i18n::tr("Nom .exe") } else { crate::i18n::tr("Nom contient") }); ui.text_edit_singleline(&mut self.trigger_value); });
-                    if self.trigger_kind.starts_with("audio_") { ui.checkbox(&mut self.trigger_input, crate::i18n::tr("Périphérique d’entrée (microphone)")); }
-                }
-            }
-            if ui.add(crate::theme::secondary_button(crate::i18n::trf("Ajouter → touche {key} (profil et page actuels)", &[("key", &(format!("{:02}",key+1)))] ))).clicked() {
-                let trigger = if self.trigger_kind == "plugin_state" {
-                    crate::desktop::Trigger { profile: name.clone(), page: page.clone(), key, keys: String::new(), kind: "plugin_state".into(), value: String::new(), days: Vec::new(), minutes: 0, input: false, legacy_ha: None }
-                } else {
-                    crate::desktop::Trigger { profile: name.clone(), page: page.clone(), key, keys: String::new(), kind: self.trigger_kind.clone(), value: self.trigger_value.clone(), days: self.trigger_days.clone(), minutes: self.trigger_minutes, input: self.trigger_input, legacy_ha: None }
-                };
-                if let Err(e) = trigger.validate() { self.fail(crate::i18n::trf("Déclencheur : {e}", &[("e", &(e))] )); }
-                else if self.preferences.triggers.len() >= 256 { self.fail(crate::i18n::tr("256 déclencheurs maximum").into()); }
-                else { self.preferences.triggers.push(trigger); changed = true; }
-            }
-            let mut remove = None;
-            for (i, trigger) in self.preferences.triggers.iter().enumerate().filter(|(_, t)| t.kind != "hotkey") {
-                ui.horizontal(|ui| {
-                    let text = format!("{} → {} / {} / touche {:02}", trigger.description(), trigger.profile, if trigger.page.is_empty() { crate::i18n::tr("Accueil") } else { &trigger.page }, trigger.key + 1);
-                    ui.label(text);
-                    if ui.add(crate::theme::danger_button(crate::i18n::tr("Supprimer"))).clicked() { remove = Some(i); }
-                });
-            }
-            if let Some(i) = remove { self.preferences.triggers.remove(i); changed = true; }
-            if self.trigger_recording{ui.colored_label(accent(),crate::i18n::tr("Appuie sur la combinaison souhaitée…"));if ui.button(crate::i18n::tr("Annuler")).clicked(){self.trigger_recording=false;self.refresh_hotkeys();}}
-        });
-        self.show_desktop_settings = open;
-        if !open && self.trigger_recording {
-            self.trigger_recording = false;
-            self.refresh_hotkeys();
-        }
-        if capture {
-            self.trigger_recording = true;
-            self.engine.stop();
-            self.refresh_hotkeys();
-        }
-        if let Some(enable) = startup {
-            match crate::desktop::startup(enable, self.preferences.start_minimized) {
-                Ok(()) => {
-                    self.preferences.start_with_windows = enable;
-                    changed = true;
-                    self.log(crate::i18n::tr("Démarrage Windows mis à jour.").into());
-                }
-                Err(e) => self.fail(e.to_string()),
-            }
-        }
-        if changed {
-            self.save();
-            if self.save_preferences() {
-                self.refresh_hotkeys();
-            }
-        }
     }
     pub(super) fn record_trigger(&mut self, ctx: &egui::Context) {
         if !self.trigger_recording || !ctx.input(|i| i.focused) {

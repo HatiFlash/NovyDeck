@@ -1227,10 +1227,6 @@ impl App {
                 .clamp(320.0, 1280.0);
             theme::fixed_window(tr("Capture du plugin"))
                 .open(&mut enlarged)
-                .collapsible(false)
-                .movable(false)
-                .resizable(false)
-                .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
                 .show(ctx, |ui| {
                     screenshot(ui, &url, vec2(width, width * 9.0 / 16.0), false);
                 });

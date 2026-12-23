@@ -209,7 +209,6 @@ pub(super) fn whats_new(ctx: &egui::Context, markdown: &str) -> bool {
     ))
     .id(egui::Id::new("novy_whats_new"))
     .open(&mut open)
-    .resizable(false)
     .default_width(560.0)
     .show(ctx, |ui| {
         ui.set_max_width(ui.available_width().min(560.0));
@@ -221,8 +220,7 @@ pub(super) fn whats_new(ctx: &egui::Context, markdown: &str) -> bool {
         );
         ui.add_space(8.0);
         notes(ui, markdown, true);
-        ui.separator();
-        ui.horizontal_wrapped(|ui| {
+        crate::dialog::footer(ui, |ui| {
             if ui.add(theme::primary(tr("C'est parti"))).clicked() {
                 done = true;
             }
@@ -257,7 +255,7 @@ pub(super) fn offer(
     let mut action = OfferAction::None;
     let shown = theme::fixed_window(tr("Mise à jour disponible"))
         .id(egui::Id::new("novy_update_offer"))
-        .open(&mut open).resizable(false).default_width(570.0)
+        .open(&mut open).default_width(570.0)
         .show(ctx, |ui| {
             ui.set_max_width(ui.available_width().min(570.0));
             brand(ui, &format!("NovyDeck {} → {}", installed_version_for_display(ctx), latest.version.trim_start_matches('v')),
@@ -266,8 +264,7 @@ pub(super) fn offer(
             notes(ui, &latest.notes, true);
             ui.label(RichText::new(tr("Profils, médias et plugins conservés. NovyDeck redémarrera après l'installation.")).small());
             if !installed { ui.label(tr("Version portable : téléchargez le ZIP depuis la page des nouveautés")); }
-            ui.separator();
-            ui.horizontal_wrapped(|ui| {
+            crate::dialog::footer(ui, |ui| {
                 if installed && ui.add(theme::primary(tr("Mettre à jour maintenant"))).clicked() { action = OfferAction::Install; }
                 if ui.add(theme::ghost_button(tr("Plus tard"))).clicked() { action = OfferAction::Later; }
                 if ui.add(theme::ghost_button(tr("Voir sur GitHub"))).clicked() {
@@ -341,7 +338,6 @@ pub(super) fn operation(ctx: &egui::Context, app: &App) -> bool {
         .and_then(|result| result.as_ref().err());
     let shown = theme::fixed_window(tr("Installation de la mise à jour"))
         .id(egui::Id::new("novy_update_operation"))
-        .resizable(false)
         .default_width(570.0)
         .show(ctx, |ui| {
             let p = theme::palette(ui.ctx());
@@ -417,7 +413,7 @@ pub(super) fn operation(ctx: &egui::Context, app: &App) -> bool {
                         ui.add(egui::Label::new(RichText::new(message).color(p.danger)).wrap());
                     });
                 });
-                ui.horizontal(|ui| {
+                crate::dialog::footer(ui, |ui| {
                     if ui.add(theme::primary(tr("Réessayer"))).clicked() {
                         retry = true;
                     }
@@ -459,12 +455,12 @@ pub(super) fn confirm(ctx: &egui::Context, latest: &crate::app_update::Latest) -
     let mut choice = None;
     let shown = theme::fixed_window(tr("Installer la mise à jour"))
         .id(egui::Id::new("novy_update_confirm"))
-        .open(&mut open).resizable(false).default_width(530.0)
+        .open(&mut open).default_width(530.0)
         .show(ctx, |ui| {
             brand(ui, &format!("NovyDeck {} → {}", installed_version_for_display(ctx), latest.version.trim_start_matches('v')), tr("Confirmation requise avant téléchargement"), true);
             notes(ui, &latest.notes, true);
             ui.label(trf("NovyDeck va se fermer, installer la version {version} puis redémarrer. Vos profils, médias et plugins sont conservés.", &[("version", &latest.version)]));
-            ui.horizontal_wrapped(|ui| {
+            crate::dialog::footer(ui, |ui| {
                 if ui.add(theme::primary(tr("Mettre à jour maintenant"))).clicked() { choice = Some(true); }
                 if ui.add(theme::ghost_button(tr("Annuler"))).clicked() { choice = Some(false); }
             });

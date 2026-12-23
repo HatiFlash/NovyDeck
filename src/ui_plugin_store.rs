@@ -341,10 +341,6 @@ impl App {
         let mut open = true;
         crate::theme::fixed_window(crate::i18n::tr("Confirmer l'installation communautaire"))
             .open(&mut open)
-            .collapsible(false)
-            .movable(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .show(ui.ctx(), |ui| {
                 ui.label(crate::i18n::trf(
                     "Plugin : {name} · Auteur : {author}",
@@ -385,11 +381,11 @@ impl App {
                         },
                     );
                 }
-                ui.horizontal(|ui| {
+                crate::dialog::footer(ui, |ui| {
                     if ui
                         .add_enabled(
                             state.installing.is_none(),
-                            egui::Button::new(crate::i18n::tr("Confirmer et installer")),
+                            crate::theme::primary(crate::i18n::tr("Confirmer et installer")),
                         )
                         .clicked()
                     {
@@ -423,7 +419,7 @@ impl App {
     if let Some(oracle)=self.plugin_oracle_cache.get(&format!("{}-{}",plugin.uuid,plugin.version)).and_then(Option::as_ref){for action in oracle.actions.iter().filter(|a|a.real_effects){
      ui.label(crate::i18n::trf("Action : {action}", &[("action", &(action.action))] ));ui.label(crate::i18n::trf("Effet attendu : {effect}", &[("effect", &(action.expected_effect))] ));ui.label(crate::i18n::trf("Observation : {observation} · délai {timeout} ms", &[("observation", &(format!("{:?}",action.observation))), ("timeout", &(action.timeout_ms))] ));
     }}
-    ui.horizontal(|ui|{if ui.button(crate::i18n::tr("Confirmer et lancer l’essai réel")).clicked(){self.plugin_test_request(plugin.clone(),true);self.plugin_real_confirmation=None;}
+    crate::dialog::footer(ui,|ui|{if crate::dialog::destructive(ui,crate::i18n::tr("Confirmer et lancer l’essai réel")).clicked(){self.plugin_test_request(plugin.clone(),true);self.plugin_real_confirmation=None;}
      if ui.button(crate::i18n::tr("Annuler")).clicked(){self.plugin_real_confirmation=None;}});
    });
             if !open {
