@@ -13,6 +13,7 @@ for (const lang of ["fr", "en"] as Locale[]) {
     const bad: string[] = [];
     page.on("pageerror", (e) => bad.push(e.message));
     page.on("response", (r) => { if (r.status() >= 400) bad.push(`${r.status()} ${r.url()}`); });
+    await page.route("https://api.github.com/**", (route) => route.fulfill({ json: {} })); // GitHub limite les appels répétés
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/");
     if (lang === "en") await page.getByRole("button", { name: "EN, Switch to English" }).click();
@@ -83,7 +84,7 @@ test("aucun débordement de 320 à 1920 px, menu mobile", async ({ page }) => {
   for (const width of [320, 390, 768, 1024, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
-    expect(await page.evaluate(() => [...document.querySelectorAll("h1,h2,h3,p,a,button,dt,dd,li")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && !e.closest(".deck-keys") && (r.right > innerWidth + 1 || r.left < -1); }).map((e) => e.textContent)), `${width}px`).toEqual([]);
+    expect(await page.evaluate(() => [...document.querySelectorAll("h1,h2,h3,p,a,button,dt,dd,li")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && !e.closest(innerWidth > 600 ? ".deck-keys" : ".deck-keys, .keys-row, .app-tabs") && (r.right > innerWidth + 1 || r.left < -1); }).map((e) => e.textContent)), `${width}px`).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
   await page.setViewportSize({ width: 390, height: 844 });

@@ -121,6 +121,10 @@ export function createLiveDeck(canvas: HTMLCanvasElement, o: Options): LiveDeck 
     model.g.rotation.set(-0.6 + cur.y * 0.12, (narrow() ? 0.1 : -0.2) + cur.x * 0.16 + spin, narrow() ? 0.05 : 0.13);
     model.g.position.x = narrow() ? 0 : 0.75;
     model.g.position.y = (narrow() ? 0.95 : 0) + (o.reduced ? 0 : 0.05 * Math.sin(t * 1.1));
+    // Téléphone : le deck recule pendant le demi-tour, sinon ses coins sortent du cadre.
+    const back = narrow() ? Math.abs(Math.sin(spin)) ** 0.5 : 0;
+    model.g.scale.setScalar(LOOK[deck.id][0] * (1 - 0.48 * back));
+    model.g.position.y -= 0.4 * back;
     renderer.render(scene, camera);
     dirty = false;
     if (!ready) {

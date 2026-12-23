@@ -52,7 +52,19 @@ export function Verbs({ t }: { t: Copy }) {
   );
 }
 
-function Clip({ id, lang, t, title }: { id: string; lang: Locale; t: Copy; title: string }) {
+/** Téléphone : clips recadrés en hauteur. Vrai seulement après le premier affichage. */
+function usePhone() {
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    const m = matchMedia("(max-width: 600px)"), set = () => setPhone(m.matches);
+    set(); m.addEventListener("change", set);
+    return () => m.removeEventListener("change", set);
+  }, []);
+  return phone;
+}
+
+function Clip({ id, lang, t, title, phone }: { id: string; lang: Locale; t: Copy; title: string; phone: boolean }) {
+  const file = `assets/app/${id}-${lang}${phone ? "-m" : ""}`;
   const ref = useRef<HTMLVideoElement>(null);
   const [on, setOn] = useState(false);
   const stopped = useRef(false);
@@ -66,7 +78,7 @@ function Clip({ id, lang, t, title }: { id: string; lang: Locale; t: Copy; title
   const toggle = () => { const v = ref.current!; if (v.paused) { stopped.current = false; v.play().catch(() => {}); } else { stopped.current = true; v.pause(); } };
   return (
     <div className="clip">
-      <video ref={ref} src={`assets/app/${id}-${lang}.mp4`} poster={`assets/app/${id}-${lang}.webp`} width={1600} height={1000} muted loop playsInline preload="none" aria-label={`${t.clipLabel} ${title}`} onPlay={() => setOn(true)} onPause={() => setOn(false)} />
+      <video ref={ref} src={`${file}.mp4`} poster={`${file}.webp`} width={phone ? 800 : 1600} height={1000} muted loop playsInline preload="none" aria-label={`${t.clipLabel} ${title}`} onPlay={() => setOn(true)} onPause={() => setOn(false)} />
       <button type="button" onClick={toggle}>{on ? t.pause : t.play}</button>
     </div>
   );
@@ -74,19 +86,23 @@ function Clip({ id, lang, t, title }: { id: string; lang: Locale; t: Copy; title
 
 export function App({ t, lang }: { t: Copy; lang: Locale }) {
   const [i, setI] = useState(0);
+  const phone = usePhone();
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
   const go = (n: number) => { const j = (n + t.appTabs.length) % t.appTabs.length; setI(j); tabs.current[j]?.focus(); };
+  // Sur téléphone, les onglets forment une bande : on garde l’onglet choisi en vue, sans bouger la page.
+  const pick = (n: number) => { setI(n); const b = tabs.current[n]!, row = b.parentElement!; if (row.scrollWidth > row.clientWidth) row.scrollTo({ left: b.offsetLeft - row.offsetLeft - 20, behavior: "smooth" }); };
   const tab = t.appTabs[i];
   return (
     <section id="app" className="app">
       <h2>{t.appTitle}</h2>
       <div className="app-view" role="tabpanel" id="app-panel" aria-labelledby={`app-tab-${tab.id}`}>
-        <Clip key={tab.id + lang} id={tab.id} lang={lang} t={t} title={tab.title} />
+        <Clip key={tab.id + lang + phone} id={tab.id} lang={lang} t={t} title={tab.title} phone={phone} />
+        <p className="app-text">{tab.text}</p>
         <p className="note">{t.clipNote}</p>
       </div>
       <div className="app-tabs" role="tablist" aria-label={t.appTitle}>
         {t.appTabs.map((x, n) => (
-          <button key={x.id} id={`app-tab-${x.id}`} ref={(el) => { tabs.current[n] = el; }} role="tab" type="button" aria-selected={n === i} aria-controls="app-panel" tabIndex={n === i ? 0 : -1} onClick={() => setI(n)}
+          <button key={x.id} id={`app-tab-${x.id}`} ref={(el) => { tabs.current[n] = el; }} role="tab" type="button" aria-selected={n === i} aria-controls="app-panel" tabIndex={n === i ? 0 : -1} onClick={() => pick(n)}
             onKeyDown={(e) => { if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); go(i + 1); } if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); go(i - 1); } }}>
             <strong>{x.title}</strong><span>{x.text}</span>
           </button>
@@ -153,7 +169,7 @@ export function Icons({ t }: { t: Copy }) {
       </div>
       <div className="icons-grid">
         {Object.entries(t.icons).map(([id, [name, a, b]]) => {
-          const s = state[id] ?? { on: false, n: 0 }, root = `assets/v0234/anim/${style}/${id}`;
+          const s = state[id] ?? { on: false, n: 0 }, root = `assets/v0235/anim/${style}/${id}`;
           const src = s.n && !still ? `${root}-${s.on ? "ab" : "ba"}.gif?${s.n}` : `${root}-${s.on ? "b" : "a"}.webp`;
           return (
             <button key={id} type="button" onClick={() => setState((p) => ({ ...p, [id]: { on: !s.on, n: s.n + 1 } }))}>
