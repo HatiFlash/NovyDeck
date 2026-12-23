@@ -384,6 +384,7 @@ fn worker(
     let mut boot_batch: Option<(u64, usize, Vec<(usize, Vec<u8>)>)> = None;
     let mut page_batch: Option<(u64, usize, Vec<(usize, Vec<u8>)>)> = None;
     let mut page_generation = 0u64;
+    let mut last_key_image = Instant::now() - Duration::from_secs(1);
     loop {
         let mut update = false;
         let mut brightness = None;
@@ -521,6 +522,7 @@ fn worker(
                 Ok(Command::KeyImage(index, jpeg)) => {
                     if index < MAX_INPUTS && jpeg.len() <= 100_000 {
                         key_images[index] = Some(jpeg);
+                        last_key_image = Instant::now();
                     }
                 }
                 Ok(Command::BootBatch(generation, frame, images)) => {
@@ -795,7 +797,13 @@ fn worker(
             }
             if failed.is_none() {
                 let mut data = [0u8; 2048];
-                let read_timeout_ms = if config.animation_fps > 15 { 2 } else { 30 };
+                // Une image de touche vient d'arriver : la suivante ne doit pas attendre 30 ms.
+                let moving = last_key_image.elapsed() < Duration::from_millis(250);
+                let read_timeout_ms = if config.animation_fps > 15 || moving {
+                    2
+                } else {
+                    30
+                };
                 match d.read(&mut data, read_timeout_ms) {
                     Ok(n) if n > 0 => {
                         if let Some(r) = &d.log {

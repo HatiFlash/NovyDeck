@@ -864,6 +864,9 @@ pub struct Key {
     /// Live brightness percentage (0..=100) for procedural bulb rendering; never persisted.
     #[serde(skip)]
     pub runtime_brightness: Option<u8>,
+    /// Exact level (0..=100) drawn on a gauge, between two reported values too; never persisted.
+    #[serde(skip)]
+    pub runtime_level: Option<f32>,
     #[serde(skip)]
     pub runtime_badge: Option<String>,
     /// Decoded executable artwork, resolved off the UI thread; never persisted.
@@ -908,6 +911,7 @@ impl Default for Key {
             display_kind: None,
             runtime_animated_on: false,
             runtime_brightness: None,
+            runtime_level: None,
             runtime_badge: None,
             runtime_app_icon: None,
             runtime_id: None,
@@ -1087,6 +1091,7 @@ impl Key {
             display_kind: _,
             runtime_animated_on: _,
             runtime_brightness: _,
+            runtime_level: _,
             runtime_badge: _,
             runtime_app_icon: _,
             runtime_id: _,
@@ -1118,6 +1123,7 @@ impl Key {
             display_kind: _,
             runtime_animated_on: _,
             runtime_brightness: _,
+            runtime_level: _,
             runtime_badge: _,
             runtime_app_icon: _,
             runtime_id: _,

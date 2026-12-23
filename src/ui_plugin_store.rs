@@ -139,8 +139,9 @@ impl App {
    let built_in:Vec<&Plugin>=inventory.built_in.iter().filter(matches).collect();
    let protected:Vec<&Plugin>=inventory.protected.iter().filter(matches).collect();
    let unavailable:Vec<&Plugin>=inventory.unavailable.iter().filter(matches).collect();
-   if !available.is_empty(){ui.horizontal(|ui|{
-    ui.heading(crate::i18n::trf("Disponibles ({count})", &[("count", &(available.len()))] ));
+   // Deux éléments côte à côte ne tiennent pas dans un panneau étroit : le bouton passe dessous.
+   if !available.is_empty(){ui.horizontal_wrapped(|ui|{
+    iconset::heading(ui,Ico::Install,RichText::new(crate::i18n::trf("Disponibles ({count})", &[("count", &(available.len()))] )).strong());
     if ui.button(crate::i18n::trf("Importer tout ({count})", &[("count", &(available.len()))] )).clicked(){self.plugin_import_request(None);}
    });}
    for plugin in &available {ui.push_id(&plugin.uuid,|ui|ui.group(|ui|{

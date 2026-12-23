@@ -440,14 +440,38 @@ fn clear_app_disk(image: &mut RgbImage, background: [u8; 3]) {
     }
 }
 
+/// Nom de la jauge de volume du catalogue à laquelle appartient cette image (repos ou GIF).
+/// Ces dessins gardent leur fond noir : la couleur de la touche n'y transparaît jamais.
+fn volume_gauge_art(source_path: &str) -> Option<String> {
+    let root = crate::assets::animated::installed_root().ok()?;
+    let inside = std::path::Path::new(source_path)
+        .strip_prefix(root.join("audio"))
+        .ok()?;
+    let icon = inside.iter().next()?.to_str()?;
+    (icon.ends_with("-ring") || icon.ends_with("-bar")).then(|| icon.to_owned())
+}
+
 fn should_clear_app_pictogram(k: &crate::model::Key, source_path: &str) -> bool {
     if source_path.is_empty() || k.display_kind.is_some() {
         return false;
     }
-    let generic_ring = crate::key_icons::progressive_app_face(k)
-        && k.audio_icon
+    let ring = |icon: &str| {
+        k.audio_icon
             .as_ref()
-            .is_none_or(|icon| icon.variant == "app-generic-ring")
+            .is_none_or(|chosen| chosen.variant == icon)
+    };
+    // Les images de l'animation suivent la même règle que la face de repos.
+    if let Some(icon) = volume_gauge_art(source_path) {
+        if source_path.to_ascii_lowercase().ends_with(".gif")
+            && matches!(k.steps.as_slice(), [crate::model::Step::AppVolume { .. }])
+            && icon.starts_with("app-")
+            && ring(&icon)
+        {
+            return k.runtime_app_icon.is_some() || icon == "app-generic-ring";
+        }
+    }
+    let generic_ring = crate::key_icons::progressive_app_face(k)
+        && ring("app-generic-ring")
         && crate::key_icons::automatic_app_image(source_path);
     let detected_catalog_face = k.runtime_app_icon.is_some()
         && k.audio_icon.as_ref().is_some_and(|icon| {
@@ -777,6 +801,23 @@ mod app_icon_composition_tests {
     }
 }
 
+/// Petit vide noir autour du signe : il se détache de l'anneau au lieu de s'y mélanger.
+fn clear_step_badge(image: &mut RgbImage) {
+    let size = image.width();
+    let side = (size / 5).max(15);
+    let gap = (size / 18).max(2);
+    let center = (
+        (size - gap - side + side / 2) as f32,
+        (gap + side / 2) as f32,
+    );
+    let radius = side as f32 / 2.0 + (size as f32 / 36.0).max(2.0);
+    for (x, y, pixel) in image.enumerate_pixels_mut() {
+        if (x as f32 - center.0).hypot(y as f32 - center.1) <= radius {
+            *pixel = Rgb([0, 0, 0]);
+        }
+    }
+}
+
 fn draw_step_badge(image: &mut RgbImage, sign: char) {
     let size = image.width();
     let side = (size / 5).max(15);
@@ -898,6 +939,7 @@ fn jpeg_with_overlay_frame(
     let mut image = RgbImage::from_pixel(size, size, Rgb(background));
     let brightness_bulb = if frame.is_none() && k.image.is_empty() && k.display_kind.is_none() {
         k.runtime_brightness
+            .map(|level| k.runtime_level.unwrap_or(f32::from(level)))
     } else {
         None
     };
@@ -936,9 +978,28 @@ fn jpeg_with_overlay_frame(
         .or(default_image.as_ref())
         .and_then(|path| path.to_str())
         .unwrap_or(&k.image);
+    let gauge_icon = brightness_bulb
+        .is_none()
+        .then(|| volume_gauge_art(source_path))
+        .flatten();
+    let gauge_art = gauge_icon.is_some();
+    let background = if gauge_art { [0, 0, 0] } else { background };
+    if gauge_art {
+        image = RgbImage::from_pixel(size, size, Rgb(background));
+    }
     if let Some(level) = brightness_bulb {
-        let bulb = draw_brightness_bulb_face(level, size);
-        if k.icon_scale == 100 {
+        let bulb = draw_brightness_bulb_at(level, size);
+        if k.icon_scale == 100 && !title.is_empty() {
+            // Le pourcentage a sa place sous l'anneau, au lieu de passer dessus.
+            let line = font
+                .as_scaled(PxScale::from(size as f32 * k.title_size as f32 / 100.0))
+                .height();
+            let side = (size as f32 - line - 2.0).clamp(size as f32 * 0.6, size as f32) as u32;
+            let resized =
+                image::imageops::resize(&bulb, side, side, image::imageops::FilterType::Lanczos3);
+            image = RgbImage::new(size, size);
+            image::imageops::overlay(&mut image, &resized, (size as i64 - side as i64) / 2, 0);
+        } else if k.icon_scale == 100 {
             image = bulb;
         } else {
             let side =
@@ -966,6 +1027,8 @@ fn jpeg_with_overlay_frame(
         }
         let source = match frame {
             Some(frame) => frame.clone(),
+            // Les jauges ont déjà la bonne taille : passer par 512 px les décalait d'un demi-pixel.
+            None if gauge_art => image::load_from_memory(&std::fs::read(source_path)?)?,
             None => crate::assets::decode_image(&std::fs::read(source_path)?, 512)
                 .with_context(|| format!("Image invalide pour {}", k.label))?,
         };
@@ -986,7 +1049,9 @@ fn jpeg_with_overlay_frame(
         // Automatic catalog icons are artwork, not a replacement for the user's LCD color.
         // Their black margin is cut out, so the pictogram sits directly on that color.
         // Animated catalog faces share that rule, and so do the frames played on a press.
-        let catalogue = if k.image.is_empty() || curated.is_some() {
+        let catalogue = if gauge_art {
+            false
+        } else if k.image.is_empty() || curated.is_some() {
             !app_gauge
         } else {
             k.audio_icon.is_none()
@@ -1075,16 +1140,28 @@ fn jpeg_with_overlay_frame(
         }
         clear_app_disk(&mut image, [0, 0, 0]);
     }
+    // Les images du catalogue s'arrêtent à 0, 25, 50, 75 et 100 % : le niveau exact les complète.
+    if let (Some(icon), Some(level)) = (&gauge_icon, k.runtime_level) {
+        if exact_gauge_style() && k.icon_tile.is_none() {
+            let art = size as f32 * k.icon_scale.clamp(20, 200) as f32 / 100.0;
+            draw_volume_level(&mut image, icon.ends_with("-bar"), level, art);
+        }
+    }
     if let Some(icon) = &k.runtime_app_icon {
         draw_app_icon(&mut image, icon);
     }
     // Audio gauge faces are generated from the built-in catalog; unlike user images,
     // they may also carry a direction badge after their current frame is drawn.
-    let generated_audio = k.audio_icon.is_some()
-        && crate::assets::animated::installed_root()
-            .is_ok_and(|root| std::path::Path::new(&k.image).starts_with(root));
+    // An automatic gauge has no `audio_icon`: its direction stays visible too.
+    let generated_audio = gauge_art
+        || k.audio_icon.is_some()
+            && crate::assets::animated::installed_root()
+                .is_ok_and(|root| std::path::Path::new(&k.image).starts_with(root));
     if k.display_kind.is_none() && (k.image.is_empty() || generated_audio) {
         if let Some(sign) = key_step_badge(k) {
+            if gauge_art || brightness_bulb.is_some() {
+                clear_step_badge(&mut image);
+            }
             draw_step_badge(&mut image, sign);
         }
     }
@@ -1294,16 +1371,22 @@ fn jpeg_with_overlay_frame(
 fn brightness_bulb_assets() -> (&'static RgbImage, &'static RgbImage) {
     static ASSETS: std::sync::OnceLock<(RgbImage, RgbImage)> = std::sync::OnceLock::new();
     let (off, on) = ASSETS.get_or_init(|| {
-        let off = image::load_from_memory(include_bytes!(
-            "../res/animated-icons/lights/ampoule/rest-eteinte.png"
-        ))
-        .expect("embedded rest-eteinte.png must decode")
-        .to_rgb8();
         let on = image::load_from_memory(include_bytes!(
             "../res/animated-icons/lights/ampoule/rest-chaud-100.png"
         ))
         .expect("embedded rest-chaud-100.png must decode")
         .to_rgb8();
+        // L'ampoule éteinte est la même, sans lumière. Le dessin « éteinte » du catalogue est
+        // plus grand : le mélanger avec celui-ci montrait deux ampoules superposées.
+        let mut off = on.clone();
+        for pixel in off.pixels_mut() {
+            let [r, g, b] = pixel.0.map(f32::from);
+            let light = r.max(g).max(b);
+            // 0 pour le contour blanc, 1 pour le verre coloré.
+            let glass = ((light - r.min(g).min(b)) / light.max(1.0)).clamp(0.0, 1.0);
+            let gray = light * (0.62 * (1.0 - glass) + 0.16 * glass);
+            *pixel = Rgb([gray.round() as u8; 3]);
+        }
         (off, on)
     });
     (off, on)
@@ -1353,12 +1436,79 @@ fn brightness_bulb_assets_for_size(size: u32) -> std::sync::Arc<(RgbImage, RgbIm
     entry
 }
 
+/// Le style iOS peint ses jauges sur une tuile colorée : ses images gardent leurs paliers.
+pub(crate) fn exact_gauge_style() -> bool {
+    crate::base_icons::style() != crate::model::IconStyle::Ios
+}
+
+/// Redessine l'anneau (ou la barre) d'une jauge de volume du catalogue au niveau exact.
+/// `art` est la taille du dessin, centré sur la touche ; sa géométrie d'origine fait 85 px.
+fn draw_volume_level(image: &mut RgbImage, bar: bool, level: f32, art: f32) {
+    const BASE: [f32; 3] = [8.0, 8.0, 9.0];
+    const TRACK: [f32; 3] = [44.0, 48.0, 56.0];
+    let size = image.width();
+    let unit = art / 85.0;
+    let center = size as f32 / 2.0;
+    let level = (level / 100.0).clamp(0.0, 1.0);
+    let at = |x: f32, y: f32| (center + (x - 42.5) * unit, center + (y - 42.5) * unit);
+    // Blanc d'habitude, gris quand le son est coupé : la couleur déjà dessinée fait foi.
+    let probe = if bar { at(15.5, 71.2) } else { at(49.8, 8.3) };
+    let fill = image
+        .get_pixel_checked(probe.0 as u32, probe.1 as u32)
+        .filter(|pixel| pixel.0.iter().any(|c| *c > 100))
+        .map_or([247.0, 249.0, 251.0], |pixel| pixel.0.map(f32::from));
+    let radius = 35.0 * unit;
+    let half = 2.28 * unit;
+    let sweep = level * std::f32::consts::TAU;
+    let tip = (center + radius * sweep.sin(), center - radius * sweep.cos());
+    let (left, top) = at(12.0, 67.65);
+    let (length, thick) = (61.0 * unit, 7.07 * unit);
+    // Distance signée à une barre arrondie de longueur `width`.
+    let pill = |x: f32, y: f32, width: f32| {
+        let r = thick / 2.0;
+        let nearest = x.clamp(left + r, left + width - r);
+        (x - nearest).hypot(y - top - r) - r
+    };
+    let coverage = |distance: f32| (0.5 - distance).clamp(0.0, 1.0);
+    for (px, py, pixel) in image.enumerate_pixels_mut() {
+        let (x, y) = (px as f32 + 0.5, py as f32 + 0.5);
+        let (dx, dy) = (x - center, y - center);
+        let (track, filled) = if bar {
+            (pill(x, y, length), pill(x, y, (length * level).max(thick)))
+        } else {
+            let ring = (dx.hypot(dy) - radius).abs() - half;
+            let angle = dx.atan2(-dy).rem_euclid(std::f32::consts::TAU);
+            let arc = if level >= 0.999 || angle <= sweep {
+                ring
+            } else {
+                // Bouts arrondis, au départ et à la pointe.
+                (x - tip.0).hypot(y - tip.1).min(dx.hypot(dy + radius)) - half
+            };
+            (ring, arc)
+        };
+        if track > 1.5 {
+            continue;
+        }
+        let filled = if level > 0.004 { coverage(filled) } else { 0.0 };
+        let track = coverage(track);
+        *pixel = Rgb(std::array::from_fn(|i| {
+            let under = BASE[i] + (TRACK[i] - BASE[i]) * track;
+            (under + (fill[i] - under) * filled).round() as u8
+        }));
+    }
+}
+
 /// Procedural bulb face driven by exact brightness (0..=100):
-/// central bulb interpolated between `rest-eteinte.png` and `rest-chaud-100.png`,
+/// central bulb interpolated between the unlit and lit versions of the same drawing,
 /// surrounded by a 0..360 deg clockwise amber progress ring starting at top.
+#[cfg(test)]
 pub(crate) fn draw_brightness_bulb_face(level: u8, size: u32) -> RgbImage {
-    let clamped = level.min(100);
-    let t = clamped as f32 / 100.0;
+    draw_brightness_bulb_at(f32::from(level), size)
+}
+
+/// Même face pour un niveau intermédiaire : la pointe de l'anneau avance de moins d'un pixel.
+fn draw_brightness_bulb_at(level: f32, size: u32) -> RgbImage {
+    let t = (level / 100.0).clamp(0.0, 1.0);
     let assets = brightness_bulb_assets_for_size(size);
     let (off, on) = (&assets.0, &assets.1);
 
@@ -1383,10 +1533,24 @@ pub(crate) fn draw_brightness_bulb_face(level: u8, size: u32) -> RgbImage {
                     .round()
                     .clamp(0.0, 255.0) as u8
             }));
-        } else if (distance - ring_radius).abs() <= ring_half_thickness {
-            let angle = dx.atan2(-dy).to_degrees().rem_euclid(360.0);
-            let filled = clamped > 0 && (clamped >= 100 || angle / 360.0 <= t);
-            *pixel = Rgb(if filled { amber } else { track });
+        } else {
+            let ring = (ring_half_thickness + 0.5 - (distance - ring_radius).abs()).clamp(0.0, 1.0);
+            if ring <= 0.0 {
+                continue;
+            }
+            let turn = dx.atan2(-dy).rem_euclid(std::f32::consts::TAU);
+            let ahead = (t * std::f32::consts::TAU - turn) * ring_radius;
+            let filled = if t <= 0.0 {
+                0.0
+            } else if t >= 1.0 {
+                1.0
+            } else {
+                (ahead + 0.5).clamp(0.0, 1.0)
+            };
+            *pixel = Rgb(std::array::from_fn(|i| {
+                let color = track[i] as f32 + (amber[i] as f32 - track[i] as f32) * filled;
+                (color * ring).round() as u8
+            }));
         }
     }
     img
@@ -2203,3 +2367,7 @@ mod merged_face_tests {
         assert!(center[1] > center[0] && center[1] > center[2]);
     }
 }
+
+#[cfg(test)]
+#[path = "key_render_faces_tests.rs"]
+mod faces_tests;
