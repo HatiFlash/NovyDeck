@@ -159,3 +159,86 @@ fn brightness_percentage_never_covers_the_ring() {
         assert!(text > 10, "{size}px : pourcentage absent");
     }
 }
+
+/// Entre deux images du catalogue (25 et 50 %), l'anneau et la barre montrent le niveau exact.
+#[test]
+fn volume_gauges_show_every_level_and_keep_the_catalogue_look() {
+    let font = font().unwrap();
+    let face = |variant: &str, stop: &str, level: Option<f32>, size: u32| {
+        let mut key = app_volume("");
+        key.runtime_app_icon = None;
+        key.switch_direction_up = None;
+        key.steps = vec![serde_json::from_value(serde_json::json!({
+            "type": "app_volume", "target": "foreground", "action": "set", "level": 50
+        }))
+        .unwrap()];
+        key.audio_icon = Some(crate::model::AudioIcon {
+            variant: variant.into(),
+            ..Default::default()
+        });
+        key.image = crate::assets::animated::installed_root()
+            .unwrap()
+            .join("audio")
+            .join(variant)
+            .join(format!("rest-{stop}.png"))
+            .to_string_lossy()
+            .into_owned();
+        key.runtime_level = level;
+        upright(&jpeg(&key, size, &font).unwrap())
+    };
+    let lit = |image: &RgbImage| {
+        image
+            .pixels()
+            .map(|p| u64::from(p.0[1].saturating_sub(60)))
+            .sum::<u64>()
+    };
+    for size in SIZES {
+        for variant in ["app-generic-ring", "app-generic-bar"] {
+            // Aux paliers, le dessin exact se confond avec celui du catalogue.
+            for (stop, level) in [
+                ("0", 0.0),
+                ("25", 25.0),
+                ("50", 50.0),
+                ("100", 100.0),
+                ("muet", 50.0),
+            ] {
+                let catalogue = face(variant, stop, None, size);
+                let exact = face(variant, stop, Some(level), size);
+                // Seul le lissage des bords diffère ; à 126 px, l'agrandissement du dessin de
+                // 85 px les adoucit davantage. Un anneau décalé d'un pixel donnerait 240.
+                let edge = if size == 85 { 70 } else { 110 };
+                let worst = catalogue
+                    .pixels()
+                    .zip(exact.pixels())
+                    .map(|(a, b)| a.0[1].abs_diff(b.0[1]))
+                    .max()
+                    .unwrap();
+                assert!(worst < edge, "{variant} {stop} {size}px : écart {worst}");
+            }
+            // Chaque pourcentage ajoute de la lumière.
+            let mut previous = lit(&face(variant, "50", Some(38.0), size));
+            for level in 39..=62 {
+                let image = face(variant, "50", Some(level as f32), size);
+                if level % 6 == 0 {
+                    save(&format!("exact-{variant}-{size}-{level}"), &image);
+                }
+                let now = lit(&image);
+                assert!(now > previous, "{variant} {size}px figé à {level} %");
+                previous = now;
+            }
+        }
+    }
+}
+
+/// Lampe : un demi-point de pourcentage déplace déjà la pointe de l'anneau.
+#[test]
+fn brightness_ring_moves_between_whole_percents() {
+    for size in SIZES {
+        let mut previous = draw_brightness_bulb_at(40.0, size);
+        for half in 81..=100 {
+            let next = draw_brightness_bulb_at(half as f32 / 2.0, size);
+            assert_ne!(previous, next, "{size}px figé à {} %", half as f32 / 2.0);
+            previous = next;
+        }
+    }
+}
