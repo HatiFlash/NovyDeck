@@ -32,7 +32,7 @@ Ce document décrit les règles visuelles **appliquées dans le code** (`src/the
 
 ### Typographie
 
-Segoe UI pour le texte, **Segoe UI Semibold** (`theme::strong`, famille `strong`, repli sur Segoe UI si absente) pour les titres et les libellés actifs. Échelle : 11 (légende, intitulés de section en majuscules espacées via `theme::overline`), 12 (secondaire), 13 (corps dense et boutons), 15 (sous-titres de panneau), 20 (titre du profil).
+Segoe UI pour le texte, **Segoe UI Semibold** (`theme::strong`, famille `strong`, repli sur Segoe UI si absente) pour les titres et les libellés actifs. Échelle : 12 (légende, secondaire, intitulés de section en majuscules espacées via `theme::overline`), 13 (corps dense et boutons), 15 (sous-titres de panneau), 20 (titre du profil).
 
 ### Espacements, rayons, ombres
 
@@ -50,6 +50,14 @@ Grille de 4 (`SPACE` = 4 · 8 · 12 · 16 · 24 · 32). Rayons : 6 contrôles (`
 | `list_row` | ligne sans cadre, fond au survol, sélection `accent_soft` + barre d'accent de 2 px à gauche |
 | `search_field` | champ encastré avec loupe et texte indicatif tertiaire |
 | `overline`, `pill`, `status_badge`, `card` | intitulés de section, pastilles d'état sans contour, cartes `raised` |
+
+### Agencement (0.24.4)
+
+- **Rien sous 12 px** dans l’interface ; seuls les écrans des touches et le châssis du deck font exception.
+- **Panneau de la touche** : une seule rangée en haut. À gauche les onglets Action, Apparence, Avancé ; à droite trois commandes au plus : Atelier de blocs, Essayer (simuler ou tester pour de vrai) et « ••• » (copier, coller, dupliquer, garder, retirer le plugin, vider). Sous 640 px, l’Atelier passe dans « ••• ».
+- **Une action, un seul endroit** : pas de second bouton pour la même chose dans la même zone. Ce qui efface va en bas du menu « ••• », en rouge.
+- **Cadres** : les réglages d’un même sujet vont dans `theme::group` (filet fin, rayon 10), et les bords droits s’alignent sur les commandes du haut.
+- **Barre du haut** : annuler et rétablir à gauche ; état des touches, assistant et Réglages à droite. Le thème est dans le menu Réglages, la connexion du deck en bas à gauche.
 
 ### Fenêtres et menus (`src/dialog.rs`)
 

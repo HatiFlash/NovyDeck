@@ -5594,6 +5594,8 @@ impl App {
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
+                                    ui.spacing_mut().item_spacing.x = 4.0;
+                                    ui.spacing_mut().interact_size.y = 28.0;
                                     let more = ui.menu_button("•••", |ui| {
                                         ui.set_min_width(250.0);
                                         ui.spacing_mut().item_spacing.y = 1.0;
@@ -5634,7 +5636,7 @@ impl App {
                                     if ui
                                         .add_enabled(
                                             self.config.profiles.len() < 64,
-                                            egui::Button::new("+").small(),
+                                            egui::Button::new("+").min_size(Vec2::splat(28.0)),
                                         )
                                         .on_hover_text(tr("Nouveau profil"))
                                         .clicked()
@@ -5702,6 +5704,8 @@ impl App {
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
+                                    ui.spacing_mut().item_spacing.x = 4.0;
+                                    ui.spacing_mut().interact_size.y = 28.0;
                                     let more = ui.menu_button("•••", |ui| {
                                         ui.set_min_width(250.0);
                                         ui.spacing_mut().item_spacing.y = 1.0;
@@ -5726,7 +5730,7 @@ impl App {
                                     });
                                     more.response.on_hover_text(tr("Options des pages"));
                                     if ui
-                                        .add(egui::Button::new("+").small())
+                                        .add(egui::Button::new("+").min_size(Vec2::splat(28.0)))
                                         .on_hover_text(tr("Nouvelle page"))
                                         .clicked()
                                     {
@@ -5838,7 +5842,7 @@ impl App {
                         card_r.center() + Vec2::new(0.0, 8.0),
                         egui::Align2::CENTER_CENTER,
                         "Deck",
-                        egui::FontId::proportional(10.0),
+                        egui::FontId::proportional(12.0),
                         p.ink,
                     );
                     card_resp.on_hover_text(format!("{} · {status_label}", self.device_label()));
@@ -5847,7 +5851,7 @@ impl App {
                     let label = self.device_label();
                     let mut job = egui::text::LayoutJob::simple_singleline(
                         label.clone(),
-                        egui::FontId::proportional(11.0),
+                        egui::FontId::proportional(12.0),
                         p.ink,
                     );
                     job.wrap = egui::text::TextWrapping::truncate_at_width(card_r.width() - 24.0);
@@ -5873,106 +5877,10 @@ impl App {
                         } else {
                             status_label
                         },
-                        egui::FontId::proportional(10.5),
+                        egui::FontId::proportional(12.0),
                         p.muted,
                     );
                 }
-            });
-    }
-    fn header(&mut self, ctx: &egui::Context) {
-        if !self.show_workflow {
-            self.header_standard(ctx);
-            return;
-        }
-        let p = theme::palette(ctx);
-        egui::TopBottomPanel::top("header")
-            .frame(
-                egui::Frame::new()
-                    .fill(p.canvas)
-                    .stroke(egui::Stroke::new(1.0, p.hairline))
-                    .inner_margin(egui::Margin::symmetric(16, 6)),
-            )
-            .show(ctx, |ui| {
-                ui.vertical(|ui| {
-                    ui.horizontal(|ui| {
-                    let logo = theme::logo_texture(ctx);
-                    ui.add(egui::Image::new((logo.id(), Vec2::splat(34.0))));
-                    ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 0.0;
-                        ui.label(RichText::new("NovyDeck").size(18.0).strong());
-                        ui.label(RichText::new(self.device_label()).size(10.0).color(p.muted));
-                    });
-                    ui.add_space(12.0);
-                    if ui
-                        .add_enabled(!self.history.is_empty(), iconset::secondary_button(ctx, Ico::Undo, if ctx.screen_rect().width() < 1320.0 { "" } else { tr("Annuler ") }))
-                        .on_hover_text(tr("Annuler — Ctrl+Z"))
-                        .clicked()
-                    {
-                        self.undo_edit();
-                    }
-                    if ui
-                        .add_enabled(!self.future.is_empty(), iconset::secondary_button(ctx, Ico::Redo, if ctx.screen_rect().width() < 1320.0 { "" } else { tr("Rétablir") }))
-                        .on_hover_text(tr("Rétablir — Ctrl+Y"))
-                        .clicked()
-                    {
-                        self.redo_edit();
-                    }
-                    self.main_menu(ui);
-                        // Visible seulement pendant une exécution (Ctrl + Alt + F12 reste toujours actif).
-                        if (self.engine.running.load(Ordering::SeqCst) || !self.app_holds.is_empty())
-                            && ui
-                            .add(
-                                theme::danger_button(
-                                    RichText::new(tr("Arrêter les macros"))
-                                        .color(theme::DANGER),
-                                )
-                                .fill(Color32::TRANSPARENT)
-                                .stroke(egui::Stroke::new(1.0_f32, theme::DANGER)),
-                            )
-                            .on_hover_text(tr("Arrête les macros en cours et met les touches en pause (Ctrl + Alt + F12). Les applications déjà ouvertes restent ouvertes."))
-                            .clicked()
-                        {
-                            self.stop_macros_and_pause();
-                            self.log(tr("Macros arrêtées. Touches en pause.").into());
-                        }
-                        if theme::toggle(ui, &mut self.gate.enabled, tr("Touches actives")).changed() {
-                            if !self.gate.enabled {
-                                self.pause_keys();
-                            } else {
-                                self.gate.inspect = false;
-                            }
-                        }
-                        let (label, color) = match self.gate.decision() {
-                            Decision::Execute => (tr("Touches : actives"), p.text_primary),
-                            Decision::Inspect => ("Diagnostic", accent()),
-                            Decision::Blocked(_) => (
-                                if !self.gate.enabled {
-                                    tr("Touches : en pause")
-                                } else if !self.gate.connected {
-                                    if self.wanted {
-                                        tr("En attente")
-                                    } else {
-                                        tr("Déconnecté")
-                                    }
-                                } else if self.gate.dirty {
-                                    tr("Modifications…")
-                                } else {
-                                    tr("Synchronisation…")
-                                },
-                                if self.gate.enabled { p.muted } else { p.warning },
-                            ),
-                        };
-                        if ctx.screen_rect().width() >= 1200.0 {
-                            let detail = if matches!(self.gate.decision(), Decision::Execute) {
-                                tr("Exécution des touches : active")
-                            } else if !self.gate.enabled {
-                                tr("Exécution des touches : en pause")
-                            } else { label };
-                            ui.label(RichText::new(label).size(12.0).strong().color(color)).on_hover_text(detail);
-                        }
-                });
-                self.paused_key_notice(ui);
-            });
             });
     }
     fn paused_key_notice(&mut self, ui: &mut egui::Ui) {
@@ -5994,13 +5902,14 @@ impl App {
             });
         }
     }
-    fn header_standard(&mut self, ctx: &egui::Context) {
+    fn header(&mut self, ctx: &egui::Context) {
         let p = theme::palette(ctx);
+        // Hauteur entière : aucune couture entre la barre et les panneaux du dessous.
         egui::TopBottomPanel::top("header")
+            .exact_height(48.0)
             .frame(
                 egui::Frame::new()
                     .fill(p.canvas)
-                    .stroke(egui::Stroke::new(1.0, p.hairline))
                     .inner_margin(egui::Margin::symmetric(16, 6)),
             )
             .show(ctx, |ui| {
@@ -6008,18 +5917,16 @@ impl App {
                     let logo = theme::logo_texture(ctx);
                     ui.add(egui::Image::new((logo.id(), Vec2::splat(28.0))));
                     ui.label(RichText::new("NovyDeck").font(theme::strong(15.0)).color(p.text_primary));
-                    theme::status_badge(ui, if self.gate.connected { tr("Connecté") } else if self.wanted { tr("En attente") } else { tr("Déconnecté") },
-                        if self.gate.connected { p.success } else if self.wanted { p.warning } else { p.text_tertiary });
                     ui.add_space(12.0);
                     if ui
-                        .add_enabled(!self.history.is_empty(), iconset::secondary_button(ctx, Ico::Undo, if ctx.screen_rect().width() < 1320.0 { "" } else { tr("Annuler ") }))
+                        .add_enabled(!self.history.is_empty(), iconset::secondary_button(ctx, Ico::Undo, ""))
                         .on_hover_text(tr("Annuler — Ctrl+Z"))
                         .clicked()
                     {
                         self.undo_edit();
                     }
                     if ui
-                        .add_enabled(!self.future.is_empty(), iconset::secondary_button(ctx, Ico::Redo, if ctx.screen_rect().width() < 1320.0 { "" } else { tr("Rétablir") }))
+                        .add_enabled(!self.future.is_empty(), iconset::secondary_button(ctx, Ico::Redo, ""))
                         .on_hover_text(tr("Rétablir — Ctrl+Y"))
                         .clicked()
                     {
@@ -6029,19 +5936,11 @@ impl App {
                         let menu = self.main_menu(ui);
                         welcome_ui::mark(ui, "settings", menu.rect);
                         if ui
-                            .add(iconset::secondary_button(ctx, Ico::Robot, self.ai_status_label()))
-                            .on_hover_text(tr("Assistant IA : IA locale sur ce PC et IA connectée (Claude, ChatGPT…)"))
+                            .add(iconset::secondary_button(ctx, Ico::Robot, ""))
+                            .on_hover_text(format!("{}\n{}", self.ai_status_label(), tr("Assistant IA : IA locale sur ce PC et IA connectée (Claude, ChatGPT…)")))
                             .clicked()
                         {
                             self.open_page(menus::Page::Assistant);
-                        }
-                        let (ico, text) = self.theme_switch();
-                        if ui
-                            .add(iconset::secondary_button(ctx, ico, text))
-                            .on_hover_text(tr("Changer le thème de toute l’interface"))
-                            .clicked()
-                        {
-                            self.switch_theme(ctx);
                         }
                         // Visible seulement pendant une exécution (Ctrl + Alt + F12 reste toujours actif).
                         if (self.engine.running.load(Ordering::SeqCst) || !self.app_holds.is_empty())
@@ -6467,16 +6366,13 @@ impl App {
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(tr("Bibliothèque d'actions")).font(theme::strong(15.0)).color(p.text_primary));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        theme::pill(ui, &trf("{count} modèles", &[("count", &catalog::presets().len())]), p.text_tertiary);
-                    });
                 });
                 ui.add_space(6.0);
                 theme::search_field(ui, &mut self.catalog_search, tr("Rechercher une action…"));
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 5.0;
-                    let tab_width = ((ui.available_width() - 15.0) / 4.0).floor();
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    let tab_width = ((ui.available_width() - 6.0) / 4.0).floor();
                     let mut active_pill = None;
                     for (i, label) in [tr("Actions"), tr("Modèles"), tr("Enregistrés"), tr("Plugins")]
                         .iter()
@@ -6505,7 +6401,7 @@ impl App {
                             r.center_bottom() - Vec2::new(0.0, 6.0),
                             egui::Align2::CENTER_BOTTOM,
                             *label,
-                            egui::FontId::proportional(11.0),
+                            egui::FontId::proportional(12.0),
                             if selected { p.ink } else { p.muted },
                         );
                         if response.clicked() {
@@ -6553,7 +6449,7 @@ impl App {
                                     ))
                                 };
                                 ui.push_id(i, |ui| {
-                                    let (r, response) = theme::list_row(ui, 50.0, false, egui::Sense::click_and_drag());
+                                    let (r, response) = theme::list_row(ui, 42.0, false, egui::Sense::click_and_drag());
                                     let badge = egui::Rect::from_center_size(
                                         r.left_center() + Vec2::new(23.0, 0.0),
                                         Vec2::splat(32.0),
@@ -6576,18 +6472,11 @@ impl App {
                                         iconset::paint(ui.painter(), badge.center(), 22.0, ico, ico.family(), 1.0, kind);
                                     }
                                     ui.painter().text(
-                                        r.min + Vec2::new(47.0, 9.0),
-                                        egui::Align2::LEFT_TOP,
+                                        r.left_center() + Vec2::new(47.0, 0.0),
+                                        egui::Align2::LEFT_CENTER,
                                         *label,
                                         egui::FontId::proportional(13.0),
                                         p.text_primary,
-                                    );
-                                    ui.painter().text(
-                                        r.min + Vec2::new(47.0, 28.0),
-                                        egui::Align2::LEFT_TOP,
-                                        tr("Action · Glisser ou cliquer"),
-                                        egui::FontId::proportional(10.0),
-                                        p.muted,
                                     );
                                     if response.hovered() {
                                         ui.painter().text(
@@ -6638,11 +6527,6 @@ impl App {
                                     );
                                 }
                             });
-                        ui.label(
-                            RichText::new(tr("Gratuit · hors ligne · modifiable"))
-                                .small()
-                                .color(p.muted),
-                        );
                     } else {
                         ui.horizontal(|ui| {
                             if ui.button(tr("Enregistrer la touche")).clicked() {
@@ -6744,11 +6628,11 @@ impl App {
                                         ui.painter().text(
                                             r.min + Vec2::new(49.0, 23.0),
                                             egui::Align2::LEFT_TOP,
-                                            trf(
-                                                "{name} · {count} action(s)",
-                                                &[("name", &crate::catalog::display_category(category)), ("count", &key.steps.len())],
-                                            ),
-                                            egui::FontId::proportional(10.0),
+                                            match key.steps.len() {
+                                                0 | 1 => crate::catalog::display_category(category).to_owned(),
+                                                count => format!("{} · {}", crate::catalog::display_category(category), trf("{count} actions", &[("count", &count)])),
+                                            },
+                                            egui::FontId::proportional(12.0),
                                             p.muted,
                                         );
                                         if response.hovered() {
@@ -6790,17 +6674,11 @@ impl App {
                             .show(ui, |ui| {
                                 ui.label(RichText::new(if self.catalog_tab == 1 { catalog::display_name(&key.label) } else { key.label.as_str() }).strong());
                                 ui.label(RichText::new(description).small().color(p.muted));
-                                ui.label(
-                                    RichText::new(
-                                        key.steps
-                                            .iter()
-                                            .map(step_summary)
-                                            .collect::<Vec<_>>()
-                                            .join(" → "),
-                                    )
-                                    .size(10.0)
-                                    .color(p.muted),
-                                );
+                                // Une macro montre ses étapes ; une action seule est déjà décrite.
+                                if key.steps.len() > 1 {
+                                    let steps: Vec<_> = key.steps.iter().map(step_summary).collect();
+                                    ui.label(RichText::new(steps.join(" → ")).size(12.0).color(p.muted));
+                                }
                                 if ui
                                     .add(theme::primary(
                                         RichText::new(trf("Utiliser sur la touche {key}", &[("key", &format!("{:02}", self.selected + 1))]))
@@ -6876,40 +6754,48 @@ impl App {
                     if let Some(image) = state.and_then(|ico| iconset::image(ctx, ico, 14.0)) {
                         ui.add(image);
                     }
-                    ui.add_sized(
-                        [(ui.available_width() - 230.0).max(80.0), 20.0],
-                        egui::Label::new(RichText::new(&message).size(11.0).color(
-                            if self.error || validation.is_some() {
-                                Color32::from_rgb(233, 119, 109)
-                            } else {
-                                p.muted
-                            },
-                        ))
-                        .truncate(),
+                    ui.allocate_ui_with_layout(
+                        Vec2::new((ui.available_width() - 270.0).max(80.0), 20.0),
+                        egui::Layout::left_to_right(egui::Align::Center),
+                        |ui| {
+                            ui.add(
+                                egui::Label::new(RichText::new(&message).size(12.0).color(
+                                    if self.error || validation.is_some() {
+                                        Color32::from_rgb(233, 119, 109)
+                                    } else {
+                                        p.muted
+                                    },
+                                ))
+                                .truncate(),
+                            )
+                        },
                     )
+                    .inner
                     .on_hover_text(&message);
 
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add(
-                                iconset::button(
-                                    ctx,
-                                    Ico::Log,
-                                    if self.show_logs {
-                                        tr("Masquer le journal")
-                                    } else {
-                                        tr("Journal")
-                                    },
+                        // L'Atelier a son propre journal.
+                        if !self.show_workflow
+                            && ui
+                                .add(
+                                    iconset::button(
+                                        ctx,
+                                        Ico::Log,
+                                        if self.show_logs {
+                                            tr("Masquer le journal")
+                                        } else {
+                                            tr("Journal")
+                                        },
+                                    )
+                                    .small(),
                                 )
-                                .small(),
-                            )
-                            .clicked()
+                                .clicked()
                         {
                             self.show_logs = !self.show_logs;
                         }
                         ui.label(
                             RichText::new(tr("Arrêt : Ctrl + Alt + F12"))
-                                .size(10.0)
+                                .size(12.0)
                                 .color(p.muted),
                         );
                     });
@@ -6981,7 +6867,7 @@ impl App {
                             .show(ui, |ui| {
                                 for s in &self.logs {
                                     ui.label(
-                                        RichText::new(s).monospace().size(11.0).color(p.muted),
+                                        RichText::new(s).monospace().size(12.0).color(p.muted),
                                     );
                                 }
                             });
@@ -7003,24 +6889,40 @@ impl App {
         egui::TopBottomPanel::bottom("key_inspector").default_height(if ctx.screen_rect().height()<700.0 {(ctx.screen_rect().height()*0.34).clamp(180.0,240.0)}else if ctx.screen_rect().height()<800.0 {(ctx.screen_rect().height()*0.40).clamp(200.0,300.0)}else if ctx.screen_rect().height()<=900.0 {320.0}else{300.0}).height_range(120.0..=(ctx.screen_rect().height()*if ctx.screen_rect().height()<600.0 {0.31} else {0.5}).max(140.0)).resizable(true).frame(egui::Frame::new().fill(p.surface).inner_margin(egui::Margin::symmetric(16, 12))).show(ctx,|ui| {
             let tab_id = egui::Id::new("inspector_tab");
             let mut tab = ui.ctx().data_mut(|d| *d.get_persisted_mut_or_default::<u8>(tab_id));
-            let actions_width = 430.0;
-            // Onglets et actions partagent une rangée ; elle se dédouble quand la place manque.
-            let two_rows = ui.available_width() < actions_width + 300.0;
+            // Une seule rangée : onglets à gauche, trois boutons à droite. Le reste est dans « ••• ».
+            let narrow = ui.available_width() < 640.0;
             let actions = |app: &mut Self, ui: &mut egui::Ui, buttons: &mut Vec<egui::Rect>| {
-                let response = ui.add_enabled(!running, theme::primary(tr("Simuler"))).on_hover_text(tr("Déroule les actions dans le journal, sans aucun effet sur le PC")); buttons.push(response.rect); if response.clicked() { app.preview(true); }
-                let response = ui.add_enabled(!running, theme::ghost_button(tr("Tester pour de vrai"))).on_hover_text(tr("Exécute réellement les actions dans 3 s, sur la fenêtre active")); buttons.push(response.rect); if response.clicked() { app.preview(false); }
-                let response = ui.add(theme::ghost_button(tr("Atelier de blocs"))); buttons.push(response.rect); welcome_ui::mark(ui, "workshop", response.rect); if response.clicked() { app.show_workflow = true; }
-                ui.menu_button("•••", |ui| {
-                    ui.set_min_width(250.0);
+                let more = ui.menu_button("•••", |ui| {
+                    ui.set_min_width(270.0);
                     ui.spacing_mut().item_spacing.y = 1.0;
+                    if narrow && dialog::menu_item(ui, Ico::Workshop, tr("Atelier de blocs")) { app.show_workflow = true; }
+                    if dialog::menu_item(ui, Ico::Page, tr("Copier")) { app.copy_key(); }
+                    if dialog::menu_item_enabled(ui, app.clipboard.is_some(), Ico::Clipboard, tr("Coller")) { app.paste_key(app.selected); }
+                    if dialog::menu_item(ui, Ico::Template, tr("Dupliquer vers la prochaine touche vide")) { app.duplicate_key(app.selected); }
                     if dialog::menu_item(ui, Ico::Bookmark, tr("Garder dans mes raccourcis…")) { app.bind_name=app.config.keys()[app.selected].label.clone();app.save_bind=true; }
                     ui.separator();
-                    let filled = !app.config.keys()[app.selected].steps.is_empty();
+                    let key = &app.config.keys()[app.selected];
+                    let (filled, plugin) = (!key.steps.is_empty() || key.plugin.is_some(), key.plugin.is_some());
+                    if plugin && dialog::menu_danger(ui, true, Ico::Plug, tr("Retirer le plugin")) { app.config.keys_mut()[app.selected].plugin = None; app.edited(); }
                     if dialog::menu_danger(ui, filled, Ico::Delete, tr("Vider la touche")) { app.assign(DragItem::Bind(Key::default()),app.selected); }
-                });
+                }).response;
+                buttons.push(more.rect);
+                let try_it = ui.add_enabled_ui(!running, |ui| iconset::menu(ui, Ico::Play, tr("Essayer"), |ui| {
+                    ui.set_min_width(230.0);
+                    ui.spacing_mut().item_spacing.y = 1.0;
+                    if dialog::menu_item_hint(ui, Ico::Play, tr("Simuler"), tr("Déroule les actions dans le journal, sans aucun effet sur le PC")) { app.preview(true); }
+                    if dialog::menu_item_hint(ui, Ico::Actions, tr("Tester pour de vrai"), tr("Exécute réellement les actions dans 3 s, sur la fenêtre active")) { app.preview(false); }
+                })).inner.response;
+                buttons.push(try_it.rect);
+                let workshop = if narrow { more } else {
+                    let response = ui.add(iconset::button(ui.ctx(), Ico::Workshop, tr("Atelier de blocs")));
+                    if response.clicked() { app.show_workflow = true; }
+                    buttons.push(response.rect);
+                    response
+                };
+                welcome_ui::mark(ui, "workshop", workshop.rect);
             };
             let mut buttons = Vec::new();
-            if two_rows { ui.horizontal(|ui| actions(self, ui, &mut buttons)); }
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 let mut active_tab_rect = None;
@@ -7039,10 +6941,12 @@ impl App {
                     let r = motion::indicator(ui.ctx(), egui::Id::new("inspector_tab_indicator"), target, self.animations());
                     ui.painter().line_segment([r.left_bottom(), r.right_bottom()], egui::Stroke::new(2.0, p.accent));
                 }
-                if !two_rows {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| actions(self, ui, &mut buttons));
-                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    actions(self, ui, &mut buttons);
+                });
             });
+            ui.add_space(4.0);
             ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("inspector_button_rects"), buttons));
             ui.ctx().data_mut(|d| d.insert_persisted(tab_id, tab));
             if let Some(shortcut) = extras::discord_shortcut(&self.config.keys()[self.selected]) {
@@ -7072,29 +6976,13 @@ impl App {
             let inspector_enabled = self.animations();
             let shown_only = self.shows_only(selected);
             let key=&mut self.config.keys_mut()[selected];
-            let mut removed_step=false; let mut changed=false; let mut add_kind=None; let mut record_step=None; let mut open_icons=false; let mut recrop=false; let mut state_icon=None; let mut state_file=None; let mut pick_audio=None; let mut open_workflow=false; let mut open_assistant=false; let mut open_model=false; let mut advanced: Option<u8>=None;
+            let mut removed_step=false; let mut changed=false; let mut add_kind=None; let mut record_step=None; let mut open_icons=false; let mut recrop=false; let mut state_icon=None; let mut state_file=None; let mut pick_audio=None; let mut open_workflow=false; let mut open_assistant=false; let mut open_model=false;
             let mut open_plugin=false;
             let plugin_owner=key.plugin.as_ref().map(|binding| {
                 let (plugin,action)=extras::plugin_names(&binding.plugin,&binding.action,"",plugin_catalog.unwrap_or(&[]));
                 (action,plugin,self.plugins.as_ref().is_some_and(|m|m.inspector_path(selected).is_some()))
             });
-            if let Some(binding)=key.plugin.clone(){
-                // Boutons d'abord, à droite : l'identifiant long du plugin est tronqué à gauche.
-                let status=self.plugin_errors.get(&binding.plugin).cloned();
-                let (plugin_name, action_name) = extras::plugin_names(&binding.plugin, &binding.action, "", self.plugins.as_ref().map(|m| m.catalog.as_slice()).unwrap_or(&[]));
-                let row=ui.spacing().interact_size.y;
-                ui.allocate_ui_with_layout(egui::vec2(ui.available_width(),row),egui::Layout::right_to_left(egui::Align::Center),|ui|{
-                    if ui.button(tr("Retirer le plugin")).clicked(){key.plugin=None;changed=true;}
-                    if self.plugins.as_ref().is_some_and(|m|m.inspector_path(selected).is_some())
-                        && ui.button(tr("Réglages du plugin")).clicked(){if let Some(m)=&self.plugins {m.open_inspector(selected);}}
-                    let text=trf("Plugin {plugin} · {action} — {status}", &[("plugin", &plugin_name), ("action", &action_name), ("status", &status.as_deref().unwrap_or(tr("Actif")))]);
-                    let color=if status.is_some(){theme::WARNING}else{ui.visuals().text_color()};
-                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center),|ui|{
-                        ui.add(egui::Label::new(RichText::new(text).color(color)).truncate())
-                            .on_hover_text(format!("{} · {}\n{}",binding.plugin,binding.action,status.as_deref().unwrap_or(tr("Actif"))));
-                    });
-                });
-            }
+            let plugin_error = key.plugin.as_ref().and_then(|binding| self.plugin_errors.get(&binding.plugin).cloned());
             if self.flicker.as_ref().is_some_and(|session| session.active()) {self.diagnostic_inspector=Some(ui.max_rect());}
             let width=ui.available_width(); let body_height=ui.available_height().max(40.0);
             // Une seule réservation : l'UI enfant dessine dedans sans allouer une deuxième hauteur.
@@ -7107,14 +6995,15 @@ impl App {
                 let can_recrop = !key.image.is_empty() && !lower.ends_with(".svg") && std::path::Path::new(&key.image).is_file();
                 // Hauteur réservée sous l'aperçu : nom + « Changer l'icône », et « Recadrer » quand il est proposé.
                 let button_height = ui.text_style_height(&egui::TextStyle::Button) + 2.0 * ui.spacing().button_padding.y;
-                let controls = 80.0 + if can_recrop { button_height + ui.spacing().item_spacing.y + 6.0 } else { 0.0 };
+                let controls = 48.0 + button_height;
                 let roomy = body_height >= 150.0;
                 let preview_width = (if width < 650.0 { 76.0 } else { 124.0_f32 }).min(if roomy { body_height - controls } else { body_height - 6.0 }).max(40.0);
                 // La colonne garde la largeur des boutons même quand l'aperçu rétrécit : pas de libellé sur deux lignes.
                 let button_width = if roomy { ui.fonts(|f| f.layout_no_wrap(tr("Changer l'icône").to_owned(), egui::TextStyle::Button.resolve(ui.style()), Color32::WHITE).size().x) + 2.0 * ui.spacing().button_padding.x } else { 0.0 };
                 let preview_width_column = preview_width.max(button_width);
                 ui.allocate_ui_with_layout(Vec2::new(preview_width_column + 18.0, body_height), egui::Layout::top_down(egui::Align::Center), |ui| {
-                    let (rect, _) = ui.allocate_exact_size(Vec2::splat(preview_width), egui::Sense::hover());
+                    let (rect, face) = ui.allocate_exact_size(Vec2::splat(preview_width), egui::Sense::click());
+                    if face.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tr("Changer l'icône")).clicked() { open_icons = true; }
                     theme::key_face(ui.painter(), rect, true, false);
                     let lcd = rect.shrink(5.0);
                     match &preview {
@@ -7124,43 +7013,39 @@ impl App {
                     if roomy {
                         // Un nom posé par NovyDeck suit la langue ; un titre écrit par l'utilisateur reste tel quel.
                         ui.label(RichText::new(&place).small().color(p.muted));
-                        ui.add(egui::Label::new(RichText::new(if key.title().is_empty() { catalog::display_name(&key.label) } else { key.label.as_str() }).strong()).truncate());
+                        if !key.label.is_empty() {
+                            ui.add(egui::Label::new(RichText::new(if key.title().is_empty() { catalog::display_name(&key.label) } else { key.label.as_str() }).strong()).truncate());
+                        }
                         if ui.add(theme::ghost_button(tr("Changer l'icône"))).clicked() { open_icons = true; }
-                        if can_recrop
-                            && ui.button(tr("Recadrer")).on_hover_text(tr("Ajuster le cadrage de l'image avec aperçu avant validation")).clicked() { recrop = true; }
                     }
                 });
                 ui.separator();
-                ui.allocate_ui_with_layout(Vec2::new((width-preview_width_column-18.0-6.0-3.0*ui.spacing().item_spacing.x).max(100.0),body_height),egui::Layout::top_down(egui::Align::Min),|ui| {
+                ui.allocate_ui_with_layout(Vec2::new((width-preview_width_column-18.0-6.0-2.0*ui.spacing().item_spacing.x).max(100.0),body_height),egui::Layout::top_down(egui::Align::Min),|ui| {
                     if tab == 2 {
                         egui::ScrollArea::vertical().id_salt("inspector_advanced").max_height(body_height).show(ui,|ui|{
-                            ui.columns(if ui.available_width() >= 560.0 { 2 } else { 1 }, |columns| {
-                            let last = columns.len() - 1;
-                            let ui = &mut columns[0];
-                            ui.label(RichText::new(tr("Comportement")).strong());
-                            ui.horizontal(|ui|{ui.label(tr("Répéter la macro"));changed|=ui.add(egui::DragValue::new(&mut key.repeat).range(1..=1000)).changed();ui.label(tr("fois à chaque appui"));});
-                             ui.horizontal(|ui| {
-                                 ui.label(tr("Si une macro est en cours"));
-                                 egui::ComboBox::from_id_salt("key_run_mode").selected_text(match key.run_mode.unwrap_or_default() {
-                                     crate::model::RunMode::Ignore => tr("Ignorer"), crate::model::RunMode::Restart => tr("Redémarrer"), crate::model::RunMode::Queue => tr("Mettre en attente"),
-                                 }).show_ui(ui, |ui| {
-                                     changed |= ui.selectable_value(&mut key.run_mode, None, tr("Ignorer (défaut)")).changed();
-                                     changed |= ui.selectable_value(&mut key.run_mode, Some(crate::model::RunMode::Restart), tr("Redémarrer")).changed();
-                                     changed |= ui.selectable_value(&mut key.run_mode, Some(crate::model::RunMode::Queue), tr("Mettre en attente (5 max)")).changed();
-                                 });
-                             });
-                             ui.horizontal(|ui| { ui.label(tr("Anti-rebond")); changed |= ui.add(egui::DragValue::new(&mut key.debounce_ms).range(0..=60_000)).changed(); ui.label(tr("ms par touche")); });
-                            ui.label(RichText::new(trf("Appui court : {short} étape(s) · Appui long : {long} étape(s)", &[("short", &key.steps.len()), ("long", &key.long_steps.len())])).color(p.muted));
-                            let ui = &mut columns[last];
-                            if last == 0 { ui.add_space(8.0); }
-                            ui.label(RichText::new(tr("Touche")).strong());
-                            ui.horizontal_wrapped(|ui|{
-                                if ui.button(tr("Copier la touche")).clicked(){advanced=Some(0);}
-                                if ui.button(tr("Coller ici")).clicked(){advanced=Some(1);}
-                                if ui.button(tr("Dupliquer vers la touche libre suivante")).clicked(){advanced=Some(2);}
-                            });
-                            ui.add_space(8.0);
-                            ui.label(RichText::new(tr("La simulation ne lance aucune action. Le test réel vise la fenêtre active ; « Arrêter les macros en cours » (Ctrl + Alt + F12) interrompt une exécution.")).size(11.0).color(p.muted));
+                            ui.set_max_width(ui.available_width().min(560.0));
+                            theme::group(ui, |ui| {
+                                let row = |ui: &mut egui::Ui, title: &str, add: &mut dyn FnMut(&mut egui::Ui)| {
+                                    ui.horizontal(|ui| {
+                                        ui.label(title);
+                                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| add(ui));
+                                    });
+                                };
+                                row(ui, tr("Répéter la macro à chaque appui"), &mut |ui| {
+                                    changed |= ui.add(egui::DragValue::new(&mut key.repeat).range(1..=1000).suffix(" ×")).changed();
+                                });
+                                row(ui, tr("Si une macro est en cours"), &mut |ui| {
+                                    egui::ComboBox::from_id_salt("key_run_mode").selected_text(match key.run_mode.unwrap_or_default() {
+                                        crate::model::RunMode::Ignore => tr("Ignorer"), crate::model::RunMode::Restart => tr("Redémarrer"), crate::model::RunMode::Queue => tr("Mettre en attente"),
+                                    }).show_ui(ui, |ui| {
+                                        changed |= ui.selectable_value(&mut key.run_mode, None, tr("Ignorer (défaut)")).changed();
+                                        changed |= ui.selectable_value(&mut key.run_mode, Some(crate::model::RunMode::Restart), tr("Redémarrer")).changed();
+                                        changed |= ui.selectable_value(&mut key.run_mode, Some(crate::model::RunMode::Queue), tr("Mettre en attente (5 max)")).changed();
+                                    });
+                                });
+                                row(ui, tr("Ignorer les appuis trop rapprochés"), &mut |ui| {
+                                    changed |= ui.add(egui::DragValue::new(&mut key.debounce_ms).range(0..=60_000).suffix(" ms")).changed();
+                                });
                             });
                         });
                         return;
@@ -7178,10 +7063,9 @@ impl App {
                             let room = ui.available_width();
                             let count = if room >= 560.0 { 3 } else if room >= 380.0 { 2 } else { 1 };
                             ui.columns(count, |columns| {
-                            {
-                            let ui = &mut columns[0];
+                            theme::group(&mut columns[0], |ui| {
                             ui.spacing_mut().slider_width = (ui.available_width() - 70.0).clamp(60.0, 160.0);
-                            ui.label(RichText::new(tr("Icône")).strong());
+                            ui.label(RichText::new(tr("Icône")).font(theme::strong(13.0)));
                         if audio_key {} else if crate::audio::single_switch(&key.steps).is_some(){if ui.button(tr("Icônes par état →")).on_hover_text(tr("Choisir séparément les icônes des deux états audio")).clicked(){open_icons=true;}}else{
                         let actions=appearance::icons(ui,!key.image.is_empty());
                         open_icons|=actions.gallery;
@@ -7230,6 +7114,8 @@ impl App {
                             });
                         }
                         if actions.clear {key.image.clear();changed=true;}
+                        if can_recrop
+                            && ui.button(tr("Recadrer")).on_hover_text(tr("Ajuster le cadrage de l'image avec aperçu avant validation")).clicked() { recrop = true; }
                         if let Some(Step::Launch { program, .. }) = key.steps.first() {
                             if !program.trim().is_empty() && ui.button(tr("Utiliser l'icône de l'application")).clicked() {
                                 let path = std::path::PathBuf::from(program);
@@ -7284,12 +7170,10 @@ impl App {
                                     }
                                 });
                             }
-                            }
-                            {
-                            let ui = &mut columns[1.min(count - 1)];
-                            if count == 1 { ui.add_space(8.0); }
+                            });
+                            theme::group(&mut columns[1.min(count - 1)], |ui| {
                             ui.spacing_mut().slider_width = (ui.available_width() - 60.0).clamp(60.0, 160.0);
-                        ui.label(RichText::new(tr("Titre sur la touche")).strong());
+                        ui.label(RichText::new(tr("Titre sur la touche")).font(theme::strong(13.0)));
                         ui.scope(|ui| {
                             // La case tient dans la hauteur du champ : rien ne descend dans l'onglet.
                             ui.spacing_mut().interact_size.y = 18.0;
@@ -7313,11 +7197,9 @@ impl App {
                         });
                         changed |= ui.add(egui::Slider::new(&mut key.title_size, 10..=20).show_value(false)).changed();
                         changed |= theme::checkbox(ui, &mut key.label_overlay, tr("Fond et ombre derrière le titre")).changed();
-                            }
-                            {
-                            let ui = &mut columns[2.min(count - 1)];
-                            if count < 3 { ui.add_space(8.0); }
-                            ui.label(RichText::new(tr("Couleur et états")).strong());
+                            });
+                            theme::group(&mut columns[2.min(count - 1)], |ui| {
+                            ui.label(RichText::new(tr("Couleur et états")).font(theme::strong(13.0)));
                         changed|=appearance::color(ui,key);
                         changed|=appearance::icon_tile(ui,key);
                         let mut enabled = key.state_display.is_some();
@@ -7326,7 +7208,7 @@ impl App {
                             if !enabled { key.plugin_state = None; }
                             changed = true;
                         }
-                            }
+                            });
                             });
                             if key.state_display.is_some() { ui.add_space(6.0); ui.separator(); }
                         if key.state_display.is_some() && (key.plugin_state.is_some() || key.plugin.is_some() || !crate::plugin_state_display::block_sources(key).is_empty()) {
@@ -7483,7 +7365,18 @@ impl App {
                         press_choice = press(ui);
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             iconset::menu(ui, Ico::Add, tr("Ajouter"), |ui| {
-                                let available = (ui.ctx().screen_rect().height() - 64.0).max(160.0);
+                                if !long_editor {
+                                    let onoff = iconset::button(ui.ctx(), Ico::Toggle, tr("Actions ON/OFF"));
+                                    if ui.add_enabled(!has_toggle && !has_navigation, onoff)
+                                        .on_hover_text(tr("Le premier appui lance Action 1 ; le suivant lance Action 2. Les actions existantes deviennent Action 1."))
+                                        .on_disabled_hover_text(tr("La navigation ne peut pas être placée dans une action ON/OFF."))
+                                        .clicked() {
+                                        enable_onoff = true;
+                                        ui.close_menu();
+                                    }
+                                    ui.separator();
+                                }
+                                let available = (ui.ctx().screen_rect().height() - 116.0).max(160.0);
                                 egui::ScrollArea::vertical().id_salt("key_add_action_menu")
                                     .auto_shrink([false, false]).max_height(available).show(ui, |ui| {
                                         for (i, label) in crate::automation::NAMES.iter().enumerate() {
@@ -7494,15 +7387,30 @@ impl App {
                                         }
                                     });
                             });
-                            if !long_editor && ui.add_enabled(!has_toggle && !has_navigation, theme::ghost_button(tr("Actions ON/OFF")))
-                                .on_hover_text(if has_navigation { tr("La navigation ne peut pas être placée dans une action ON/OFF.") } else { tr("Le premier appui lance Action 1 ; le suivant lance Action 2. Les actions existantes deviennent Action 1.") }).clicked() {
-                                enable_onoff = true;
-                            }
                         });
                     });
                     if long_editor { ui.label(RichText::new(tr("L’atelier de blocs modifie uniquement l’appui court. Pour un fichier, renseigne son chemin dans l’action.")).small().color(p.muted)); }
                     let mut remove=None;let mut movement=None;
                     let count = steps.len();
+                    if let (false, Some((action, plugin, settings))) = (long_editor, &plugin_owner) {
+                        // Touche confiée à un plugin : qui la dessine, son état et ses réglages.
+                            theme::group(ui, |ui| ui.horizontal(|ui| {
+                                if let Some(image) = iconset::image(ui.ctx(), Ico::Plug, 22.0) { ui.add(image); }
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    if *settings && ui.add(theme::primary(tr("Régler cette touche"))).clicked() { open_plugin = true; }
+                                    ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                                        ui.spacing_mut().item_spacing.y = 2.0;
+                                        ui.add(egui::Label::new(RichText::new(action).font(theme::strong(14.0))).truncate());
+                                        let (text, color) = match &plugin_error {
+                                            Some(error) => (format!("{plugin} · {error}"), p.warning),
+                                            None => (trf("{plugin} dessine cette touche et répond à l’appui.", &[("plugin", plugin)]), p.text_tertiary),
+                                        };
+                                        ui.add(egui::Label::new(RichText::new(&text).size(12.0).color(color)).truncate()).on_hover_text(&text);
+                                    });
+                                });
+                            }));
+                    }
+                    if count > 0 || long_editor || plugin_owner.is_none() {
                     // Étape affichée : celle qui vient d'être ajoutée, ou la dernière choisie.
                     let step_id = egui::Id::new("inspector_step");
                     let owner = (active, page_id.clone(), selected, long_editor);
@@ -7513,7 +7421,7 @@ impl App {
                     let area = Vec2::new(ui.available_width(), ui.available_height().max(60.0));
                     ui.allocate_ui_with_layout(area, egui::Layout::left_to_right(egui::Align::Min), |ui| {
                         if count > 1 {
-                            let width = if area.x < 480.0 { 128.0 } else { 196.0 };
+                            let width = if area.x < 560.0 { 140.0 } else { 196.0 };
                             ui.allocate_ui_with_layout(Vec2::new(width, area.y), egui::Layout::top_down(egui::Align::Min), |ui| {
                                 egui::ScrollArea::vertical().id_salt("step_list").auto_shrink([false, false]).max_height(area.y).show(ui, |ui| {
                                     ui.spacing_mut().item_spacing.y = 3.0;
@@ -7526,36 +7434,24 @@ impl App {
                         }
                         ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), area.y), egui::Layout::top_down(egui::Align::Min), |ui| {
                         motion::fade(ui, "inspector_step", (chosen, count), 0.0, inspector_enabled);
+                        theme::group(ui, |ui| {
                         if let (true, Some(step)) = (count > 0, steps.get(chosen)) {
                             ui.horizontal(|ui| {
                                 if let Some(image) = iconset::image(ui.ctx(), iconset::for_step(step), 16.0) { ui.add(image); }
-                                ui.add(egui::Label::new(RichText::new(tr(step.name())).font(theme::strong(13.0))).truncate());
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                     if ui.add(theme::ghost_button("×").small()).on_hover_text(tr("Supprimer cette étape")).clicked() { remove = Some(chosen); }
                                     if count > 1 {
                                         if ui.add_enabled(chosen + 1 < count, theme::ghost_button("↓").small()).on_hover_text(tr("Descendre cette étape")).clicked() { movement = Some((chosen, chosen + 1)); }
                                         if ui.add_enabled(chosen > 0, theme::ghost_button("↑").small()).on_hover_text(tr("Monter cette étape")).clicked() { movement = Some((chosen, chosen - 1)); }
                                     }
+                                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                                        ui.add(egui::Label::new(RichText::new(tr(step.name())).font(theme::strong(13.0))).truncate());
+                                    });
                                 });
                             });
                         }
                         egui::ScrollArea::vertical().id_salt(("step_detail", chosen)).auto_shrink([false, false]).max_height(ui.available_height().max(50.0)).show(ui, |ui| {
-                        if steps.is_empty() && plugin_owner.is_some(){
-                            // Touche confiée à un plugin : ses réglages d'abord.
-                            let (action, plugin, settings) = plugin_owner.as_ref().unwrap();
-                            ui.add_space(8.0);
-                            if let Some(image)=iconset::image(ui.ctx(), Ico::Plug, 20.0){ui.add(image);}
-                            ui.add(egui::Label::new(RichText::new(action).font(theme::strong(15.0))).truncate());
-                            ui.scope(|ui| {
-                                ui.set_max_width(ui.available_width().min(580.0));
-                                ui.add(egui::Label::new(RichText::new(trf("{plugin} dessine cette touche et répond à l’appui.", &[("plugin", plugin)])).color(p.text_tertiary)).wrap());
-                            });
-                            ui.add_space(6.0);
-                            ui.horizontal_wrapped(|ui| {
-                                if *settings && ui.add(theme::primary(tr("Régler cette touche"))).clicked() { open_plugin=true; }
-                                if ui.add(theme::ghost_button(tr("Ouvrir l’Atelier de blocs"))).clicked(){open_workflow=true;}
-                            });
-                        } else if steps.is_empty(){ui.add_space(8.0);if let Some(image)=iconset::image(ui.ctx(), Ico::Actions, 20.0){ui.add(image);}let (title, help) = if shown_only {
+                        if steps.is_empty(){let (title, help) = if shown_only {
                                 (tr("Cet écran affiche ce que tu y mets."), tr("Il ne réagit pas au toucher. Choisis un widget, ou glisse une image, une action ou un plugin."))
                             } else {
                                 (tr("Glisse une action ou un raccourci sur cette touche."), tr("La bibliothèque à droite propose des raccourcis prêts à l’emploi. Tu peux ensuite combiner et modifier leurs actions ici."))
@@ -7572,7 +7468,7 @@ impl App {
                                 ui.add_space(6.0);
                             }
                         }
-                        if steps.is_empty() && !shown_only && plugin_owner.is_none(){ui.horizontal_wrapped(|ui| {if ui.add(theme::ghost_button(tr("Ouvrir l’Atelier de blocs"))).clicked(){open_workflow=true;}if ui.add(theme::ghost_button(tr("Partir d’un modèle"))).clicked(){open_model=true;}if ui.add(theme::ghost_button(tr("Demander à l’IA"))).clicked(){open_assistant=true;}});}
+                        if steps.is_empty() && !shown_only {ui.horizontal_wrapped(|ui| {if ui.add(theme::ghost_button(tr("Partir d’un modèle"))).clicked(){open_model=true;}if ui.add(theme::ghost_button(tr("Demander à l’IA"))).clicked(){open_assistant=true;}});}
                         if let Some(step) = steps.get_mut(chosen) { let i = chosen; ui.push_id(i, |ui| {
                                 if matches!(step,Step::AutoHotkey{..}) {ui.label(RichText::new(tr("Pas besoin d’écrire du code : compose tes actions dans l’Atelier de blocs")).small().color(p.muted));if ui.button(tr("Ouvrir l’Atelier de blocs")).clicked(){open_workflow=true;}}
                                 let hold_eligible = !long_editor && count == 1 && key_long_empty && key_repeat == 1;
@@ -7580,9 +7476,11 @@ impl App {
                         }); }
                         });
                         });
+                        });
                     });
                     if let Some((_, to)) = movement { chosen = to; }
                     ui.ctx().data_mut(|d| d.insert_temp(step_id, (owner, count, chosen)));
+                    }
                     if let Some(i)=remove{steps.remove(i);changed=true;removed_step=true;}if let Some((a,b))=movement{steps.swap(a,b);changed=true;}
                     }
                     if enable_onoff {
@@ -7614,7 +7512,6 @@ impl App {
             });
             motion::end_slide(&body_ui, inspector_slide);
             if let Some(long) = press_choice { self.long_editor = long; }
-            match advanced { Some(0)=>self.copy_key(), Some(1)=>self.paste_key(self.selected), Some(2)=>self.duplicate_key(self.selected), _=>{} }
             if open_plugin { if let Some(m)=&self.plugins { m.open_inspector(selected); } }
             if open_workflow || open_model || open_assistant { self.show_workflow = true; }
             if open_assistant { self.workshop_chat.open = true; self.pending_chat_focus = true; }
@@ -8098,7 +7995,7 @@ impl App {
                                         .map(|page| page.name.clone())
                                         .unwrap_or_default();
                                     ui.label(RichText::new(name).font(theme::strong(13.0)));
-                                    ui.label(RichText::new(tr("DOSSIER")).size(11.0).color(p.muted));
+                                    ui.label(RichText::new(tr("DOSSIER")).size(12.0).color(p.muted));
                                     if ui.add(theme::ghost_button(tr("← Retour"))).clicked() {
                                         self.navigate(Step::Back);
                                     }
@@ -8201,7 +8098,7 @@ impl App {
                         let text = hints.join("  ·  ");
                         ui.put(
                             line,
-                            egui::Label::new(RichText::new(&text).size(11.0).color(p.muted))
+                            egui::Label::new(RichText::new(&text).size(12.0).color(p.muted))
                                 .truncate(),
                         )
                         .on_hover_text(hints.join("\n"));
@@ -11414,17 +11311,18 @@ fn onoff_branch_card(
     let mut removal = None;
     let palette = theme::palette(ui.ctx());
     let stroke = if *branch == choice {
-        egui::Stroke::new(2.0, palette.accent)
+        egui::Stroke::new(1.5, palette.accent)
     } else {
-        egui::Stroke::new(1.0, palette.border)
+        egui::Stroke::new(1.0, palette.hairline)
     };
     egui::Frame::new()
-        .fill(palette.raised)
         .stroke(stroke)
-        .corner_radius(8)
-        .inner_margin(10)
+        .corner_radius(theme::RADIUS_MD)
+        .inner_margin(12)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
+            ui.visuals_mut().selection.bg_fill = palette.accent_soft;
+            ui.visuals_mut().selection.stroke.color = palette.ink;
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
             let ink = if *branch == choice {
                 palette.accent
@@ -11467,25 +11365,24 @@ fn onoff_branch_card(
                             }
                         });
                 });
-                if ui
-                    .add_enabled(!steps.is_empty(), egui::Button::new(tr("Retirer")))
-                    .clicked()
-                {
+                // Rien à retirer ni à remplacer tant que l'appui est vide.
+                if steps.is_empty() {
+                    return;
+                }
+                if ui.button(tr("Retirer")).clicked() {
                     removal = Some((*selected).min(steps.len() - 1));
                     *branch = choice;
                 }
-                ui.add_enabled_ui(!steps.is_empty(), |ui| {
-                    ui.menu_button(tr("Remplacer"), |ui| {
-                        for (kind, label) in crate::automation::NAMES.iter().enumerate() {
-                            if (7..=12).contains(&kind) || kind == 36 {
-                                continue;
-                            }
-                            if ui.button(tr(*label)).clicked() {
-                                replacement = Some(((*selected).min(steps.len() - 1), kind));
-                                ui.close_menu();
-                            }
+                ui.menu_button(tr("Remplacer"), |ui| {
+                    for (kind, label) in crate::automation::NAMES.iter().enumerate() {
+                        if (7..=12).contains(&kind) || kind == 36 {
+                            continue;
                         }
-                    });
+                        if ui.button(tr(*label)).clicked() {
+                            replacement = Some(((*selected).min(steps.len() - 1), kind));
+                            ui.close_menu();
+                        }
+                    }
                 });
             });
             ui.add_space(4.0);
@@ -11552,7 +11449,7 @@ fn step_row(ui: &mut egui::Ui, index: usize, step: &Step, selected: bool) -> egu
         middle + Vec2::new(8.0, 0.0),
         egui::Align2::LEFT_CENTER,
         format!("{:02}", index + 1),
-        egui::FontId::proportional(11.0),
+        egui::FontId::proportional(12.0),
         ink,
     );
     let icon = egui::Rect::from_center_size(middle + Vec2::new(36.0, 0.0), Vec2::splat(16.0));

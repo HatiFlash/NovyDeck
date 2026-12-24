@@ -1653,12 +1653,12 @@ fn branch_chip(ui: &mut egui::Ui, label: &str, tag: &str, color: Color32) {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 ui.spacing_mut().interact_size.y = 16.0;
                 ui.add(
-                    egui::Label::new(RichText::new(label).font(theme::strong(11.0)).color(ink))
+                    egui::Label::new(RichText::new(label).font(theme::strong(12.0)).color(ink))
                         .selectable(false),
                 );
                 if !tag.is_empty() {
                     ui.add(
-                        egui::Label::new(RichText::new(tag).size(11.0).color(ink))
+                        egui::Label::new(RichText::new(tag).size(12.0).color(ink))
                             .selectable(false),
                     );
                 }
@@ -2011,7 +2011,7 @@ fn sequence_cards(
                                     }
                                     Some((false, _)) => {
                                         let badge = egui::Frame::new().fill(p.warning.gamma_multiply(0.2)).corner_radius(8).inner_margin(egui::Margin::symmetric(7, 2)).show(ui, |ui| {
-                                            ui.add(egui::Label::new(RichText::new(crate::i18n::tr("Plugin manquant")).font(theme::strong(11.0)).color(p.warning)).selectable(false))
+                                            ui.add(egui::Label::new(RichText::new(crate::i18n::tr("Plugin manquant")).font(theme::strong(12.0)).color(p.warning)).selectable(false))
                                         });
                                         badge.inner.on_hover_ui(|ui| { ui.style_mut().interaction.selectable_labels = false; ui.label(crate::i18n::tr("Ce plugin n'est plus installé : le bloc est conservé, réinstalle-le pour le réutiliser.")); });
                                     }
@@ -2019,7 +2019,7 @@ fn sequence_cards(
                                 }
                                 if let Some(e) = &error {
                                     let badge = egui::Frame::new().fill(p.danger_soft).corner_radius(8).inner_margin(egui::Margin::symmetric(7, 2)).show(ui, |ui| {
-                                        ui.add(egui::Label::new(RichText::new(crate::i18n::tr("Erreur")).font(theme::strong(11.0)).color(p.danger)).selectable(false))
+                                        ui.add(egui::Label::new(RichText::new(crate::i18n::tr("Erreur")).font(theme::strong(12.0)).color(p.danger)).selectable(false))
                                     });
                                     badge.inner.on_hover_ui(|ui| { ui.style_mut().interaction.selectable_labels = false; ui.label(e.to_string()); });
                                 }

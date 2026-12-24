@@ -2969,7 +2969,7 @@ fn key_media_is_masked_by_the_rounded_lcd_corners() {
 }
 
 #[test]
-fn plugin_header_keeps_remove_button_visible_with_long_plugin_ids() {
+fn a_plugin_key_shows_one_card_and_is_removed_from_the_menu() {
     for size in [vec2(1060.0, 720.0), vec2(1366.0, 768.0)] {
         let mut h = Harness::new();
         h.app.selected = 6;
@@ -2984,9 +2984,23 @@ fn plugin_header_keeps_remove_button_visible_with_long_plugin_ids() {
             "Commande plugin expirée sans enregistrement WebSocket".into(),
         );
         let output = h.warm(size);
+        // Au repos, rien n'est en double : ni bouton du plugin, ni second accès à l'Atelier.
+        for text in [
+            "Retirer le plugin",
+            "Réglages du plugin",
+            "Ouvrir l’Atelier de blocs",
+        ] {
+            assert!(text_position(&output.shapes, text).is_none(), "{text}");
+        }
+        let more = menus_tests::all_texts(&output.shapes, "•••")
+            .into_iter()
+            .max_by(|a, b| a.x.total_cmp(&b.x))
+            .unwrap();
+        h.click(size, more);
+        let menu = h.warm(size);
         assert!(
-            fully_visible(&output.shapes, "Retirer le plugin"),
-            "bouton hors champ à {size:?}"
+            fully_visible(&menu.shapes, "Retirer le plugin"),
+            "entrée hors champ à {size:?}"
         );
         if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
             let snapshot = h.warm(size);
@@ -2996,6 +3010,11 @@ fn plugin_header_keeps_remove_button_visible_with_long_plugin_ids() {
                 &PathBuf::from(dir).join(format!("plugin-header-{}.png", size.x as u32)),
             );
         }
+        h.click(
+            size,
+            text_position(&menu.shapes, "Retirer le plugin").unwrap(),
+        );
+        assert!(h.app.config.keys()[6].plugin.is_none());
     }
 }
 
@@ -3646,7 +3665,7 @@ fn workshop_entry_points_and_idle_viewport_commands() {
     h.app.config.keys_mut()[0].steps.clear();
     let output = h.warm(size);
     assert!(text_position(&output.shapes, "Partir d’un modèle").is_some());
-    assert!(text_position(&output.shapes, "Ouvrir l’Atelier de blocs").is_some());
+    assert!(text_position(&output.shapes, "Atelier de blocs").is_some());
     let pos = text_position(&output.shapes, "Partir d’un modèle").unwrap();
     h.click(size, pos);
     let output = h.warm(size);
@@ -3945,7 +3964,6 @@ fn settings_tabs_fit_a_laptop_screen_and_ai_opens_the_single_assistant_window() 
         "Ollama",
         "Intégré à NovyDeck",
         "Tester",
-        "IA : locale",
     ] {
         assert!(text_position(&open.shapes, text).is_some(), "{text}");
     }
@@ -4351,17 +4369,16 @@ fn inspector_dpi_keeps_keys_and_primary_actions_visible_without_button_overlap()
                     "{physical:?} @ {scale}: key {index} {r:?}"
                 );
             }
-            for name in ["Simuler", "Tester pour de vrai", "Atelier de blocs"] {
-                assert!(
-                    text_position(&output.shapes, name).is_some(),
-                    "{name} hidden at {physical:?} @ {scale}"
-                );
-            }
+            assert!(
+                text_position(&output.shapes, "Essayer").is_some(),
+                "Essayer hidden at {physical:?} @ {scale}"
+            );
             let buttons: Vec<Rect> = h
                 .ctx
                 .data(|d| d.get_temp(egui::Id::new("inspector_button_rects")))
                 .unwrap();
-            assert_eq!(buttons.len(), 3);
+            // « ••• », Essayer, et l'Atelier quand la place le permet ; jamais plus.
+            assert!((2..=3).contains(&buttons.len()), "{}", buttons.len());
             if let Some(toggle) = h
                 .ctx
                 .data(|d| d.get_temp::<Rect>(egui::Id::new("inspector_press_toggle")))

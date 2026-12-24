@@ -101,19 +101,9 @@ impl App {
         if dialog::menu_item(ui, Ico::Settings, tr("Tous les réglages…")) {
             self.open_page(Page::General);
         }
-        let deck = trf("Réglages — {device}", &[("device", &self.device_name())]);
-        if dialog::menu_item(ui, Ico::Device, &deck) {
-            self.open_page(Page::Deck);
-        }
-        if self.show_workflow {
-            // La barre de l'Atelier n'a pas la place pour ces deux boutons.
-            if dialog::menu_item(ui, Ico::Robot, tr("Assistant IA…")) {
-                self.open_page(Page::Assistant);
-            }
-            let (ico, text) = self.theme_switch();
-            if dialog::menu_item(ui, ico, text) {
-                self.switch_theme(ui.ctx());
-            }
+        let (ico, text) = self.theme_switch();
+        if dialog::menu_item(ui, ico, text) {
+            self.switch_theme(ui.ctx());
         }
         dialog::menu_title(ui, tr("Contenu"));
         if dialog::menu_item(ui, Ico::Picture, tr("Icônes et extensions…")) {
@@ -136,9 +126,6 @@ impl App {
         dialog::menu_title(ui, tr("Aide"));
         if dialog::menu_item(ui, Ico::Diagnostic, tr("Diagnostic de mon deck…")) {
             self.open_diagnostic();
-        }
-        if dialog::menu_item(ui, Ico::Info, tr("À propos de NovyDeck")) {
-            self.open_page(Page::About);
         }
         ui.separator();
         let link = if self.wanted {
@@ -1143,7 +1130,7 @@ impl App {
             tr("Icônes d'interface : IconPark (ByteDance), licence Apache 2.0."),
         );
         egui::CollapsingHeader::new(tr("Licence IconPark (Apache 2.0)")).show(ui, |ui| {
-            ui.label(RichText::new(iconset::LICENSE).monospace().size(11.0));
+            ui.label(RichText::new(iconset::LICENSE).monospace().size(12.0));
         });
     }
 

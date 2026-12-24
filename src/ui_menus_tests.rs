@@ -3,7 +3,7 @@ use super::*;
 
 const SIZE: Vec2 = vec2(1366.0, 768.0);
 
-fn all_texts(shapes: &[egui::epaint::ClippedShape], text: &str) -> Vec<egui::Pos2> {
+pub(super) fn all_texts(shapes: &[egui::epaint::ClippedShape], text: &str) -> Vec<egui::Pos2> {
     fn walk(s: &egui::Shape, text: &str, clip: Rect, out: &mut Vec<egui::Pos2>) {
         match s {
             egui::Shape::Text(t) if t.galley.job.text == text => {
@@ -70,11 +70,14 @@ fn open(h: &mut Harness, screen: &str) -> bool {
             app.startup_checked = true;
         }
         "rapport" => app.show_device_report = true,
-        "menu-reglages" | "menu-profil" | "menu-page" | "menu-touche" | "menu-inspecteur" => {
+        "menu-reglages" | "menu-profil" | "menu-page" | "menu-touche" | "menu-inspecteur"
+        | "menu-essayer" | "menu-ajouter" => {
             let out = h.warm(SIZE);
             let dots = all_texts(&out.shapes, "•••");
             let at = match screen {
                 "menu-reglages" => text_position(&out.shapes, "Réglages"),
+                "menu-essayer" => text_position(&out.shapes, "Essayer"),
+                "menu-ajouter" => text_position(&out.shapes, "Ajouter"),
                 "menu-profil" => dots
                     .iter()
                     .copied()
@@ -207,11 +210,7 @@ fn main_menu_fits_and_ends_with_quit() {
     h.click(SIZE, text_position(&shown.shapes, "Réglages").unwrap());
     let menu = h.warm(SIZE);
     let quit = text_position(&menu.shapes, "Quitter NovyDeck").expect("Quitter visible");
-    for text in [
-        "Tous les réglages…",
-        "Exporter les profils…",
-        "À propos de NovyDeck",
-    ] {
+    for text in ["Tous les réglages…", "Exporter les profils…"] {
         let at = text_position(&menu.shapes, text).unwrap_or_else(|| panic!("{text}"));
         assert!(at.y < quit.y, "{text}");
     }
@@ -297,6 +296,8 @@ fn menus_captures_c() {
             "menu-page",
             "menu-touche",
             "menu-inspecteur",
+            "menu-essayer",
+            "menu-ajouter",
         ],
         true,
     );

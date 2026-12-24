@@ -76,7 +76,7 @@ pub(super) fn source_ui(
     let max_width = ui.available_width().max(100.0);
     egui::ComboBox::from_id_salt("plugin_state_source")
         .width(max_width.min(380.0))
-        .selected_text(egui::RichText::new(selected).size(11.0))
+        .selected_text(egui::RichText::new(selected).size(12.0))
         .truncate()
         .show_ui(ui, |ui| {
             ui.set_max_width(max_width.min(380.0));

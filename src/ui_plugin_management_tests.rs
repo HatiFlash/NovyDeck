@@ -177,10 +177,9 @@ fn management_confirmation_and_progress_block_background_edits() {
         crate::i18n::set_language("fr");
         let size = vec2(1366.0, 768.0);
         let initial = h.warm(size);
-        let theme = text_position(&initial.shapes, "Thème clair")
-            .or_else(|| text_position(&initial.shapes, "Thème sombre"))
-            .expect("theme control in header");
-        let dark = h.app.preferences.dark;
+        let behind = text_position(&initial.shapes, "Actions").expect("onglet de la bibliothèque");
+        let tab = h.app.catalog_tab;
+        assert_ne!(tab, 0);
         let (_sender, rx) = std::sync::mpsc::channel::<plugin_management_ui::JobResult>();
         if working {
             h.app.plugin_management.working = Some(rx);
@@ -192,10 +191,10 @@ fn management_confirmation_and_progress_block_background_edits() {
             });
         }
         h.warm(size);
-        h.click(size, theme);
+        h.click(size, behind);
         h.warm(size);
         assert_eq!(
-            h.app.preferences.dark, dark,
+            h.app.catalog_tab, tab,
             "background editing must be blocked during confirmation/progress, working={working}"
         );
     }
@@ -680,5 +679,5 @@ fn a_plugin_key_is_never_taken_for_an_empty_one() {
     assert!(!shown(
         "Glisse une action ou un raccourci sur cette touche."
     ));
-    assert!(shown("Ouvrir l’Atelier de blocs"));
+    assert!(shown("Atelier de blocs") && shown("Essayer"));
 }

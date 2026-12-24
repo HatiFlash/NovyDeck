@@ -419,7 +419,7 @@ impl App {
                     }}
                     ui.horizontal(|ui|{for(id,label,kind)in crate::audio::BUILTIN_ICONS{
                         let(r,response)=ui.allocate_exact_size(Vec2::new(96.0,65.0),egui::Sense::click());let art=egui::Rect::from_center_size(r.center_top()+Vec2::new(0.0,24.0),Vec2::splat(44.0));
-                        match texture(ctx,id){Some(t)=>theme::rounded_image(ui.painter(),t.id(),art,9.0),None=>theme::symbol(ui.painter(),art.center(),27.0,*kind,accent())}ui.painter().text(r.center_bottom()-Vec2::new(0.0,3.0),egui::Align2::CENTER_BOTTOM,*label,egui::FontId::proportional(11.0),theme::palette(ctx).ink);
+                        match texture(ctx,id){Some(t)=>theme::rounded_image(ui.painter(),t.id(),art,9.0),None=>theme::symbol(ui.painter(),art.center(),27.0,*kind,accent())}ui.painter().text(r.center_bottom()-Vec2::new(0.0,3.0),egui::Align2::CENTER_BOTTOM,*label,egui::FontId::proportional(12.0),theme::palette(ctx).ink);
                         selection_border(ui,r,selected.as_deref()==Some(std::path::Path::new(id)),response.hovered());if response.clicked(){choose=Some((id.to_string(),label.to_string()));}
                     }});
                 }
@@ -462,7 +462,7 @@ impl App {
                     let (name,state)=icon.name.split_once(" · ").unwrap_or((icon.name.as_str(),""));
                     for (text,color,y) in [(name,p.ink,84.0),(state,p.muted,98.0)] {
                         if text.is_empty() {continue;}
-                        let mut job=egui::text::LayoutJob::simple_singleline(text.to_owned(),egui::FontId::proportional(11.0),color);
+                        let mut job=egui::text::LayoutJob::simple_singleline(text.to_owned(),egui::FontId::proportional(12.0),color);
                         job.wrap=egui::text::TextWrapping::truncate_at_width(tile.x-8.0);
                         let galley=ui.painter().layout_job(job);
                         ui.painter().galley(egui::pos2(r.center().x-galley.size().x/2.0,r.top()+y-7.0),galley,color);

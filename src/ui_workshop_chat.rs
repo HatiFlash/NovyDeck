@@ -941,7 +941,7 @@ impl App {
         });
         ui.label(
             RichText::new(file.display().to_string())
-                .size(11.0)
+                .size(12.0)
                 .color(p.muted),
         );
         });

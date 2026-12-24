@@ -688,7 +688,7 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
         .insert(egui::TextStyle::Heading, egui::FontId::proportional(22.0));
     style
         .text_styles
-        .insert(egui::TextStyle::Small, egui::FontId::proportional(11.0));
+        .insert(egui::TextStyle::Small, egui::FontId::proportional(12.0));
     ctx.set_style(style);
 }
 
@@ -790,7 +790,7 @@ pub fn overline(ui: &mut egui::Ui, text: &str) {
         &text.to_uppercase(),
         0.0,
         egui::TextFormat {
-            font_id: strong(11.0),
+            font_id: strong(12.0),
             color: p.text_tertiary,
             extra_letter_spacing: 0.6,
             ..Default::default()
@@ -943,6 +943,21 @@ pub fn search_field(ui: &mut egui::Ui, value: &mut String, placeholder: &str) ->
         .inner
 }
 
+/// Groupe de réglages : un cadre fin sur toute la largeur, sans changer le fond des champs.
+pub fn group<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    egui::Frame::new()
+        .stroke(Stroke::new(1.0_f32, palette(ui.ctx()).hairline))
+        .corner_radius(RADIUS_MD)
+        .inner_margin(egui::Margin::symmetric(14, 10))
+        .show(ui, |ui| {
+            let width = ui.available_width();
+            ui.set_min_width(width);
+            ui.set_max_width(width);
+            add(ui)
+        })
+        .inner
+}
+
 pub fn card(p: Palette) -> egui::Frame {
     egui::Frame::new()
         .fill(p.raised)
@@ -994,7 +1009,7 @@ pub fn pill(ui: &mut egui::Ui, text: &str, color: Color32) {
         .corner_radius(20)
         .inner_margin(egui::Margin::symmetric(10, 5))
         .show(ui, |ui| {
-            ui.label(egui::RichText::new(text).color(color).size(11.0).strong());
+            ui.label(egui::RichText::new(text).color(color).size(12.0).strong());
         });
 }
 
@@ -1011,7 +1026,7 @@ pub fn status_badge(ui: &mut egui::Ui, text: &str, color: Color32) {
                 ui.spacing_mut().interact_size.y = 18.0;
                 let (dot, _) = ui.allocate_exact_size(Vec2::splat(8.0), egui::Sense::hover());
                 ui.painter().circle_filled(dot.center(), 3.5, color);
-                ui.label(egui::RichText::new(text).color(color).size(11.0).strong());
+                ui.label(egui::RichText::new(text).color(color).size(12.0).strong());
             });
         });
 }

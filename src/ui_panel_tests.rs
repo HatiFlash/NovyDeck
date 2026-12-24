@@ -84,7 +84,27 @@ fn panel_captures() {
         }],
         ..Key::default()
     };
+    let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sdplugin");
+    let mut plugin = crate::plugins::parse(
+        &folder,
+        &std::fs::read(folder.join("manifest.json")).unwrap(),
+    )
+    .unwrap();
+    plugin.name = "NovyDeck Weather".into();
+    plugin.actions[0].name = "Météo du moment".into();
+    plugin.actions[0].inspector = Some("inspector.html".into());
+    let weather = Key {
+        plugin: Some(crate::model::PluginBinding {
+            plugin: plugin.uuid.clone(),
+            action: plugin.actions[0].uuid.clone(),
+            settings: serde_json::json!({}),
+            state: 0,
+        }),
+        ..Key::default()
+    };
     for (name, key, tab) in [
+        ("plugin", weather.clone(), 0),
+        ("plugin-apparence", weather.clone(), 1),
         ("audio2", audio_key(false), 0),
         ("audio3", audio_key(true), 0),
         ("audio-apparence", audio_key(true), 1),
@@ -96,10 +116,16 @@ fn panel_captures() {
         ("onoff", onoff, 0),
     ] {
         let mut h = harness(key, tab);
+        if name.starts_with("plugin") {
+            let mut manager = crate::plugin_runtime::Manager::new(vec![plugin.clone()]);
+            manager.sync(&h.app.config);
+            h.app.plugins = Some(manager);
+        }
         let out = settle(&mut h, SIZE);
         h.png(SIZE, out, &dir.join(format!("panneau-{name}.png")));
     }
     for (name, key, tab) in [
+        ("plugin-petit", weather, 0),
         ("audio3-petit", audio_key(true), 0),
         ("etapes-petit", steps.clone(), 0),
         ("apparence-petit", steps, 1),
