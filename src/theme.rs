@@ -608,6 +608,12 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
     } else {
         egui::Theme::Light
     });
+    // La barre de titre suit aussi le thème choisi.
+    ctx.send_viewport_cmd(egui::ViewportCommand::SetTheme(if dark {
+        egui::SystemTheme::Dark
+    } else {
+        egui::SystemTheme::Light
+    }));
     ctx.set_visuals(if dark {
         egui::Visuals::dark()
     } else {
