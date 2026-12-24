@@ -6296,8 +6296,11 @@ impl App {
     fn empty_key(key: &Key) -> bool {
         key.label.is_empty() && key.image.is_empty() && key.steps.is_empty() && key.plugin.is_none()
     }
-    fn shortcuts(&mut self, ctx: &egui::Context) {
-        if self.plugin_management.confirmation.is_some()
+    /// Raccourcis du deck affiché. Une fenêtre ouverte par-dessus les bloque : « Suppr » dans le
+    /// magasin ou les réglages ne doit pas vider une touche cachée derrière.
+    fn shortcuts(&mut self, ctx: &egui::Context, modal: bool) {
+        if (modal && !self.show_workflow)
+            || self.plugin_management.confirmation.is_some()
             || self.plugin_management.working.is_some()
             || ctx.wants_keyboard_input()
         {
@@ -9151,7 +9154,7 @@ impl App {
         self.drop_targets.clear();
         timer.step("drag");
         self.selected = self.selected.min(self.device_keys() - 1);
-        self.shortcuts(ctx);
+        self.shortcuts(ctx, modal);
         timer.step("shortcuts");
         self.frames += 1;
         self.key_previews.begin_frame();
