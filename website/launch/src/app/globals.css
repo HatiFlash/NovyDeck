@@ -242,16 +242,16 @@ html[lang="en"] .work-say p::before { content: "“"; } html[lang="en"] .work-sa
 .vs-idle i { height: 20px; } .vs-idle i b { display: block; height: 100%; border-radius: 6px; background: var(--ink); }
 .vs-idle dd:last-child i b { background: #fff; }
 .vs-idle strong { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.vs-keys { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 4fr); gap: clamp(48px, 5vw, 80px) clamp(28px, 4vw, 64px); padding: clamp(56px, 6.5vw, 110px) var(--gut) 0; }
+.vs-keys { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 3fr); gap: clamp(48px, 5vw, 80px) clamp(28px, 4vw, 64px); padding: clamp(56px, 6.5vw, 110px) var(--gut) 0; }
 .vs-keys > div:nth-child(1) { grid-column: 1 / -1; }
 .vs-keys h3 { font-size: clamp(26px, 2.5vw, 42px); line-height: 1; letter-spacing: -.04em; margin-bottom: 26px; }
 .vs-keys ul { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 24px clamp(16px, 2vw, 32px); }
-.vs-keys > div:nth-child(2) ul { grid-template-columns: repeat(3, minmax(0, 1fr)); } .vs-keys > div:nth-child(3) ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.vs-keys > div:nth-child(2) ul { grid-template-columns: repeat(4, minmax(0, 1fr)); } .vs-keys > div:nth-child(3) ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .vs-keys li { font-size: 16px; line-height: 1.25; font-weight: 600; text-wrap: balance; }
 .vs-cap { display: block; background: #000; border-radius: 20%; padding: 8%; margin-bottom: 20px; box-shadow: 0 9px 0 #c9cfdb; }
 .vs-cap svg { display: block; width: 100%; border-radius: 15%; background: var(--k, #2a303d); padding: 14%; fill: none; stroke: #fff; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
 [data-who="novy"] li:nth-child(1), [data-who="both"] li:nth-child(2) { --k: var(--violet); } [data-who="novy"] li:nth-child(2) { --k: #c65a00; } [data-who="novy"] li:nth-child(3), [data-who="both"] li:nth-child(3) { --k: var(--blue); }
-[data-who="novy"] li:nth-child(4), [data-who="both"] li:nth-child(1) { --k: var(--red); } [data-who="novy"] li:nth-child(5) { --k: #a67200; } [data-who="novy"] li:nth-child(6) { --k: #0f766e; }
+[data-who="novy"] li:nth-child(4), [data-who="both"] li:nth-child(1) { --k: var(--red); } [data-who="novy"] li:nth-child(5) { --k: #a67200; } [data-who="novy"] li:nth-child(6), [data-who="both"] li:nth-child(4) { --k: #0f766e; }
 .versus details { padding: 40px var(--gut) 0; } .versus summary { font-size: 18px; min-height: 44px; display: list-item; align-content: center; cursor: pointer; }
 .versus details p { max-width: 62em; font-size: 15px; line-height: 1.5; margin-top: 8px; }
 
@@ -444,6 +444,7 @@ footer nav a { padding: 10px 0; }
   .vs-keys { grid-template-columns: minmax(0, 1fr); padding-top: 48px; gap: 44px; }
   .vs-keys > div:nth-child(n) { grid-column: 1 / -1; }
   .vs-keys > div:nth-child(n) ul { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 14px; }
+  .vs-keys > div:nth-child(2) ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .vs-keys h3 { margin-bottom: 18px; }
   .vs-keys li { font-size: 14px; } .vs-cap { margin-bottom: 14px; box-shadow: 0 6px 0 #c9cfdb; }
 

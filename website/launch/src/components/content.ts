@@ -104,7 +104,7 @@ const fr = {
   vsIdle: { title: "Une fois caché, FIFINE garde une courte avance.", cpu: "Processeur", ram: "Mémoire", cpuText: ["2,8 %", "2,1 %"], ramText: ["355 Mo", "273 Mo"] },
   vsGroups: [
     { who: "novy", name: "Seulement dans NovyDeck", keys: [["branch", "Macros avec Si et Sinon"], ["test", "Simuler sans rien lancer"], ["import", "Import des profils Elgato"], ["brands", "Près de 100 decks"], ["ai", "Touches proposées par IA"], ["code", "Code libre"]] },
-    { who: "both", name: "Dans les deux", keys: [["obs", "OBS, sons et GIF"], ["auto", "Profils automatiques"], ["store", "Magasin de plugins"], ["youtube", "YouTube, par un plugin"]] },
+    { who: "both", name: "En commun", keys: [["obs", "OBS, sons et GIF"], ["auto", "Profils automatiques"], ["store", "Magasin de plugins"], ["youtube", "YouTube, par un plugin"]] },
     { who: "fifine", name: "Seulement chez FIFINE", keys: [["chip", "Mise à jour du deck"], ["mac", "Version Mac"], ["globe", "13 langues, contre 2"]] },
   ] as VsGroup[],
   vsHow: "Comment on a mesuré",
