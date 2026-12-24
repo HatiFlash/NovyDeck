@@ -108,7 +108,7 @@ pub fn for_plugin(
 ) -> Result<Vec<u8>> {
     let mut key = k.clone();
     let source = bytes
-        .map(|data| crate::assets::decode_image(data, 512))
+        .map(|data| crate::assets::decode_at_most(data, 512))
         .transpose()?;
     if source.is_some() {
         key.image = "<plugin-runtime>".into();

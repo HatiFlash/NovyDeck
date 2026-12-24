@@ -110,7 +110,6 @@ pub fn input_index(model: &DeviceModel, tag: u8) -> Option<usize> {
         return model.control_index(control);
     }
     let zone = match model.layout {
-        Layout::Akp153 => tag.checked_sub(16),
         Layout::N4 => tag.checked_sub(0x40),
         _ => None,
     };

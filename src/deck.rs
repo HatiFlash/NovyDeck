@@ -78,16 +78,21 @@ fn bat_tail(model: &DeviceModel, index: usize, len: usize) -> Result<[u8; 8]> {
 }
 
 /// Image d'une touche ou d'un écran annexe, dans le format attendu par le deck.
-/// `size` : côté corrigé par le diagnostic, 0 pour celui du catalogue.
-fn device_image(jpeg: &[u8], model: &DeviceModel, index: usize, size: u16) -> Result<Vec<u8>> {
+/// Les tailles corrigées par le diagnostic remplacent celles du catalogue.
+fn device_image(jpeg: &[u8], model: &DeviceModel, index: usize, fix: &DeckFix) -> Result<Vec<u8>> {
     if model.is_d6() {
         return Ok(jpeg.to_vec());
     }
     let mut spec = model
         .image_spec(index)
         .with_context(|| format!("Entrée sans écran : {index}"))?;
-    if can_resize(model) && index < model.keys as usize && devices::fix::SIZES.contains(&size) {
-        (spec.width, spec.height) = (size, size);
+    let allowed = |size| devices::fix::SIZES.contains(&size);
+    if index < model.keys as usize {
+        if can_resize(model) && allowed(fix.size) {
+            (spec.width, spec.height) = (fix.size, fix.size);
+        }
+    } else if can_resize_sides(model) && allowed(fix.side.0) && allowed(fix.side.1) {
+        (spec.width, spec.height) = fix.side;
     }
     transform_image(jpeg, spec)
 }
@@ -97,6 +102,10 @@ pub fn can_resize(model: &DeviceModel) -> bool {
         && model.layout.keys_have_screens()
         && model.image.format == ImageFormat::Jpeg
         && model.image.width == model.image.height
+}
+/// Colonne d'écrans des AKP153 : une seule dalle, dont les images carrées ne couvrent qu'une partie.
+pub fn can_resize_sides(model: &DeviceModel) -> bool {
+    model.layout == Layout::Akp153
 }
 fn transform_image(jpeg: &[u8], spec: ImageSpec) -> Result<Vec<u8>> {
     // key_render produces D6-oriented pixels (180 degrees). Undo that transform,
@@ -137,7 +146,8 @@ fn transform_image(jpeg: &[u8], spec: ImageSpec) -> Result<Vec<u8>> {
     }
     Ok(bytes)
 }
-/// Les zones allongées reçoivent la touche entière, jamais étirée, sur la couleur de ses bords.
+/// Les zones allongées reçoivent la touche entière, jamais étirée. Chaque côté libre prolonge la
+/// couleur du bord voisin : un fond, ou une bande en bas de la touche, va jusqu'au bout.
 fn fit(source: &image::RgbImage, width: u32, height: u32) -> image::RgbImage {
     let side = width.min(height);
     let resized =
@@ -146,10 +156,9 @@ fn fit(source: &image::RgbImage, width: u32, height: u32) -> image::RgbImage {
         return resized(width, height);
     }
     let square = resized(side, side);
-    // Bords qui toucheront le remplissage : gauche et droite, ou haut et bas.
-    let mut sum = [0u32; 3];
-    for along in 0..side {
-        for across in [0, side - 1] {
+    let edge = |across: u32| {
+        let mut sum = [0u32; 3];
+        for along in 0..side {
             let (x, y) = if width > height {
                 (across, along)
             } else {
@@ -159,9 +168,21 @@ fn fit(source: &image::RgbImage, width: u32, height: u32) -> image::RgbImage {
                 *total += u32::from(value);
             }
         }
-    }
-    let fill = image::Rgb(sum.map(|total| (total / (2 * side)) as u8));
-    let mut out = image::RgbImage::from_pixel(width, height, fill);
+        image::Rgb(sum.map(|total| (total / side) as u8))
+    };
+    let (before, after) = (edge(0), edge(side - 1));
+    let mut out = image::RgbImage::from_fn(width, height, |x, y| {
+        let first = if width > height {
+            x < width / 2
+        } else {
+            y < height / 2
+        };
+        if first {
+            before
+        } else {
+            after
+        }
+    });
     image::imageops::replace(
         &mut out,
         &square,
@@ -484,12 +505,12 @@ impl Deck {
             return Ok(());
         }
         let started = Instant::now();
-        let (idx, resized, pause) = {
+        let (idx, pause) = {
             let fix = self.fix.borrow();
             let screen = fix.screen(idx).min(self.model.displays() - 1);
-            (screen, fix.size, fix.pause)
+            (screen, fix.pause)
         };
-        let data = device_image(&self.straighten(jpeg)?, self.model, idx, resized)?;
+        let data = device_image(&self.straighten(jpeg)?, self.model, idx, &self.fix.borrow())?;
         let size = data.len();
         let result = match self.model.family {
             Family::Elgato => self.reports(elgato::image_reports(self.model, idx, &data)?),
@@ -688,8 +709,7 @@ impl Deck {
                 .map(|(idx, jpeg)| {
                     let fix = self.fix.borrow();
                     let screen = fix.screen(idx);
-                    let image =
-                        device_image(&self.straighten(jpeg)?, self.model, screen, fix.size)?;
+                    let image = device_image(&self.straighten(jpeg)?, self.model, screen, &fix)?;
                     Ok((screen, image))
                 })
                 .collect::<Result<Vec<_>>>()?;
@@ -854,6 +874,14 @@ impl Deck {
             self.set_fix(fix.clone());
         }
         self
+    }
+    /// Efface tous les écrans : une image plus petite laisse voir les bords de la précédente.
+    pub fn clear(&self) -> Result<()> {
+        if self.model.family == Family::Mirabox && !self.model.is_d6() {
+            self.command(&[b'C', b'L', b'E', 0, 0, 0, 0xFF])?;
+            self.command(b"STP")?;
+        }
+        Ok(())
     }
     pub fn set_fix(&self, fix: DeckFix) {
         self.state.announces.set(fix.releases);

@@ -121,7 +121,10 @@ fn d6_packets_preserve_legacy_bytes() {
     assert!(bat_tail(d6, 15, 1).is_err());
     assert!(bat_tail(d6, 0, 65536).is_err());
     let jpeg = quadrant_jpeg();
-    assert_eq!(device_image(&jpeg, d6, 0, 0).unwrap(), jpeg);
+    assert_eq!(
+        device_image(&jpeg, d6, 0, &DeckFix::default()).unwrap(),
+        jpeg
+    );
 }
 #[test]
 fn other_mirabox_decks_are_cleared_once_then_only_repainted() {
@@ -173,7 +176,7 @@ fn every_deck_receives_one_well_sized_image_per_screen() {
                 continue;
             }
             seen.push(spec);
-            let bytes = device_image(&jpeg, model, index, 0).unwrap();
+            let bytes = device_image(&jpeg, model, index, &DeckFix::default()).unwrap();
             let swapped = matches!(spec.rotation, 90 | 270);
             let (w, h) = (u32::from(spec.width), u32::from(spec.height));
             let expected = if swapped { (h, w) } else { (w, h) };
@@ -201,7 +204,7 @@ fn every_deck_receives_one_well_sized_image_per_screen() {
                 assert_eq!(quadrants(&shown), [0, 1, 2, 3], "{} {index}", model.id);
             }
         }
-        assert!(device_image(&jpeg, model, model.displays(), 0).is_err());
+        assert!(device_image(&jpeg, model, model.displays(), &DeckFix::default()).is_err());
     }
 }
 #[test]
@@ -222,6 +225,48 @@ fn wide_screens_show_the_whole_key_without_stretching() {
         .filter(|&x| wide.get_pixel(x, 50).0[0] > 90)
         .count();
     assert!((1..=2).contains(&bright), "{bright}");
+}
+/// Colonne des AKP153 : la zone est remplie en hauteur, sans étirer la touche.
+#[test]
+fn a_side_screen_can_be_filled_from_edge_to_edge() {
+    let model = MODELS.iter().find(|m| m.id == "akp153e_rev2").unwrap();
+    // Fond bleu, bande rouge en bas : chacun se prolonge de son côté.
+    let key = image::RgbImage::from_fn(126, 126, |_, y| {
+        image::Rgb(if y < 100 {
+            [20, 40, 200]
+        } else {
+            [200, 40, 20]
+        })
+    });
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 95)
+        .encode_image(&image::imageops::rotate180(&key))
+        .unwrap();
+    let fix = DeckFix {
+        side: crate::devices::fix::SIDE_FULL,
+        ..DeckFix::default()
+    };
+    assert!(!fix.is_empty() && fix.redraws(&DeckFix::default()));
+    let shown = |index| {
+        let bytes = device_image(&jpeg, model, index, &fix).unwrap();
+        let mut image = image::load_from_memory(&bytes).unwrap().to_rgb8();
+        image = image::imageops::flip_vertical(&image);
+        image = image::imageops::flip_horizontal(&image);
+        image::imageops::rotate270(&image)
+    };
+    let zone = shown(15);
+    assert_eq!(zone.dimensions(), (96, 160));
+    for x in [4, 48, 91] {
+        assert!(zone.get_pixel(x, 2)[2] > 150, "haut {x}");
+        assert!(zone.get_pixel(x, 157)[0] > 150, "bas {x}");
+    }
+    // Les touches gardent leur taille, et un autre deck ignore ce réglage.
+    assert_eq!(shown(0).dimensions(), (95, 95));
+    let n4 = MODELS.iter().find(|m| m.layout == Layout::N4).unwrap();
+    assert_eq!(
+        device_image(&jpeg, n4, 10, &fix).unwrap(),
+        device_image(&jpeg, n4, 10, &DeckFix::default()).unwrap()
+    );
 }
 #[test]
 fn an_input_without_screen_is_never_painted() {

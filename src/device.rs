@@ -384,7 +384,14 @@ fn show_test_images(d: &Deck) -> Result<Speed> {
         let mut key = crate::model::Key::default();
         key.label = d.model.badge(idx).trim_start_matches('0').to_owned();
         key.title_size = 46;
-        key.color = [20, 56, 90];
+        key.color = match d.model.surface(idx) {
+            // Une couleur par zone : on voit où chacune s'arrête.
+            Some(_) => {
+                let zone = idx - d.model.keys as usize;
+                crate::devices::checkup::SIDES[zone % crate::devices::checkup::SIDES.len()]
+            }
+            None => [20, 56, 90],
+        };
         key.background = true;
         let image = crate::key_render::jpeg(&key, d.model.image.width.max(60) as u32, &font)?;
         send_timed(d, idx, &image, &mut speed)?;
@@ -553,7 +560,13 @@ fn worker(
                     }
                     let redraw = fix.redraws(&d.fix.borrow());
                     d.note(&format!("Correction du diagnostic : {fix:?}"));
+                    let shrunk = fix.side != d.fix.borrow().side;
                     d.set_fix(fix);
+                    if shrunk {
+                        if let Err(e) = d.clear() {
+                            d.note(&format!("Effacement après correction : {e}"));
+                        }
+                    }
                     if redraw && test_running {
                         if let Err(e) = show_pattern(d, pattern) {
                             d.note(&format!("Images du test après correction : {e}"));

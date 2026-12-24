@@ -1,6 +1,9 @@
 //! Windows Core Audio enumeration. COM pointers never leave their owning thread.
 use anyhow::{Context, Result};
-use std::{sync::mpsc::Sender, time::Duration};
+use std::{
+    sync::mpsc::Sender,
+    time::{Duration, Instant},
+};
 use windows::{
     core::{Interface, PCWSTR},
     Win32::{
@@ -564,7 +567,20 @@ unsafe fn id(device: &IMMDevice) -> Result<String> {
     CoTaskMemFree(Some(value.0.cast()));
     Ok(result?)
 }
+unsafe fn name(device: &IMMDevice, id: &str) -> String {
+    device
+        .OpenPropertyStore(STGM_READ)
+        .and_then(|p| p.GetValue(&PKEY_Device_FriendlyName))
+        .map(|v| v.to_string())
+        .unwrap_or_else(|_| id.to_owned())
+}
 pub fn snapshot() -> Result<Snapshot> {
+    snapshot_with(&[])
+}
+/// Lire le nom d'un périphérique coûte bien plus que lire son identifiant : `named` fournit ceux
+/// déjà connus.
+fn snapshot_with(named: &[Endpoint]) -> Result<Snapshot> {
+    let known_name = |id: &str| named.iter().find(|e| e.id == id).map(|e| e.name.clone());
     let _com = Com::new()?;
     unsafe {
         let e = enumerator()?;
@@ -581,11 +597,7 @@ pub fn snapshot() -> Result<Snapshot> {
             for i in 0..devices.GetCount()? {
                 let d = devices.Item(i)?;
                 let id = id(&d)?;
-                let name = d
-                    .OpenPropertyStore(STGM_READ)
-                    .and_then(|p| p.GetValue(&PKEY_Device_FriendlyName))
-                    .map(|v| v.to_string())
-                    .unwrap_or_else(|_| id.clone());
+                let name = known_name(&id).unwrap_or_else(|| name(&d, &id));
                 s.devices.push(Endpoint { id, name, input });
             }
             // Do not mix inactive endpoints into the presence/monitor snapshot.
@@ -599,11 +611,7 @@ pub fn snapshot() -> Result<Snapshot> {
                 for i in 0..known.GetCount().unwrap_or(0) {
                     let Ok(d) = known.Item(i) else { continue };
                     let Ok(id) = id(&d) else { continue };
-                    let name = d
-                        .OpenPropertyStore(STGM_READ)
-                        .and_then(|p| p.GetValue(&PKEY_Device_FriendlyName))
-                        .map(|v| v.to_string())
-                        .unwrap_or_else(|_| id.clone());
+                    let name = known_name(&id).unwrap_or_else(|| name(&d, &id));
                     s.known_devices.push(Endpoint { id, name, input });
                 }
             }
@@ -1028,8 +1036,22 @@ impl Monitor {
 pub fn spawn(tx: Sender<crate::Event>) {
     std::thread::spawn(move || {
         let mut monitor = Monitor::default();
+        // Un périphérique renommé dans Windows est relu au plus tard ici.
+        const NAMES: Duration = Duration::from_secs(30);
+        let (mut names, mut named_at) = (Vec::new(), Instant::now());
         loop {
-            if let Some(s) = monitor.observe(snapshot()) {
+            if named_at.elapsed() >= NAMES {
+                names.clear();
+            }
+            if names.is_empty() {
+                named_at = Instant::now();
+            }
+            let read = snapshot_with(&names);
+            if let Ok(s) = &read {
+                names.clone_from(&s.devices);
+                names.extend_from_slice(&s.known_devices);
+            }
+            if let Some(s) = monitor.observe(read) {
                 if tx.send(crate::Event::Audio(s)).is_err() {
                     break;
                 }

@@ -366,7 +366,8 @@ fn decode_plugin_image(value: &str) -> anyhow::Result<Option<Vec<u8>>> {
         value.as_bytes().to_vec()
     };
     anyhow::ensure!(bytes.len() <= 1_500_000, "Image trop volumineuse");
-    crate::assets::decode_image(&bytes, 512)?;
+    // Seule la validité compte ici : une petite taille suffit et coûte bien moins.
+    crate::assets::decode_at_most(&bytes, 32)?;
     Ok(Some(bytes))
 }
 type DialogEffect = Box<dyn FnOnce(&mut App) + Send>;

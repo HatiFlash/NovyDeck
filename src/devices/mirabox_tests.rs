@@ -49,7 +49,9 @@ fn akp153_family_counts_by_columns_from_the_right() {
         assert_eq!(model.inputs(), 18);
         for (index, tag) in tags.into_iter().enumerate() {
             assert_eq!(image_tag(model, index), Some(tag), "{id}");
-            assert_eq!(input_index(model, tag), Some(index), "{id}");
+            // La colonne de droite affiche seulement : elle n'est pas tactile.
+            let pressed = (index < 15).then_some(index);
+            assert_eq!(input_index(model, tag), pressed, "{id}");
         }
         assert_eq!(input_index(model, 19), None);
     }
@@ -148,10 +150,10 @@ fn recent_firmware_adapts_to_missing_releases() {
     // L'assistant de test compte les appuis, sans relâchement ajouté.
     let testing = InputState::default();
     assert_eq!(
-        decode(model, &report(16, 1), &testing, true),
-        [InputEvent(15, true)]
+        decode(model, &report(14, 1), &testing, true),
+        [InputEvent(5, true)]
     );
-    assert!(decode(model, &report(16, 1), &testing, true).is_empty());
+    assert!(decode(model, &report(14, 1), &testing, true).is_empty());
 }
 #[test]
 fn knob_turns_are_complete_taps() {

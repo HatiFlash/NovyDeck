@@ -139,6 +139,8 @@ pub const COLOURS: [[u8; 3]; 5] = [
     [255, 255, 255],
     [0, 0, 0],
 ];
+/// Fond des écrans annexes pendant le test des numéros.
+pub const SIDES: [[u8; 3]; 3] = [[24, 98, 176], [22, 122, 72], [158, 84, 20]];
 impl Pattern {
     /// Image droite de l'écran `index` ; vide pour les numéros, dessinés avec une police.
     pub fn image(self, index: usize, side: u32, step: u32) -> Option<image::RgbImage> {

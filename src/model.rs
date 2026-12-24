@@ -1053,7 +1053,7 @@ pub struct Page {
     pub folder: bool,
     pub keys: Vec<Key>,
 }
-fn keys_same(a: &[Key], b: &[Key]) -> bool {
+pub fn keys_same(a: &[Key], b: &[Key]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.same_persisted(y))
 }
 impl Key {
