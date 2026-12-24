@@ -235,3 +235,22 @@ fn the_guided_tour_unfolds_the_left_bar_for_its_duration() {
     assert!(text_position(&after.shapes, crate::i18n::tr("PAGES")).is_none());
     assert!(!h.app.preferences.sidebar_open);
 }
+/// Les trois appareils d'une bascule audio se lisent en entier, sans défiler.
+#[test]
+fn three_audio_devices_fit_without_scrolling() {
+    let mut h = harness(audio_key(true), 0);
+    let out = settle(&mut h, SIZE);
+    let last = "Écouteurs (USB Audio Device)";
+    let (text, clip) = out
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.job.text == last => {
+                Some((t.galley.rect.translate(t.pos.to_vec2()), s.clip_rect))
+            }
+            _ => None,
+        })
+        .expect("troisième appareil affiché");
+    // Le cadre du choix dépasse le texte d'environ 9 pixels.
+    assert!(text.max.y + 9.0 <= clip.max.y, "{text:?} dans {clip:?}");
+}

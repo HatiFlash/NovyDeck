@@ -56,7 +56,7 @@ Vous avez un deck expérimental ? Lancez le **diagnostic** et envoyez le rapport
 
 | | |
 |---|---|
-| ![Magasin de plugins : grand bandeau, catégories et bouton Installer sur chaque carte](docs/images/readme-store-fr.webp)<br>**Magasin de plugins.** Home Assistant, météo, moniteur système, musique, YouTube : 15 plugins au catalogue signé. | ![Fiche du plugin Home Assistant : vraies captures, points forts et toutes ses touches](docs/images/readme-store-detail-fr.webp)<br>**Fiches complètes.** De vraies captures et la liste des touches avant d'installer. |
+| ![Magasin de plugins : grand bandeau, catégories et bouton Installer sur chaque carte](docs/images/readme-store-fr.webp)<br>**Magasin de plugins.** Home Assistant, météo, moniteur système, musique, YouTube, webcam EMEET : 16 plugins au catalogue signé. | ![Fiche du plugin Home Assistant : vraies captures, points forts et toutes ses touches](docs/images/readme-store-detail-fr.webp)<br>**Fiches complètes.** De vraies captures et la liste des touches avant d'installer. |
 | ![Fenêtre de choix d'icône : recherche, packs et icônes animées](docs/images/readme-icons-fr.webp)<br>**Bibliothèque d'icônes.** Une recherche, des packs, et vos propres images. | ![L'AJAZZ AKP03 dans NovyDeck, avec ses écrans, ses boutons et ses molettes](docs/images/readme-knobs-fr.webp)<br>**Molettes et écrans.** Une action pour l'appui, une pour chaque sens. |
 | ![Aperçu d'un import : trois plugins, l'un importé, l'autre remplacé, le dernier impossible à importer](docs/images/readme-import-fr.webp)<br>**Vos anciens profils.** Elgato, FIFINE et Stream Dock, avec un aperçu avant d'importer. [Guide](docs/ELGATO.md) | ![Diagnostic à l'étape Touches : NovyDeck demande si un code inconnu vient de la touche 3](docs/images/readme-check-fr.webp)<br>**Diagnostic guidé.** Il teste le deck et propose une réparation quand il en connaît une. [Guide](docs/TEST-PERIPHERIQUES.md) |
 | ![Fenêtre Connecter une IA : Claude Desktop est relié, les autres applications ont un bouton Brancher](docs/images/readme-ai-fr.webp)<br>**Une IA, si vous voulez.** Elle propose des touches, vous validez. Désactivée au départ. [Guide](docs/MCP.md) | ![Fenêtre des réglages : pages à gauche, thèmes avec aperçu et taille de l'interface](docs/images/readme-settings-fr.webp)<br>**Réglages.** Thème clair ou sombre, taille, langue : tout dans une fenêtre. |
@@ -92,7 +92,7 @@ Fenêtre ouverte, NovyDeck anime le deck à l'écran et utilise plus de processe
 
 ## Installer
 
-1. Téléchargez `NovyDeck-0.24.3-Setup.exe` depuis la [dernière version](https://github.com/HatiFlash/NovyDeck/releases/latest).
+1. Téléchargez `NovyDeck-0.24.4-Setup.exe` depuis la [dernière version](https://github.com/HatiFlash/NovyDeck/releases/latest).
 2. Lancez-le. Il ne demande pas les droits administrateur, et vos réglages sont conservés lors d'une mise à jour.
 3. Fermez le logiciel de la marque de votre deck, branchez-le et ouvrez NovyDeck.
 
@@ -133,7 +133,7 @@ Avec **Ctrl + Alt + F12**, à tout moment.
 - **Écrire un plugin** : [novydeck-plugins](https://github.com/HatiFlash/novydeck-plugins).
 - **Compiler** sous Windows : `cargo build --release --locked`, puis `cargo test --locked`.
 
-[Nouveautés de la 0.24](docs/RELEASE-0.24.0.md) · [Corrections de la 0.24.3](docs/RELEASE-0.24.3.md) · [Historique](docs/HISTORY.md) · [Identité visuelle](docs/DESIGN.md)
+[Nouveautés de la 0.24](docs/RELEASE-0.24.0.md) · [Nouveau dans la 0.24.4](docs/RELEASE-0.24.4.md) · [Historique](docs/HISTORY.md) · [Identité visuelle](docs/DESIGN.md)
 
 ## Licence
 

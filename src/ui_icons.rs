@@ -857,6 +857,8 @@ pub(super) fn audio_devices(
     };
     let mut changed = false;
     let has_third = !third.is_empty() || !third_label.is_empty();
+    // Lignes resserrées : trois appareils tiennent sans défiler dans le panneau de la touche.
+    ui.spacing_mut().item_spacing.y = 4.0;
     ui.horizontal_wrapped(|ui| {
         for (value, label) in [
             (false, crate::i18n::tr("Sortie")),
@@ -897,7 +899,7 @@ pub(super) fn audio_devices(
             ui.horizontal(|ui| {
                 let on = !id.is_empty() && active == id;
                 let shown = crate::audio::state_preview(&original, None, audio, state);
-                if state_face(ui, 38.0, &shown, on).clicked() {
+                if state_face(ui, 34.0, &shown, on).clicked() {
                     *pick = Some(state);
                 }
                 let close = if state == 2 { 34.0 } else { 0.0 };
