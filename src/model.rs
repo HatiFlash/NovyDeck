@@ -886,6 +886,8 @@ pub struct Key {
     #[serde(skip)]
     pub runtime_run: u64,
 }
+/// Fond donné d'office aux touches avant la 0.24.2 ; depuis, une touche est noire de base.
+const FACTORY_COLOR: [u8; 3] = [35, 44, 60];
 fn is_zero_u32(value: &u32) -> bool {
     *value == 0
 }
@@ -893,8 +895,8 @@ impl Default for Key {
     fn default() -> Self {
         Self {
             label: String::new(),
-            color: [35, 44, 60],
-            background: true,
+            color: FACTORY_COLOR,
+            background: false,
             label_overlay: true,
             show_label: None,
             image: String::new(),
@@ -1338,6 +1340,9 @@ pub struct Config {
     // Firmware variants disagree on whether key input needs the display row flip.
     pub flip_input_rows: bool,
     pub image_size: u32,
+    /// Les fonds jamais choisis sont déjà passés en noir (voir `Config::blacken_factory_keys`).
+    #[serde(default)]
+    pub black_keys: bool,
     #[serde(default)]
     pub page: String,
     #[serde(default)]
@@ -1466,6 +1471,7 @@ impl Config {
             profiles,
             flip_input_rows,
             image_size,
+            black_keys,
             page,
             trail,
             secrets_stripped,
@@ -1485,6 +1491,7 @@ impl Config {
             profiles: o_profiles,
             flip_input_rows: o_flip_input_rows,
             image_size: o_image_size,
+            black_keys: o_black_keys,
             page: o_page,
             trail: o_trail,
             secrets_stripped: o_secrets_stripped,
@@ -1502,6 +1509,7 @@ impl Config {
             && active == o_active
             && flip_input_rows == o_flip_input_rows
             && image_size == o_image_size
+            && black_keys == o_black_keys
             && page == o_page
             && trail == o_trail
             && secrets_stripped == o_secrets_stripped
@@ -1578,6 +1586,7 @@ impl Default for Config {
             profiles: vec![profile],
             flip_input_rows: false,
             image_size: 126,
+            black_keys: true,
             page: String::new(),
             trail: vec![],
             secrets_stripped: false,
@@ -1585,6 +1594,20 @@ impl Default for Config {
     }
 }
 impl Config {
+    /// Une seule fois par configuration, et seulement sur les touches vides au gris d'origine :
+    /// une touche configurée garde toujours le fond que l'utilisateur lui connaît.
+    pub fn blacken_factory_keys(&mut self) {
+        if std::mem::replace(&mut self.black_keys, true) {
+            return;
+        }
+        for key in self.profiles.iter_mut().flat_map(|p| p.all_keys_mut()) {
+            let empty = key.label.is_empty()
+                && key.image.is_empty()
+                && key.steps.is_empty()
+                && key.plugin.is_none();
+            key.background &= !(empty && key.color == FACTORY_COLOR);
+        }
+    }
     /// A brand-new installation opts into the faster cadence; serialized legacy settings do not.
     pub fn fresh() -> Self {
         let mut config = Self::default();
@@ -3941,7 +3964,7 @@ mod plugin_compatibility_tests {
         let original = serde_json::to_value(Key::default()).unwrap();
         assert!(original.get("plugin").is_none());
         let mut key: Key = serde_json::from_value(original).unwrap();
-        assert!(key.plugin.is_none() && key.background);
+        assert!(key.plugin.is_none() && !key.background);
         key.plugin = Some(PluginBinding {
             plugin: "example.plugin".into(),
             action: "example.action".into(),
@@ -4332,6 +4355,7 @@ mod same_as_guard_tests {
             cc("obs.host", |c| c.obs.host = "h".into()),
             cc("obs.port", |c| c.obs.port += 1),
             cc("obs.password", |c| c.obs.password = "pw".into()),
+            cc("black_keys", |c| c.black_keys = !c.black_keys),
             cc("brightness", |c| {
                 c.brightness = c.brightness.wrapping_add(1)
             }),

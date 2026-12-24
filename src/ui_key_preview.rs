@@ -218,6 +218,10 @@ impl Cache {
             entry.texture.as_ref().ok()
         }
     }
+    /// Image actuellement montrée pour cette touche.
+    pub(super) fn shown(&self, index: usize) -> Option<egui::TextureHandle> {
+        self.entries.get(&index)?.texture.as_ref().ok().cloned()
+    }
     /// `true` la première fois qu'une page est affichée après une autre.
     pub(super) fn page_changed(&mut self, profile: usize, page: &str) -> bool {
         if self

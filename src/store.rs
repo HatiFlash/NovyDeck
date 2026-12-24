@@ -17,6 +17,7 @@ fn load_one(path: &Path) -> Result<Config> {
     if c.schema == 1 {
         c.schema = 2;
     }
+    c.blacken_factory_keys();
     for key in c.profiles.iter_mut().flat_map(|p| p.all_keys_mut()) {
         crate::audio::automatic_icon(key);
     }
@@ -258,7 +259,9 @@ mod tests {
         let mut legacy = serde_json::to_value(Config::default()).unwrap();
         for key in legacy["profiles"][0]["keys"].as_array_mut().unwrap() {
             key.as_object_mut().unwrap().remove("background");
+            key["color"] = serde_json::json!([137, 165, 218]);
         }
+        legacy.as_object_mut().unwrap().remove("black_keys");
         std::fs::write(&path, serde_json::to_vec(&legacy).unwrap()).unwrap();
         let mut config = load(&path).unwrap();
         assert!(config.keys().iter().all(|k| k.background));
@@ -269,6 +272,47 @@ mod tests {
         assert!(!saved.keys()[1].background);
         assert_eq!(saved.keys()[1].color, original);
         assert!(saved.keys()[0].background);
+    }
+
+    #[test]
+    fn only_empty_keys_turn_black_once_and_later_openings_change_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        let mut old = serde_json::to_value(Config::default()).unwrap();
+        old.as_object_mut().unwrap().remove("black_keys");
+        for key in old["profiles"][0]["keys"].as_array_mut().unwrap() {
+            key["background"] = true.into();
+            for (field, value) in [
+                ("label", serde_json::json!("")),
+                ("image", serde_json::json!("")),
+                ("steps", serde_json::json!([])),
+                ("color", serde_json::json!([35, 44, 60])),
+            ] {
+                key[field] = value;
+            }
+        }
+        old["profiles"][0]["keys"][3]["color"] = serde_json::json!([137, 165, 218]);
+        old["profiles"][0]["keys"][4]["label"] = "Ma touche".into();
+        std::fs::write(&path, serde_json::to_vec(&old).unwrap()).unwrap();
+        let mut config = load(&path).unwrap();
+        for (index, key) in config.keys().iter().enumerate() {
+            assert_eq!(key.background, index == 3 || index == 4, "touche {index}");
+        }
+        config.keys_mut()[5].background = true;
+        config.keys_mut()[6].background = true;
+        config.keys_mut()[6].color = [200, 30, 30];
+        // Plusieurs ouvertures de suite : les fonds réglés à la main ne bougent plus.
+        for _ in 0..3 {
+            save(&path, &config).unwrap();
+            let reopened = load(&path).unwrap();
+            for (before, after) in config.keys().iter().zip(reopened.keys()) {
+                assert_eq!(
+                    (before.background, before.color),
+                    (after.background, after.color)
+                );
+            }
+            config = reopened;
+        }
     }
 
     #[test]

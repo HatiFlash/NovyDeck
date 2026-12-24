@@ -42,7 +42,7 @@ Prenez une action dans la bibliothèque et posez-la sur une touche : elle reçoi
 | **Vitesse** | Des changements de page fluides et moins de travail au repos |
 | **IA** | Claude, ChatGPT / Codex ou Cursor branchés en un clic |
 
-[Toutes les nouveautés de la 0.24.0](docs/RELEASE-0.24.0.md) · [Corrections de la 0.24.1](docs/RELEASE-0.24.1.md) · [Versions précédentes](https://github.com/HatiFlash/NovyDeck/releases)
+[Toutes les nouveautés de la 0.24.0](docs/RELEASE-0.24.0.md) · [Corrections de la 0.24.2](docs/RELEASE-0.24.2.md) · [Versions précédentes](https://github.com/HatiFlash/NovyDeck/releases)
 
 ## Toutes les commandes, pas seulement les touches
 
@@ -126,7 +126,7 @@ NovyDeck vérifie que le fichier téléchargé est bien celui du catalogue. Cela
 
 ## Installer
 
-1. Téléchargez `NovyDeck-0.24.1-Setup.exe` depuis la [dernière version publiée](https://github.com/HatiFlash/NovyDeck/releases/latest).
+1. Téléchargez `NovyDeck-0.24.2-Setup.exe` depuis la [dernière version publiée](https://github.com/HatiFlash/NovyDeck/releases/latest).
 2. Lancez l'installation. Elle ne demande pas les droits administrateur et conserve vos réglages lors d'une mise à jour.
 3. Fermez le logiciel de la marque (FIFINE Control Deck, Elgato Stream Deck, Stream Dock), branchez votre deck et ouvrez NovyDeck.
 

@@ -308,7 +308,8 @@ fn ui018_atelier_motion_frames() {
 fn visual() -> DragVisual {
     let source = egui::Rect::from_min_size(egui::pos2(26.0, 68.0), Vec2::new(140.0, 56.0));
     DragVisual {
-        item: DragItem::NewFolder,
+        face: None,
+        title: "Nouveau dossier".into(),
         source,
         center: source.center(),
         goal: source.center(),
@@ -319,9 +320,83 @@ fn visual() -> DragVisual {
     }
 }
 
+/// Ce que la souris soulève est l'image que la touche affichera une fois posée.
+#[test]
+fn ui018_dragged_model_shows_the_face_the_key_receives() {
+    let size = vec2(1380.0, 900.0);
+    let mut h = Harness::new();
+    h.app.preferences.reduce_motion = false;
+    h.app.config.icon_style = crate::model::IconStyle::Monochrome;
+    crate::base_icons::set_style(h.app.config.icon_style);
+    h.app.catalog_tab = 1;
+    // L'intro de la fenêtre se termine avant le geste.
+    for _ in 0..80 {
+        h.frame(size, vec![]);
+    }
+    for (name, target) in [("Déplacer la souris", 6), ("Clic souris", 7)] {
+        h.warm(size);
+        let (source, key) = h
+            .app
+            .drag_sources
+            .iter()
+            .find_map(|(rect, item)| match item {
+                DragItem::Bind(key) if key.label == name => Some((rect.center(), key.clone())),
+                _ => None,
+            })
+            .expect("modèle visible");
+        let target_pos = h
+            .app
+            .drop_targets
+            .iter()
+            .find(|(_, i)| *i == target)
+            .unwrap()
+            .0
+            .center();
+        h.frame(
+            size,
+            vec![Input::PointerMoved(source), button(source, true)],
+        );
+        let mut output = None;
+        for step in 1..=8 {
+            let at = source + (target_pos - source) * (step as f32 / 8.0);
+            output = Some(h.frame(size, vec![Input::PointerMoved(at)]));
+            if step == 4 {
+                if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
+                    std::fs::create_dir_all(&dir).unwrap();
+                    let file = std::path::Path::new(&dir).join(format!("glisser-{target}.png"));
+                    h.png(size, output.take().unwrap(), &file);
+                }
+            }
+        }
+        drop(output);
+        let lifted = h.app.drag_visual.clone().expect("touche soulevée");
+        assert_eq!(lifted.title, name);
+        let shown = &h.textures[&lifted.face.expect("image").id()];
+        let expected = crate::key_render::preview(&key, h.app.config.image_size).unwrap();
+        assert!(shown
+            .pixels
+            .iter()
+            .zip(expected.pixels())
+            .all(|(a, b)| a.to_array()[..3] == b.0));
+        // Posée, la touche garde exactement cette image.
+        h.frame(size, vec![button(target_pos, false)]);
+        let dropped = h.app.presented_key(target);
+        assert_eq!(
+            crate::key_render::preview(&dropped, h.app.config.image_size).unwrap(),
+            expected
+        );
+        for _ in 0..14 {
+            h.frame(size, vec![]);
+        }
+        assert!(h.app.drag_visual.is_none());
+    }
+    crate::base_icons::set_style(Default::default());
+}
+
 #[test]
 fn ui018_drag_follows_and_finishes_without_residual_card_or_repaint() {
     let ctx = egui::Context::default();
+    theme::install(&ctx);
     let mut v = visual();
     v.goal = egui::pos2(330.0, 110.0);
     assert!(v.advance(0.05, true));
@@ -337,8 +412,8 @@ fn ui018_drag_follows_and_finishes_without_residual_card_or_repaint() {
         flying
             .shapes
             .iter()
-            .any(|s| matches!(s.shape, egui::Shape::Path(_))),
-        "floating card silhouette"
+            .any(|s| matches!(s.shape, egui::Shape::Rect(_))),
+        "floating key silhouette"
     );
     let target = egui::Rect::from_center_size(egui::pos2(330.0, 110.0), Vec2::splat(74.0));
     v.target = Some((7, target));
@@ -391,6 +466,7 @@ fn ui018_motion_frames() {
     );
     std::fs::create_dir_all(&dir).unwrap();
     let ctx = egui::Context::default();
+    theme::install(&ctx);
     let size = Vec2::new(480.0, 220.0);
     let target = egui::Rect::from_center_size(egui::pos2(365.0, 105.0), Vec2::splat(78.0));
     let mut v = visual();
