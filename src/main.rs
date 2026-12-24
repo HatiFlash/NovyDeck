@@ -246,18 +246,7 @@ fn main() -> eframe::Result<()> {
         if desktop::show_existing() {
             return Ok(());
         }
-        let message = "NovyDeck est déjà ouvert dans cette session.\0"
-            .encode_utf16()
-            .collect::<Vec<_>>();
-        let title = "NovyDeck\0".encode_utf16().collect::<Vec<_>>();
-        unsafe {
-            windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW(
-                std::ptr::null_mut(),
-                message.as_ptr(),
-                title.as_ptr(),
-                0,
-            );
-        }
+        message_box("NovyDeck est déjà ouvert dans cette session.");
         return Ok(());
     }
     if std::env::args().any(|a| a == "--hardware-test") {
@@ -295,11 +284,33 @@ fn main() -> eframe::Result<()> {
         },
         ..Default::default()
     };
-    eframe::run_native(
+    let result = eframe::run_native(
         "NovyDeck",
         options,
         Box::new(|cc| Ok(Box::new(ui::App::new(cc)))),
-    )
+    );
+    // Sans console, une fenêtre impossible à créer refermait l'application sans aucune explication.
+    if let Err(error) = &result {
+        i18n::set_language(i18n::resolve(""));
+        message_box(&i18n::trf(
+            "NovyDeck n’a pas pu ouvrir sa fenêtre. Installe ou mets à jour le pilote de ta carte graphique, puis relance NovyDeck.\n\nDétail : {error}",
+            &[("error", error)],
+        ));
+    }
+    result
+}
+
+fn message_box(message: &str) {
+    let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<_>>();
+    let (message, title) = (wide(message), wide("NovyDeck"));
+    unsafe {
+        windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW(
+            std::ptr::null_mut(),
+            message.as_ptr(),
+            title.as_ptr(),
+            0,
+        );
+    }
 }
 
 /// Libellé du mode de présentation effectif, journalisé au démarrage par l'application.
