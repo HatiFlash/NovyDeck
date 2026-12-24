@@ -2370,6 +2370,35 @@ fn workshop_selection_shortcuts_duplicate_delete_and_undo() {
     assert_eq!(h.app.config.keys()[0].steps.len(), 2);
 }
 
+#[test]
+fn delete_never_clears_a_key_hidden_behind_an_open_window() {
+    let size = Vec2::new(1380.0, 900.0);
+    let mut h = Harness::new();
+    h.app.selected = 0;
+    h.warm(size);
+    assert!(!App::empty_key(&h.app.config.keys()[0]));
+    let delete = || Input::Key {
+        key: egui::Key::Delete,
+        physical_key: Some(egui::Key::Delete),
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    for open in [
+        (|app, on| app.settings = on) as fn(&mut App, bool),
+        |app, on| app.show_hardware_test = on,
+        |app, on| app.show_about = on,
+    ] {
+        open(&mut h.app, true);
+        h.frame(size, vec![delete()]);
+        assert!(!App::empty_key(&h.app.config.keys()[0]));
+        open(&mut h.app, false);
+        h.warm(size);
+    }
+    h.frame(size, vec![delete()]);
+    assert!(App::empty_key(&h.app.config.keys()[0]));
+}
+
 fn fully_visible(shapes: &[egui::epaint::ClippedShape], text: &str) -> bool {
     fn find(s: &egui::Shape, text: &str) -> Option<Rect> {
         match s {
