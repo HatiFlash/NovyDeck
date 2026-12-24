@@ -17,6 +17,8 @@ export const BRANDS: { id: BrandId; name: string }[] = [
 export type VerbId = "stream" | "play" | "mix" | "code" | "light";
 export const VERBS: VerbId[] = ["stream", "play", "mix", "code", "light"];
 export type BlockKind = "app" | "wait" | "obs" | "volume" | "notify" | "if" | "key";
+/** Libellé, valeur NovyDeck, valeur FIFINE, texte NovyDeck, texte FIFINE. Le plus petit nombre est le meilleur. */
+export type VsNumber = [string, number, number, string, string];
 interface Block { kind: BlockKind; title: string; sub: string; indent?: string }
 
 const fr = {
@@ -90,6 +92,27 @@ const fr = {
     ["Sauvegardes", "Les 5 dernières configurations gardées."], ["Mots de passe protégés", "Chiffrés par Windows, exclus des exports."], ["Hors ligne", "Internet sert au magasin et aux mises à jour."], ["Clair ou sombre", "Et 8 couleurs pour l’aperçu du deck."],
     ["Molettes et écrans", "Appui, cran à gauche, cran à droite."], ["Diagnostic guidé", "Il teste ton deck et corrige ce qu’il peut."], ["Premier lancement guidé", "Ton deck, tes profils, puis une visite."], ["Préparer sans deck", "Choisis ton modèle, règle tout avant de le brancher."],
   ] as [string, string][],
+  vsTitle: "Face au logiciel FIFINE.",
+  vsLead: "Même PC, même deck, 5 passages de chaque logiciel. Le meilleur chiffre est en bleu, même quand ce n’est pas le nôtre.",
+  vsCols: ["", "NovyDeck", "FIFINE Control Deck"],
+  vsNumbers: [["Ouverture de la fenêtre", 0.74, 2.81, "0,74 s", "2,8 s"], ["Place sur le disque", 240, 931, "240 Mo", "931 Mo"], ["Mémoire, caché", 354, 265, "354 Mo", "265 Mo"], ["Processeur, caché", 8.9, 1.8, "8,9 %", "1,8 %"]] as VsNumber[],
+  vsNote: "Mesuré le 24 décembre 2026 : Windows 11, Ryzen 7 9800X3D, FIFINE D6, NovyDeck 0.24.2 et FIFINE Control Deck 3.10. Valeurs médianes, sans les plugins, avec les programmes habituels du PC ouverts et des touches différentes de chaque côté. Processeur : part d’un seul cœur, sur 40 s. À l’ouverture, NovyDeck joue aussi une animation d’environ 1 s.",
+  vsHave: { yes: "Oui", no: "Non" },
+  vsFeatures: [
+    ["Conditions, boucles et variables dans une macro", "yes", "no"],
+    ["Simuler une macro sans rien lancer", "yes", "no"],
+    ["Reprendre un profil Elgato", "yes", "no"],
+    ["Decks pris en charge", "Près de 100 modèles, toutes marques", "Ceux de FIFINE"],
+    ["Une IA peut proposer des touches, tu valides", "yes", "no"],
+    ["Code public et libre", "yes", "no"],
+    ["OBS, soundboard, dossiers, GIF et vidéos", "yes", "yes"],
+    ["Profil qui suit l’application ouverte", "yes", "yes"],
+    ["Magasin de plugins", "14 plugins au catalogue signé", "yes"],
+    ["Touches YouTube intégrées (chat, spectateurs)", "no", "yes"],
+    ["Mise à jour interne du deck (firmware)", "no", "yes"],
+    ["Version Mac", "no", "yes"],
+    ["Langues", "2", "13"],
+  ] as [string, string, string][],
   filmTitle: "Le film.", filmPlay: "Lire le film, 72 secondes, avec le son", filmNote: "",
   faqTitle: "Questions",
   faq: [
@@ -177,6 +200,27 @@ const en: Copy = {
     ["Backups", "The last 5 configurations are kept."], ["Protected passwords", "Encrypted by Windows, left out of exports."], ["Offline", "Internet is for the store and updates."], ["Light or dark", "And 8 colours for the deck preview."],
     ["Knobs and screens", "Press, step left, step right."], ["Guided deck check", "It tests your deck and corrects what it can."], ["Guided first launch", "Your deck, your profiles, then a tour."], ["Set up without a deck", "Pick your model and prepare everything first."],
   ],
+  vsTitle: "Next to the FIFINE software.",
+  vsLead: "Same PC, same deck, 5 runs of each. The better figure is in blue, even when it isn’t ours.",
+  vsCols: ["", "NovyDeck", "FIFINE Control Deck"],
+  vsNumbers: [["Window opens in", 0.74, 2.81, "0.74 s", "2.8 s"], ["Disk space", 240, 931, "240 MB", "931 MB"], ["Memory, hidden", 354, 265, "354 MB", "265 MB"], ["Processor, hidden", 8.9, 1.8, "8.9%", "1.8%"]] as VsNumber[],
+  vsNote: "Measured on December 24, 2026: Windows 11, Ryzen 7 9800X3D, FIFINE D6, NovyDeck 0.24.2 and FIFINE Control Deck 3.10. Median values, without plugins, with the PC’s usual programs open and different keys on each side. Processor: share of a single core, over 40 s. On opening, NovyDeck also plays an animation of about 1 s.",
+  vsHave: { yes: "Yes", no: "No" },
+  vsFeatures: [
+    ["Conditions, loops and variables in a macro", "yes", "no"],
+    ["Simulate a macro without running anything", "yes", "no"],
+    ["Bring over an Elgato profile", "yes", "no"],
+    ["Supported decks", "Nearly 100 models, all brands", "FIFINE’s own"],
+    ["An AI can suggest keys, you approve", "yes", "no"],
+    ["Public, free code", "yes", "no"],
+    ["OBS, soundboard, folders, GIFs and videos", "yes", "yes"],
+    ["Profile that follows the open app", "yes", "yes"],
+    ["Plugin store", "14 plugins in a signed catalogue", "yes"],
+    ["Built-in YouTube keys (chat, viewers)", "no", "yes"],
+    ["Deck firmware update", "no", "yes"],
+    ["Mac version", "no", "yes"],
+    ["Languages", "2", "13"],
+  ] as [string, string, string][],
   filmTitle: "The film.", filmPlay: "Play the film, 72 seconds, with sound", filmNote: "The film is in French.",
   faqTitle: "Questions",
   faq: [
