@@ -90,7 +90,7 @@ const fr = {
     ["Sauvegardes", "Les 5 dernières configurations gardées."], ["Mots de passe protégés", "Chiffrés par Windows, exclus des exports."], ["Hors ligne", "Internet sert au magasin et aux mises à jour."], ["Clair ou sombre", "Et 8 couleurs pour l’aperçu du deck."],
     ["Molettes et écrans", "Appui, cran à gauche, cran à droite."], ["Diagnostic guidé", "Il teste ton deck et corrige ce qu’il peut."], ["Premier lancement guidé", "Ton deck, tes profils, puis une visite."], ["Préparer sans deck", "Choisis ton modèle, règle tout avant de le brancher."],
   ] as [string, string][],
-  filmTitle: "Le film.", filmPlay: "Lire le film, 52 secondes, avec le son", filmNote: "",
+  filmTitle: "Le film.", filmPlay: "Lire le film, 72 secondes, avec le son", filmNote: "",
   faqTitle: "Questions",
   faq: [
     ["C’est vraiment gratuit ?", "Oui. Le code est public, sous licence MIT. Il n’y a ni compte ni version payante."],
@@ -177,7 +177,7 @@ const en: Copy = {
     ["Backups", "The last 5 configurations are kept."], ["Protected passwords", "Encrypted by Windows, left out of exports."], ["Offline", "Internet is for the store and updates."], ["Light or dark", "And 8 colours for the deck preview."],
     ["Knobs and screens", "Press, step left, step right."], ["Guided deck check", "It tests your deck and corrects what it can."], ["Guided first launch", "Your deck, your profiles, then a tour."], ["Set up without a deck", "Pick your model and prepare everything first."],
   ],
-  filmTitle: "The film.", filmPlay: "Play the film, 52 seconds, with sound", filmNote: "The film is in French.",
+  filmTitle: "The film.", filmPlay: "Play the film, 72 seconds, with sound", filmNote: "The film is in French.",
   faqTitle: "Questions",
   faq: [
     ["Is it really free?", "Yes. The code is public under the MIT licence. There is no account and no paid version."],

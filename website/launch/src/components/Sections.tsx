@@ -188,7 +188,7 @@ export function Film({ t }: { t: Copy }) {
   return (
     <section id="film" className="film">
       <h2>{t.filmTitle}</h2>
-      {on ? <video src="assets/film/novydeck-film-fr.mp4" poster="assets/film/poster.webp" width={1280} height={720} controls autoPlay playsInline aria-label={t.filmPlay} />
+      {on ? <video src="assets/film/novydeck-film-fr.mp4" poster="assets/film/poster.webp" width={1920} height={1080} controls autoPlay playsInline aria-label={t.filmPlay} />
         : <button type="button" onClick={() => setOn(true)}><img src="assets/film/poster.webp" width={1920} height={1080} alt="" loading="lazy" /><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" /></svg>{t.filmPlay}</span></button>}
       {t.filmNote && <p className="note">{t.filmNote}</p>}
     </section>
