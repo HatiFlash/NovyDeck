@@ -419,7 +419,7 @@ mod tests {
                 "{}",
                 m.id
             );
-            assert_eq!(m.verified, m.id == "fifine_d6");
+            assert_eq!(m.verified, ["fifine_d6", "elgato_original"].contains(&m.id));
             assert!(MODELS[..i].iter().all(|other| other.name != m.name));
             assert!(m.inputs() <= MAX_INPUTS, "{} : trop d'entrées", m.id);
             assert!(m.displays() <= m.inputs());

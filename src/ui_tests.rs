@@ -2750,6 +2750,25 @@ fn import_adds_the_profile_then_lists_what_is_left() {
     assert_eq!(h.app.config.profiles.len(), before + 1);
     assert_eq!(h.app.config.active, before);
     assert!(h.app.import.is_open());
+    // L'installation automatique est annoncée dans l'aperçu, et le raccourci Discord à la fin.
+    let mut choice = sample_import();
+    choice[0].profile.keys[1].steps = vec![Step::Hotkey {
+        keys: crate::import_actions::DISCORD_MUTE.into(),
+    }];
+    choice[0].plugins.remove(0);
+    let done = std::mem::take(&mut h.app.import);
+    h.app.show_import(Ok(choice));
+    let out = settle(&mut h, size);
+    let shown = |out: &egui::FullOutput, text| text_position(&out.shapes, tr(text)).is_some();
+    assert!(shown(
+        &out,
+        "Installer les plugins équivalents du magasin NovyDeck"
+    ));
+    assert!(shown(&out, "Sera installé automatiquement"));
+    if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT").map(PathBuf::from) {
+        h.png(size, out, &dir.join("import-auto.png"));
+    }
+    h.app.import = done;
     let out = settle(&mut h, size);
     if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT").map(PathBuf::from) {
         h.png(size, out, &dir.join("import-done.png"));
@@ -6567,6 +6586,55 @@ fn disconnect_button_cleanup_stops_macro_and_clears_held_state() {
         "{:?}",
         h.app.logs
     );
+}
+
+#[test]
+fn the_first_launch_tour_comes_back_until_it_is_finished_or_skipped() {
+    let size = vec2(1380.0, 900.0);
+    let mut h = Harness::new();
+    h.app.resume_welcome();
+    assert!(!h.app.welcome.is_open(), "installation existante");
+    // Fermer l'application pendant la présentation ne la fait pas perdre.
+    h.app.preferences.welcome_pending = true;
+    assert!(h.app.save_preferences());
+    let path = h.app.path.with_file_name("preferences.json");
+    h.app.preferences = crate::catalog::Preferences::load(&path).unwrap();
+    h.app.resume_welcome();
+    let out = h.warm(size);
+    let skip = text_position(&out.shapes, "Tout passer").expect("présentation affichée");
+    h.click(size, skip);
+    assert!(!h.app.welcome.is_open());
+    h.app.preferences = crate::catalog::Preferences::load(&path).unwrap();
+    h.app.resume_welcome();
+    assert!(!h.app.welcome.is_open(), "passée une fois pour toutes");
+}
+
+/// Rapport d'un Elgato Original : 15 touches bonnes, puis un autre contrôle refait.
+#[test]
+fn redoing_another_check_keeps_the_keys_result_in_the_report() {
+    use crate::devices::{
+        checkup::{Check, Outcome},
+        test_assistant::Session,
+    };
+    let mut h = Harness::new();
+    h.app.gate.connected = true;
+    let mut done = Session::new(15, 5);
+    done.next = 15;
+    h.app.hardware_test = Some(done);
+    h.app.note_keys();
+    assert!(h.app.diagnostic_passed());
+    h.app.hardware_test = Some(Session::new(15, 5));
+    assert!(h.app.diagnostic_passed());
+    let findings = h.app.diagnosis().findings.join("\n");
+    assert!(findings.contains("15 essayées"), "{findings}");
+    // Un vrai problème, ou des touches à refaire, ne passe toujours pas.
+    h.app.diagnostic.checkup.forget(Check::Keys);
+    assert!(!h.app.diagnostic_passed());
+    h.app
+        .diagnostic
+        .checkup
+        .set(Check::Keys, Outcome::Problem, "");
+    assert!(!h.app.diagnostic_passed());
 }
 
 #[test]

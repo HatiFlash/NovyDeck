@@ -478,6 +478,31 @@ fn stage_verified_bytes(
     );
     Ok((staged, folder))
 }
+/// Plugin du magasin à poser sans autre question pendant un import : la version exacte doit avoir
+/// passé l'analyse, ou venir de NovyDeck sans problème détecté. Un programme non signé d'un autre
+/// auteur garde son avertissement : il s'installe depuis le magasin, à la main.
+pub fn trusted<'a>(entries: &'a [Entry], scans: &[Scan], uuid: &str) -> Result<&'a Entry> {
+    let entry = entries
+        .iter()
+        .find(|entry| {
+            entry
+                .uuid
+                .as_deref()
+                .unwrap_or(&entry.id)
+                .eq_ignore_ascii_case(uuid)
+        })
+        .context(crate::i18n::tr("Absent du magasin"))?;
+    let badges = badges(entry, scans);
+    anyhow::ensure!(
+        badges.scanned || badges.official && !badges.failed,
+        crate::i18n::tr("Analyse à examiner avant installation.")
+    );
+    anyhow::ensure!(
+        badges.official || !native_unsigned(entry, scans),
+        native_warning()
+    );
+    Ok(entry)
+}
 /// Le fichier temporaire vérifié est passé à l'importeur local existant, puis effacé même en cas d'erreur.
 pub fn install(entry: &Entry, dest: &Path) -> Result<bool> {
     anyhow::ensure!(
@@ -688,6 +713,18 @@ mod tests {
                 failed: false
             }
         );
+        // Pose automatique : version analysée, ou plugin NovyDeck sans problème détecté.
+        let auto = |plugin: &Entry, scans: &[Scan]| {
+            trusted(std::slice::from_ref(plugin), scans, "com.novydeck.clock").is_ok()
+        };
+        let mut other = plugin.clone();
+        other.author = "Quelqu’un".into();
+        let mut unsigned = scan.clone();
+        unsigned.native_unsigned = true;
+        assert!(auto(&plugin, &[]) && auto(&plugin, &[unsigned.clone()]));
+        assert!(auto(&other, &[scan.clone()]));
+        assert!(!auto(&other, &[]) && !auto(&other, &[unsigned]));
+        assert!(trusted(&[plugin.clone()], &[], "com.elgato.discord").is_err());
         scan.sha256 = "b".repeat(64);
         assert!(!badges(&plugin, &[scan.clone()]).scanned);
         scan.sha256 = plugin.sha256.clone();
@@ -706,6 +743,8 @@ mod tests {
         );
         scan.verdict = "review".into();
         assert!(badges(&plugin, &[scan.clone()]).warning);
+        scan.verdict = "failed".into();
+        assert!(!auto(&plugin, &[scan.clone()]));
         scan.defender = "unknown".into();
         scan.verdict = "passed".into();
         assert!(!badges(&plugin, &[scan]).scanned);

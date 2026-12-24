@@ -436,13 +436,17 @@ pub const MODELS: &[DeviceModel] = &[
         Layout::H1Pro,
     ),
     // --- Elgato et Corsair ---
-    elgato_grid(
-        "elgato_original",
-        "Elgato Stream Deck Original",
-        0x0060,
-        (3, 5),
-        Protocol::ElgatoV1,
-    ),
+    // Diagnostic complet réussi sur un vrai deck, firmware 1.0.191203 (NovyDeck 0.24.3).
+    DeviceModel {
+        verified: true,
+        ..elgato_grid(
+            "elgato_original",
+            "Elgato Stream Deck Original",
+            0x0060,
+            (3, 5),
+            Protocol::ElgatoV1,
+        )
+    },
     elgato_grid(
         "elgato_original_v2",
         "Elgato Stream Deck Original V2",

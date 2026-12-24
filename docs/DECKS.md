@@ -2,7 +2,7 @@
 
 NovyDeck dessine une maquette pour chaque deck de cette liste : touches, écrans, molettes, leviers, boutons et bandes tactiles sont tous configurables. **Réglages → Mon deck → Deck affiché** permet de préparer un profil avant de brancher l'appareil.
 
-**Seul le FIFINE D6 est validé sur le matériel.** Les autres decks sont expérimentaux : leur protocole suit des projets publics, sans essai sur l'appareil réel. Pour aider à en valider un, voir [Tester un périphérique](TEST-PERIPHERIQUES.md).
+**Le FIFINE D6 et l'Elgato Stream Deck Original sont validés sur le matériel.** Les autres decks sont expérimentaux : leur protocole suit des projets publics, sans essai sur l'appareil réel. Pour aider à en valider un, voir [Tester un périphérique](TEST-PERIPHERIQUES.md).
 
 ## Commandes
 
@@ -94,7 +94,7 @@ Certains firmwares n'annoncent que l'appui, jamais le relâchement : l'appui lon
 | VSDinside K1 Pro | 5548:1025 | 6 (2 × 3) | 3 molettes | Expérimental |
 | Mirabox H1 Pro | 5548:1030 | 12 (3 × 4) | — | Expérimental |
 | Mirabox H1 Pro (5548:1033) | 5548:1033 | 12 (3 × 4) | — | Expérimental |
-| Elgato Stream Deck Original | 0FD9:0060 | 15 (3 × 5) | — | Expérimental |
+| Elgato Stream Deck Original | 0FD9:0060 | 15 (3 × 5) | — | **Validé** |
 | Elgato Stream Deck Original V2 | 0FD9:006D | 15 (3 × 5) | — | Expérimental |
 | Elgato Stream Deck Mini | 0FD9:0063 | 6 (2 × 3) | — | Expérimental |
 | Elgato Stream Deck Mini Mk2 | 0FD9:0090 | 6 (2 × 3) | — | Expérimental |

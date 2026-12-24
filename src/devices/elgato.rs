@@ -364,6 +364,6 @@ mod tests {
         assert!(MODELS
             .iter()
             .filter(|m| m.family == crate::devices::Family::Elgato)
-            .all(|m| !m.verified));
+            .all(|m| m.verified == (m.id == "elgato_original")));
     }
 }

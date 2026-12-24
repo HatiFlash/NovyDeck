@@ -1653,7 +1653,6 @@
     "Codes de touche Windows/Qt incohérents : à reconfigurer": "Windows and Qt key codes disagree: set it up again",
     "Commande OBS sans équivalent ({name})": "No equivalent OBS command ({name})",
     "Commande média inconnue": "Unknown media command",
-    "Copie des plugins…": "Copying plugins…",
     "Copié depuis le logiciel de la marque, avec les réglages des touches.": "Copied from the brand’s software, along with the key settings.",
     "Disposition adaptée à {deck} : {count} touches déplacées sur une place libre ou dans un dossier « suite ».": "Layout adapted to {deck}: {count} keys moved to a free spot or to a “continued” folder.",
     "Dossier cible absent du fichier": "Target folder missing from the file",
@@ -1991,6 +1990,18 @@
     "Régler cette touche": "Set up this key",
     "1 action": "1 action",
     "{count} actions": "{count} actions",
-    "pas encore sur une touche": "not on a key yet"
+    "pas encore sur une touche": "not on a key yet",
+    "Commande NVIDIA qui n’existe plus": "NVIDIA command that no longer exists",
+    "Raccourci à choisir dans l’application NVIDIA": "Shortcut to set in the NVIDIA app",
+    "Absent du magasin": "Not in the store",
+    "Sera installé automatiquement": "Will be installed automatically",
+    "Équivalent NovyDeck, téléchargé depuis le magasin et posé sur les mêmes touches.": "NovyDeck equivalent, downloaded from the store and placed on the same keys.",
+    "Recherché dans le magasin": "Looked up in the store",
+    "Installé automatiquement si le magasin le propose. Sinon, la touche garde son image, sans action.": "Installed automatically if the store has it. Otherwise the key keeps its image, with no action.",
+    "Plugin {plugin} installé depuis le magasin.": "Plugin {plugin} installed from the store.",
+    "Plugin {plugin} non installé : {error}": "Plugin {plugin} not installed: {error}",
+    "Installer les plugins équivalents du magasin NovyDeck": "Install the equivalent plugins from the NovyDeck store",
+    "Installation des plugins…": "Installing plugins…",
+    "Discord : dans Paramètres → Raccourcis clavier, ajoute « Couper le micro » ou « Couper le son », clique sur Enregistrer, puis appuie sur la touche du deck.": "Discord: in Settings → Keybinds, add “Toggle Mute” or “Toggle Deafen”, click Record Keybind, then press the deck key."
   }
 }

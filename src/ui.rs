@@ -1963,6 +1963,9 @@ impl App {
         if !preferences_valid {
             app.fail(tr("Préférences illisibles : le fichier est conservé. Restaure preferences.json.bak avant d’enregistrer mes raccourcis enregistrés.").into());
         }
+        if app.startup_prompts && !preferences_existed && !config_existed {
+            app.preferences.welcome_pending = true;
+        }
         if app.startup_prompts
             && !app.whats_new
             && app.preferences.last_seen_version != env!("CARGO_PKG_VERSION")
@@ -1976,8 +1979,8 @@ impl App {
                 app.log(trf("{count} touche(s) utilisent encore une condition Home Assistant retirée : utilise le plugin Home Assistant.", &[("count", &app.legacy_ha_keys.len())]));
             }
         }
-        if app.startup_prompts && !preferences_existed && !config_existed {
-            app.open_welcome();
+        if app.startup_prompts {
+            app.resume_welcome();
         }
         app.show_preview_deck();
         app.refresh_hotkeys();

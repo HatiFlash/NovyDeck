@@ -220,6 +220,12 @@ fn native(uuid: &str, a: &Value, ctx: &Context, depth: usize) -> Result<Option<V
     if let Some(steps) = audio(uuid, s) {
         return Ok(Some(steps));
     }
+    if let Some(name) = uuid.strip_prefix("com.barraider.shadowplay.") {
+        return shadowplay(name, nvidia_shortcut).map(Some);
+    }
+    if let Some(steps) = discord(uuid, ctx) {
+        return Ok(Some(steps));
+    }
     let Some(short) = builtin(uuid) else {
         return Ok(spotify(uuid));
     };
@@ -485,6 +491,116 @@ fn audio(uuid: &str, _: &Value) -> Option<Vec<Step>> {
     }
 }
 
+/// Raccourcis NVIDIA : nom dans le registre, puis touches d'origine de l'application NVIDIA.
+fn shadowplay(name: &str, saved: fn(&str) -> Option<Vec<u16>>) -> Result<Vec<Step>> {
+    let (value, default): (&str, &[u16]) = match name {
+        "save" => ("DVRHKey", &[18, 121]),
+        "replay" => ("IRToggleHKey", &[18, 16, 121]),
+        "record" => ("ManualHKey", &[18, 120]),
+        "screenshot" => ("ScreenshotHKey", &[18, 112]),
+        "fps" => ("PMOCOverlayHKey", &[18, 82]),
+        "mic" => ("MicToggleHKey", &[17, 18, 77]),
+        "settings" => ("GFEOverlayHKeyV2", &[18, 90]),
+        "gamefilteredit" => ("FSUIHKeyV1", &[18, 114]),
+        "gamefilter" => ("FSToggleHKey", &[]),
+        "gamefilternext" => ("FSPresetHKey", &[]),
+        // Diffusion, caméra, incrustations : retirées de l'application NVIDIA actuelle.
+        _ => bail!(tr("Commande NVIDIA qui n’existe plus")),
+    };
+    let codes = saved(value).unwrap_or_else(|| default.to_vec());
+    let missing = || anyhow!(tr("Raccourci à choisir dans l’application NVIDIA"));
+    let mut keys = Vec::new();
+    for (code, modifier) in [(17, "CTRL"), (18, "ALT"), (16, "SHIFT"), (91, "WIN")] {
+        if codes.contains(&code) {
+            keys.push(modifier.to_string());
+        }
+    }
+    let main = codes
+        .iter()
+        .find(|code| ![16, 17, 18, 91].contains(*code))
+        .ok_or_else(missing)?;
+    keys.push(vk_name(*main).ok_or_else(missing)?);
+    Ok(hotkey(&keys.join("+")))
+}
+/// Raccourci choisi par l'utilisateur dans l'application NVIDIA de ce PC.
+fn nvidia_shortcut(name: &str) -> Option<Vec<u16>> {
+    if cfg!(test) {
+        return None;
+    }
+    let read = |name: String| -> Option<u16> {
+        use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_ANY};
+        let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        let path = wide("Software\\NVIDIA Corporation\\Global\\ShadowPlay\\NVSPCAPS");
+        let (name, mut data, mut size) = (wide(&name), [0u8; 16], 16u32);
+        // SAFETY: chaînes terminées par zéro et tampon de la taille annoncée.
+        let status = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                path.as_ptr(),
+                name.as_ptr(),
+                RRF_RT_ANY,
+                std::ptr::null_mut(),
+                data.as_mut_ptr().cast(),
+                &mut size,
+            )
+        };
+        (status == 0 && size > 0).then(|| u16::from(data[0]))
+    };
+    let count = read(format!("{name}Count"))?.min(6);
+    (0..count).map(|n| read(format!("{name}{n}"))).collect()
+}
+/// Micro et casque de Discord, si le plugin d'origine ne peut pas servir ici. Le même raccourci est
+/// à choisir une fois dans Discord.
+fn discord(uuid: &str, ctx: &Context) -> Option<Vec<Step>> {
+    let keys = match uuid {
+        "com.elgato.discord.mute" => DISCORD_MUTE,
+        "com.elgato.discord.deafen" => DISCORD_DEAFEN,
+        _ => return None,
+    };
+    let usable = ctx.plugins.is_some_and(|known| known.contains_key(uuid));
+    (!usable).then(|| hotkey(keys))
+}
+pub const DISCORD_MUTE: &str = "CTRL+SHIFT+F13";
+pub const DISCORD_DEAFEN: &str = "CTRL+SHIFT+F14";
+
+/// Entité et commande d'une touche du plugin Home Assistant le plus répandu, toutes versions.
+fn home_assistant(s: &Value) -> Option<(&'static str, Value)> {
+    let press = &s["button"]["serviceShortPress"];
+    let entity = [
+        &s["display"]["entityId"],
+        &s["entityId"],
+        &press["entityId"],
+    ]
+    .into_iter()
+    .find_map(|id| id.as_str().filter(|id| id.contains('.')))?;
+    let (domain, service) = match press["serviceId"]
+        .as_str()
+        .and_then(|id| id.split_once('.'))
+    {
+        Some((domain, service)) => (domain, service),
+        None => (
+            s["domain"].as_str().unwrap_or_default(),
+            text(&s["service"], &["id"]).unwrap_or_default(),
+        ),
+    };
+    Some(match service {
+        "" => ("state", json!({ "entity": entity })),
+        "toggle" => ("toggle", json!({ "entity": entity })),
+        _ => {
+            let target = press["entityId"].as_str().filter(|id| id.contains('.'));
+            // Un modèle Jinja n'est pas du JSON : la touche garde la commande, sans ses données.
+            let data = press["serviceData"]
+                .as_str()
+                .filter(|data| serde_json::from_str::<Value>(data).is_ok_and(|v| v.is_object()))
+                .unwrap_or_default();
+            (
+                "service",
+                json!({ "entity": target.unwrap_or(entity), "domain": domain, "service": service, "data": data }),
+            )
+        }
+    })
+}
+
 /// Plugins du magasin NovyDeck qui remplacent un plugin tiers.
 fn equivalent(uuid: &str, a: &Value) -> Option<PluginUse> {
     let s = &a["Settings"];
@@ -521,7 +637,19 @@ fn equivalent(uuid: &str, a: &Value) -> Option<PluginUse> {
     ]) {
         return weather();
     }
+    if uuid.starts_with("de.perdoctus.streamdeck.homeassistant.") {
+        let (action, settings) = home_assistant(s)?;
+        return ours("homeassistant", action, settings, "NovyDeck Home Assistant");
+    }
     match uuid {
+        "com.elgato.cpu.cpu" => ours("sysmonitor", "cpu", json!({}), "NovyDeck System Monitor"),
+        "com.elgato.counter.action" => ours(
+            "counter",
+            "counter",
+            json!({ "value": number(s, &["keyPressCounter"]).unwrap_or(0) }),
+            "NovyDeck Counter",
+        ),
+        "com.elgato.analogclock.action" => ours("clock", "clock", json!({}), "NovyDeck Clock"),
         "com.mirabox.streamdock.time.action1"
         | "com.hotspot.streamdock.time.action1"
         | "com.mirabox.streamdock.datetime.action1" => {
@@ -936,12 +1064,21 @@ mod tests {
         .unwrap() else {
             panic!()
         };
+        let Outcome::Plugin(counter) =
+            one("com.elgato.counter.action", json!({"keyPressCounter": 12})).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(counter.action, "com.novydeck.counter.counter");
+        assert_eq!(counter.settings["value"], 12);
         assert!(weather.equivalent);
         assert_eq!(weather.plugin, "com.novydeck.weather");
         assert_eq!(weather.settings["city"], "Lyon");
-        let Outcome::Plugin(other) =
-            one("com.elgato.discord.mute", json!({"isInMultiAction": false})).unwrap()
-        else {
+        let Outcome::Plugin(other) = one(
+            "com.elgato.discord.soundboard",
+            json!({"isInMultiAction": false}),
+        )
+        .unwrap() else {
             panic!()
         };
         assert!(!other.equivalent);
@@ -955,6 +1092,65 @@ mod tests {
         .unwrap_err()
         .to_string();
         assert!(!refused.contains("secret"));
+    }
+    #[test]
+    fn nvidia_and_discord_keys_work_without_their_plugin() {
+        let keys = |uuid: &str| match native_steps(uuid, json!({})).as_slice() {
+            [Step::Hotkey { keys }] => {
+                crate::model::parse_hotkey(keys).unwrap();
+                keys.clone()
+            }
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(keys("com.barraider.shadowplay.save"), "ALT+F10");
+        assert_eq!(keys("com.barraider.shadowplay.replay"), "ALT+SHIFT+F10");
+        assert_eq!(keys("com.barraider.shadowplay.mic"), "CTRL+ALT+M");
+        assert_eq!(keys("com.elgato.discord.mute"), DISCORD_MUTE);
+        assert_eq!(keys("com.elgato.discord.deafen"), DISCORD_DEAFEN);
+        // Le raccourci choisi par l'utilisateur dans NVIDIA passe avant celui d'origine.
+        assert_eq!(
+            shadowplay("save", |_| Some(vec![17, 16, 83])).unwrap(),
+            hotkey("CTRL+SHIFT+S")
+        );
+        assert!(shadowplay("save", |_| Some(vec![])).is_err());
+        assert!(one("com.barraider.shadowplay.broadcast", json!({})).is_err());
+        // Le plugin d'origine, s'il est utilisable ici, garde ses touches.
+        let known = HashMap::from([(
+            "com.elgato.discord.mute".to_string(),
+            "com.elgato.discord".to_string(),
+        )]);
+        let ctx = Context {
+            plugins: Some(&known),
+            ..Context::default()
+        };
+        assert!(matches!(
+            key(&json!({"UUID": "com.elgato.discord.mute"}), &ctx).unwrap(),
+            Outcome::Plugin(_)
+        ));
+    }
+    #[test]
+    fn home_assistant_keys_keep_their_entity_and_command() {
+        let ours =
+            |settings: Value| match one("de.perdoctus.streamdeck.homeassistant.entity", settings)
+                .unwrap()
+            {
+                Outcome::Plugin(used) => used,
+                other => panic!("{other:?}"),
+            };
+        let used = ours(json!({"version":5,"display":{"entityId":"light.salon"},
+            "button":{"serviceShortPress":{"serviceId":"light.toggle","entityId":"light.salon"}}}));
+        assert!(used.equivalent);
+        assert_eq!(used.action, "com.novydeck.homeassistant.toggle");
+        assert_eq!(used.settings, json!({"entity": "light.salon"}));
+        let used = ours(json!({"version":5,"display":{"entityId":"light.salon"},
+            "button":{"serviceShortPress":{"serviceId":"light.turn_on","serviceData":"{\"brightness\":80}"}}}));
+        assert_eq!(used.action, "com.novydeck.homeassistant.service");
+        assert_eq!(used.settings["service"], "turn_on");
+        assert_eq!(used.settings["data"], "{\"brightness\":80}");
+        let used = ours(json!({"domain":"sensor","entityId":"sensor.salon"}));
+        assert_eq!(used.action, "com.novydeck.homeassistant.state");
+        // Sans entité, la touche d'origine est signalée telle quelle.
+        assert!(!ours(json!({})).equivalent);
     }
     #[test]
     fn dials_give_three_actions() {

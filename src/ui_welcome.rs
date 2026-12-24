@@ -130,6 +130,19 @@ impl App {
             ..Welcome::default()
         };
     }
+    /// Au démarrage : la présentation s'ouvre tant qu'elle n'a pas été terminée ou passée.
+    pub(super) fn resume_welcome(&mut self) {
+        if self.preferences.welcome_pending {
+            self.open_welcome();
+        }
+    }
+    fn end_welcome(&mut self) {
+        self.welcome = Welcome::default();
+        if self.preferences.welcome_pending {
+            self.preferences.welcome_pending = false;
+            self.save_preferences();
+        }
+    }
     pub(super) fn start_tour(&mut self) {
         self.settings = false;
         self.show_workflow = false;
@@ -212,7 +225,7 @@ impl App {
         if tour {
             self.start_tour();
         } else if end || !open {
-            self.welcome = Welcome::default();
+            self.end_welcome();
         } else if next {
             self.welcome.stage = STAGES.get(at + 1).copied();
         } else if back {
@@ -495,7 +508,7 @@ impl App {
             end |= input.key_pressed(egui::Key::Escape);
         });
         if end || next && index + 1 == steps.len() {
-            self.welcome = Welcome::default();
+            self.end_welcome();
         } else if next {
             self.welcome.tour = Some(index + 1);
         } else if back && index > 0 {

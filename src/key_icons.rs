@@ -168,6 +168,12 @@ fn shortcut_face(keys: &str) -> Option<(&'static str, &'static str, &'static str
         "CTRL+SHIFT+ESC" => ("system/cpu", REST, "gauge.gif"),
         "CTRL+SHIFT+F13" => ("media/discord-mute", "rest-actif.png", "mute.gif"),
         "CTRL+SHIFT+F14" => ("media/discord-deafen", "rest-actif.png", "deafen.gif"),
+        // Raccourcis d'origine de l'application NVIDIA.
+        "ALT+F9" => ("gaming/record", "rest-arret.png", "demarrer.gif"),
+        "ALT+F10" => ("media/clip", REST, "saved.gif"),
+        "ALT+SHIFT+F10" => ("media/obs-replay", "rest-inactif.png", "enable.gif"),
+        "ALT+F1" => ("media/screenshot", REST, "capture.gif"),
+        "CTRL+ALT+M" => ("media/mic", "rest-actif.png", "mute.gif"),
         "ALT+TAB" => ("system/window-switch", REST, "changer.gif"),
         "WIN+L" => ("system/lock", "rest-verrouille.png", "lock.gif"),
         "ALT+F4" => ("system/close", REST, "fermer.gif"),

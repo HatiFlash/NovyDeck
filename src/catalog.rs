@@ -984,6 +984,9 @@ pub struct Preferences {
     /// Vérification des mises à jour au démarrage : `None` = pas encore demandé.
     #[serde(default)]
     pub update_check: Option<bool>,
+    /// Présentation du premier lancement pas encore terminée ni passée : elle revient au suivant.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub welcome_pending: bool,
     /// Dernière version dont la fenêtre « Quoi de neuf » a été vue.
     #[serde(default)]
     pub last_seen_version: String,
@@ -1055,6 +1058,7 @@ impl Default for Preferences {
             interface_animations: true,
             language: String::new(),
             update_check: None,
+            welcome_pending: false,
             last_seen_version: String::new(),
             workshop_favorites: vec![],
             legacy_home_assistant: None,

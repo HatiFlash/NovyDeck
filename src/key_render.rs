@@ -1972,6 +1972,10 @@ fn fill_square(source: &image::DynamicImage, size: u32) -> image::DynamicImage {
     resized.crop_imm(0, top, size, size)
 }
 
+/// Écart minimal entre deux images gardées d'un GIF, dont les durées vont par pas de 10 ms.
+const MIN_FRAME_MS: u32 = 30;
+/// Durée lue d'un GIF ; la suite n'est pas jouée.
+const MAX_GIF_MS: u32 = 10_000;
 /// The same canonical JPEG path is used for the still preview, D6 upload and animation.
 pub struct AnimatedFrame {
     pub jpeg: Vec<u8>,
@@ -1989,24 +1993,30 @@ pub fn animated(key: &crate::model::Key, size: u32, font: &FontArc) -> Result<Ve
         width <= 2048 && height <= 2048,
         "GIF trop grand : réimporter pour réduire à 256 px"
     );
-    let mut frames = Vec::new();
+    // Une image dure au moins 20 ms ; les très grands GIF gardent la limite de 150 images.
+    let budget = 150 * 2048 * 2048 / (u64::from(width) * u64::from(height)).max(1);
+    let most = budget.min(u64::from(MAX_GIF_MS / 20)) as usize;
+    let mut frames: Vec<AnimatedFrame> = Vec::new();
     let mut elapsed = 0u32;
-    let mut sampled = 0u32;
+    let mut kept = 0u32;
+    let held = |from: u32, to: u32| std::time::Duration::from_millis(u64::from(to - from));
     let mut painter = key.icon_tile.map(crate::ios_tile::Painter::new);
-    for frame in decoder.into_frames().take(151) {
-        let frame = frame?;
-        anyhow::ensure!(
-            frames.len() < 150 || elapsed >= 10_000,
-            "GIF supérieur à 150 images"
-        );
-        let (num, den) = frame.delay().numer_denom_ms();
-        let duration = num.checked_div(den).unwrap_or(100).max(20);
-        if elapsed >= 10_000 {
+    for (index, frame) in decoder.into_frames().enumerate() {
+        if elapsed >= MAX_GIF_MS {
             break;
         }
+        let frame = frame?;
+        anyhow::ensure!(index < most, "GIF supérieur à {most} images");
+        let (num, den) = frame.delay().numer_denom_ms();
+        let duration = num.checked_div(den).unwrap_or(100).max(20);
+        let start = elapsed;
         elapsed = elapsed.saturating_add(duration);
-        if frames.is_empty() || elapsed.saturating_sub(sampled) >= 50 {
-            sampled = elapsed;
+        if frames.is_empty() || start - kept >= MIN_FRAME_MS {
+            // L'image précédente tient aussi le temps de celles qui ont été passées.
+            if let Some(last) = frames.last_mut() {
+                last.delay = held(kept, start);
+            }
+            kept = start;
             let mut face = frame.into_buffer();
             if let Some(painter) = &mut painter {
                 painter.paint(&mut face);
@@ -2019,9 +2029,12 @@ pub fn animated(key: &crate::model::Key, size: u32, font: &FontArc) -> Result<Ve
                     Some(&image::DynamicImage::ImageRgba8(face)),
                     None,
                 )?,
-                delay: std::time::Duration::from_millis(duration.max(50) as u64),
+                delay: std::time::Duration::ZERO,
             });
         }
+    }
+    if let Some(last) = frames.last_mut() {
+        last.delay = held(kept, elapsed).max(held(0, MIN_FRAME_MS));
     }
     if frames.len() < 2 {
         frames.clear();
@@ -2136,6 +2149,33 @@ mod tests {
         assert_eq!(std::fs::read(imported).unwrap(), bytes);
     }
 
+    #[test]
+    fn a_fast_gif_keeps_its_length_and_stays_fluid() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("rapide.gif");
+        // 200 images de 20 ms : 4 secondes, comme les icônes animées d'Elgato.
+        let mut encoder =
+            image::codecs::gif::GifEncoder::new(std::fs::File::create(&path).unwrap());
+        for n in 0..200u8 {
+            encoder
+                .encode_frame(image::Frame::from_parts(
+                    image::RgbaImage::from_pixel(16, 16, image::Rgba([n, 0, 0, 255])),
+                    0,
+                    0,
+                    image::Delay::from_numer_denom_ms(20, 1),
+                ))
+                .unwrap();
+        }
+        drop(encoder);
+        let key = Key {
+            image: path.to_string_lossy().into_owned(),
+            ..Key::default()
+        };
+        let frames = animated(&key, 72, &font().unwrap()).unwrap();
+        assert_eq!(frames.len(), 100, "25 images par seconde");
+        let total: std::time::Duration = frames.iter().map(|frame| frame.delay).sum();
+        assert_eq!(total.as_millis(), 4000);
+    }
     #[test]
     fn icon_scale_preserves_legacy_pixels_and_changes_image_and_symbol() {
         let dir = tempfile::tempdir().unwrap();

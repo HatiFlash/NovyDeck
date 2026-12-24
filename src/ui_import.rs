@@ -13,6 +13,8 @@ pub(super) struct Import {
     /// Profils décochés dans l'aperçu.
     skipped: HashSet<usize>,
     keep_plugins: bool,
+    /// Installer les plugins manquants que le magasin propose.
+    use_store: bool,
     done: Option<Done>,
 }
 /// Bilan affiché après l'import.
@@ -21,6 +23,54 @@ struct Done {
     converted: usize,
     needs: Vec<Need>,
     lost: Vec<Lost>,
+    /// Touches Discord : un raccourci reste à choisir dans Discord.
+    discord: bool,
+}
+impl Done {
+    /// Résultat d'une copie ou d'une installation, reporté sur la ligne du plugin.
+    fn settle(&mut self, from: &Found, plugin: Option<&str>, ready: bool) {
+        for need in &mut self.needs {
+            if need.found == *from && plugin.is_none_or(|plugin| need.plugin == plugin) {
+                need.found = if ready {
+                    Found::Installed
+                } else {
+                    Found::Missing
+                };
+            }
+        }
+    }
+}
+fn uses_discord_shortcut(profile: &crate::model::Profile) -> bool {
+    use crate::import_actions::{DISCORD_DEAFEN, DISCORD_MUTE};
+    profile
+        .pages
+        .iter()
+        .flat_map(|page| &page.keys)
+        .chain(&profile.keys)
+        .flat_map(|key| &key.steps)
+        .any(|step| matches!(step, Step::Hotkey { keys } if keys == DISCORD_MUTE || keys == DISCORD_DEAFEN))
+}
+/// Installe depuis le magasin les plugins demandés, un résultat par plugin.
+fn install_from_store(wanted: Vec<String>) -> Vec<(String, std::result::Result<(), String>)> {
+    // Un test ne contacte jamais le réseau et n'installe rien sur ce PC.
+    if wanted.is_empty() || cfg!(test) {
+        return Vec::new();
+    }
+    let store = crate::community_plugins::fetch_with_scans()
+        .and_then(|store| Ok((store, crate::plugin_import::installed_root()?)))
+        .map_err(|e| e.to_string());
+    wanted
+        .into_iter()
+        .map(|uuid| {
+            let result = store.clone().and_then(|((entries, scans), root)| {
+                crate::community_plugins::trusted(&entries, &scans, &uuid)
+                    .and_then(|entry| crate::community_plugins::install(entry, &root))
+                    .map(|_| ())
+                    .map_err(|e| e.to_string())
+            });
+            (uuid, result)
+        })
+        .collect()
 }
 impl Import {
     pub fn is_open(&self) -> bool {
@@ -30,6 +80,7 @@ impl Import {
         *self = Self {
             reports,
             keep_plugins: true,
+            use_store: true,
             ..Self::default()
         };
     }
@@ -75,7 +126,13 @@ fn listed(keys: &[String]) -> String {
     text
 }
 /// Une ligne par plugin ; renvoie celui à ouvrir dans le magasin.
-fn plugin_rows(ui: &mut egui::Ui, needs: &[Need], copy: bool, buttons: bool) -> Option<Need> {
+fn plugin_rows(
+    ui: &mut egui::Ui,
+    needs: &[Need],
+    copy: bool,
+    store: bool,
+    buttons: bool,
+) -> Option<Need> {
     let p = theme::palette(ui.ctx());
     let mut wanted = None;
     for need in needs {
@@ -99,6 +156,16 @@ fn plugin_rows(ui: &mut egui::Ui, needs: &[Need], copy: bool, buttons: bool) -> 
                 tr("Non importé"),
                 p.warning,
                 tr("Tu pourras l’importer plus tard depuis l’onglet Plugins."),
+            ),
+            Found::Missing if need.equivalent && store => (
+                tr("Sera installé automatiquement"),
+                p.success,
+                tr("Équivalent NovyDeck, téléchargé depuis le magasin et posé sur les mêmes touches."),
+            ),
+            Found::Missing if store => (
+                tr("Recherché dans le magasin"),
+                p.accent,
+                tr("Installé automatiquement si le magasin le propose. Sinon, la touche garde son image, sans action."),
             ),
             Found::Missing if need.equivalent => (
                 tr("Équivalent NovyDeck"),
@@ -257,6 +324,11 @@ impl App {
             &[("profiles", &reports.len()), ("converted", &converted)],
         ));
         let needs = needs(reports.iter());
+        let wanted: Vec<String> = needs
+            .iter()
+            .filter(|need| import.use_store && need.found == Found::Missing)
+            .map(|need| need.plugin.clone())
+            .collect();
         let folders: Vec<PathBuf> = needs
             .iter()
             .filter_map(|need| match &need.found {
@@ -268,9 +340,10 @@ impl App {
             profiles: reports.len(),
             converted,
             needs,
+            discord: reports.iter().any(|r| uses_discord_shortcut(&r.profile)),
             lost: reports.into_iter().flat_map(|report| report.lost).collect(),
         });
-        if folders.is_empty() {
+        if folders.is_empty() && wanted.is_empty() {
             return;
         }
         self.import.loading = true;
@@ -286,27 +359,35 @@ impl App {
                     (folder, result)
                 })
                 .collect();
+            let installed = install_from_store(wanted);
             Some(Box::new(move |app: &mut App| {
                 app.import.loading = false;
                 app.refresh_plugin_catalog();
                 for (folder, result) in copied {
                     let error = result.err();
                     if let Some(done) = &mut app.import.done {
-                        for need in &mut done.needs {
-                            if need.found == Found::Local(folder.clone()) {
-                                need.found = if error.is_none() {
-                                    Found::Installed
-                                } else {
-                                    Found::Missing
-                                };
-                            }
-                        }
+                        done.settle(&Found::Local(folder), None, error.is_none());
                     }
                     if let Some(error) = error {
                         app.log(trf(
                             "Import plugin impossible : {error}",
                             &[("error", &error)],
                         ));
+                    }
+                }
+                for (plugin, result) in installed {
+                    if let Some(done) = &mut app.import.done {
+                        done.settle(&Found::Missing, Some(&plugin), result.is_ok());
+                    }
+                    match result {
+                        Ok(()) => app.log(trf(
+                            "Plugin {plugin} installé depuis le magasin.",
+                            &[("plugin", &plugin)],
+                        )),
+                        Err(error) => app.log(trf(
+                            "Plugin {plugin} non installé : {error}",
+                            &[("plugin", &plugin), ("error", &error)],
+                        )),
                     }
                 }
             }))
@@ -510,8 +591,14 @@ impl App {
                                 tr("Importer aussi les plugins compatibles trouvés sur ce PC"),
                             );
                         }
+                        if needs.iter().any(|need| need.found == Found::Missing) {
+                            ui.checkbox(
+                                &mut import.use_store,
+                                tr("Installer les plugins équivalents du magasin NovyDeck"),
+                            );
+                        }
                         ui.add_space(4.0);
-                        plugin_rows(ui, &needs, import.keep_plugins, false);
+                        plugin_rows(ui, &needs, import.keep_plugins, import.use_store, false);
                     }
                     let lost: Vec<&Lost> = kept.iter().flat_map(|report| &report.lost).collect();
                     if !lost.is_empty() {
@@ -570,7 +657,7 @@ impl App {
                 if self.import.loading {
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label(tr("Copie des plugins…"));
+                        ui.label(tr("Installation des plugins…"));
                     });
                 }
                 egui::ScrollArea::vertical()
@@ -583,13 +670,20 @@ impl App {
                             .filter(|need| need.equivalent || need.found != Found::Installed)
                             .cloned()
                             .collect();
-                        if rest.is_empty() && done.lost.is_empty() {
+                        if rest.is_empty() && done.lost.is_empty() && !done.discord {
                             bullet(ui, tr("Tout a été repris : rien à terminer."), p.success);
                         }
-                        if !rest.is_empty() {
+                        if !rest.is_empty() || done.discord {
                             ui.add_space(8.0);
                             theme::section_title(ui, tr("À terminer"));
-                            store = plugin_rows(ui, &rest, self.import.loading, true);
+                        }
+                        if done.discord {
+                            bullet(ui, tr("Discord : dans Paramètres → Raccourcis clavier, ajoute « Couper le micro » ou « Couper le son », clique sur Enregistrer, puis appuie sur la touche du deck."), p.accent);
+                            ui.add_space(4.0);
+                        }
+                        if !rest.is_empty() {
+                            let busy = self.import.loading;
+                            store = plugin_rows(ui, &rest, busy, busy, !busy);
                         }
                         if !done.lost.is_empty() {
                             ui.add_space(8.0);

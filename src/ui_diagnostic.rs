@@ -603,13 +603,20 @@ impl App {
             if test.orientation == Some(true) {
                 findings.push("Écrans : images à l'endroit".into());
             }
-            findings.push(format!(
-                "Touches et commandes : {} sur {} essayées, {} au mauvais endroit, {} sans réponse",
-                test.next,
-                test.keys,
-                test.mismatches.len(),
-                test.silent.len()
-            ));
+            findings.push(if self.keys_passed_before() {
+                format!(
+                    "Touches et commandes : {}",
+                    state.checkup.detail(Check::Keys)
+                )
+            } else {
+                format!(
+                    "Touches et commandes : {} sur {} essayées, {} au mauvais endroit, {} sans réponse",
+                    test.next,
+                    test.keys,
+                    test.mismatches.len(),
+                    test.silent.len()
+                )
+            });
             if !test.silent.is_empty() {
                 let list: Vec<_> = test.silent.iter().map(|&index| badge(index)).collect();
                 findings.push(format!("Sans réponse : {}", list.join(", ")));
@@ -2250,8 +2257,18 @@ impl App {
             self.redo_check(check);
         }
     }
-    fn diagnostic_passed(&self) -> bool {
-        self.hardware_test.as_ref().is_some_and(Session::passed)
+    /// Touches déjà validées : refaire un autre contrôle relance le compteur, pas ce résultat.
+    fn keys_passed_before(&self) -> bool {
+        self.hardware_test
+            .as_ref()
+            .is_some_and(|test| !test.finished() && test.orientation != Some(false))
+            && matches!(
+                self.diagnostic.checkup.get(Check::Keys),
+                Some(Outcome::Ok | Outcome::Fixed)
+            )
+    }
+    pub(super) fn diagnostic_passed(&self) -> bool {
+        (self.hardware_test.as_ref().is_some_and(Session::passed) || self.keys_passed_before())
             && !self.diagnostic.blank
             && self.diagnostic.checkup.count(Outcome::Problem) == 0
             && self.gate.connected

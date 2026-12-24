@@ -15,6 +15,31 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Écart minimal entre deux images animées, quel que soit le deck : 250 images/s au plus.
+const MIN_IMAGE_GAP: Duration = Duration::from_millis(4);
+
+/// Image à montrer maintenant et prochaine échéance. Une touche en retard saute des images : son
+/// animation garde sa vitesse au lieu de passer au ralenti.
+fn frame_in_time(
+    now: Instant,
+    due: Instant,
+    next: usize,
+    delay: impl Fn(usize) -> Duration,
+    count: usize,
+) -> (usize, Instant) {
+    let (mut index, mut at) = (next % count, due);
+    for _ in 0..count {
+        let end = at + delay(index);
+        if end > now {
+            return (index, end);
+        }
+        at = end;
+        index = (index + 1) % count;
+    }
+    // Plus d'un tour de retard (deck occupé, page appliquée) : on repart de maintenant.
+    (index, now + delay(index))
+}
+
 /// Pure decision: no upload during apply, one frame per turn, fair round-robin.
 fn next_animation_frame<const N: usize>(
     now: Instant,
@@ -28,11 +53,12 @@ fn next_animation_frame<const N: usize>(
     cursor: usize,
 ) -> Option<usize> {
     // Preserve the legacy 34 ms global HID barrier for saved preferences up to 15 fps.
-    // Higher preferences opt into the shorter inter-key spacing needed for fast animation.
+    // Au-delà, la cadence vaut pour chaque touche : partagée, 12 touches animées tomberaient à 5
+    // images/s. Le deck règle le débit total, l'envoi d'une image attend qu'il l'ait reçue.
     let global_interval = if fps <= 15 {
         Duration::from_millis(34)
     } else {
-        Duration::from_micros(1_000_000 / fps as u64)
+        MIN_IMAGE_GAP
     };
     if applying || !enabled || now.saturating_duration_since(last_global) < global_interval {
         return None;
@@ -909,7 +935,26 @@ fn worker(
                 let moving = last_key_image.elapsed() < Duration::from_millis(250);
                 crate::pace::Precise::hold(&mut precise, moving);
                 let animated = config.d6_animations && animations.iter().any(|a| !a.is_empty());
-                let wait = read_timeout_ms(config.animation_fps, moving, animated);
+                // Une image déjà due part tout de suite ; la lecture des appuis reste faite avant.
+                let ready = animated
+                    && !update
+                    && next_animation_frame(
+                        Instant::now(),
+                        false,
+                        !test_running,
+                        config.animation_fps,
+                        &std::array::from_fn(|i| animations.get(i).map_or(0, Vec::len)),
+                        &due,
+                        &last_per_key,
+                        last_frame,
+                        cursor,
+                    )
+                    .is_some();
+                let wait = if ready {
+                    0
+                } else {
+                    read_timeout_ms(config.animation_fps, moving, animated)
+                };
                 match d.read(&mut data, wait) {
                     Ok(n) if n > 0 => {
                         if let Some(r) = &d.log {
@@ -1078,21 +1123,20 @@ fn worker(
                 cursor,
             ) {
                 let frames = &animations[index];
-                let frame = &frames[next_frame[index] % frames.len()];
-                match d.set_key_image(index, &frame.jpeg) {
+                let (shown, next_at) = frame_in_time(
+                    now,
+                    due[index],
+                    next_frame[index],
+                    |i| frames[i].delay,
+                    frames.len(),
+                );
+                match d.set_key_image(index, &frames[shown].jpeg) {
                     Ok(()) => {
-                        let sent = Instant::now();
-                        due[index] = crate::pace::next_due(
-                            due[index],
-                            sent,
-                            frame.delay.max(Duration::from_millis(
-                                1000 / config.animation_fps.max(1) as u64,
-                            )),
-                        );
-                        last_per_key[index] = sent;
-                        next_frame[index] += 1;
+                        due[index] = next_at;
+                        last_per_key[index] = now;
+                        next_frame[index] = shown + 1;
                         cursor = (index + 1) % MAX_INPUTS;
-                        last_frame = sent;
+                        last_frame = now;
                     }
                     Err(e) => failed = Some(e.to_string()),
                 }
@@ -1437,6 +1481,50 @@ mod tests {
 #[cfg(test)]
 mod animation_scheduler_tests {
     use super::*;
+    /// Simule un deck : `upload` par image, `keys` GIF de 30 images/s. Renvoie images/s par touche
+    /// et vitesse de lecture (1 = normale).
+    fn simulate(keys: usize, upload: Duration) -> (f32, f32) {
+        let start = Instant::now();
+        let delay = Duration::from_millis(33);
+        let mut lengths = [0; 15];
+        lengths[..keys].fill(300);
+        let mut due = [start; 15];
+        let mut per_key = [start - delay; 15];
+        let (mut next, mut turns, mut sent) = ([0usize; 15], [0usize; 15], [0usize; 15]);
+        let (mut now, mut last, mut cursor) = (start, start - delay, 0);
+        let end = start + Duration::from_secs(5);
+        while now < end {
+            let pick =
+                next_animation_frame(now, false, true, 60, &lengths, &due, &per_key, last, cursor);
+            let Some(i) = pick else {
+                now += Duration::from_millis(1);
+                continue;
+            };
+            let (shown, at) = frame_in_time(now, due[i], next[i], |_| delay, 300);
+            turns[i] += (shown + 300 - next[i] % 300) % 300 + 1;
+            (due[i], next[i], per_key[i], last) = (at, shown + 1, now, now);
+            sent[i] += 1;
+            cursor = (i + 1) % 15;
+            now += upload;
+        }
+        let slowest = *sent[..keys].iter().min().unwrap() as f32 / 5.0;
+        (slowest, turns[0] as f32 * 0.033 / 5.0)
+    }
+    #[test]
+    fn every_animated_key_stays_smooth_and_at_its_own_speed() {
+        // Elgato Original : 4,4 ms par image. FIFINE D6 : 1,4 ms.
+        for (keys, upload, floor) in [
+            (1, 4400, 28.0),
+            (6, 4400, 28.0),
+            (12, 4400, 14.0),
+            (15, 4400, 14.0),
+            (12, 1400, 18.0),
+        ] {
+            let (fps, speed) = simulate(keys, Duration::from_micros(upload));
+            assert!(fps >= floor, "{keys} touches : {fps} images/s");
+            assert!((0.95..=1.05).contains(&speed), "{keys} touches : x{speed}");
+        }
+    }
     #[test]
     fn rate_limits_fairness_and_apply_barrier() {
         let now = Instant::now();
