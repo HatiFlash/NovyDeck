@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { BRANDS, VERBS, type BlockKind, type BrandId, type Copy, type Locale } from "./content";
+import { BRANDS, VERBS, VS_CPU, VS_DISK, VS_OPEN, VS_RAM, type BlockKind, type BrandId, type Copy, type Locale, type VsIcon } from "./content";
 
 export function Decks({ t }: { t: Copy }) {
   const [id, setId] = useState<BrandId>("d6");
@@ -195,29 +195,74 @@ export function Film({ t }: { t: Copy }) {
   );
 }
 
+const VS_ART: Record<VsIcon, string> = {
+  branch: "M28 34v32M28 58c0-16 44-6 44-24M72 34a8 8 0 1 0 0-16 8 8 0 0 0 0 16M28 34a8 8 0 1 0 0-16 8 8 0 0 0 0 16M28 82a8 8 0 1 0 0-16 8 8 0 0 0 0 16",
+  test: "M40 18h20M44 18v22L24 74a7 7 0 0 0 6 10h40a7 7 0 0 0 6-10L56 40V18M34 62h32",
+  import: "M50 18v40M34 44l16 16 16-16M20 62v18h60V62",
+  brands: "M18 24h28v22H18zM54 24h28v22H54zM18 56h28v22H18zM54 56h28v22H54z",
+  ai: "M46 20l7 19 19 7-19 7-7 19-7-19-19-7 19-7zM74 64l3 8 8 3-8 3-3 8-3-8-8-3 8-3z",
+  code: "M34 30L16 50l18 20M66 30l18 20-18 20M57 22L43 78",
+  obs: "M20 34h42v34H20zM62 46l18-10v30L62 56",
+  auto: "M18 24h44v32H18zM38 44h44v32H38z",
+  store: "M22 40h56l-5 42H27zM36 40v-6a14 14 0 0 1 28 0v6",
+  youtube: "M18 28h64v44H18zM44 40v20l16-10z",
+  chip: "M32 32h36v36H32zM42 32V18M58 32V18M42 82V68M58 82V68M32 42H18M32 58H18M82 42H68M82 58H68",
+  mac: "M26 26h48v34H26zM14 74h72",
+  globe: "M50 18a32 32 0 1 0 0 64 32 32 0 0 0 0-64M18 50h64M50 18c-20 20-20 44 0 64M50 18c20 20 20 44 0 64",
+};
+const WHO = ["NovyDeck", "FIFINE"] as const;
 export function Versus({ t }: { t: Copy }) {
-  const cell = (v: string) => v === "yes" || v === "no" ? t.vsHave[v] : v;
+  // « ready » : barres vides ; « go » : elles avancent à la même allure et s'arrêtent au temps mesuré.
+  const [race, setRace] = useState<"done" | "ready" | "go">("done");
+  const track = useRef<HTMLDListElement>(null);
+  useEffect(() => {
+    if (!track.current || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    setRace("ready");
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setRace("go"); io.disconnect(); } }, { threshold: 0.7 });
+    io.observe(track.current);
+    return () => io.disconnect();
+  }, []);
+  const again = () => { setRace("ready"); requestAnimationFrame(() => requestAnimationFrame(() => setRace("go"))); };
+  const side = (n: number) => `${100 * Math.sqrt(n / Math.max(...VS_DISK))}%`;
+  const idle = [[t.vsIdle.cpu, VS_CPU, t.vsIdle.cpuText], [t.vsIdle.ram, VS_RAM, t.vsIdle.ramText]] as const;
   return (
     <section id="comparatif" className="versus">
-      <div className="versus-text"><h2>{t.vsTitle}</h2><p className="lead">{t.vsLead}</p></div>
-      <dl className="versus-bars">
-        {t.vsNumbers.map(([name, a, b, ta, tb]) => {
-          const max = Math.max(a, b);
-          return (
-            <div key={name}>
+      <h2>{t.vsTitle}</h2>
+      <div className="vs-row">
+        <article className="vs-open">
+          <h3><b>{t.vsOpen.big}</b> {t.vsOpen.title}</h3>
+          <dl ref={track} data-race={race}>
+            {WHO.map((who, n) => (
+              <div key={who}><dt>{who}</dt><dd style={{ gridTemplateColumns: `${100 * VS_OPEN[n] / Math.max(...VS_OPEN)}fr auto ${100 - 100 * VS_OPEN[n] / Math.max(...VS_OPEN)}fr` }}><i aria-hidden="true"><b style={{ transitionDuration: `${VS_OPEN[n]}s` }} /></i><strong style={{ transitionDelay: `${VS_OPEN[n]}s` }}>{t.vsOpen.text[n]}</strong></dd></div>
+            ))}
+          </dl>
+          <button type="button" onClick={again}>{t.vsOpen.replay}</button>
+        </article>
+        <article className="vs-disk">
+          <h3><b>{t.vsDisk.big}</b> {t.vsDisk.title}</h3>
+          <dl>
+            {WHO.map((who, n) => <div key={who} style={{ width: side(VS_DISK[n]) }}><dt>{who}</dt><dd>{t.vsDisk.text[n]}</dd></div>)}
+          </dl>
+        </article>
+        <article className="vs-idle">
+          <h3>{t.vsIdle.title}</h3>
+          {idle.map(([name, values, text]) => (
+            <dl key={name}>
               <dt>{name}</dt>
-              {([["NovyDeck", a, ta, a < b], ["FIFINE", b, tb, b < a]] as const).map(([who, n, text, best]) => (
-                <dd key={who} data-best={best}><span>{who}</span><i aria-hidden="true"><b style={{ width: `${Math.max(2, 100 * n / max)}%` }} /></i><strong>{text}</strong></dd>
-              ))}
-            </div>
-          );
-        })}
-      </dl>
-      <p className="versus-note">{t.vsNote}</p>
-      <table>
-        <thead><tr>{t.vsCols.map((c, n) => n ? <th key={n} scope="col">{c}</th> : <td key={n} />)}</tr></thead>
-        <tbody>{t.vsFeatures.map(([name, a, b]) => <tr key={name}><th scope="row">{name}</th>{[a, b].map((v, n) => <td key={n} data-v={v}>{cell(v)}</td>)}</tr>)}</tbody>
-      </table>
+              {WHO.map((who, n) => <dd key={who}><span>{who}</span><i aria-hidden="true"><b style={{ width: `${100 * values[n] / Math.max(...values)}%` }} /></i><strong>{text[n]}</strong></dd>)}
+            </dl>
+          ))}
+        </article>
+      </div>
+      <div className="vs-keys">
+        {t.vsGroups.map((g) => (
+          <div key={g.who} data-who={g.who}>
+            <h3>{g.name}</h3>
+            <ul>{g.keys.map(([icon, name]) => <li key={icon}><span className="vs-cap"><svg viewBox="0 0 100 100" aria-hidden="true"><path d={VS_ART[icon]} /></svg></span>{name}</li>)}</ul>
+          </div>
+        ))}
+      </div>
+      <details><summary>{t.vsHow}</summary><p>{t.vsNote}</p></details>
     </section>
   );
 }

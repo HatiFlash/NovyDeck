@@ -1,187 +1,142 @@
 English · [Français](README.fr.md)
 
 <div align="center">
-  <img src="res/branding/novydeck-logo.png" width="110" alt="NovyDeck logo">
+  <img src="res/branding/novydeck-logo.png" width="104" alt="NovyDeck logo">
   <h1>NovyDeck</h1>
-  <p><strong>The open source app that runs your deck, whatever its brand.</strong><br>
+  <p><strong>One open-source app for every stream deck.</strong><br>
   Animated keys, macros, profiles and plugins on Windows. No account, no subscription.</p>
+  <p>
+    <a href="https://github.com/HatiFlash/NovyDeck/releases/latest"><img src="https://img.shields.io/github/v/release/HatiFlash/NovyDeck?label=version&color=3478f6" alt="Latest version"></a>
+    <img src="https://img.shields.io/badge/Windows-10%20and%2011-3478f6" alt="Windows 10 and 11">
+    <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-3478f6" alt="MIT licence"></a>
+  </p>
   <p>
     <a href="https://github.com/HatiFlash/NovyDeck/releases/latest"><strong>Download</strong></a> ·
     <a href="https://hatiflash.github.io/NovyDeck/">Website</a> ·
-    <a href="docs/DECKS.md">Recognised decks</a> ·
+    <a href="docs/DECKS.md">Supported decks</a> ·
     <a href="https://github.com/HatiFlash/novydeck-plugins">Plugins</a>
   </p>
 </div>
 
-![NovyDeck main window: a 15-key deck, the action library on the right and the key settings at the bottom](docs/images/readme-main-en.webp)
-
-## At a glance
-
-- **Your deck, drawn as it really is.** NovyDeck recognises nearly 100 models from FIFINE, Elgato, AJAZZ, Mirabox, Corsair, Ulanzi, Loupedeck, Razer and others, with their knobs, screens, levers and touch strips. [See what has been tested](#hardware).
-- **Keys that come alive.** 203 animated icons, your own pictures, GIFs or short videos.
-- **One click or a whole routine.** Shortcuts, apps, sound, OBS, text, conditions and loops, without writing code.
-- **Your old profiles, brought over.** From Elgato Stream Deck, FIFINE Control Deck and Stream Dock apps.
-- **A plugin store.** Home Assistant, weather, system monitor, music and more.
-- **On your PC.** The app works offline, and its code is open.
+![The NovyDeck window: a 15-key deck in the middle, the action library on the right and the key settings below](docs/images/readme-main-en.webp)
 
 ## Drag it, done
 
-Take an action from the library and drop it on a key: it gets its icon right away. Then turn the keys on at the top of the window. You can also drop an `.exe` or a `.lnk` shortcut: NovyDeck creates the launch action and uses the app's icon.
+Take an action and drop it on a key: it gets its icon right away. Drag a key onto another one to swap them. Drop an `.exe` or a shortcut on the deck and it becomes a key, with the app's icon.
 
-![Three playback actions are dragged from the library to empty keys, and each key gets its icon](docs/media/clips/readme-drag-en.gif)
+![The mouse drags Play / pause and Next track from the library to two empty keys, then swaps two keys of the deck](docs/media/clips/readme-drag-en.webp)
 
-## What's new in 0.24
+## Keys that come alive
 
-| | |
-|---|---|
-| **Live deck** | The animations of the deck also play in the app |
-| **Widgets** | Time, date, processor, memory, disk and battery on a key or a side screen |
-| **Plugin store** | A moving banner, real captures on every page, animated keys for all NovyDeck plugins |
-| **Deck check** | Screens, knobs, side screens and gestures, repairs, report sent in one click without a GitHub account |
-| **Interface** | One settings window, a clearer key panel, natural movements |
-| **Speed** | Smooth page changes and less work at rest |
-| **AI** | Claude, ChatGPT / Codex or Cursor connected in one click |
+203 animated icons, in **Monochrome** or **iOS** style. Your own pictures, GIFs and short videos work too.
 
-[Everything new in 0.24.0](docs/RELEASE-0.24.0.md) · [Fixes in 0.24.3](docs/RELEASE-0.24.3.md) · [Earlier versions](https://github.com/HatiFlash/NovyDeck/releases)
+![Fourteen animated NovyDeck icons, in the Monochrome style then in the iOS style](docs/media/clips/readme-icons.webp)
 
-## Every control, not only the keys
+## One key, a whole routine
 
-A knob has three actions: press, one step left, one step right. Buttons, levers, side screens and touch strips are set up the same way. A side screen can also show a widget: time, date, processor, memory, disk or battery. You can choose a deck and prepare it before plugging it in.
+Shortcuts, apps, text, sound, OBS, conditions, loops: put blocks together, without writing code. **Simulate** shows what would happen, without running anything.
 
-![The AJAZZ AKP03 in NovyDeck, with its six screens, three buttons and three knobs; one step right on the first knob turns the volume up](docs/images/readme-knobs-en.webp)
+![In the block workshop, the mouse moves a block of the macro, then starts the simulation](docs/media/clips/readme-workshop-en.webp)
+
+## Your deck, whatever the brand
+
+Nearly 100 models recognised: FIFINE, Elgato, AJAZZ, Mirabox, Corsair, Ulanzi, Loupedeck, Razer and others. Keys, knobs, side screens and touch strips are all set up the same way.
 
 ![Twelve mockups drawn by NovyDeck: FIFINE D6, AJAZZ AKP153E and AKP03, Mirabox N4, XL and N1, Elgato Plus, Neo and Pedal, Corsair Galleon 100 SD, Loupedeck CT and Live](docs/images/readme-decks.webp)
 
-## Icons that move
-
-The icon stays still, then moves when you press the key: the envelope opens, the lamp lights up, the die rolls. Choose the **Monochrome** or **iOS** style in the settings. Your own images always come first.
-
-![Fourteen animated NovyDeck icons, in the Monochrome style then in the iOS style](docs/media/clips/readme-icons.gif)
-
-| iOS style on the deck | Icon library |
+| Hardware | Status |
 |---|---|
-| ![The same deck with iOS style icons on coloured backgrounds](docs/images/readme-main-ios-en.webp) | ![Icon picker: search, packs and animated icons with their states](docs/images/readme-icons-en.webp) |
+| FIFINE AmpliGame D6 | **Tested**, the project's main deck |
+| Elgato Stream Deck with keys | Tested in an earlier version |
+| All the others | **Experimental**: known protocol, no test on the real device |
 
-## The block editor
+Do you own an experimental deck? Run the **deck check** and send the report in one click, even if everything works: that is what lets us validate it. [Full list (French)](docs/DECKS.md)
 
-Build a macro block by block: shortcuts, apps, text, sound, windows, OBS, delays, conditions, loops, variables and plugin actions. **Simulate** shows what would happen without running anything.
+## A tour of the app
 
-![Block editor: a five-block macro, the library on the left and the block properties on the right](docs/images/readme-workshop-en.webp)
-
-## An AI to help, if you want one
-
-An optional assistant can suggest blocks or keys from a sentence, with a local AI or your own app. NovyDeck finds Claude Desktop, Claude Code, ChatGPT / Codex and Cursor: **Connect** writes the setting and checks the link, then you reopen the app. Nothing is on to begin with, and you approve every suggestion. [MCP guide](docs/MCP.md)
-
-| Connect an AI | Settings |
+| | |
 |---|---|
-| ![Connect an AI window: Claude Desktop is linked, the other apps have a Connect button](docs/images/readme-ai-en.webp) | ![Settings window: pages on the left, themes with previews and interface size](docs/images/readme-settings-en.webp) |
+| ![Plugin store: large banner, categories and an Install button on every card](docs/images/readme-store-en.webp)<br>**Plugin store.** Home Assistant, weather, system monitor, music, YouTube: 15 plugins in a signed catalogue. | ![Home Assistant plugin page: real captures, highlights and all its keys](docs/images/readme-store-detail-en.webp)<br>**Complete pages.** Real captures and the list of keys before you install. |
+| ![Icon window: search, packs and animated icons](docs/images/readme-icons-en.webp)<br>**Icon library.** A search, packs, and your own pictures. | ![The AJAZZ AKP03 in NovyDeck, with its screens, buttons and knobs](docs/images/readme-knobs-en.webp)<br>**Knobs and screens.** One action for the press, one for each direction. |
+| ![Import preview: three plugins, one imported, one replaced, the last one impossible to import](docs/images/readme-import-en.webp)<br>**Your old profiles.** Elgato, FIFINE and Stream Dock, with a preview before importing. [Guide](docs/ELGATO.md) | ![Deck check at the Keys step: NovyDeck asks whether an unknown code comes from key 3](docs/images/readme-check-en.webp)<br>**Guided deck check.** It tests the deck and offers a repair when it knows one. [Guide](docs/TEST-PERIPHERIQUES.md) |
+| ![Connect an AI window: Claude Desktop is connected, the other apps have a Connect button](docs/images/readme-ai-en.webp)<br>**An AI, if you want one.** It suggests keys, you approve them. Off by default. [Guide](docs/MCP.md) | ![Settings window: pages on the left, themes with a preview and interface size](docs/images/readme-settings-en.webp)<br>**Settings.** Light or dark theme, size, language: all in one window. |
 
-## Getting started
+## Next to the FIFINE software
 
-On first launch, NovyDeck looks for your deck and your old profiles, then shows each part of the window. You can skip all of it, and start it again from **Settings → General**.
-
-| Setup assistant | Interface tour |
-|---|---|
-| ![First step of the assistant: deck, old profiles, tour and language choice](docs/images/readme-welcome-en.webp) | ![The tour highlights the action library and explains how to drag an action](docs/images/readme-tour-en.webp) |
-
-**Coming from other software?** NovyDeck fits your pages, folders, multi-actions, dials and icons to your deck. Before importing, a preview tells you whether each plugin is already installed, copied, replaced by an equivalent or impossible to bring over, and why a key will be missing. [Import guide (French)](docs/ELGATO.md)
-
-**A key does not respond?** The deck check finds your model, tests screens, keys and gestures, and suggests a repair when it knows one. At the end, one click sends the report, without a GitHub account. It is public, and you can read it first. [Deck check guide (French)](docs/TEST-PERIPHERIQUES.md)
-
-| Import preview | Guided deck check |
-|---|---|
-| ![Import preview: three plugins, one imported, one replaced by a NovyDeck equivalent, one impossible to import](docs/images/readme-import-en.webp) | ![Deck check at the Keys step: NovyDeck received an unknown code and asks whether it came from key 3](docs/images/readme-check-en.webp) |
-
-## Plugins
-
-The store is in the **Plugins** tab: Home Assistant, System monitor, Clock, Counter, Now Playing, Weather, OLED Saver and more. NovyDeck also accepts compatible, unencrypted Stream Deck and OpenAction packages. [Plugin compatibility (French)](docs/PLUGINS-COMPATIBILITE.md)
-
-| Store | Plugin page |
-|---|---|
-| ![Plugin store: a large moving banner, categories and an Install button on every card](docs/images/readme-store-en.webp) | ![Home Assistant plugin page: real captures, highlights and every key it adds](docs/images/readme-store-detail-en.webp) |
-
-NovyDeck checks that the downloaded file is the one from the catalogue. This does not guarantee that a plugin written by someone else is safe.
-
-## Fast
-
-| Interface compute time | Version 0.23.5 | Version 0.24.0 |
+| Same PC, same FIFINE D6 | NovyDeck 0.24.3 | FIFINE Control Deck 3.10 |
 |---|---:|---:|
-| Draw one frame of the main page | 61 to 76 ms | **3 ms** |
-| Open a page for the first time | 930 to 1090 ms | **74 ms** |
-| Return to a page already seen | 900 ms | **3 ms** |
-
-<sub>Measured with a test build on Linux, under a Windows emulation that mostly inflates the 0.23.5 figures. The gap is smaller on a real PC. To run it again: the `perf_report` test with the `NOVYDECK_PERF` variable.</sub>
-
-### Compared with the FIFINE software
-
-| Same PC, same FIFINE D6, 5 runs of each | NovyDeck 0.24.2 | FIFINE Control Deck 3.10 |
-|---|---:|---:|
-| Window opens in | **0.74 s** | 2.8 s |
+| Window opens in | **0.8 s** | 2.8 s |
 | Installed size | **240 MB** | 931 MB |
-| Processes of the software | **1** | 10 |
-| Memory, hidden near the clock | 354 MB | **265 MB** |
-| Processor, hidden (share of one core) | 8.9% | **1.8%** |
+| Memory, hidden near the clock | 355 MB | **273 MB** |
+| Processor, hidden (share of one core) | 2.8% | **2.1%** |
 
-| Features | NovyDeck | FIFINE Control Deck |
-|---|---|---|
-| Conditions, loops and variables in a macro | **Yes** | No |
-| Simulate a macro without running anything | **Yes** | No |
-| Bring over an Elgato profile | **Yes** | No |
-| Supported decks | **Nearly 100 models, all brands** | FIFINE's own |
-| An AI can suggest keys, you approve | **Yes** | No |
-| Public, free code | **Yes** | No |
-| OBS, soundboard, folders, GIFs and videos | Yes | Yes |
-| Profile that follows the open app | Yes | Yes |
-| Plugin store | Yes, 14 plugins in a signed catalogue | Yes |
-| Built-in YouTube keys (chat, viewers) | No | **Yes** |
-| Deck firmware update | No | **Yes** |
-| Mac version | No | **Yes** |
-| Languages | 2 | **13** |
+| Only in NovyDeck | Only in FIFINE |
+|---|---|
+| Conditions, loops and variables in a macro | Internal deck update (firmware) |
+| Simulate a macro without running anything | Mac version |
+| Bring over an Elgato profile | 13 languages, not 2 |
+| Nearly 100 decks from every brand | |
+| Keys suggested by an AI, that you approve | |
+| Public, open-source code | |
 
-<sub>Measured on December 24, 2026 on Windows 11 with a Ryzen 7 9800X3D. Median values, without the plugins, with the PC's usual programs open and different keys on each side. Memory: as shown by Task Manager. Processor: average over 40 s. On opening, NovyDeck also plays an animation of about 1 s. FIFINE features: as found in the installed 3.10 version, with no added plugin.</sub>
+Both have OBS, sounds, GIFs, automatic profiles, a plugin store and YouTube keys (through a plugin in NovyDeck).
+
+<details>
+<summary>How we measured</summary>
+
+On December 24, 2026, on Windows 11 with a Ryzen 7 9800X3D: 5 runs of each app, median values. Plugins are not counted, the PC's usual programs are open and the keys differ on each side. Memory is the Task Manager value, processor an average over 40 s.
+
+With its window open, NovyDeck animates the deck on screen and uses more processor: 14.6% of one core, against 2.1%. On opening, it also plays an animation of about 1 s. The FIFINE features are those of the installed 3.10 version, with no added plugin.
+
+</details>
 
 ## Install
 
 1. Download `NovyDeck-0.24.3-Setup.exe` from the [latest release](https://github.com/HatiFlash/NovyDeck/releases/latest).
-2. Run the installer. It does not need administrator rights and keeps your settings when updating.
-3. Close the brand's software (FIFINE Control Deck, Elgato Stream Deck, Stream Dock), plug in your deck and open NovyDeck.
+2. Run it. It does not need administrator rights, and your settings are kept when updating.
+3. Close your deck brand's software, plug the deck in and open NovyDeck.
 
-No deck yet? **Profiles → ••• → Demo profile (15 keys)** lets you try everything.
-
-## Hardware
-
-| Hardware | Status |
-|---|---|
-| FIFINE AmpliGame D6 | Tested, the project's main deck |
-| Elgato Stream Deck with keys | Tested in an earlier version; driver reworked in 0.23.5 |
-| Elgato Neo, Plus, Plus XL, Studio and Pedal; Corsair Galleon 100 SD | **Experimental** |
-| AJAZZ, Mirabox, Mars Gaming, Soomfon, Redragon, VSDinside and similar decks | **Experimental** |
-| Ulanzi D200; Loupedeck Live, Live S and CT; Razer Stream Controller and Controller X | **Experimental** |
-
-"Experimental" means that NovyDeck follows a protocol documented by public projects, without a test on the real device. Do you own one of these decks? Run the deck check and send the result, even if everything works: that is what lets us validate it. The [full list (French)](docs/DECKS.md) gives USB identifiers, known limits and sources.
-
-NovyDeck runs on 64-bit Windows 10 and 11. macOS, Linux and encrypted Elgato plugins are not supported.
+No deck yet? **Profiles → ••• → Demo profile (15 keys)** lets you try everything. You need 64-bit Windows 10 or 11.
 
 ## FAQ
 
-**Will an update overwrite my images and profiles?** No, the installer keeps them. With a portable copy, back up your data before replacing the files.
+<details>
+<summary>Will an update erase my images and profiles?</summary>
 
-**Does the import change my old software?** No. NovyDeck reads its files and makes an adapted copy.
+No, the installer keeps them. With a portable copy, back up your data before replacing the files.
+</details>
+<details>
+<summary>Does the import change my old software?</summary>
 
-**Does the deck check send data on its own?** No. The whole report is shown to you, and nothing leaves without you.
+No. NovyDeck reads its files and makes an adapted copy.
+</details>
+<details>
+<summary>Does NovyDeck send data on its own?</summary>
 
-**Can I stop a running macro?** Yes, with **Ctrl + Alt + F12**, at any time.
+No. It works offline. The deck check report is shown to you in full, and nothing leaves without you.
+</details>
+<details>
+<summary>Are plugins safe?</summary>
+
+NovyDeck checks that the downloaded file is the one in the signed catalogue. This does not guarantee that a plugin written by someone else is harmless. Compatible Stream Deck and OpenAction packages work too, except those Elgato encrypts. <a href="docs/PLUGINS-COMPATIBILITE.md">Compatibility (French)</a>
+</details>
+<details>
+<summary>How do I stop a running macro?</summary>
+
+With **Ctrl + Alt + F12**, at any time.
+</details>
 
 ## Contributing
 
-- A problem or an idea: [issues](https://github.com/HatiFlash/NovyDeck/issues). For a deck, use the deck check in the app.
-- Translate: [`res/i18n/`](res/i18n) and its [guide](docs/TRANSLATING.md).
-- Write a plugin: [novydeck-plugins](https://github.com/HatiFlash/novydeck-plugins).
-- Build on Windows with the repository's Rust toolchain: `cargo build --release --locked`, then `cargo test --locked`. The installer also needs Inno Setup.
-- Learn more: [history](docs/HISTORY.md) and [visual identity](docs/DESIGN.md).
+- **A problem, an idea**: [issues](https://github.com/HatiFlash/NovyDeck/issues). For a deck, use the deck check in the app.
+- **Translate**: [`res/i18n/`](res/i18n) and its [guide](docs/TRANSLATING.md).
+- **Write a plugin**: [novydeck-plugins](https://github.com/HatiFlash/novydeck-plugins).
+- **Build** on Windows: `cargo build --release --locked`, then `cargo test --locked`.
 
-## Author and licence
+[What's new in 0.24](docs/RELEASE-0.24.0.md) · [Fixes in 0.24.3](docs/RELEASE-0.24.3.md) · [History](docs/HISTORY.md) · [Visual identity](docs/DESIGN.md)
 
-NovyDeck is created and maintained by [HatiFlash](https://github.com/HatiFlash), and distributed under the [MIT licence](LICENSE). Icons: [Phosphor](https://phosphoricons.com/) (MIT), [Simple Icons](https://simpleicons.org/) (CC0), [IconPark](https://github.com/bytedance/IconPark) (Apache 2.0) and drawings made for the project. See the [third-party notices](THIRD-PARTY-NOTICES.txt).
+## Licence
 
-<sub>All images come from the NovyDeck interface, rendered off-screen with a demo profile. No deck was plugged in; the one in the deck check and the AI apps are simulated, and the plugins in the import preview are examples.</sub>
+NovyDeck is created by [HatiFlash](https://github.com/HatiFlash) and distributed under the [MIT licence](LICENSE). Icons: [Phosphor](https://phosphoricons.com/) (MIT), [Simple Icons](https://simpleicons.org/) (CC0), [IconPark](https://github.com/bytedance/IconPark) (Apache 2.0) and drawings made for the project. [Third-party notices](THIRD-PARTY-NOTICES.txt)
+
+<sub>The images come from the real NovyDeck interface, rendered off-screen with a simulated deck and sample keys. The mouse is added in editing. The AI apps and the plugins in the import preview are examples.</sub>

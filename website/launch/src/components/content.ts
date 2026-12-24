@@ -18,7 +18,13 @@ export type VerbId = "stream" | "play" | "mix" | "code" | "light";
 export const VERBS: VerbId[] = ["stream", "play", "mix", "code", "light"];
 export type BlockKind = "app" | "wait" | "obs" | "volume" | "notify" | "if" | "key";
 /** Libellé, valeur NovyDeck, valeur FIFINE, texte NovyDeck, texte FIFINE. Le plus petit nombre est le meilleur. */
-export type VsNumber = [string, number, number, string, string];
+/** Mesures [NovyDeck, FIFINE], pour les dessins du comparatif. */
+export const VS_OPEN: [number, number] = [0.78, 2.8];
+export const VS_DISK: [number, number] = [240, 931];
+export const VS_CPU: [number, number] = [2.8, 2.1];
+export const VS_RAM: [number, number] = [355, 273];
+export type VsIcon = "branch" | "test" | "import" | "brands" | "ai" | "code" | "obs" | "auto" | "store" | "youtube" | "chip" | "mac" | "globe";
+export type VsGroup = { who: "novy" | "both" | "fifine"; name: string; keys: [VsIcon, string][] };
 interface Block { kind: BlockKind; title: string; sub: string; indent?: string }
 
 const fr = {
@@ -93,26 +99,16 @@ const fr = {
     ["Molettes et écrans", "Appui, cran à gauche, cran à droite."], ["Diagnostic guidé", "Il teste ton deck et corrige ce qu’il peut."], ["Premier lancement guidé", "Ton deck, tes profils, puis une visite."], ["Préparer sans deck", "Choisis ton modèle, règle tout avant de le brancher."],
   ] as [string, string][],
   vsTitle: "Face au logiciel FIFINE.",
-  vsLead: "Même PC, même deck, 5 passages de chaque logiciel. Le meilleur chiffre est en bleu, même quand ce n’est pas le nôtre.",
-  vsCols: ["", "NovyDeck", "FIFINE Control Deck"],
-  vsNumbers: [["Ouverture de la fenêtre", 0.74, 2.81, "0,74 s", "2,8 s"], ["Place sur le disque", 240, 931, "240 Mo", "931 Mo"], ["Mémoire, caché", 354, 265, "354 Mo", "265 Mo"], ["Processeur, caché", 8.9, 1.8, "8,9 %", "1,8 %"]] as VsNumber[],
-  vsNote: "Mesuré le 24 décembre 2026 : Windows 11, Ryzen 7 9800X3D, FIFINE D6, NovyDeck 0.24.2 et FIFINE Control Deck 3.10. Valeurs médianes, sans les plugins, avec les programmes habituels du PC ouverts et des touches différentes de chaque côté. Processeur : part d’un seul cœur, sur 40 s. À l’ouverture, NovyDeck joue aussi une animation d’environ 1 s.",
-  vsHave: { yes: "Oui", no: "Non" },
-  vsFeatures: [
-    ["Conditions, boucles et variables dans une macro", "yes", "no"],
-    ["Simuler une macro sans rien lancer", "yes", "no"],
-    ["Reprendre un profil Elgato", "yes", "no"],
-    ["Decks pris en charge", "Près de 100 modèles, toutes marques", "Ceux de FIFINE"],
-    ["Une IA peut proposer des touches, tu valides", "yes", "no"],
-    ["Code public et libre", "yes", "no"],
-    ["OBS, soundboard, dossiers, GIF et vidéos", "yes", "yes"],
-    ["Profil qui suit l’application ouverte", "yes", "yes"],
-    ["Magasin de plugins", "14 plugins au catalogue signé", "yes"],
-    ["Touches YouTube intégrées (chat, spectateurs)", "no", "yes"],
-    ["Mise à jour interne du deck (firmware)", "no", "yes"],
-    ["Version Mac", "no", "yes"],
-    ["Langues", "2", "13"],
-  ] as [string, string, string][],
+  vsOpen: { big: "3,6×", title: "plus rapide à s’ouvrir.", text: ["0,78 s", "2,8 s"], replay: "Revoir la course" },
+  vsDisk: { big: "3,9×", title: "plus léger sur le disque.", text: ["240 Mo", "931 Mo"] },
+  vsIdle: { title: "Une fois caché, FIFINE garde une courte avance.", cpu: "Processeur", ram: "Mémoire", cpuText: ["2,8 %", "2,1 %"], ramText: ["355 Mo", "273 Mo"] },
+  vsGroups: [
+    { who: "novy", name: "Seulement dans NovyDeck", keys: [["branch", "Macros avec Si et Sinon"], ["test", "Simuler sans rien lancer"], ["import", "Import des profils Elgato"], ["brands", "Près de 100 decks"], ["ai", "Touches proposées par IA"], ["code", "Code libre"]] },
+    { who: "both", name: "Dans les deux", keys: [["obs", "OBS, sons et GIF"], ["auto", "Profils automatiques"], ["store", "Magasin de plugins"], ["youtube", "YouTube, par un plugin"]] },
+    { who: "fifine", name: "Seulement chez FIFINE", keys: [["chip", "Mise à jour du deck"], ["mac", "Version Mac"], ["globe", "13 langues, contre 2"]] },
+  ] as VsGroup[],
+  vsHow: "Comment on a mesuré",
+  vsNote: "Le 24 décembre 2026, même PC et même deck, 5 passages de chaque logiciel, valeurs médianes. Windows 11, Ryzen 7 9800X3D, FIFINE D6, NovyDeck 0.24.3 et FIFINE Control Deck 3.10. Sans les plugins, avec les programmes habituels du PC ouverts et des touches différentes de chaque côté. Processeur : part d’un seul cœur, sur 40 s. Fenêtre ouverte, NovyDeck anime le deck et monte à 14,6 %, contre 2,1 %. À l’ouverture, NovyDeck joue aussi une animation d’environ 1 s.",
   filmTitle: "Le film.", filmPlay: "Lire le film, 72 secondes, avec le son", filmNote: "",
   faqTitle: "Questions",
   faq: [
@@ -201,26 +197,16 @@ const en: Copy = {
     ["Knobs and screens", "Press, step left, step right."], ["Guided deck check", "It tests your deck and corrects what it can."], ["Guided first launch", "Your deck, your profiles, then a tour."], ["Set up without a deck", "Pick your model and prepare everything first."],
   ],
   vsTitle: "Next to the FIFINE software.",
-  vsLead: "Same PC, same deck, 5 runs of each. The better figure is in blue, even when it isn’t ours.",
-  vsCols: ["", "NovyDeck", "FIFINE Control Deck"],
-  vsNumbers: [["Window opens in", 0.74, 2.81, "0.74 s", "2.8 s"], ["Disk space", 240, 931, "240 MB", "931 MB"], ["Memory, hidden", 354, 265, "354 MB", "265 MB"], ["Processor, hidden", 8.9, 1.8, "8.9%", "1.8%"]] as VsNumber[],
-  vsNote: "Measured on December 24, 2026: Windows 11, Ryzen 7 9800X3D, FIFINE D6, NovyDeck 0.24.2 and FIFINE Control Deck 3.10. Median values, without plugins, with the PC’s usual programs open and different keys on each side. Processor: share of a single core, over 40 s. On opening, NovyDeck also plays an animation of about 1 s.",
-  vsHave: { yes: "Yes", no: "No" },
-  vsFeatures: [
-    ["Conditions, loops and variables in a macro", "yes", "no"],
-    ["Simulate a macro without running anything", "yes", "no"],
-    ["Bring over an Elgato profile", "yes", "no"],
-    ["Supported decks", "Nearly 100 models, all brands", "FIFINE’s own"],
-    ["An AI can suggest keys, you approve", "yes", "no"],
-    ["Public, free code", "yes", "no"],
-    ["OBS, soundboard, folders, GIFs and videos", "yes", "yes"],
-    ["Profile that follows the open app", "yes", "yes"],
-    ["Plugin store", "14 plugins in a signed catalogue", "yes"],
-    ["Built-in YouTube keys (chat, viewers)", "no", "yes"],
-    ["Deck firmware update", "no", "yes"],
-    ["Mac version", "no", "yes"],
-    ["Languages", "2", "13"],
-  ] as [string, string, string][],
+  vsOpen: { big: "3.6×", title: "faster to open.", text: ["0.78 s", "2.8 s"], replay: "Run it again" },
+  vsDisk: { big: "3.9×", title: "lighter on disk.", text: ["240 MB", "931 MB"] },
+  vsIdle: { title: "Once hidden, FIFINE stays slightly ahead.", cpu: "Processor", ram: "Memory", cpuText: ["2.8%", "2.1%"], ramText: ["355 MB", "273 MB"] },
+  vsGroups: [
+    { who: "novy", name: "Only in NovyDeck", keys: [["branch", "Macros with If and Else"], ["test", "Simulate, nothing runs"], ["import", "Elgato profile import"], ["brands", "Nearly 100 decks"], ["ai", "Keys suggested by AI"], ["code", "Open source"]] },
+    { who: "both", name: "In both", keys: [["obs", "OBS, sounds and GIFs"], ["auto", "Automatic profiles"], ["store", "Plugin store"], ["youtube", "YouTube, via a plugin"]] },
+    { who: "fifine", name: "Only in FIFINE", keys: [["chip", "Deck updates"], ["mac", "Mac version"], ["globe", "13 languages, not 2"]] },
+  ] as VsGroup[],
+  vsHow: "How we measured",
+  vsNote: "On December 24, 2026, same PC and same deck, 5 runs of each, median values. Windows 11, Ryzen 7 9800X3D, FIFINE D6, NovyDeck 0.24.3 and FIFINE Control Deck 3.10. Without plugins, with the PC’s usual programs open and different keys on each side. Processor: share of a single core, over 40 s. With its window open, NovyDeck animates the deck and goes up to 14.6%, against 2.1%. On opening, NovyDeck also plays an animation of about 1 s.",
   filmTitle: "The film.", filmPlay: "Play the film, 72 seconds, with sound", filmNote: "The film is in French.",
   faqTitle: "Questions",
   faq: [

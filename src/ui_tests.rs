@@ -5507,6 +5507,7 @@ fn readme_captures_plugin_store_workshop_and_startup() {
             state.scans = scans;
             state.message.clear();
         }
+        readme_tests::connect(&mut h, "fifine_d6");
         super::plugin_market_ui::test_view(None);
         let grid = h.warm(size);
         h.png(size, grid, &out.join(format!("readme-store-{lang}.png")));

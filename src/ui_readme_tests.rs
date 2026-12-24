@@ -11,8 +11,62 @@ fn harness(lang: &str) -> Harness {
     crate::i18n::set_language(lang); // Harness::new réinitialise la langue.
     h.app.preferences.language = lang.into();
     theme::apply(&h.ctx, true);
-    h.app.selected = 2;
+    dress(&mut h, lang);
+    connect(&mut h, "fifine_d6");
+    h.app.selected = 4;
     h
+}
+/// Deck garni des captures : les lignes « key|touche|réglage » d'un scénario de tournage
+/// (`NOVYDECK_FILM`), avec les images de `NOVYDECK_FILM_FACES`. Sans eux, le profil de démonstration.
+fn dress(h: &mut Harness, lang: &str) {
+    let active = h.app.config.active;
+    let names = if lang == "fr" {
+        ["Bureau", "Jeu"]
+    } else {
+        ["Desktop", "Gaming"]
+    };
+    h.app.config.profiles[active].name = names[0].into();
+    h.app.config.profiles[0].name = names[1].into();
+    let var = |name| std::env::var(name).ok();
+    let (Some(film), Some(faces)) = (var("NOVYDECK_FILM"), var("NOVYDECK_FILM_FACES")) else {
+        return;
+    };
+    let film = std::fs::read_to_string(film).unwrap();
+    for line in film.replace("@faces", &faces).lines() {
+        let mut parts = line.trim().splitn(3, '|');
+        if let (Some("key"), Some(index), Some(key)) = (parts.next(), parts.next(), parts.next()) {
+            let key: Key = serde_json::from_str(key).unwrap();
+            // Une touche vidée pour le clip reste garnie sur les captures.
+            if !key.steps.is_empty() {
+                h.app.config.keys_mut()[index.parse::<usize>().unwrap()] = key;
+            }
+        }
+    }
+}
+/// Deck simulé : la fenêtre se présente comme avec un vrai deck branché.
+pub(super) fn connect(h: &mut Harness, id: &str) {
+    let model = crate::devices::MODELS.iter().find(|m| m.id == id).unwrap();
+    h.app
+        .hold_events
+        .send(Event::DeviceModel {
+            name: model.name.into(),
+            keys: model.keys,
+            rows: model.rows,
+            cols: model.cols,
+            experimental: !model.verified,
+        })
+        .unwrap();
+    h.app.events();
+    h.app.applied = h.app.config.clone();
+    h.app.wanted = true;
+    h.app.gate.enabled = true;
+    synced(&mut h.app.gate);
+}
+/// Deck branché et à jour : l'en-tête affiche « Touches : actives ».
+pub(super) fn synced(gate: &mut crate::control::InputGate) {
+    gate.connected = true;
+    let revision = gate.request_apply();
+    gate.applied(revision);
 }
 fn output() -> Option<PathBuf> {
     let dir = std::env::var_os("NOVYDECK_UI_OUTPUT").map(PathBuf::from)?;
@@ -21,7 +75,10 @@ fn output() -> Option<PathBuf> {
 }
 fn shot(h: &mut Harness, dir: &std::path::Path, name: &str, lang: &str) {
     h.ctx.set_pixels_per_point(1.6);
-    let out = settle(h, SIZE);
+    settle(h, SIZE);
+    h.app.applied = h.app.config.clone();
+    synced(&mut h.app.gate);
+    let out = h.warm(SIZE);
     h.png(SIZE, out, &dir.join(format!("readme-{name}-{lang}.png")));
 }
 fn main_window(lang: &str) {
@@ -56,10 +113,13 @@ fn main_window(lang: &str) {
             ..Key::default()
         };
     }
-    h.app.applied = h.app.config.clone();
+    connect(&mut h, model.id);
     h.app.selected = knob(Control::EncoderRight(0));
     shot(&mut h, &dir, "knobs", lang);
     let mut h = harness(lang);
+    let demo = demo_harness();
+    crate::i18n::set_language(lang);
+    h.app.config.keys_mut()[0].steps = demo.app.config.keys()[0].steps.clone();
     h.app.show_workflow = true;
     h.app.selected = 0;
     h.warm(SIZE); // l'atelier oublie la sélection quand la touche ciblée change
@@ -83,19 +143,6 @@ fn windows(lang: &str) {
         .find(|m| m.id == "fifine_d6")
         .unwrap();
     h.app.open_diagnostic();
-    // Deck simulé : l'écran montre le test comme avec un vrai D6 branché.
-    h.app
-        .hold_events
-        .send(Event::DeviceModel {
-            name: model.name.into(),
-            keys: model.keys,
-            rows: model.rows,
-            cols: model.cols,
-            experimental: false,
-        })
-        .unwrap();
-    h.app.events();
-    h.app.gate.connected = true;
     let mut test = crate::devices::test_assistant::Session::for_model(model);
     test.orientation = Some(true);
     h.app.hardware_test = Some(test);
@@ -135,6 +182,63 @@ fn windows(lang: &str) {
     shot(&mut h, &dir, "ai", lang);
     crate::i18n::set_language("fr");
 }
+/// Les maquettes de `readme-decks.webp`, garnies ; `scripts/media/readme-decks.py` les assemble.
+/// À côté de chaque image, le rectangle de ses commandes, pour la cadrer.
+#[test]
+fn readme_decks() {
+    let Some(dir) = output() else { return };
+    let ids = std::env::var("NOVYDECK_DECK").unwrap_or_default();
+    use crate::devices::Control;
+    for id in ids.split(',').filter(|id| !id.is_empty()) {
+        let model = crate::devices::MODELS.iter().find(|m| m.id == id).unwrap();
+        let mut h = harness("fr");
+        let faces = h.app.config.keys()[..15].to_vec();
+        connect(&mut h, id);
+        for index in 0..usize::from(model.keys) {
+            h.app.config.keys_mut()[index] = faces[index % faces.len()].clone();
+        }
+        let commands = [
+            "mute",
+            "volume_down",
+            "volume_up",
+            "play_pause",
+            "previous",
+            "next",
+        ];
+        for knob in 0..8 {
+            let first = knob % 2 * 3;
+            let controls = [
+                Control::EncoderPress(knob as u8),
+                Control::EncoderLeft(knob as u8),
+                Control::EncoderRight(knob as u8),
+            ];
+            for (control, command) in controls.into_iter().zip(&commands[first..]) {
+                if let Some(index) = model.control_index(control) {
+                    h.app.config.keys_mut()[index] = Key {
+                        steps: vec![Step::Media {
+                            command: (*command).into(),
+                        }],
+                        ..Key::default()
+                    };
+                }
+            }
+        }
+        h.app.selected = 0;
+        h.app.applied = h.app.config.clone();
+        synced(&mut h.app.gate);
+        h.ctx.set_pixels_per_point(1.6);
+        let out = settle(&mut h, SIZE);
+        h.png(SIZE, out, &dir.join(format!("deck-{id}.png")));
+        let all =
+            (h.app.drop_targets.iter()).fold(egui::Rect::NOTHING, |all, (r, _)| all.union(*r));
+        let edges = [all.min.x, all.min.y, all.max.x, all.max.y];
+        std::fs::write(
+            dir.join(format!("deck-{id}.json")),
+            serde_json::to_vec(&edges).unwrap(),
+        )
+        .unwrap();
+    }
+}
 #[test]
 fn readme_main_fr() {
     main_window("fr");
@@ -150,66 +254,4 @@ fn readme_windows_fr() {
 #[test]
 fn readme_windows_en() {
     windows("en");
-}
-/// Images d'un clip : trois actions glissées sur des touches vides. Le pointeur est donné dans
-/// le nom de chaque fichier, pour être dessiné au montage.
-fn clip(lang: &str) {
-    let Some(dir) = output() else { return };
-    let dir = dir.join(format!("clip-{lang}"));
-    std::fs::create_dir_all(&dir).unwrap();
-    let size = vec2(1280.0, 800.0);
-    let mut h = Harness::new();
-    crate::i18n::set_language(lang);
-    theme::apply(&h.ctx, true);
-    let out = settle(&mut h, size);
-    let mut from: Vec<_> = ["Piste précédente", "Lecture / pause", "Piste suivante"]
-        .iter()
-        .map(|name| text_position(&out.shapes, tr(name)).unwrap() + vec2(60.0, 0.0))
-        .collect();
-    from.iter_mut().for_each(|at| at.y = at.y.round());
-    let (mut at, mut count) = (pos2(900.0, 620.0), 0);
-    let mut save = |h: &Harness, out, at: egui::Pos2, down: bool| {
-        let name = format!(
-            "{count:03}-{}-{}-{}.png",
-            at.x as i32, at.y as i32, down as u8
-        );
-        h.png(size, out, &dir.join(name));
-        count += 1;
-    };
-    for (source, key) in from.into_iter().zip([6, 7, 8]) {
-        let target = h
-            .app
-            .drop_targets
-            .iter()
-            .find(|(_, index)| *index == key)
-            .unwrap()
-            .0
-            .center();
-        let start = at;
-        for (goal, origin, steps, down) in [(source, start, 6, false), (target, source, 10, true)] {
-            for step in 1..=steps {
-                let t = step as f32 / steps as f32;
-                at = origin + (goal - origin) * (t * t * (3.0 - 2.0 * t));
-                let out = h.frame(size, vec![Input::PointerMoved(at)]);
-                save(&h, out, at, down);
-            }
-            let out = h.frame(size, vec![Input::PointerMoved(goal), button(goal, !down)]);
-            save(&h, out, goal, !down);
-        }
-        for _ in 0..8 {
-            let out = h.frame(size, vec![]);
-            save(&h, out, at, false);
-        }
-    }
-    let keys = h.app.config.keys();
-    assert!((6..9).all(|key| matches!(keys[key].steps[..], [Step::Media { .. }])));
-    crate::i18n::set_language("fr");
-}
-#[test]
-fn readme_clip_fr() {
-    clip("fr");
-}
-#[test]
-fn readme_clip_en() {
-    clip("en");
 }

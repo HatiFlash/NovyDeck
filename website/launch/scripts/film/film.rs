@@ -6,8 +6,10 @@ struct Snap { prims: Arc<Vec<egui::ClippedPrimitive>>, tex: Arc<Tex>, hash: u64,
 /// Annotations du studio : pastille de texte, projecteur, doigt sur la touche, niveau du volume.
 #[derive(Default)]
 struct Notes { cap: Option<(String, egui::Pos2)>, capa: f32, next: Option<Option<(String, egui::Pos2)>>, dim: Option<Rect>, dima: f32, dimon: bool, finger: Option<egui::Pos2>, fa: f32, fon: bool, press: f32, held: f32, down: bool, level: Option<f32>, la: f32, lon: bool, lpos: egui::Pos2, up: bool, flip: f32 }
-struct Film { notes: Notes, mouse: bool, full: bool, h: Harness, size: Vec2, n: u64, t0: Instant, cur: egui::Pos2, cam: [f32; 3], down: bool, ring: f32, ghost: bool, tex: Tex, texv: Arc<Tex>, snaps: Vec<Snap>, shapes: Vec<egui::epaint::ClippedShape>, rec: bool, hover: Option<PathBuf> }
+struct Film { live: bool, notes: Notes, mouse: bool, full: bool, h: Harness, size: Vec2, n: u64, t0: Instant, cur: egui::Pos2, cam: [f32; 3], down: bool, ring: f32, ghost: bool, tex: Tex, texv: Arc<Tex>, snaps: Vec<Snap>, shapes: Vec<egui::epaint::ClippedShape>, rec: bool, hover: Option<PathBuf> }
 const PPP: f32 = 2.0;
+/// Taille de la souris, en pour cent : plus grande quand le clip est affiché en petit.
+static FILM_CURSOR: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(100);
 fn ease(t: f32) -> f32 { let t = t.clamp(0.0, 1.0); t * t * t * (10.0 - 15.0 * t + 6.0 * t * t) }
 fn texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<(String, egui::Pos2)> {
     fn walk(s: &egui::Shape, clip: Rect, out: &mut Vec<(String, egui::Pos2)>) {
@@ -91,6 +93,7 @@ impl Film {
             hovered_files: self.hover.iter().map(|p| egui::HoveredFile { path: Some(p.clone()), ..Default::default() }).collect(), ..Default::default()
         };
         let app = &mut self.h.app; let notes = &mut self.notes;
+        if self.live { readme_tests::synced(&mut app.gate); }
         if self.full { for k in app.config.keys_mut() { k.background = false; k.label.clear(); } }
         let out = self.h.ctx.run(input, |ctx| { app.frame(ctx); notes.draw(ctx); });
         let changed = !out.textures_delta.set.is_empty();
@@ -155,7 +158,7 @@ fn film() {
     theme::apply(&h.ctx, true);
     h.ctx.set_pixels_per_point(PPP);
     let size = vec2(1280.0, 800.0);
-    let mut f = Film { notes: Notes::default(), mouse: true, full: false, h, size, n: 0, t0: Instant::now(), cur: pos2(900.0, 860.0), cam: [640.0, 400.0, 1.0], down: false, ring: -1.0, ghost: false, tex: HashMap::new(), texv: Default::default(), snaps: vec![], shapes: vec![], rec: false, hover: None };
+    let mut f = Film { live: false, notes: Notes::default(), mouse: true, full: false, h, size, n: 0, t0: Instant::now(), cur: pos2(900.0, 860.0), cam: [640.0, 400.0, 1.0], down: false, ring: -1.0, ghost: false, tex: HashMap::new(), texv: Default::default(), snaps: vec![], shapes: vec![], rec: false, hover: None };
     let mut ghost = None;
     for (ln, line) in std::fs::read_to_string(env("NOVYDECK_FILM")).unwrap().replace("@faces", &std::env::var("NOVYDECK_FILM_FACES").unwrap_or_default()).lines().enumerate() {
         let line = line.trim(); if line.is_empty() || line.starts_with('#') { continue; }
@@ -198,6 +201,11 @@ fn film() {
             "ghost" => { ghost = Some(image::open(a[1]).unwrap().to_rgba8()); f.ghost = true; }
             "hover" => f.hover = Some(a[1].into()),
             "drop" => { f.hover = None; f.ghost = false; let file = egui::DroppedFile { path: Some(a[1].into()), ..Default::default() }; f.tick(vec![], vec![file]); }
+            // Capture nette de la fenêtre entière, sans la souris : shot|nom
+            "shot" => { let was = f.rec; f.rec = true; f.tick(vec![], vec![]); f.rec = was; paint(&f.snaps.pop().unwrap()).save(out.join(format!("{}.png", a[1]))).unwrap(); }
+            // Deck simulé, sans bulles d'aide devant les touches : connect
+            "connect" => { readme_tests::connect(&mut f.h, "fifine_d6"); f.live = true; f.h.ctx.all_styles_mut(|s| s.interaction.tooltip_delay = 1e6); }
+            "cursor" => FILM_CURSOR.store(num(1, 100.0) as u32, std::sync::atomic::Ordering::Relaxed),
             "dump" => { let t = texts(&f.shapes).iter().map(|(t, p)| format!("{:.0},{:.0} {t}", p.x, p.y)).collect::<Vec<_>>().join("\n"); std::fs::write(out.join(format!("{}.txt", a[1])), t).unwrap();
                 let was = f.rec; f.rec = true; f.tick(vec![], vec![]); f.rec = was; let s = f.snaps.pop().unwrap(); let ui = paint(&s); shoot(sample(&ui, &s, 1280, 800), &s, None, 1280, 800).save(out.join(format!("{}.png", a[1]))).unwrap(); }
             other => panic!("ligne {} : commande {other}", ln + 1),
@@ -281,7 +289,7 @@ fn shoot(mut im: image::RgbaImage, s: &Snap, ghost: Option<&image::RgbaImage>, w
     if let (true, Some(g)) = (s.ghost, ghost) { let side = (58.0 * u) as i32; for y in 0..side { for x in 0..side { let p = g.get_pixel(((x as f32 + 0.5) / side as f32 * g.width() as f32) as u32, ((y as f32 + 0.5) / side as f32 * g.height() as f32) as u32).0; blend(mx as i32 + x + (6.0 * u) as i32, my as i32 + y + (10.0 * u) as i32, [p[0] as f32, p[1] as f32, p[2] as f32], p[3] as f32 / 255.0 * 0.92); } } }
     if !s.mouse { return im; }
     // flèche classique, suréchantillonnée 4×4
-    let sc = u * if s.down { 1.18 } else { 1.32 }; let poly = [(0.0f32, 0.0f32), (0.0, 17.0), (3.9, 13.3), (6.4, 19.2), (9.0, 18.1), (6.5, 12.3), (11.9, 12.3)];
+    let sc = u * if s.down { 1.18 } else { 1.32 } * FILM_CURSOR.load(std::sync::atomic::Ordering::Relaxed) as f32 / 100.0; let poly = [(0.0f32, 0.0f32), (0.0, 17.0), (3.9, 13.3), (6.4, 19.2), (9.0, 18.1), (6.5, 12.3), (11.9, 12.3)];
     let dist = |px: f32, py: f32| { let mut d = f32::MAX; let mut inside = false; let n = poly.len(); for i in 0..n { let (a, b) = (poly[i], poly[(i + 1) % n]); let (ex, ey) = (b.0 - a.0, b.1 - a.1); let t = (((px - a.0) * ex + (py - a.1) * ey) / (ex * ex + ey * ey)).clamp(0.0, 1.0); d = d.min(((px - a.0 - ex * t).powi(2) + (py - a.1 - ey * t).powi(2)).sqrt()); if (a.1 > py) != (b.1 > py) && px < (b.0 - a.0) * (py - a.1) / (b.1 - a.1) + a.0 { inside = !inside; } } if inside { -d } else { d } };
     for y in -(6.0 * sc) as i32..(28.0 * sc) as i32 { for x in -(6.0 * sc) as i32..(22.0 * sc) as i32 {
         let px = (x as f32 + 0.5 - mx.fract()) / sc; let py = (y as f32 + 0.5 - my.fract()) / sc; let (sx, sy) = (mx.floor() as i32 + x, my.floor() as i32 + y);

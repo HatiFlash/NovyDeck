@@ -6,6 +6,25 @@ Les captures viennent de l'application réelle, rendue en banc sans périphériq
 
 ```powershell
 $env:NOVYDECK_UI_OUTPUT = "C:\chemin\captures"
+$env:NOVYDECK_FILM = "website\launch\scripts\film\readme-drag.txt"   # touches d'exemple
+$env:NOVYDECK_FILM_FACES = "C:\chemin\faces"                         # voir website/launch/README.md
+$env:NOVYDECK_PLUGINS_REPO = "C:\chemin\novydeck-plugins"
+$env:NOVYDECK_DECK = "fifine_d6,akp153e,akp03,n4,mirabox_xl,elgato_plus,corsair_galleon,n1en,elgato_neo,elgato_pedal,loupedeck_ct,loupedeck_live"
+cargo test --release --locked --bin novydeck readme_ -- --test-threads=1
+python scripts/media/readme-decks.py C:\chemin\captures docs/images/readme-decks.webp
+python scripts/media/readme-icons.py docs/media/clips/readme-icons.webp
+```
+
+Les PNG `readme-*` de 2560 × 1600 pixels se convertissent en WebP (qualité 88) dans `docs/images/`. Les fenêtres sont recadrées au centre, sans agrandissement : 1840 × 1150 pour `icons` et `settings`, 1600 × 1000 pour `import`, `check` et `ai`. Les clips du glissement et de l'Atelier viennent des scénarios `readme-drag.txt` et `readme-workshop.txt` du studio `website/launch/scripts/film/`, assemblés ainsi :
+
+```bash
+cat *.rgba | ffmpeg -f rawvideo -pix_fmt rgba -s 1600x1000 -r 60 -i - -vf "fps=30,scale=1200:750:flags=lanczos" -c:v libwebp_anim -quality 72 -loop 0 readme-drag-fr.webp
+```
+
+## Captures du profil de démonstration
+
+```powershell
+$env:NOVYDECK_UI_OUTPUT = "C:\chemin\captures"
 cargo test --locked --bin novydeck readme_captures_from_the_demo_profile -- --test-threads=1
 ```
 

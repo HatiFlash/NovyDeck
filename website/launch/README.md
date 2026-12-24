@@ -27,7 +27,7 @@ Le nombre d'étoiles GitHub est lu au build ; `GITHUB_TOKEN` évite la limite an
 `scripts/film/film.rs` pilote la vraie interface hors écran à 60 images/s et dessine la souris, les zooms, les bulles et le doigt. Les appuis suivent le seuil, la cadence et l'inversion de l'application (`volume_hold`, `reverse_single_key`). Dans une copie de travail de l'application (ne pas le livrer) :
 
 1. Copier `film.rs` dans `src/` et ajouter `include!("film.rs");` à la fin de `src/ui_tests.rs`.
-2. Appliquer `ui.patch` (0.23.5) : touches sans reflet, aperçus plus fins, touche qui s'enfonce.
+2. Appliquer `ui.patch` (écrit pour la 0.23.5) : touches sans reflet, aperçus plus fins, touche qui s'enfonce. Les scénarios `readme-*.txt` s'en passent : ajouter seulement les déclarations de `FILM_HD` et `FILM_PRESS` à la fin de `src/ui_tests.rs`.
 3. Lancer `cargo test --release --bin novydeck -- ui::tests::film --exact --ignored --nocapture` avec `NOVYDECK_FILM` (scénario `.txt`), `NOVYDECK_FILM_OUT` (dossier) et `NOVYDECK_FILM_LANG` (`fr` ou `en`). Les scénarios anglais sont dans `en/`. `res/` doit être à côté de l'exécutable.
    Le deck personnalisé : `node faces/render.cjs faces <dossier> public/fonts/InterDisplay-Bold.woff2` produit ses images (et celles de `eq.gif`, à assembler avec ffmpeg), à indiquer dans `NOVYDECK_FILM_FACES`. `faces/automatic.py <copie de res>` redessine en plus grand les icônes automatiques lecture, piste suivante et volume.
 4. Assembler les images : `cat *.rgba | ffmpeg -f rawvideo -pix_fmt rgba -s 1600x1000 -r 60 -i - -c:v libx264 -crf 20 -pix_fmt yuv420p -movflags +faststart clip.mp4`.

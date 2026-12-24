@@ -213,22 +213,47 @@ html[lang="en"] .work-say p::before { content: "“"; } html[lang="en"] .work-sa
 .all dd { line-height: 1.45; max-width: 19em; }
 
 /* Comparatif */
-.versus { background: #eef3ff; }
-.versus .lead { margin-top: 24px; }
-.versus-bars { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(30px, 3.4vw, 56px) clamp(32px, 6vw, 110px); margin-top: clamp(36px, 4.4vw, 70px); }
-.versus dt { font: 700 clamp(19px, 1.6vw, 25px)/1.2 var(--display); letter-spacing: -.03em; margin-bottom: 12px; }
-.versus dd { display: grid; grid-template-columns: 5.4em minmax(0, 1fr) 6em; align-items: center; gap: 14px; margin-top: 8px; }
-.versus dd i { display: block; height: 18px; }
-.versus dd b { display: block; height: 100%; background: #8d95a5; border-radius: 5px; }
-.versus dd strong { text-align: right; font-variant-numeric: tabular-nums; }
-.versus dd[data-best="true"] b { background: var(--blue); } .versus dd[data-best="true"] strong { color: #1747cc; }
-.versus-note { margin-top: 34px; max-width: 62em; font-size: 15px; line-height: 1.5; }
-.versus table { width: 100%; margin-top: clamp(40px, 5vw, 80px); border-collapse: collapse; text-align: left; }
-.versus th, .versus td { padding: 15px 18px 15px 0; border-top: 2px solid var(--ink); vertical-align: top; line-height: 1.35; font-weight: 400; }
-.versus thead th { font: 700 clamp(18px, 1.6vw, 25px)/1.2 var(--display); letter-spacing: -.03em; }
-.versus thead th, .versus thead td { border-top: 0; }
-.versus tbody th { width: 46%; font-weight: 600; } .versus tbody td { width: 27%; }
-.versus td[data-v="yes"] { color: #1747cc; font-weight: 700; } .versus td[data-v="no"] { color: #5b6270; }
+.versus { padding-inline: 0; }
+.versus > h2 { padding: 0 var(--gut) clamp(36px, 4.5vw, 72px); }
+.vs-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.vs-row article { padding: clamp(32px, 4vw, 64px); display: flex; flex-direction: column; gap: 32px; min-height: clamp(460px, 42vw, 640px); }
+.vs-row article:first-child { padding-left: var(--gut); }
+.vs-row article h3 { font-size: clamp(26px, 2.5vw, 42px); line-height: 1; letter-spacing: -.04em; }
+.vs-row h3 b { display: block; font-size: clamp(96px, 13vw, 220px); line-height: .82; letter-spacing: -.07em; margin: 0 0 .14em -.04em; }
+.vs-open { background: var(--blue); color: #fff; }
+.vs-open dl { display: grid; gap: 14px; margin-top: auto; padding-top: 36px; }
+.vs-open dt { font-size: 18px; margin-bottom: 5px; }
+.vs-open dd { display: grid; align-items: center; gap: 14px; }
+.vs-open i { height: clamp(30px, 3vw, 46px); border-radius: 10px; overflow: clip; }
+.vs-open i b { display: block; height: 100%; background: #7fa1ff; transform-origin: left; transition: transform linear; }
+.vs-open div:first-child i b { background: #fff; }
+.vs-open strong { font: 700 clamp(20px, 1.8vw, 28px)/1 var(--display); letter-spacing: -.03em; text-align: right; white-space: nowrap; transition: opacity .15s; }
+.vs-open dl[data-race="ready"] i b { transform: scaleX(0); transition: none; } .vs-open dl[data-race="ready"] strong { opacity: 0; transition: none; }
+.vs-open button { align-self: start; margin-top: -14px; min-height: 44px; font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .3em; }
+.vs-disk { background: var(--yellow); }
+.vs-disk dl { position: relative; width: min(100%, clamp(220px, 21vw, 330px)); aspect-ratio: 1; margin: auto 0 0 auto; }
+.vs-disk dl div { position: absolute; left: 0; bottom: 0; aspect-ratio: 1; padding: clamp(12px, 1.2vw, 20px); border-radius: 18px; }
+.vs-disk dl div:first-child { z-index: 1; background: var(--ink); color: #fff; }
+.vs-disk dl div:last-child { background: #fff; text-align: right; }
+.vs-disk dt { font-size: 17px; line-height: 1.2; } .vs-disk dd { font: 700 clamp(22px, 2vw, 32px)/1.1 var(--display); letter-spacing: -.04em; }
+.vs-row .vs-idle { grid-column: 1 / -1; min-height: 0; padding-inline: var(--gut); background: var(--orange); display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: clamp(28px, 4vw, 72px); align-items: start; }
+.vs-idle dt { font-size: 23px; line-height: 1.1; letter-spacing: -.03em; margin-bottom: 12px; }
+.vs-idle dd { display: grid; grid-template-columns: 5em minmax(0, 1fr) 4.6em; gap: 12px; align-items: center; margin-top: 8px; }
+.vs-idle i { height: 20px; } .vs-idle i b { display: block; height: 100%; border-radius: 6px; background: var(--ink); }
+.vs-idle dd:last-child i b { background: #fff; }
+.vs-idle strong { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vs-keys { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 4fr); gap: clamp(48px, 5vw, 80px) clamp(28px, 4vw, 64px); padding: clamp(56px, 6.5vw, 110px) var(--gut) 0; }
+.vs-keys > div:nth-child(1) { grid-column: 1 / -1; }
+.vs-keys h3 { font-size: clamp(26px, 2.5vw, 42px); line-height: 1; letter-spacing: -.04em; margin-bottom: 26px; }
+.vs-keys ul { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 24px clamp(16px, 2vw, 32px); }
+.vs-keys > div:nth-child(2) ul { grid-template-columns: repeat(3, minmax(0, 1fr)); } .vs-keys > div:nth-child(3) ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.vs-keys li { font-size: 16px; line-height: 1.25; font-weight: 600; text-wrap: balance; }
+.vs-cap { display: block; background: #000; border-radius: 20%; padding: 8%; margin-bottom: 20px; box-shadow: 0 9px 0 #c9cfdb; }
+.vs-cap svg { display: block; width: 100%; border-radius: 15%; background: var(--k, #2a303d); padding: 14%; fill: none; stroke: #fff; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+[data-who="novy"] li:nth-child(1), [data-who="both"] li:nth-child(2) { --k: var(--violet); } [data-who="novy"] li:nth-child(2) { --k: #c65a00; } [data-who="novy"] li:nth-child(3), [data-who="both"] li:nth-child(3) { --k: var(--blue); }
+[data-who="novy"] li:nth-child(4), [data-who="both"] li:nth-child(1) { --k: var(--red); } [data-who="novy"] li:nth-child(5) { --k: #a67200; } [data-who="novy"] li:nth-child(6) { --k: #0f766e; }
+.versus details { padding: 40px var(--gut) 0; } .versus summary { font-size: 18px; min-height: 44px; display: list-item; align-content: center; cursor: pointer; }
+.versus details p { max-width: 62em; font-size: 15px; line-height: 1.5; margin-top: 8px; }
 
 /* Film */
 .film { background: var(--ink); color: #fff; }
@@ -410,12 +435,17 @@ footer nav a { padding: 10px 0; }
   .all dt { font-size: 18px; margin-bottom: 4px; }
   .all dd { font-size: 15px; line-height: 1.4; }
 
-  .versus-bars { grid-template-columns: minmax(0, 1fr); gap: 26px; margin-top: 28px; }
-  .versus dd { grid-template-columns: 4.8em minmax(0, 1fr) 5.2em; gap: 10px; font-size: 15px; }
-  .versus dd i { height: 14px; }
-  .versus table { font-size: 15px; margin-top: 34px; }
-  .versus thead th { font-size: 16px; } .versus th, .versus td { padding: 12px 10px 12px 0; }
-  .versus tbody th { width: 42%; } .versus tbody td { width: 29%; }
+  .versus > h2 { padding-bottom: 28px; }
+  .vs-row { grid-template-columns: minmax(0, 1fr); }
+  .vs-row article:nth-child(n) { min-height: 0; padding: 30px var(--gut); }
+  .vs-row h3 b { font-size: 104px; }
+  .vs-disk dl { width: 230px; margin-top: 24px; }
+  .vs-row .vs-idle { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .vs-keys { grid-template-columns: minmax(0, 1fr); padding-top: 48px; gap: 44px; }
+  .vs-keys > div:nth-child(n) { grid-column: 1 / -1; }
+  .vs-keys > div:nth-child(n) ul { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px 14px; }
+  .vs-keys h3 { margin-bottom: 18px; }
+  .vs-keys li { font-size: 14px; } .vs-cap { margin-bottom: 14px; box-shadow: 0 6px 0 #c9cfdb; }
 
   .film button, .film video { margin-top: 24px; }
   .faq { gap: 24px; }
