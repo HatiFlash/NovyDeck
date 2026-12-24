@@ -1963,6 +1963,7 @@
     "oct.": "Oct",
     "nov.": "Nov",
     "déc.": "Dec",
+    "NovyDeck n’a pas pu ouvrir sa fenêtre. Installe ou mets à jour le pilote de ta carte graphique, puis relance NovyDeck.\n\nDétail : {error}": "NovyDeck could not open its window. Install or update your graphics driver, then start NovyDeck again.\n\nDetails: {error}",
     "Écrans S : affichage seul, pour un widget ou une image": "S screens: display only, for a widget or an image",
     "Cet écran affiche ce que tu y mets.": "This screen shows what you put on it.",
     "Il ne réagit pas au toucher. Choisis un widget, ou glisse une image, une action ou un plugin.": "It does not react to touch. Pick a widget, or drop an image, an action or a plugin.",

@@ -13,6 +13,9 @@ sha2 = "0.10"
 base64 = "0.22"
 ed25519-dalek = { version = "3", default-features = false }
 eframe = { version = "=0.31.1", default-features = false, features = ["default_fonts", "glow", "wgpu"] }
+# Même wgpu que eframe, qui ne compile pas DirectX 12 : sans lui, un PC sans pilote Vulkan ni OpenGL
+# (machine virtuelle, bureau à distance, pilote manquant) ne peut pas ouvrir la fenêtre.
+wgpu = { version = "24", default-features = false, features = ["dx12"] }
 hidapi = { version = "2.6", default-features = false, features = ["windows-native"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif"] }
 ab_glyph = "0.2"
