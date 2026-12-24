@@ -601,6 +601,13 @@ pub fn install(ctx: &egui::Context) {
 
 pub fn apply(ctx: &egui::Context, dark: bool) {
     DARK.store(dark, std::sync::atomic::Ordering::Relaxed);
+    // egui garde un style par thème et suit celui de Windows : sans ce choix explicite, un Windows
+    // en mode clair affichait le style clair d'origine, sans marges ni couleurs de NovyDeck.
+    ctx.set_theme(if dark {
+        egui::Theme::Dark
+    } else {
+        egui::Theme::Light
+    });
     ctx.set_visuals(if dark {
         egui::Visuals::dark()
     } else {

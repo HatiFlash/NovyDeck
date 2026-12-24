@@ -2371,6 +2371,27 @@ fn workshop_selection_shortcuts_duplicate_delete_and_undo() {
 }
 
 #[test]
+fn windows_colour_mode_never_replaces_the_chosen_theme() {
+    for system in [egui::Theme::Light, egui::Theme::Dark] {
+        for dark in [true, false] {
+            let ctx = egui::Context::default();
+            theme::install(&ctx);
+            theme::apply(&ctx, dark);
+            let input = egui::RawInput {
+                system_theme: Some(system),
+                ..Default::default()
+            };
+            let _ = ctx.run(input, |ctx| {
+                let style = ctx.style();
+                assert_eq!(style.visuals.dark_mode, dark, "Windows {system:?}");
+                assert_eq!(style.spacing.button_padding, Vec2::new(10.0, 6.0));
+            });
+        }
+    }
+    theme::apply(&egui::Context::default(), true);
+}
+
+#[test]
 fn delete_never_clears_a_key_hidden_behind_an_open_window() {
     let size = Vec2::new(1380.0, 900.0);
     let mut h = Harness::new();
