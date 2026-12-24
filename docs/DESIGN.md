@@ -58,6 +58,7 @@ Grille de 4 (`SPACE` = 4 · 8 · 12 · 16 · 24 · 32). Rayons : 6 contrôles (`
 - **Une action, un seul endroit** : pas de second bouton pour la même chose dans la même zone. Ce qui efface va en bas du menu « ••• », en rouge.
 - **Cadres** : les réglages d’un même sujet vont dans `theme::group` (filet fin, rayon 10), et les bords droits s’alignent sur les commandes du haut.
 - **Barre du haut** : annuler et rétablir à gauche ; état des touches, assistant et Réglages à droite. Le thème est dans le menu Réglages, la connexion du deck en bas à gauche.
+- **Barre de gauche** : repliée par défaut (28 px) : un chevron pour la ressortir, le point d’état du deck en bas. Dépliée, elle montre profils et pages ; le choix est gardé.
 
 ### Fenêtres et menus (`src/dialog.rs`)
 

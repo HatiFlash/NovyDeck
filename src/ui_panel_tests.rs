@@ -192,3 +192,46 @@ fn add_menu_actions_have_their_own_icons() {
         .collect();
     assert_eq!(icons.len(), 6, "{icons:?}");
 }
+
+/// Repliée au départ, la barre laisse la place au deck ; son bouton la ressort et le choix est gardé.
+#[test]
+fn the_left_bar_starts_folded_and_its_button_brings_it_back() {
+    let dir = std::env::var_os("NOVYDECK_UI_OUTPUT").map(PathBuf::from);
+    let mut h = Harness::new();
+    let width = |h: &Harness| {
+        ["navigation_folded", "navigation"].map(|id| {
+            egui::containers::panel::PanelState::load(&h.ctx, egui::Id::new(id))
+                .map(|panel| panel.rect.width())
+        })
+    };
+    let folded = h.warm(SIZE);
+    assert!(text_position(&folded.shapes, crate::i18n::tr("PAGES")).is_none());
+    assert_eq!(width(&h), [Some(28.0), None]);
+    if let Some(dir) = &dir {
+        h.png(SIZE, folded, &dir.join("barre-repliee.png"));
+    }
+    let button = pos2(14.0, 48.0 + 12.0 + 12.0);
+    h.click(SIZE, button);
+    let open = h.warm(SIZE);
+    assert!(h.app.preferences.sidebar_open);
+    assert!(text_position(&open.shapes, crate::i18n::tr("PAGES")).is_some());
+    if let Some(dir) = &dir {
+        h.png(SIZE, open, &dir.join("barre-ouverte.png"));
+    }
+    h.click(SIZE, pos2(24.0, 48.0 + 12.0 + 14.0));
+    let again = h.warm(SIZE);
+    assert!(!h.app.preferences.sidebar_open);
+    assert!(text_position(&again.shapes, crate::i18n::tr("PAGES")).is_none());
+}
+/// La visite guidée montre les profils et les pages, même barre repliée, sans changer le réglage.
+#[test]
+fn the_guided_tour_unfolds_the_left_bar_for_its_duration() {
+    let mut h = Harness::new();
+    h.app.welcome.tour = Some(0);
+    let shown = h.warm(SIZE);
+    assert!(text_position(&shown.shapes, crate::i18n::tr("PAGES")).is_some());
+    h.app.welcome.tour = None;
+    let after = h.warm(SIZE);
+    assert!(text_position(&after.shapes, crate::i18n::tr("PAGES")).is_none());
+    assert!(!h.app.preferences.sidebar_open);
+}

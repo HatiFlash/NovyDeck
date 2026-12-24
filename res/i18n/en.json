@@ -1017,6 +1017,8 @@
     "Page du projet": "Project page",
     "Page précédente": "Previous page",
     "Page suivante": "Next page",
+    "Replier les profils et les pages": "Hide profiles and pages",
+    "Afficher les profils et les pages": "Show profiles and pages",
     "Page supprimée et touches de navigation correspondantes retirées.": "Page deleted and corresponding navigation keys removed.",
     "Page {current} / {total}": "Page {current} / {total}",
     "Page {id}": "Page {id}",

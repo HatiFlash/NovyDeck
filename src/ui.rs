@@ -5567,7 +5567,89 @@ impl App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
+    /// Bouton qui replie ou ressort la barre des profils et des pages ; le choix est gardé.
+    fn sidebar_toggle(&mut self, ui: &mut egui::Ui) {
+        let open = self.preferences.sidebar_open;
+        let hint = if open {
+            tr("Replier les profils et les pages")
+        } else {
+            tr("Afficher les profils et les pages")
+        };
+        if theme::chevron_button(ui, open, true)
+            .on_hover_text(hint)
+            .clicked()
+        {
+            self.preferences.sidebar_open = !open;
+            self.save_preferences();
+        }
+    }
+    /// Barre repliée : le bouton pour la ressortir en haut, l'état du deck en bas.
+    fn sidebar_folded(&mut self, ctx: &egui::Context) {
+        let p = theme::palette(ctx);
+        egui::SidePanel::left("navigation_folded")
+            .exact_width(28.0)
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(
+                egui::Frame::new()
+                    .fill(p.canvas)
+                    .inner_margin(egui::Margin::symmetric(2, 12)),
+            )
+            .show(ctx, |ui| {
+                self.sidebar_toggle(ui);
+                ui.add_space((ui.available_height() - 28.0).max(0.0));
+                let (rect, response) = ui.allocate_exact_size(
+                    Vec2::new(ui.available_width(), 28.0),
+                    egui::Sense::click(),
+                );
+                welcome_ui::mark(ui, "device", rect);
+                self.device_clicked(&response);
+                let (label, color) = self.device_status(p.muted);
+                if response.hovered() {
+                    ui.painter().rect_filled(rect, 8.0, p.hover);
+                }
+                motion::status_dot(
+                    ui.painter(),
+                    rect.center(),
+                    color,
+                    self.wanted && !self.gate.connected,
+                    self.animations(),
+                );
+                let hint = if self.gate.connected || self.wanted {
+                    format!("{} · {label}", self.device_label())
+                } else {
+                    tr("Cliquer pour connecter le périphérique").into()
+                };
+                response
+                    .on_hover_text(hint)
+                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+            });
+    }
+    fn device_status(&self, idle: Color32) -> (&'static str, Color32) {
+        if self.gate.connected {
+            (tr("Connecté"), GREEN)
+        } else if self.wanted {
+            (tr("En attente"), theme::WARNING)
+        } else {
+            (tr("Déconnecté"), idle)
+        }
+    }
+    fn device_clicked(&mut self, response: &egui::Response) {
+        if !response.clicked() {
+            return;
+        }
+        if !self.gate.connected && !self.wanted {
+            self.connect();
+        } else {
+            self.settings = true;
+            self.settings_tab = 1;
+        }
+    }
     fn sidebar(&mut self, ctx: &egui::Context) {
+        // La visite guidée montre les profils et les pages : elle déplie la barre le temps de passer.
+        if !self.preferences.sidebar_open && self.welcome.tour.is_none() {
+            return self.sidebar_folded(ctx);
+        }
         let p = theme::palette(ctx);
         let compact = ctx.screen_rect().width() < 1150.0;
         let width = if compact { 100.0 } else { 200.0 };
@@ -5588,6 +5670,7 @@ impl App {
                     .max_height(scroll_max)
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
+                            self.sidebar_toggle(ui);
                             if !compact {
                                 theme::overline(ui, tr("PROFILS"));
                             }
@@ -5799,13 +5882,7 @@ impl App {
 
                 let spacer = (ui.available_height() - footer_h).max(0.0);
                 ui.add_space(spacer);
-                let (status_label, status_color) = if self.gate.connected {
-                    (tr("Connecté"), GREEN)
-                } else if self.wanted {
-                    (tr("En attente"), theme::WARNING)
-                } else {
-                    (tr("Déconnecté"), p.muted)
-                };
+                let (status_label, status_color) = self.device_status(p.muted);
                 let (card_r, card_resp) = ui.allocate_exact_size(
                     Vec2::new(ui.available_width(), footer_h - 4.0),
                     egui::Sense::click(),
@@ -5817,14 +5894,7 @@ impl App {
                     card_resp
                 }
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
-                if card_resp.clicked() {
-                    if !self.gate.connected && !self.wanted {
-                        self.connect();
-                    } else {
-                        self.settings = true;
-                        self.settings_tab = 1;
-                    }
-                }
+                self.device_clicked(&card_resp);
                 ui.painter().rect_filled(
                     card_r,
                     10.0,

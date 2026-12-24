@@ -960,6 +960,9 @@ pub struct Preferences {
     /// Le journal réduit ne garde que son en-tête et le dernier événement.
     #[serde(default)]
     pub activity_collapsed: bool,
+    /// Barre des profils et des pages dépliée ; repliée, elle ne garde qu'un filet et son bouton.
+    #[serde(default)]
+    pub sidebar_open: bool,
     /// IA locale facultative de l'assistant de l'atelier (désactivée par défaut).
     #[serde(default)]
     pub local_ai: LocalAi,
@@ -1050,6 +1053,7 @@ impl Default for Preferences {
             preview_deck: String::new(),
             deck_fixes: Vec::new(),
             activity_collapsed: false,
+            sidebar_open: false,
             local_ai: LocalAi::default(),
             reduce_motion: false,
             ui_scale: 100,

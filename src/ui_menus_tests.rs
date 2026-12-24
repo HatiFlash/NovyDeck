@@ -228,6 +228,7 @@ fn main_menu_fits_and_ends_with_quit() {
 #[test]
 fn demo_profile_entry_warns_before_a_reset() {
     let mut h = demo_harness();
+    h.app.preferences.sidebar_open = true;
     let shown = h.warm(SIZE);
     let more = all_texts(&shown.shapes, "•••")
         .into_iter()
