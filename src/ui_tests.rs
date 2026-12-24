@@ -1986,6 +1986,7 @@ fn lcd_preview_cache_refreshes_labels_colors_icons_and_changed_image_files() {
         "le cache de l'aperçu doit suivre le choix fond/ombre"
     );
     changed.color = [12, 34, 56];
+    changed.background = true;
     let color = h
         .app
         .key_previews
@@ -4101,7 +4102,7 @@ fn factory_example_keys_keep_actions_and_icons_but_use_no_colored_lcd_background
         assert_eq!(key.label, label);
         assert!(!key.steps.is_empty(), "actions conservées");
         assert!(key.image.is_empty(), "icônes par défaut conservées");
-        assert!(key.background, "LCD cohérent avec les autres touches");
+        assert!(!key.background, "écran noir de base");
         assert_eq!(
             key.color,
             Key::default().color,

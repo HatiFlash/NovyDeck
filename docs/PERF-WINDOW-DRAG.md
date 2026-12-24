@@ -26,5 +26,6 @@ Mailbox/Immediate peuvent faire diminuer la saccade au prix de tearing ou d'une 
 
 ## Correctifs liés / Related changes
 
+- `src/window_drag.rs` (0.24.2) : aucune image tant que la fenêtre bouge, reprise à l'arrêt / no frame while the window is moving, drawing resumes once it stops. `frame-stats` n'a donc plus d'images pendant le glisser / so `frame-stats` shows no frames during the drag.
 - Wait animations (loader, status dot) capped at ~30 fps; immediate repaint while the window position changes (Windows modal move loop does not serve `request_repaint_after`).
 - Key GIF previews repaint at the real next-frame time (20 ms floor).

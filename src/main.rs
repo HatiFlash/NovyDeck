@@ -90,6 +90,8 @@ mod video_mf;
 #[allow(dead_code)] // Cadence opt-in : branchement HID/audio dans la tranche suivante.
 mod volume_hold;
 mod widgets;
+#[cfg(windows)]
+mod window_drag;
 mod workshop_journal;
 mod workshop_ops;
 

@@ -173,7 +173,7 @@ impl Proposals {
                 next.profiles[p].keys_at_mut(&a.page).unwrap()[k] = Key {
                     label: a.label.clone(),
                     color: a.color.unwrap_or(old.color),
-                    background: a.background.unwrap_or(old.background),
+                    background: a.background.unwrap_or(a.color.is_some() || old.background),
                     label_overlay: old.label_overlay,
                     show_label: old.show_label.filter(|_| a.label == old.label),
                     image: old.image.clone(),
@@ -347,6 +347,7 @@ mod tests {
     #[test]
     fn mcp_background_choice_is_reviewed_and_omission_keeps_the_existing_setting() {
         let mut c = Config::default();
+        c.keys_mut()[1].background = true;
         let original = c.keys()[1].color;
         let mut q = Proposals::default();
         q.propose("novydeck_configure_key", &json!({"profile":"Bureau","key":2,"label":"Lecture","background":false,"steps":[{"type":"media","command":"play_pause"}]}), &c).unwrap();
@@ -364,6 +365,11 @@ mod tests {
         };
         assert!(!next.keys()[1].background);
         assert_eq!(next.keys()[1].color, original);
+        q.propose("novydeck_configure_key", &json!({"profile":"Bureau","key":2,"label":"Lecture","color":[200,40,40],"steps":[{"type":"media","command":"play_pause"}]}), &c).unwrap();
+        let Some(Change::Config(next)) = q.decide(true, &c).unwrap() else {
+            panic!()
+        };
+        assert!(next.keys()[1].background, "une couleur demandée s'affiche");
     }
     #[test]
     fn ai_can_propose_pages_and_nested_blocks_without_applying_them() {

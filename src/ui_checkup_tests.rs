@@ -490,6 +490,84 @@ fn deck_animations_play_in_the_window() {
     assert!(!face(&mut h).name().starts_with("lcd-live"));
 }
 
+/// Les animations avancent dans la boucle de fond : une fenêtre au repos, sans souris ni clavier,
+/// doit être réveillée à chaque image.
+#[test]
+fn background_faces_wake_an_idle_window() {
+    let mut h = Harness::new();
+    h.app.device = mpsc::channel().0;
+    open(&mut h, deck("fifine_d6"));
+    h.app.gate.connected = true;
+    h.app.gate.enabled = true;
+    h.app.wanted = true;
+    h.app.applied = h.app.config.clone();
+    h.app.applied.d6_animations = true;
+    h.app.pending = None;
+    h.app.gate.dirty = false;
+    h.app.boot_active = false;
+    h.warm(SIZE);
+    let (tx, events) = mpsc::channel();
+    h.app.events = events;
+    let key = h.app.face_id(2);
+    let generation = h.app.state_generation;
+    for (name, event) in [
+        (
+            "animation",
+            Event::AnimFrame {
+                key,
+                jpeg: vec![1],
+                effect: Some(crate::key_anim::Effect::StateFade),
+            },
+        ),
+        ("état", Event::StateDisplay(generation, 2, true)),
+        ("widget", Event::Widgets),
+    ] {
+        // Une fenêtre au repos : rien n'est demandé avant l'événement.
+        h.app.window = egui::Context::default();
+        for _ in 0..3 {
+            let _ = h.app.window.run(Default::default(), |_| {});
+        }
+        assert!(!h.app.window.has_requested_repaint());
+        tx.send(event).unwrap();
+        h.app.events();
+        assert!(h.app.window.has_requested_repaint(), "{name}");
+    }
+}
+/// Délai avant la première image de chaque animation du catalogue (à la demande).
+#[test]
+#[ignore]
+fn first_frame_delay_of_catalog_clips() {
+    let root = crate::assets::animated::installed_root().unwrap();
+    let font = crate::key_render::font().unwrap();
+    let mut times = Vec::new();
+    let mut folders = vec![root];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|e| e == "gif") {
+                let key = Key {
+                    image: path.to_string_lossy().into_owned(),
+                    ..Key::default()
+                };
+                let start = Instant::now();
+                let frames = crate::key_render::animated(&key, 126, &font).unwrap().len();
+                times.push((start.elapsed().as_millis(), frames, path));
+            }
+        }
+    }
+    times.sort();
+    for at in [50, 90, 95, 99] {
+        println!("p{at} : {:?}", times[times.len() * at / 100]);
+    }
+    println!("{} clips, max {:?}", times.len(), times.last());
+    println!(
+        "au-delà de 150 ms : {}",
+        times.iter().filter(|t| t.0 >= 150).count()
+    );
+}
+
 /// Un écran d'affichage dit ce qu'il est, propose des widgets et les dessine.
 #[test]
 fn a_display_only_screen_offers_widgets() {

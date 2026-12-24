@@ -1281,6 +1281,8 @@ pub struct App {
     capturing: bool,
     last_key: Option<(usize, Instant)>,
     key_previews: key_preview::Cache,
+    /// Réveille la fenêtre quand la boucle de fond change une face.
+    window: egui::Context,
     key_anim: Sender<crate::key_anim::Request>,
     page_generation: std::sync::Arc<std::sync::atomic::AtomicU64>,
     page_ack: Option<Sender<usize>>,
@@ -1424,7 +1426,9 @@ enum DragItem {
 /// Presentation only: the business drop remains exclusively in gesture::Drag.
 #[derive(Clone)]
 struct DragVisual {
-    item: DragItem,
+    /// La touche telle que le deck la montrera, et son nom.
+    face: Option<egui::TextureHandle>,
+    title: String,
     source: egui::Rect,
     center: egui::Pos2,
     goal: egui::Pos2,
@@ -1434,19 +1438,14 @@ struct DragVisual {
     last: f64,
 }
 impl DragVisual {
-    fn label(&self) -> String {
-        match &self.item {
-            DragItem::Bind(k) | DragItem::Action(k) => k.label.clone(),
-            DragItem::Position(_, _, i) => {
-                trf("Touche {key}", &[("key", &format!("{:02}", i + 1))])
-            }
-            DragItem::NewFolder => tr("Nouveau dossier").into(),
-        }
-    }
-    fn icon(&self) -> Ico {
-        match &self.item {
-            DragItem::Bind(k) | DragItem::Action(k) => iconset::for_steps(&k.steps),
-            _ => Ico::Folder,
+    /// Côté de la touche tenue sous la souris.
+    const SIDE: f32 = 72.0;
+    /// Durée de la prise en main, de la pose et du retour à sa place.
+    fn duration(&self) -> f64 {
+        match self.phase {
+            0 => 0.14,
+            1 => 0.16,
+            _ => 0.20,
         }
     }
     fn advance(&mut self, now: f64, enabled: bool) -> bool {
@@ -1461,8 +1460,7 @@ impl DragVisual {
             self.center = self.center.lerp(self.goal, alpha);
             true
         } else {
-            let duration = if self.phase == 1 { 0.16 } else { 0.20 };
-            let t = ((now - self.started) / duration) as f32;
+            let t = ((now - self.started) / self.duration()) as f32;
             self.center = self
                 .center
                 .lerp(self.goal, motion::ease_out(t).max(1.0 - (-dt * 30.0).exp()));
@@ -1475,75 +1473,68 @@ impl DragVisual {
             egui::Order::Tooltip,
             egui::Id::new("drag_visual"),
         ));
-        let t = if self.phase == 0 {
-            0.0
-        } else {
-            ((now - self.started) / if self.phase == 1 { 0.16 } else { 0.20 }) as f32
-        };
+        let t = ((now - self.started) / self.duration()) as f32;
         let eased = motion::ease_out(t);
-        let alpha = if self.phase == 2 { 1.0 - eased } else { 1.0 };
-        let scale = if self.phase == 1 {
-            1.05 - 0.65 * eased
-        } else {
-            1.05
+        // Prise en main : elle se soulève. Pose : elle prend la taille de la case. Annulation :
+        // elle s'efface en rentrant à sa place.
+        let side = match (self.phase, self.target) {
+            (0, _) => Self::SIDE * (0.55 + 0.45 * eased),
+            (1, Some((_, target))) => {
+                egui::lerp(Self::SIDE..=target.width().min(target.height()), eased)
+            }
+            _ => Self::SIDE * (1.0 - 0.45 * eased),
         };
-        let size = Vec2::new(190.0, 56.0) * scale;
-        let rect = egui::Rect::from_center_size(self.center, size);
+        let alpha = if self.phase == 2 { 1.0 - eased } else { 1.0 };
         if self.phase != 1 || t < 1.0 {
-            // Soft layered shadow, then a subtly tilted card.
-            for (spread, opacity) in [(13.0, 0.045), (7.0, 0.09), (3.0, 0.13)] {
+            let rect = egui::Rect::from_center_size(self.center, Vec2::splat(side));
+            let radius = side * 0.16;
+            for (spread, opacity) in [(12.0, 0.06), (7.0, 0.10), (3.0, 0.16)] {
                 painter.rect_filled(
                     rect.translate(Vec2::new(0.0, 6.0)).expand(spread),
-                    13.0 + spread,
+                    radius + spread,
                     Color32::BLACK.gamma_multiply(alpha * opacity),
                 );
             }
-            let tilt = 0.070_f32;
-            let c = self.center;
-            let corners = [
-                rect.left_top(),
-                rect.right_top(),
-                rect.right_bottom(),
-                rect.left_bottom(),
-            ];
-            let rotated: Vec<_> = corners
-                .iter()
-                .map(|v| {
-                    let d = *v - c;
-                    c + Vec2::new(d.x - d.y * tilt, d.y + d.x * tilt)
-                })
-                .collect();
-            painter.add(egui::Shape::convex_polygon(
-                rotated,
-                p.raised.gamma_multiply(alpha),
-                egui::Stroke::new(1.0, p.accent.gamma_multiply(alpha * 0.55)),
-            ));
-            let icon = self.icon();
-            let badge = egui::Rect::from_center_size(
-                self.center - Vec2::new(size.x * 0.36, 0.0),
-                Vec2::splat(36.0 * scale),
+            painter.rect_filled(rect, radius, Color32::BLACK.gamma_multiply(alpha));
+            if let Some(face) = &self.face {
+                theme::rounded_image_tinted(
+                    &painter,
+                    face.id(),
+                    rect,
+                    radius,
+                    Color32::WHITE.gamma_multiply(alpha),
+                );
+            }
+            painter.rect_stroke(
+                rect,
+                radius,
+                egui::Stroke::new(1.5, p.accent.gamma_multiply(alpha)),
+                egui::StrokeKind::Outside,
             );
-            painter.rect_filled(
-                badge,
-                9.0,
-                iconset::family_color(ctx, icon).gamma_multiply(alpha * 0.22),
-            );
-            iconset::paint(
-                &painter,
-                badge.center(),
-                23.0 * scale,
-                icon,
-                icon.family(),
-                alpha,
-                15,
-            );
-            painter.text(
-                self.center + Vec2::new(-size.x * 0.23, 0.0),
-                egui::Align2::LEFT_CENTER,
-                self.label(),
-                egui::FontId::proportional(13.0 * scale),
-                p.ink.gamma_multiply(alpha),
-            );
+            // Le nom accompagne la touche, puis s'efface quand elle se pose.
+            let named = if self.phase == 0 { eased } else { 1.0 - eased };
+            if !self.title.is_empty() && named > 0.0 {
+                let mut job = egui::text::LayoutJob::simple_singleline(
+                    self.title.clone(),
+                    theme::strong(12.0),
+                    p.text_primary.gamma_multiply(named),
+                );
+                job.wrap.max_width = 190.0;
+                job.wrap.max_rows = 1;
+                let text = painter.layout_job(job);
+                let pill = egui::Rect::from_center_size(
+                    egui::pos2(rect.center().x, rect.bottom() + 19.0),
+                    text.size() + Vec2::new(18.0, 8.0),
+                );
+                painter.rect(
+                    pill,
+                    pill.height() / 2.0,
+                    p.raised.gamma_multiply(named),
+                    egui::Stroke::new(1.0, p.hairline.gamma_multiply(named)),
+                    egui::StrokeKind::Inside,
+                );
+                painter.galley(pill.min + Vec2::new(9.0, 4.0), text, p.text_primary);
+            }
         }
         if self.phase == 1 {
             if let Some((_, target)) = self.target {
@@ -1603,6 +1594,8 @@ impl App {
                 #[cfg(windows)]
                 {
                     app.main_hwnd = Some(handle.hwnd.get());
+                    let ctx = cc.egui_ctx.clone();
+                    crate::window_drag::install(handle.hwnd.get(), move || ctx.request_repaint());
                 }
                 crate::plugin_host::set_main_window(handle.hwnd.get());
                 if let Some(desktop) = &app.desktop {
@@ -1817,6 +1810,7 @@ impl App {
             capturing: false,
             last_key: None,
             key_previews: key_preview::Cache::default(),
+            window: ctx.clone(),
             key_anim,
             page_generation: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
             page_ack: None,
@@ -2650,7 +2644,7 @@ impl App {
         if self.folder_overlay.is_some() {
             for (index, jpeg) in self.folder_faces().into_iter().enumerate() {
                 if let Some(jpeg) = jpeg {
-                    let _ = self.device.send(Command::KeyImage(index, jpeg));
+                    self.send_face(index, jpeg);
                 }
             }
         } else {
@@ -2827,7 +2821,13 @@ impl App {
                 return;
             }
         }
-        let _ = self.device.send(Command::KeyImage(index, target));
+        self.send_face(index, target);
+    }
+    /// Envoie une face au deck et redessine la fenêtre. Les animations avancent dans la boucle de
+    /// fond : sans ce réveil, la fenêtre au repos ne les montrerait qu'au prochain mouvement de souris.
+    fn send_face(&self, index: usize, jpeg: Vec<u8>) {
+        let _ = self.device.send(Command::KeyImage(index, jpeg));
+        self.window.request_repaint();
     }
     /// Montre dans la fenêtre l'animation qui joue sur le deck, si c'est la même page.
     fn show_live_face(&mut self, index: usize, jpeg: &[u8]) {
@@ -2968,7 +2968,7 @@ impl App {
                             *value,
                             0.0,
                         ) {
-                            let _ = self.device.send(Command::KeyImage(index, jpeg));
+                            self.send_face(index, jpeg);
                             return;
                         }
                     }
@@ -2985,7 +2985,7 @@ impl App {
                 self.face_frames
                     .borrow_mut()
                     .insert(self.face_id(index), (jpeg.clone(), Instant::now()));
-                let _ = self.device.send(Command::KeyImage(index, jpeg));
+                self.send_face(index, jpeg);
             }
         }
     }
@@ -3023,7 +3023,7 @@ impl App {
             if let Ok(jpeg) =
                 crate::key_render::for_plugin(&presented, self.config.image_size, &font, None, None)
             {
-                let _ = self.device.send(Command::KeyImage(index, jpeg));
+                self.send_face(index, jpeg);
             }
         }
     }
@@ -4155,7 +4155,7 @@ impl App {
                             ) {
                                 self.show_live_face(index, &jpeg);
                             }
-                            let _ = self.device.send(Command::KeyImage(index, jpeg));
+                            self.send_face(index, jpeg);
                         }
                     }
                 }
@@ -4191,7 +4191,7 @@ impl App {
                             .borrow_mut()
                             .insert(key, (jpeg.clone(), Instant::now()));
                         self.show_live_face(index, &jpeg);
-                        let _ = self.device.send(Command::KeyImage(index, jpeg));
+                        self.send_face(index, jpeg);
                     }
                 }
                 Event::AnimRest(key) => {
@@ -4300,6 +4300,7 @@ impl App {
                     if generation == self.state_generation && index < self.state_values.len() {
                         self.state_values[index] = Some(active);
                         self.send_state_face(index);
+                        self.window.request_repaint();
                     }
                 }
                 // La face d'état est envoyée seule par toggle_key_face : aucun ré-envoi complet du deck.
@@ -4316,6 +4317,7 @@ impl App {
                     for index in shown {
                         self.send_applied_face(index);
                     }
+                    self.window.request_repaint();
                 }
                 Event::D6Sleep => {
                     self.sleep.sleeping = true;
@@ -4391,6 +4393,7 @@ impl App {
                         || self.audio.devices != snapshot.devices;
                     let previous = std::mem::replace(&mut self.audio, snapshot);
                     if changed {
+                        self.window.request_repaint();
                         self.refresh_audio_faces(Some(&previous));
                     }
                 }
@@ -6119,6 +6122,60 @@ impl App {
                 ));
                 false
             }
+        }
+    }
+    /// Ce que la souris soulève : la touche elle-même, avec l'image que le deck recevra.
+    fn lift(
+        &self,
+        ctx: &egui::Context,
+        item: &DragItem,
+        source: egui::Rect,
+        center: egui::Pos2,
+        goal: egui::Pos2,
+        now: f64,
+    ) -> DragVisual {
+        let render = |key: &Key| {
+            let image = crate::key_render::preview(key, self.config.image_size).ok()?;
+            let size = [image.width() as usize, image.height() as usize];
+            Some(ctx.load_texture(
+                "drag-face",
+                egui::ColorImage::from_rgb(size, &image),
+                egui::TextureOptions::LINEAR,
+            ))
+        };
+        let (face, title) = match item {
+            DragItem::Bind(key) | DragItem::Action(key) => {
+                // Un nom déjà écrit sur la touche n'est pas répété dessous.
+                let title = if key.title().is_empty() {
+                    catalog::display_name(&key.label).to_owned()
+                } else {
+                    String::new()
+                };
+                (render(key), title)
+            }
+            DragItem::Position(_, _, index) => {
+                let key = self.presented_key(*index);
+                let face = self.key_previews.shown(*index).or_else(|| render(&key));
+                (face, String::new())
+            }
+            DragItem::NewFolder => {
+                let folder = Key {
+                    steps: vec![Step::Folder { id: String::new() }],
+                    ..Key::default()
+                };
+                (render(&folder), tr("Nouveau dossier").to_owned())
+            }
+        };
+        DragVisual {
+            face,
+            title,
+            source,
+            center,
+            goal,
+            target: None,
+            phase: 0,
+            started: now,
+            last: now,
         }
     }
     fn assign(&mut self, item: DragItem, target: usize) {
@@ -9091,16 +9148,9 @@ impl App {
                         .find(|(r, _)| r.contains(*start))
                         .map(|(r, _)| *r)
                         .unwrap_or_else(|| egui::Rect::from_center_size(*start, Vec2::splat(48.0)));
-                    self.drag_visual = Some(DragVisual {
-                        item: item.clone(),
-                        source,
-                        center: *start,
-                        goal: self.drag.position.unwrap_or(*start),
-                        target: None,
-                        phase: 0,
-                        started: now,
-                        last: now,
-                    });
+                    let (item, start) = (item.clone(), *start);
+                    let goal = self.drag.position.unwrap_or(start);
+                    self.drag_visual = Some(self.lift(ctx, &item, source, start, goal, now));
                 }
             }
             // A press, move and release may all arrive in a single input frame.
@@ -9112,16 +9162,8 @@ impl App {
                         .find(|(r, _)| r.contains(start))
                         .map(|(r, _)| *r)
                         .unwrap_or_else(|| egui::Rect::from_center_size(start, Vec2::splat(48.0)));
-                    self.drag_visual = Some(DragVisual {
-                        item,
-                        source,
-                        center: previous_pos.unwrap_or(start),
-                        goal: previous_pos.unwrap_or(start),
-                        target: None,
-                        phase: 0,
-                        started: now,
-                        last: now,
-                    });
+                    let from = previous_pos.unwrap_or(start);
+                    self.drag_visual = Some(self.lift(ctx, &item, source, from, from, now));
                 }
             }
             if let Some(v) = &mut self.drag_visual {
@@ -9140,7 +9182,7 @@ impl App {
                         v.phase = 2;
                         v.started = now;
                     } else if let Some(pos) = self.drag.position {
-                        v.goal = pos + Vec2::new(15.0, -18.0);
+                        v.goal = pos;
                     }
                 }
                 if !v.advance(now, enabled) {
@@ -9406,17 +9448,18 @@ impl Runner {
         Self { app, stop }
     }
 }
-/// A persisted manifest icon is a fallback, not an explicit user image.
+/// A persisted manifest icon is a fallback, not an explicit user image. The same goes for a
+/// neighbouring file: an updated plugin renames its icons, and the key still holds the old one.
 fn plugin_image_can_override(key: &Key, action: Option<&crate::plugins::Action>) -> bool {
     key.image.is_empty()
         || action.is_some_and(|action| {
             let image = std::path::Path::new(&key.image);
-            action.icon.as_deref() == Some(image)
-                || action
-                    .states
-                    .iter()
-                    .flatten()
-                    .any(|state| state.as_path() == image)
+            action
+                .states
+                .iter()
+                .flatten()
+                .chain(&action.icon)
+                .any(|own| own == image || own.parent() == image.parent())
         })
 }
 
@@ -9480,6 +9523,23 @@ mod plugin_image_priority_tests {
             face.image_bytes.as_deref()
         );
         assert!(plugin_image_for_key(&key, Some(&action), None).is_none());
+    }
+
+    #[test]
+    fn image_left_by_an_older_plugin_version_yields_to_set_image() {
+        let action = cpu_action();
+        let key = Key {
+            image: "plugins/sysmonitor/images/old-cpu@2x.png".into(),
+            ..Key::default()
+        };
+        let face = PluginFace {
+            image_bytes: Some(png()),
+            ..PluginFace::default()
+        };
+        assert_eq!(
+            plugin_image_for_key(&key, Some(&action), Some(&face)),
+            face.image_bytes.as_deref()
+        );
     }
 
     #[test]
@@ -9874,7 +9934,7 @@ impl App {
                 self.face_frames
                     .borrow_mut()
                     .insert(self.face_id(index), (jpeg.clone(), Instant::now()));
-                let _ = self.device.send(Command::KeyImage(index, jpeg));
+                self.send_face(index, jpeg);
             }
         }
     }
@@ -10386,6 +10446,8 @@ impl App {
                     || face.flash.is_some()
                 {
                     face.version = face.version.wrapping_add(1);
+                    // Même deck débranché ou en veille, la fenêtre montre la nouvelle image.
+                    self.window.request_repaint();
                     if let Some(ref v) = visible {
                         self.send_plugin_face(v.index);
                     }
@@ -10651,6 +10713,9 @@ impl App {
                 }
             })
             .collect::<Vec<_>>();
+        if !expired.is_empty() {
+            self.window.request_repaint();
+        }
         for context in expired {
             if let Some(index) = self
                 .plugins
