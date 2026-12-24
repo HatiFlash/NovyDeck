@@ -4,7 +4,9 @@ import HeroDeck from "./HeroDeck";
 import Send from "./Send";
 import Stats from "./Stats";
 import Keys from "./Keys";
-import { App, Decks, Film, Icons, Verbs, Versus, Workshop } from "./Sections";
+import { Versus } from "./Versus";
+import { Features } from "./Features";
+import { App, Decks, Film, Icons, Verbs, Workshop } from "./Sections";
 import { COPY, LATEST, LICENSE, REPO, STATS, type Locale } from "./content";
 import { formatStarCount, formatStarsAriaLabel } from "./githubStars";
 import { useRelease } from "./useRelease";
@@ -58,10 +60,7 @@ export default function Site({ stars: built }: { stars: number | null }) {
       <App t={t} lang={lang} />
       <Workshop t={t} />
       <Icons t={t} />
-      <section id="inclus" className="all">
-        <h2>{t.allTitle}</h2>
-        <dl>{t.all.map(([a, b]) => <div key={a}><dt>{a}</dt><dd>{b}</dd></div>)}</dl>
-      </section>
+      <Features t={t} />
       <Versus t={t} />
       <Film t={t} />
       <section id="questions" className="faq">

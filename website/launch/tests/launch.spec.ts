@@ -127,6 +127,35 @@ test("touches à 2 fonctions : états, plus et moins, court et long", async ({ p
   }
 });
 
+test("fonctions incluses : la visite avance seule, puis s'arrête au premier choix", async ({ page }) => {
+  await page.goto("/");
+  const t = COPY.fr, all = page.locator("#inclus"), keys = all.locator(".all-deck button");
+  await expect(keys).toHaveCount(t.all.length);
+  await keys.nth(9).scrollIntoViewIfNeeded();
+  await expect(all.getByRole("heading", { name: t.all[1][0], includeHidden: true })).toBeVisible({ timeout: 8000 });
+  await keys.nth(12).click();
+  await page.waitForTimeout(3800);
+  await expect(keys.nth(12)).toHaveAttribute("aria-pressed", "true");
+  await expect(all.locator(".all-says")).toContainText(t.all[12][1]);
+});
+
+test("comparatif : ouvertures au temps mesuré, NovyDeck à gauche et FIFINE à droite", async ({ page }) => {
+  await page.goto("/");
+  const race = page.locator(".race"), [novy, fifine] = [race.locator('[data-app="novy"]'), race.locator('[data-app="fifine"]')];
+  await race.scrollIntoViewIfNeeded();
+  await expect(fifine).toHaveAttribute("data-open", "true", { timeout: 8000 });
+  await page.getByRole("button", { name: COPY.fr.vsOpen.replay }).click();
+  await expect(novy).toHaveAttribute("data-open", "true", { timeout: 2000 });
+  await expect(fifine).toHaveAttribute("data-open", "false");
+  await expect(fifine).toHaveAttribute("data-open", "true", { timeout: 4000 });
+  await expect(page.getByRole("columnheader")).toHaveText(["NovyDeck", "FIFINE"]);
+  for (const [n, [, who]] of COPY.fr.vsRows.entries()) {
+    const cells = page.locator(".duel tbody tr").nth(n).getByRole("cell");
+    await expect(cells.nth(0)).toHaveAttribute("data-has", String(who !== "fifine"));
+    await expect(cells.nth(1)).toHaveAttribute("data-has", String(who !== "novy"));
+  }
+});
+
 test("les nombres sont écrits en chiffres et chaque clip existe", async ({ request }) => {
   const words = /\b(deux|trois|quatre|cinq|six|sept|huit|neuf|dix|douze|quinze|zéro|two|three|four|five|six|seven|eight|nine|ten|fifteen|zero)\b/i;
   for (const lang of ["fr", "en"] as Locale[]) {

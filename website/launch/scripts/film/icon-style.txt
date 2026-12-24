@@ -1,6 +1,8 @@
 full
 names|Démo|Bureau
 hd
+connect
+cursor|130
 key|0|{"label":"","color":[108,135,236],"background":false,"repeat":1,"image":"@faces/live.png","steps":[{"type":"hotkey","keys":"CTRL+ALT+L"}]}
 key|1|{"label":"","color":[108,135,236],"background":false,"repeat":1,"image":"@faces/cam.png","steps":[{"type":"hotkey","keys":"CTRL+ALT+C"}]}
 key|2|{"label":"","color":[108,135,236],"background":false,"repeat":1,"image":"@faces/thermo.png","steps":[{"type":"url","url":"http://homeassistant.local:8123"}]}
@@ -36,23 +38,19 @@ wait|0.4
 go|t:Réglages
 click
 wait|0.35
-go|t:Réglages — périphérique
+go|t:Tous les réglages…
 click
 wait|0.5
-go|p:640,560
-wheel|-600|0.7
-wait|0.3
-go|t:Monochrome
+gozoom|t:Monochrome|p:860,380|1.5|1
 click
-wait|0.4
-dump|combo
+wait|0.45
 go|t:iOS
 click
-wait|0.5
+wait|0.6
 dump|apres
-go|p:853,124
+gozoom|p:1038,104|p:640,400|1|0.8
 click
-wait|0.3
+wait|0.25
 gozoom|p:760,520|p:592,290|1.7|1.1
 wait|1.6
 dump|deck

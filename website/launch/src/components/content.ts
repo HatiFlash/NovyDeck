@@ -23,8 +23,11 @@ export const VS_OPEN: [number, number] = [0.78, 2.8];
 export const VS_DISK: [number, number] = [240, 931];
 export const VS_CPU: [number, number] = [2.8, 2.1];
 export const VS_RAM: [number, number] = [355, 273];
+/** Échelles des dessins : processeur à 16 fils du PC de test, mémoire d’un PC de 16 Go. */
+export const VS_CORES = 16, VS_RAM_FULL = 16384;
 export type VsIcon = "branch" | "test" | "import" | "brands" | "ai" | "code" | "obs" | "auto" | "store" | "youtube" | "chip" | "mac" | "globe";
-export type VsGroup = { who: "novy" | "both" | "fifine"; name: string; keys: [VsIcon, string][] };
+/** Côté gauche NovyDeck, côté droit FIFINE ; le 4e texte remplace celui de droite. */
+export type VsRow = [icon: VsIcon, who: "novy" | "both" | "fifine", left: string, right?: string];
 interface Block { kind: BlockKind; title: string; sub: string; indent?: string }
 
 const fr = {
@@ -92,21 +95,22 @@ const fr = {
   icons: { "audio-output": ["Sortie audio", "enceintes", "casque"], mic: ["Micro", "actif", "muet"], "play-pause": ["Lecture", "lecture", "pause"], "obs-rec": ["OBS", "arrêt", "enregistre"], plug: ["Prise", "éteinte", "allumée"], lock: ["Serrure", "fermée", "ouverte"], brightness: ["Luminosité", "basse", "haute"], theme: ["Thème", "sombre", "clair"] } as Record<string, string[]>,
   allTitle: "Et tout ça, déjà dedans.",
   all: [
-    ["Touches ON/OFF", "2 états, 2 actions, 2 icônes."], ["Profils automatiques", "Ils suivent la fenêtre au premier plan."], ["Pages et dossiers", "Autant de touches que tu veux."], ["Images, GIF, vidéos", "Recadrés sans modifier le fichier d’origine."],
-    ["Volume par application", "Le jeu, la musique et le chat séparés."], ["Soundboard", "Intégrée, sans logiciel en plus."], ["Import de profils", "Depuis les logiciels Elgato, FIFINE et Stream Dock."], ["Magasin de plugins", "Catalogue signé, téléchargements vérifiés."],
-    ["Plugins Stream Deck", "Ceux qui sont ouverts. Les archives chiffrées sont refusées."], ["Assistant local", "Des règles hors ligne. L’IA est facultative et coupée par défaut."], ["Serveur MCP", "Claude, Codex ou Cursor proposent, tu valides."], ["Simulation", "Tu testes avant que ça n’agisse."],
-    ["Sauvegardes", "Les 5 dernières configurations gardées."], ["Mots de passe protégés", "Chiffrés par Windows, exclus des exports."], ["Hors ligne", "Internet sert au magasin et aux mises à jour."], ["Clair ou sombre", "Et 8 couleurs pour l’aperçu du deck."],
-    ["Molettes et écrans", "Appui, cran à gauche, cran à droite."], ["Diagnostic guidé", "Il teste ton deck et corrige ce qu’il peut."], ["Premier lancement guidé", "Ton deck, tes profils, puis une visite."], ["Préparer sans deck", "Choisis ton modèle, règle tout avant de le brancher."],
-  ] as [string, string][],
+    ["Touches ON/OFF", "2 états, 2 actions, 2 icônes.", "ON/OFF"], ["Profils automatiques", "Ils suivent la fenêtre au premier plan.", "Profils auto"], ["Pages et dossiers", "Autant de touches que tu veux.", "Pages"], ["Images, GIF, vidéos", "Recadrés sans modifier le fichier d’origine.", "GIF, vidéos"],
+    ["Volume par application", "Le jeu, la musique et le chat séparés.", "Volumes"], ["Soundboard", "Intégrée, sans logiciel en plus.", "Soundboard"], ["Import de profils", "Depuis les logiciels Elgato, FIFINE et Stream Dock.", "Import"], ["Magasin de plugins", "Catalogue signé, téléchargements vérifiés.", "Magasin"],
+    ["Plugins Stream Deck", "Ceux qui sont ouverts. Les archives chiffrées sont refusées.", "Plugins"], ["Assistant local", "Des règles hors ligne. L’IA est facultative et coupée par défaut.", "Assistant"], ["Serveur MCP", "Claude, Codex ou Cursor proposent, tu valides.", "MCP"], ["Simulation", "Tu testes avant que ça n’agisse.", "Simulation"],
+    ["Sauvegardes", "Les 5 dernières configurations gardées.", "Sauvegardes"], ["Mots de passe protégés", "Chiffrés par Windows, exclus des exports.", "Mots de passe"], ["Hors ligne", "Internet sert au magasin et aux mises à jour.", "Hors ligne"], ["Clair ou sombre", "Et 8 couleurs pour l’aperçu du deck.", "Clair, sombre"],
+    ["Molettes et écrans", "Appui, cran à gauche, cran à droite.", "Molettes"], ["Diagnostic guidé", "Il teste ton deck et corrige ce qu’il peut.", "Diagnostic"], ["Premier lancement guidé", "Ton deck, tes profils, puis une visite.", "Visite"], ["Préparer sans deck", "Choisis ton modèle, règle tout avant de le brancher.", "Sans deck"],
+  ] as [title: string, text: string, key: string][],
   vsTitle: "Face au logiciel FIFINE.",
-  vsOpen: { big: "3,6×", title: "plus rapide à s’ouvrir.", text: ["0,78 s", "2,8 s"], replay: "Revoir la course" },
+  vsOpen: { big: "3,6×", title: "plus rapide à s’ouvrir.", text: ["0,78 s", "2,8 s"], replay: "Relancer", clock: (s: number) => `${s.toFixed(1).replace(".", ",")} s` },
   vsDisk: { big: "3,9×", title: "plus léger sur le disque.", text: ["240 Mo", "931 Mo"] },
-  vsIdle: { title: "Une fois caché, FIFINE garde une courte avance.", cpu: "Processeur", ram: "Mémoire", cpuText: ["2,8 %", "2,1 %"], ramText: ["355 Mo", "273 Mo"] },
-  vsGroups: [
-    { who: "novy", name: "Seulement dans NovyDeck", keys: [["branch", "Macros avec Si et Sinon"], ["test", "Simuler sans rien lancer"], ["import", "Import des profils Elgato"], ["brands", "Près de 100 decks"], ["ai", "Touches proposées par IA"], ["code", "Code libre"]] },
-    { who: "both", name: "En commun", keys: [["obs", "OBS, sons et GIF"], ["auto", "Profils automatiques"], ["store", "Magasin de plugins"], ["youtube", "YouTube, par un plugin"]] },
-    { who: "fifine", name: "Seulement chez FIFINE", keys: [["chip", "Mise à jour du deck"], ["mac", "Version Mac"], ["globe", "13 langues, contre 2"]] },
-  ] as VsGroup[],
+  vsIdle: { title: "Une fois caché, l’écart est minime.", lead: "FIFINE garde une courte avance : 82 Mo de mémoire et 0,7 % d’un cœur.", cpu: "Processeur", ram: "Mémoire", cpuText: ["2,8 % d’un cœur", "2,1 % d’un cœur"], ramText: ["355 Mo", "273 Mo"], cpuScale: "Barre entière : les 16 fils du processeur testé.", ramScale: "Barre entière : un PC de 16 Go." },
+  vsYes: "Oui", vsNo: "Non",
+  vsRows: [
+    ["branch", "novy", "Macros avec Si et Sinon"], ["test", "novy", "Simuler sans rien lancer"], ["import", "novy", "Import des profils Elgato"], ["brands", "novy", "Près de 100 decks"], ["ai", "novy", "Touches proposées par IA"], ["code", "novy", "Code libre"],
+    ["obs", "both", "OBS, sons et GIF"], ["auto", "both", "Profils automatiques"], ["store", "both", "Magasin de plugins"], ["youtube", "both", "YouTube, par un plugin"], ["globe", "both", "2 langues", "13 langues"],
+    ["chip", "fifine", "Mise à jour du deck"], ["mac", "fifine", "Version Mac"],
+  ] as VsRow[],
   vsHow: "Comment on a mesuré",
   vsNote: "Le 24 décembre 2026, même PC et même deck, 5 passages de chaque logiciel, valeurs médianes. Windows 11, Ryzen 7 9800X3D, FIFINE D6, NovyDeck 0.24.3 et FIFINE Control Deck 3.10. Sans les plugins, avec les programmes habituels du PC ouverts et des touches différentes de chaque côté. Processeur : part d’un seul cœur, sur 40 s. Fenêtre ouverte, NovyDeck anime le deck et monte à 14,6 %, contre 2,1 %. À l’ouverture, NovyDeck joue aussi une animation d’environ 1 s.",
   filmTitle: "Le film.", filmPlay: "Lire le film, 72 secondes, avec le son", filmNote: "",
@@ -190,21 +194,22 @@ const en: Copy = {
   icons: { "audio-output": ["Audio output", "speakers", "headphones"], mic: ["Microphone", "on", "muted"], "play-pause": ["Playback", "play", "pause"], "obs-rec": ["OBS", "stopped", "recording"], plug: ["Smart plug", "off", "on"], lock: ["Lock", "locked", "unlocked"], brightness: ["Brightness", "low", "high"], theme: ["Theme", "dark", "light"] },
   allTitle: "All this, already inside.",
   all: [
-    ["ON/OFF keys", "2 states, 2 actions, 2 icons."], ["Automatic profiles", "They follow the window in front."], ["Pages and folders", "As many keys as you want."], ["Images, GIFs, videos", "Cropped without changing the original file."],
-    ["Per-app volume", "Game, music and chat kept apart."], ["Soundboard", "Built in, no extra software."], ["Profile import", "From the Elgato, FIFINE and Stream Dock apps."], ["Plugin store", "Signed catalogue, verified downloads."],
-    ["Stream Deck plugins", "The open ones. Encrypted archives are refused."], ["Local assistant", "Offline rules. AI is optional and off by default."], ["MCP server", "Claude, Codex or Cursor suggest, you approve."], ["Simulation", "Test before anything acts."],
-    ["Backups", "The last 5 configurations are kept."], ["Protected passwords", "Encrypted by Windows, left out of exports."], ["Offline", "Internet is for the store and updates."], ["Light or dark", "And 8 colours for the deck preview."],
-    ["Knobs and screens", "Press, step left, step right."], ["Guided deck check", "It tests your deck and corrects what it can."], ["Guided first launch", "Your deck, your profiles, then a tour."], ["Set up without a deck", "Pick your model and prepare everything first."],
+    ["ON/OFF keys", "2 states, 2 actions, 2 icons.", "ON/OFF"], ["Automatic profiles", "They follow the window in front.", "Auto profiles"], ["Pages and folders", "As many keys as you want.", "Pages"], ["Images, GIFs, videos", "Cropped without changing the original file.", "GIFs, videos"],
+    ["Per-app volume", "Game, music and chat kept apart.", "Volumes"], ["Soundboard", "Built in, no extra software.", "Soundboard"], ["Profile import", "From the Elgato, FIFINE and Stream Dock apps.", "Import"], ["Plugin store", "Signed catalogue, verified downloads.", "Store"],
+    ["Stream Deck plugins", "The open ones. Encrypted archives are refused.", "Plugins"], ["Local assistant", "Offline rules. AI is optional and off by default.", "Assistant"], ["MCP server", "Claude, Codex or Cursor suggest, you approve.", "MCP"], ["Simulation", "Test before anything acts.", "Simulation"],
+    ["Backups", "The last 5 configurations are kept.", "Backups"], ["Protected passwords", "Encrypted by Windows, left out of exports.", "Passwords"], ["Offline", "Internet is for the store and updates.", "Offline"], ["Light or dark", "And 8 colours for the deck preview.", "Light, dark"],
+    ["Knobs and screens", "Press, step left, step right.", "Dials"], ["Guided deck check", "It tests your deck and corrects what it can.", "Diagnostics"], ["Guided first launch", "Your deck, your profiles, then a tour.", "Tour"], ["Set up without a deck", "Pick your model and prepare everything first.", "No deck"],
   ],
   vsTitle: "Next to the FIFINE software.",
-  vsOpen: { big: "3.6×", title: "faster to open.", text: ["0.78 s", "2.8 s"], replay: "Run it again" },
+  vsOpen: { big: "3.6×", title: "faster to open.", text: ["0.78 s", "2.8 s"], replay: "Run it again", clock: (s) => `${s.toFixed(1)} s` },
   vsDisk: { big: "3.9×", title: "lighter on disk.", text: ["240 MB", "931 MB"] },
-  vsIdle: { title: "Once hidden, FIFINE stays slightly ahead.", cpu: "Processor", ram: "Memory", cpuText: ["2.8%", "2.1%"], ramText: ["355 MB", "273 MB"] },
-  vsGroups: [
-    { who: "novy", name: "Only in NovyDeck", keys: [["branch", "Macros with If and Else"], ["test", "Simulate, nothing runs"], ["import", "Elgato profile import"], ["brands", "Nearly 100 decks"], ["ai", "Keys suggested by AI"], ["code", "Open source"]] },
-    { who: "both", name: "In both", keys: [["obs", "OBS, sounds and GIFs"], ["auto", "Automatic profiles"], ["store", "Plugin store"], ["youtube", "YouTube, via a plugin"]] },
-    { who: "fifine", name: "Only in FIFINE", keys: [["chip", "Deck updates"], ["mac", "Mac version"], ["globe", "13 languages, not 2"]] },
-  ] as VsGroup[],
+  vsIdle: { title: "Once hidden, the gap is tiny.", lead: "FIFINE stays slightly ahead: 82 MB of memory and 0.7% of a core.", cpu: "Processor", ram: "Memory", cpuText: ["2.8% of a core", "2.1% of a core"], ramText: ["355 MB", "273 MB"], cpuScale: "Full bar: all 16 threads of the tested processor.", ramScale: "Full bar: a 16 GB PC." },
+  vsYes: "Yes", vsNo: "No",
+  vsRows: [
+    ["branch", "novy", "Macros with If and Else"], ["test", "novy", "Simulate, nothing runs"], ["import", "novy", "Elgato profile import"], ["brands", "novy", "Nearly 100 decks"], ["ai", "novy", "Keys suggested by AI"], ["code", "novy", "Open source"],
+    ["obs", "both", "OBS, sounds and GIFs"], ["auto", "both", "Automatic profiles"], ["store", "both", "Plugin store"], ["youtube", "both", "YouTube, via a plugin"], ["globe", "both", "2 languages", "13 languages"],
+    ["chip", "fifine", "Deck updates"], ["mac", "fifine", "Mac version"],
+  ] as VsRow[],
   vsHow: "How we measured",
   vsNote: "On December 24, 2026, same PC and same deck, 5 runs of each, median values. Windows 11, Ryzen 7 9800X3D, FIFINE D6, NovyDeck 0.24.3 and FIFINE Control Deck 3.10. Without plugins, with the PC’s usual programs open and different keys on each side. Processor: share of a single core, over 40 s. With its window open, NovyDeck animates the deck and goes up to 14.6%, against 2.1%. On opening, NovyDeck also plays an animation of about 1 s.",
   filmTitle: "The film.", filmPlay: "Play the film, 72 seconds, with sound", filmNote: "The film is in French.",
