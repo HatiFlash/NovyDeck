@@ -776,13 +776,13 @@ impl Deck {
         }
         let (chosen, model) = matches
             .first()
-            .context("Aucun périphérique compatible détecté")?;
+            .context(crate::i18n::tr("Aucun périphérique compatible détecté"))?;
         let model = *model;
         if let Some(app) = vendor_conflict(model) {
-            anyhow::bail!(
-                "Ferme {}, y compris son icône près de l’horloge",
-                app.name()
-            );
+            anyhow::bail!(crate::i18n::trf(
+                "Ferme {app}, y compris son icône près de l’horloge",
+                &[("app", &app.name())],
+            ));
         }
         note(format!(
             "Pilote sélectionné : {}{} ; {} touches {}×{} ; {} entrées ; protocole {:?}",
@@ -813,7 +813,7 @@ impl Deck {
                     std::io::Error::last_os_error().raw_os_error()
                 ))
             })
-            .context("Accès au périphérique impossible")?;
+            .context(crate::i18n::tr("Accès au périphérique impossible"))?;
         let mut descriptor = [0u8; 4096];
         let n = device.get_report_descriptor(&mut descriptor)?;
         let (packet, rid) = if model.family == Family::Elgato {

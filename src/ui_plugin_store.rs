@@ -200,8 +200,20 @@ impl App {
         let Some(entry) = state.confirmation.clone() else {
             return;
         };
+        let badges = community_plugins::badges(&entry, &state.scans);
+        let (title, trust) = if badges.official {
+            (
+                crate::i18n::tr("Confirmer l'installation"),
+                crate::i18n::tr("Ce plugin exécute du code avec vos droits utilisateur."),
+            )
+        } else {
+            (
+                crate::i18n::tr("Confirmer l'installation communautaire"),
+                crate::i18n::tr("Ce plugin exécute du code tiers avec vos droits utilisateur."),
+            )
+        };
         let mut open = true;
-        crate::theme::fixed_window(crate::i18n::tr("Confirmer l'installation communautaire"))
+        crate::theme::fixed_window(title)
             .open(&mut open)
             .show(ui.ctx(), |ui| {
                 ui.label(crate::i18n::trf(
@@ -222,10 +234,7 @@ impl App {
                     ))
                     .wrap(),
                 );
-                ui.label(crate::i18n::tr(
-                    "Ce plugin exécute du code tiers avec vos droits utilisateur.",
-                ));
-                let badges = community_plugins::badges(&entry, &state.scans);
+                ui.label(trust);
                 if community_plugins::native_unsigned(&entry, &state.scans) {
                     ui.colored_label(
                         crate::theme::palette(ui.ctx()).warning,

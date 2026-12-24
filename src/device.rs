@@ -694,7 +694,7 @@ fn worker(
                     boot_batch = None;
                     let _ = tx.send(Event::Device(
                         false,
-                        "Périphérique déconnecté de NovyDeck".into(),
+                        crate::i18n::tr("Périphérique déconnecté de NovyDeck").into(),
                     ));
                 }
                 Err(TryRecvError::Empty) => break,
@@ -755,7 +755,10 @@ fn worker(
                             std::io::Error::last_os_error().raw_os_error()
                         ));
                     }
-                    let _ = tx.send(Event::Device(false, format!("En attente · {e}")));
+                    let _ = tx.send(Event::Device(
+                        false,
+                        format!("{} · {e}", crate::i18n::tr("En attente")),
+                    ));
                 }
             }
         }
@@ -784,18 +787,23 @@ fn worker(
                         key_images.fill(None);
                         let _ = tx.send(Event::Device(
                             true,
-                            format!(
-                                "{}{} connecté · {} touches ({} × {}) · rapports {} octets",
-                                d.model.name,
-                                if d.model.verified {
-                                    ""
-                                } else {
-                                    " (expérimental)"
-                                },
-                                d.model.keys,
-                                d.model.rows,
-                                d.model.cols,
-                                d.packet
+                            crate::i18n::trf(
+                                "{model}{state} connecté · {keys} touches ({rows} × {cols}) · rapports {bytes} octets",
+                                &[
+                                    ("model", &d.model.name),
+                                    (
+                                        "state",
+                                        &if d.model.verified {
+                                            String::new()
+                                        } else {
+                                            format!(" ({})", crate::i18n::tr("expérimental"))
+                                        },
+                                    ),
+                                    ("keys", &d.model.keys),
+                                    ("rows", &d.model.rows),
+                                    ("cols", &d.model.cols),
+                                    ("bytes", &d.packet),
+                                ],
                             ),
                         ));
                         let _ = tx.send(Event::Applied(revision));
@@ -1093,7 +1101,7 @@ fn worker(
             deck = None;
             let _ = tx.send(Event::Device(
                 false,
-                format!("Connexion interrompue · {error}"),
+                crate::i18n::trf("Connexion interrompue · {error}", &[("error", &error)]),
             ));
         }
     }

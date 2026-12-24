@@ -26,6 +26,16 @@ fn update_notes_parse_language_bullets_bold_headings_and_links() {
     assert!(
         matches!(&en[1], NoteBlock::Bullet { title, body } if title == "Fast setup" && body == "Read more and plugins.")
     );
+    // Deux-points hors du gras : il ne reste pas en tête du texte.
+    for text in [
+        "- **Widgets**: time and date.",
+        "- **Widgets** : time and date.",
+    ] {
+        let blocks = parse_notes(text, "en");
+        assert!(
+            matches!(&blocks[0], NoteBlock::Bullet { title, body } if title == "Widgets" && body == "Time and date.")
+        );
+    }
 }
 
 #[test]
