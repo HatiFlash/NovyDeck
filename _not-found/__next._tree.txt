@@ -1,4 +1,4 @@
-:HL["/NovyDeck/_next/static/chunks/2bh9ytxw95ce2.css","style"]
+:HL["/NovyDeck/_next/static/chunks/2epe-oexu4v0c.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"/_not-found","h":96,"c":"$Q2"}]]
-0:{"b":"Iu62u6K5tdu0bbjJ6FT7T","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"R4_heUXsQSO8ElDFvYmfo","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
