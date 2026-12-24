@@ -178,9 +178,10 @@ impl<T: WinitApp> WinitAppWrapper<T> {
 
                 // NovyDeck patch: Windows never sends WM_PAINT to a hidden window, so `Poll` would spin
                 // a full core until it is shown again. Showing it triggers a paint by itself.
+                // A minimized window would run the whole UI only to paint nothing.
                 #[cfg(target_os = "windows")]
                 if let Some(window) = self.winit_app.window(*window_id) {
-                    if window.is_visible() == Some(false) {
+                    if window.is_visible() == Some(false) || window.is_minimized() == Some(true) {
                         event_loop.set_control_flow(ControlFlow::Wait);
                         return false;
                     }

@@ -853,8 +853,39 @@ impl PluginControl {
         self.command(id, false)
     }
 }
+/// Page déjà envoyée au runtime. Comparer les touches ne coûte presque rien ; reconstruire puis
+/// renvoyer leurs contextes à chaque tick de 50 ms occupait 3 % d'un cœur sans rien changer.
+struct SyncedPage {
+    active: usize,
+    profile: String,
+    page: String,
+    keys: Vec<crate::model::Key>,
+    at: Instant,
+}
+impl SyncedPage {
+    /// Un contexte déclenché sur une autre page n'est retiré que par une synchronisation.
+    const REFRESH: Duration = Duration::from_secs(5);
+
+    fn new(config: &Config) -> Self {
+        Self {
+            active: config.active,
+            profile: config.profiles[config.active].name.clone(),
+            page: config.page.clone(),
+            keys: config.keys().to_vec(),
+            at: Instant::now(),
+        }
+    }
+    fn is_current(&self, config: &Config) -> bool {
+        self.at.elapsed() < Self::REFRESH
+            && self.active == config.active
+            && self.page == config.page
+            && self.profile == config.profiles[config.active].name
+            && crate::model::keys_same(&self.keys, config.keys())
+    }
+}
 pub struct Manager {
     tx: Sender<Request>,
+    synced: Option<SyncedPage>,
     pub rx: Receiver<Reply>,
     folder: std::sync::Arc<std::sync::Mutex<Option<Folder>>>,
     visible: HashMap<String, Visible>,
@@ -910,6 +941,7 @@ impl Manager {
         }
         Self {
             tx,
+            synced: None,
             rx,
             folder,
             visible: HashMap::new(),
@@ -999,11 +1031,15 @@ impl Manager {
         }
     }
     fn sync_with_origin(&mut self, config: &Config, origin: Option<(String, bool)>) {
-        let next = visible(config);
-        let bindings = virtual_bindings(config);
         if !self.conditions_external {
             let _ = self.tx.send(Request::Subscriptions(config_states(config)));
         }
+        if origin.is_none() && self.synced.as_ref().is_some_and(|s| s.is_current(config)) {
+            return;
+        }
+        let next = visible(config);
+        let bindings = virtual_bindings(config);
+        self.synced = Some(SyncedPage::new(config));
         if next != self.visible || !bindings.is_empty() {
             self.visible = next.clone();
             let _ = self.tx.send(Request::Sync(next.clone(), bindings, origin));
@@ -2695,6 +2731,50 @@ mod native_pi_tests;
 mod tests {
     use super::*;
     use crate::model::{Config, PluginBinding};
+
+    /// Une touche à action de plugin renvoyait tous ses contextes 20 fois par seconde.
+    #[test]
+    fn an_unchanged_page_is_sent_once() {
+        let action = |on: bool| Step::PluginAction {
+            plugin: "com.test".into(),
+            action: "com.test.action".into(),
+            settings: json!({ "on": on }),
+            label: String::new(),
+        };
+        let mut config = Config::default();
+        config.keys_mut()[0].steps = vec![action(true)];
+        let mut manager = Manager::still(vec![], &config);
+        let (tx, rx) = mpsc::channel();
+        manager.tx = tx;
+        manager.conditions_external = true;
+        let syncs = || {
+            rx.try_iter()
+                .filter(|r| matches!(r, Request::Sync(..)))
+                .count()
+        };
+        manager.sync(&config);
+        assert_eq!(syncs(), 1);
+        for _ in 0..20 {
+            manager.sync(&config);
+        }
+        assert_eq!(syncs(), 0, "page inchangée");
+        config.keys_mut()[0].steps = vec![action(false)];
+        manager.sync(&config);
+        assert_eq!(syncs(), 1, "réglage modifié");
+        config.keys_mut()[1].plugin = Some(PluginBinding {
+            plugin: "com.test".into(),
+            action: "com.test.action".into(),
+            settings: json!({}),
+            state: 0,
+        });
+        manager.sync(&config);
+        assert_eq!(syncs(), 1, "touche ajoutée");
+        manager.sync_settings(&config, "contexte", false);
+        assert_eq!(syncs(), 1, "réglage venu du plugin");
+        manager.synced.as_mut().unwrap().at -= SyncedPage::REFRESH;
+        manager.sync(&config);
+        assert_eq!(syncs(), 1, "rappel périodique");
+    }
 
     // Fake Node WS plugin: no hardware, no OLED VM. Exercise the actual Host socket.
     fn ack_fixture(mode: &str) -> Result<Vec<String>, String> {

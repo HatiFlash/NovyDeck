@@ -42,7 +42,7 @@ Take an action from the library and drop it on a key: it gets its icon right awa
 | **Speed** | Smooth page changes and less work at rest |
 | **AI** | Claude, ChatGPT / Codex or Cursor connected in one click |
 
-[Everything new in 0.24.0](docs/RELEASE-0.24.0.md) · [Fixes in 0.24.2](docs/RELEASE-0.24.2.md) · [Earlier versions](https://github.com/HatiFlash/NovyDeck/releases)
+[Everything new in 0.24.0](docs/RELEASE-0.24.0.md) · [Fixes in 0.24.3](docs/RELEASE-0.24.3.md) · [Earlier versions](https://github.com/HatiFlash/NovyDeck/releases)
 
 ## Every control, not only the keys
 
@@ -142,7 +142,7 @@ NovyDeck checks that the downloaded file is the one from the catalogue. This doe
 
 ## Install
 
-1. Download `NovyDeck-0.24.2-Setup.exe` from the [latest release](https://github.com/HatiFlash/NovyDeck/releases/latest).
+1. Download `NovyDeck-0.24.3-Setup.exe` from the [latest release](https://github.com/HatiFlash/NovyDeck/releases/latest).
 2. Run the installer. It does not need administrator rights and keeps your settings when updating.
 3. Close the brand's software (FIFINE Control Deck, Elgato Stream Deck, Stream Dock), plug in your deck and open NovyDeck.
 

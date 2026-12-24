@@ -25,6 +25,8 @@ pub struct DeckFix {
     pub screens: Vec<(usize, usize)>,
     /// Côté des images de touches, en pixels ; 0 : celui du catalogue.
     pub size: u16,
+    /// Largeur et hauteur des images de la colonne d'écrans, en pixels ; 0 : celles du catalogue.
+    pub side: (u16, u16),
     /// Rouge et bleu échangés.
     pub swap_red_blue: bool,
     /// Le deck annonce les relâchements, contrairement à ce que prévoit son protocole.
@@ -34,6 +36,9 @@ pub struct DeckFix {
 }
 /// Bornes d'une taille d'image choisie à la main.
 pub const SIZES: std::ops::RangeInclusive<u16> = 40..=200;
+/// Taille proposée pour une zone de la colonne des AKP153 : largeur du SDK Mirabox, et un tiers
+/// des 480 pixels de la dalle en hauteur.
+pub const SIDE_FULL: (u16, u16) = (96, 160);
 /// Un rapport est complété par des zéros : seule sa partie utile l'identifie.
 pub fn code(data: &[u8]) -> &[u8] {
     let end = data
@@ -50,6 +55,7 @@ impl DeckFix {
             && self.codes.is_empty()
             && self.screens.is_empty()
             && self.size == 0
+            && self.side == (0, 0)
             && !self.releases
             && self.pause == 0
     }
@@ -63,12 +69,14 @@ impl DeckFix {
             self.mirrored,
             self.swap_red_blue,
             self.size,
+            self.side,
             &self.screens,
         ) != (
             before.turned,
             before.mirrored,
             before.swap_red_blue,
             before.size,
+            before.side,
             &before.screens,
         )
     }

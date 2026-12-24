@@ -121,8 +121,11 @@ fn every_screen_fault_is_repaired_from_the_answers() {
     shot(&mut h, "place");
     click(&mut h, "Oui, au même endroit");
     shot(&mut h, "ecrans-annexes");
-    click(&mut h, "Oui, tous et bien lisibles");
-    assert_eq!(outcome(&h, Check::Sides), Some(Outcome::Ok));
+    click(&mut h, "Il y a du noir entre les images");
+    shot(&mut h, "ecrans-annexes-reglage");
+    assert_eq!(h.app.deck_fix().side, crate::devices::fix::SIDE_FULL);
+    click(&mut h, "C’est bon maintenant");
+    assert_eq!(outcome(&h, Check::Sides), Some(Outcome::Fixed));
     click(&mut h, "Non, rien n’a changé");
     assert_eq!(outcome(&h, Check::Brightness), Some(Outcome::Problem));
 

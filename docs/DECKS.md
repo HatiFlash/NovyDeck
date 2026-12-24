@@ -124,6 +124,7 @@ Certains firmwares n'annoncent que l'appui, jamais le relâchement : l'appui lon
 ## Limites connues
 
 - **Un seul deck à la fois.** Les autres decks branchés sont ignorés.
+- **AKP153, HSV293S et dérivés** : la colonne de droite affiche seulement, elle n'est pas tactile. Si du noir sépare ses trois images, l'étape « Écrans annexes » du diagnostic règle leur hauteur et leur largeur.
 - **Ulanzi D200** : la petite fenêtre affiche l'heure, elle n'est pas configurable.
 - **Loupedeck CT** : la grande molette fonctionne, son écran rond n'est pas géré.
 - **AKP815, K1 Pro, Galleon** : seules les touches à écran, les molettes et les écrans sont gérés ; le clavier reste géré par Windows.

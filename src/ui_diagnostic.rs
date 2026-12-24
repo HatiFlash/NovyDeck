@@ -1,7 +1,9 @@
 //! Diagnostic guidé d'un deck : modèle, écrans, touches, gestes, puis bilan à envoyer. Chaque
 //! défaut constaté propose sa réparation, et chaque réponse complète le rapport.
 use super::*;
-use crate::devices::checkup::{knobs, Check, Checkup, Gesture, Outcome, Pattern, COLOURS, SCREENS};
+use crate::devices::checkup::{
+    knobs, Check, Checkup, Gesture, Outcome, Pattern, COLOURS, SCREENS, SIDES,
+};
 use crate::devices::{fix, test_assistant::Session, DeckFix, DeviceModel, HidInfo, MODELS};
 use crate::hardware_report::Diagnosis;
 use egui::{vec2, Align, Layout};
@@ -55,6 +57,8 @@ pub(super) struct Diagnostic {
     entered: Option<Check>,
     /// Taille d'image en cours de réglage.
     resizing: Option<u16>,
+    /// Largeur et hauteur en cours de réglage pour la colonne d'écrans.
+    resizing_sides: Option<(u16, u16)>,
     /// Geste reçu mais douteux : l'utilisateur confirme ou recommence.
     doubt: Option<Gesture>,
     /// Durée du débranchement, une fois le deck revenu.
@@ -396,6 +400,7 @@ impl App {
         self.diagnostic.focus = None;
         self.diagnostic.doubt = None;
         self.diagnostic.resizing = None;
+        self.diagnostic.resizing_sides = None;
     }
     /// Refait un contrôle, à sa place dans le parcours.
     pub(super) fn redo_check(&mut self, check: Check) {
@@ -405,6 +410,7 @@ impl App {
         state.entered = None;
         state.doubt = None;
         state.resizing = None;
+        state.resizing_sides = None;
         state.back = None;
         state.step = step_of(check);
         if check == Check::Keys && self.test_running() {
@@ -455,6 +461,7 @@ impl App {
         self.diagnostic.back = None;
         self.diagnostic.doubt = None;
         self.diagnostic.resizing = None;
+        self.diagnostic.resizing_sides = None;
     }
     /// Contrôle à montrer dans cette étape ; lance sa mire ou son écoute la première fois.
     fn current_check(&mut self, among: &[Check]) -> Option<Check> {
@@ -1417,19 +1424,45 @@ impl App {
         let numbers = self.number_cell();
         let cell = move |ui: &egui::Ui, index: usize| {
             if model.surface(index).is_some() {
-                (Color32::from_rgb(40, 146, 192), model.badge(index))
+                let zone = index - model.keys as usize;
+                let [r, g, b] = SIDES[zone % SIDES.len()];
+                (Color32::from_rgb(r, g, b), model.badge(index))
             } else {
                 (numbers(ui, index).0.gamma_multiply(0.45), String::new())
             }
         };
-        let question = trf(
-            "Vois-tu {screens} sur les écrans annexes de ton deck ?",
-            &[("screens", &badges.join(", "))],
-        );
+        let column = crate::deck::can_resize_sides(model);
+        let shown = badges.join(", ");
+        let question = if column {
+            trf(
+                "Vois-tu {screens} dans la colonne de droite, sans noir entre eux ?",
+                &[("screens", &shown)],
+            )
+        } else {
+            trf(
+                "Vois-tu {screens} sur les écrans annexes de ton deck ?",
+                &[("screens", &shown)],
+            )
+        };
         self.check_page(ui, &question, cell, |app, ui| {
-            let shown = badges.join(", ");
+            if model.surfaces().iter().all(|surface| !surface.touch) {
+                note(
+                    ui,
+                    tr("Rien à toucher ici : ces écrans affichent seulement."),
+                );
+            }
+            if let (Some(size), true) = (app.diagnostic.resizing_sides, column) {
+                app.resize_sides(ui, model, size);
+                return;
+            }
             if answer(ui, tr("Oui, tous et bien lisibles"), true) {
                 app.set_check(Check::Sides, Outcome::Ok, shown);
+            }
+            if column && answer(ui, tr("Il y a du noir entre les images"), false) {
+                app.diagnostic.resizing_sides = Some(match app.deck_fix().side {
+                    (0, 0) => fix::SIDE_FULL,
+                    side => side,
+                });
             }
             for (text, detail) in [
                 (tr("Rien ne s’affiche dessus"), "rien ne s'affiche"),
@@ -1447,6 +1480,56 @@ impl App {
                 }
             }
         });
+    }
+    /// Hauteur puis largeur des images de la colonne, jusqu'à ce que les couleurs se touchent.
+    fn resize_sides(&mut self, ui: &mut egui::Ui, model: &DeviceModel, size: (u16, u16)) {
+        note(
+            ui,
+            tr("Règle la hauteur, puis la largeur, jusqu’à ce que les trois couleurs se touchent sans être coupées."),
+        );
+        let (mut width, mut height) = size;
+        let mut dragged = false;
+        for (value, name) in [(&mut height, tr("Hauteur")), (&mut width, tr("Largeur"))] {
+            ui.horizontal(|ui| {
+                dragged |= ui
+                    .add(
+                        egui::Slider::new(value, fix::SIZES)
+                            .suffix(" px")
+                            .text(name),
+                    )
+                    .dragged();
+            });
+        }
+        let wanted = (width, height);
+        self.diagnostic.resizing_sides = Some(wanted);
+        let usual = model
+            .image_spec(model.keys as usize)
+            .map_or((0, 0), |spec| (spec.width, spec.height));
+        let stored = if wanted == usual { (0, 0) } else { wanted };
+        // Une seule série d'images par réglage, une fois la souris relâchée.
+        let mut fix = self.deck_fix();
+        if !dragged && fix.side != stored {
+            fix.side = stored;
+            self.save_deck_fix(fix);
+        }
+        if answer(ui, tr("C’est bon maintenant"), true) {
+            let detail = format!("{width} × {height} px au lieu de {} × {}", usual.0, usual.1);
+            let outcome = if stored == (0, 0) {
+                Outcome::Ok
+            } else {
+                Outcome::Fixed
+            };
+            self.set_check(Check::Sides, outcome, detail);
+        } else if answer(ui, tr("Aucune taille ne convient"), false) {
+            let mut fix = self.deck_fix();
+            fix.side = (0, 0);
+            self.save_deck_fix(fix);
+            self.set_check(
+                Check::Sides,
+                Outcome::Problem,
+                "du noir entre les images, aucune taille ne convient",
+            );
+        }
     }
     fn check_colours(&mut self, ui: &mut egui::Ui) {
         let model = self.grid().model;
