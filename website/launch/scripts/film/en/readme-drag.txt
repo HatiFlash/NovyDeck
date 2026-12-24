@@ -20,7 +20,7 @@ key|7|{"label":"","color":[108,135,236],"background":false,"repeat":1,"image":""
 connect
 warm|1.5
 cursor|150
-gozoom|p:870,440|p:724,348|1.15|0.1
+gozoom|p:870,440|p:640,400|1|0.1
 warm|0.3
 dump|debut
 rec

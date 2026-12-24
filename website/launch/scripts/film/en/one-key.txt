@@ -27,24 +27,24 @@ warm|1.5
 at|p:780,470
 rec
 wait|0.2
-cap|Before: 2 keys for volume|p:592,112
+cap|Before: 2 keys for volume|p:506,112
 spot|2|3
-zoom|p:592,260|1.35|1
+zoom|p:506,260|1.35|1
 dump|1
 wait|0.8
 cap|
 spot
-gozoom|k:2|p:592,330|1.35|0.9
+gozoom|k:2|p:506,330|1.35|0.9
 click
 wait|0.4
-gozoom|t:Touche unique : appui court inverse le sens, maintien ajuste+-141,0|p:560,560|1.5|1
+gozoom|t:Touche unique : appui court inverse le sens, maintien ajuste+-141,0|p:474,560|1.5|1
 cap|Tick 1 option|t:Touche unique : appui court inverse le sens, maintien ajuste+0,-58
 click
 wait|0.9
 dump|2
 cap|
-gozoom|k:3|p:640,330|1.35|1
-cap|The 2nd key is no longer needed|p:560,122
+gozoom|k:3|p:554,330|1.35|1
+cap|The 2nd key is no longer needed|p:474,122
 rclick
 wait|0.6
 go|t:Vider
@@ -53,15 +53,15 @@ dump|3
 click
 wait|0.8
 cap|
-gozoom|t:Piste suivante|p:820,360|1.25|0.9
+gozoom|t:Piste suivante|p:780,360|1.25|0.9
 wait|0.1
 down
 wait|0.12
 go|k:3|1
 wait|0.1
 up
-cap|1 free slot for another shortcut|p:640,112
-go|p:905,430|0.6
+cap|1 free slot for another shortcut|p:554,112
+go|p:819,430|0.6
 wait|0.7
 dump|4
 cap|

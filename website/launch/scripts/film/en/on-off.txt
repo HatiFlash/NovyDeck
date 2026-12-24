@@ -25,7 +25,10 @@ wait|0.4
 go|k:9
 click
 wait|0.3
-gozoom|t:Actions ON/OFF|p:560,560|1.55|1.1
+go|t:Ajouter
+click
+wait|0.4
+gozoom|t:Actions ON/OFF|p:474,560|1.55|1.1
 click
 wait|0.8
 go|t:Ajouter#1
@@ -35,6 +38,6 @@ go|t:Média / volume
 click
 wait|0.8
 dump|fin
-go|p:560,690|0.6
+go|p:474,690|0.6
 wait|0.8
 zoom|p:640,400|1|0.9

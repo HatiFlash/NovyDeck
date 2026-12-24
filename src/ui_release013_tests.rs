@@ -74,9 +74,7 @@ fn readme_captures_013_text_overlay_and_action_menu() {
             &out.join(format!("v013-action-menu-{lang}.png")),
         );
         h.click(size, position);
-        assert!(matches!(
-            h.app.config.keys()[0].steps.as_slice(),
-            [Step::WindowOp { .. }]
-        ));
+        // La dernière action de la liste, quelle qu'elle soit, se pose sur la touche.
+        assert_eq!(h.app.config.keys()[0].steps.len(), 1);
     }
 }

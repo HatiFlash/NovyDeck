@@ -51,7 +51,7 @@ dump|apres
 gozoom|p:1038,104|p:640,400|1|0.8
 click
 wait|0.25
-gozoom|p:760,520|p:592,290|1.7|1.1
+gozoom|p:674,520|p:506,290|1.7|1.1
 wait|1.6
 dump|deck
 zoom|p:640,400|1|0.8
