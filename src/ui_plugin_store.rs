@@ -31,6 +31,10 @@ pub(super) fn community_state() -> &'static Mutex<CommunityState> {
     static STATE: OnceLock<Mutex<CommunityState>> = OnceLock::new();
     STATE.get_or_init(|| Mutex::new(CommunityState::default()))
 }
+/// Le plugin sert-il quelque part, y compris sur une page ou un profil qui n'est pas affiché ?
+fn placed(config: &crate::model::Config, plugin: &str) -> bool {
+    !super::plugin_management_ui::usages(config, plugin).is_empty()
+}
 impl App {
     pub(super) fn plugin_store(&mut self, ui: &mut egui::Ui, search: &str) {
         // Keep the entire tab inside one bounded viewport, including import controls and results.
@@ -59,7 +63,7 @@ impl App {
      });
      let error=self.plugin_errors.get(&plugin.uuid);
      let used=self.plugins.as_ref().is_some_and(|m|m.visible().values().any(|v|v.plugin==plugin.uuid));
-     let state=error.map(String::as_str).unwrap_or(if used {crate::i18n::tr("Actif")}else{crate::i18n::tr("pas encore sur une touche")});
+     let state=error.map(String::as_str).unwrap_or(if used {crate::i18n::tr("Actif")}else if placed(&self.config,&plugin.uuid){crate::i18n::tr("sur une touche")}else{crate::i18n::tr("pas encore sur une touche")});
      let count=match plugin.actions.len(){1=>crate::i18n::tr("1 action").to_owned(),n=>crate::i18n::trf("{count} actions",&[("count",&n)])};
      let status=format!("{count} · {state}");
      ui.add(egui::Label::new(RichText::new(&status).small().color(if error.is_some(){palette.warning}else{palette.muted})).truncate()).on_hover_text(status);
@@ -526,6 +530,21 @@ mod tests {
             matches!(&key.steps[0],Step::AudioSwitch{first,second,input:false,..} if first=="real-output-a" && second=="real-output-b")
         );
         assert!(native_audio_switch(&audio, true).is_none());
+    }
+    #[test]
+    fn a_plugin_on_a_hidden_page_counts_as_placed() {
+        let mut config = crate::model::Config::default();
+        assert!(!placed(&config, "fixture.plugin"));
+        let mut page = crate::model::Page::new("p2".into(), "Page 2".into(), false);
+        page.keys[3].plugin = Some(PluginBinding {
+            plugin: "fixture.plugin".into(),
+            action: "fixture.action".into(),
+            settings: serde_json::json!({}),
+            state: 0,
+        });
+        config.profiles[0].pages.push(page);
+        assert!(placed(&config, "fixture.plugin"));
+        assert!(!placed(&config, "autre.plugin"));
     }
     #[test]
     fn binding_for_imported_action_roundtrips() {
