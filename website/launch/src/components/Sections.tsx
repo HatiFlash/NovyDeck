@@ -194,3 +194,30 @@ export function Film({ t }: { t: Copy }) {
     </section>
   );
 }
+
+export function Versus({ t }: { t: Copy }) {
+  const cell = (v: string) => v === "yes" || v === "no" ? t.vsHave[v] : v;
+  return (
+    <section id="comparatif" className="versus">
+      <div className="versus-text"><h2>{t.vsTitle}</h2><p className="lead">{t.vsLead}</p></div>
+      <dl className="versus-bars">
+        {t.vsNumbers.map(([name, a, b, ta, tb]) => {
+          const max = Math.max(a, b);
+          return (
+            <div key={name}>
+              <dt>{name}</dt>
+              {([["NovyDeck", a, ta, a < b], ["FIFINE", b, tb, b < a]] as const).map(([who, n, text, best]) => (
+                <dd key={who} data-best={best}><span>{who}</span><i aria-hidden="true"><b style={{ width: `${Math.max(2, 100 * n / max)}%` }} /></i><strong>{text}</strong></dd>
+              ))}
+            </div>
+          );
+        })}
+      </dl>
+      <p className="versus-note">{t.vsNote}</p>
+      <table>
+        <thead><tr>{t.vsCols.map((c, n) => n ? <th key={n} scope="col">{c}</th> : <td key={n} />)}</tr></thead>
+        <tbody>{t.vsFeatures.map(([name, a, b]) => <tr key={name}><th scope="row">{name}</th>{[a, b].map((v, n) => <td key={n} data-v={v}>{cell(v)}</td>)}</tr>)}</tbody>
+      </table>
+    </section>
+  );
+}

@@ -114,15 +114,31 @@ NovyDeck checks that the downloaded file is the one from the catalogue. This doe
 
 ### Compared with the FIFINE software
 
-| Same PC, same FIFINE D6 | NovyDeck | FIFINE Control Deck 3.10 |
+| Same PC, same FIFINE D6, 5 runs of each | NovyDeck 0.24.2 | FIFINE Control Deck 3.10 |
 |---|---:|---:|
-| Installed size | **236 MB** | 931 MB |
-| Window opens in | **0.7 to 1 s** | 4.5 s |
+| Window opens in | **0.74 s** | 2.8 s |
+| Installed size | **240 MB** | 931 MB |
 | Processes of the software | **1** | 10 |
-| Memory, hidden near the clock | 320 MB | **279 MB** |
-| Processor, hidden (share of one core) | 2% | **1%** |
+| Memory, hidden near the clock | 354 MB | **265 MB** |
+| Processor, hidden (share of one core) | 8.9% | **1.8%** |
 
-<sub>Measured on December 23, 2026 on Windows 11 with a Ryzen 7 9800X3D, without the plugins, which differ on each side. NovyDeck: development version of 0.24.0, size of 0.23.5, several runs. FIFINE: a single run. Memory: as shown by Task Manager. Processor: average over 40 s.</sub>
+| Features | NovyDeck | FIFINE Control Deck |
+|---|---|---|
+| Conditions, loops and variables in a macro | **Yes** | No |
+| Simulate a macro without running anything | **Yes** | No |
+| Bring over an Elgato profile | **Yes** | No |
+| Supported decks | **Nearly 100 models, all brands** | FIFINE's own |
+| An AI can suggest keys, you approve | **Yes** | No |
+| Public, free code | **Yes** | No |
+| OBS, soundboard, folders, GIFs and videos | Yes | Yes |
+| Profile that follows the open app | Yes | Yes |
+| Plugin store | Yes, 14 plugins in a signed catalogue | Yes |
+| Built-in YouTube keys (chat, viewers) | No | **Yes** |
+| Deck firmware update | No | **Yes** |
+| Mac version | No | **Yes** |
+| Languages | 2 | **13** |
+
+<sub>Measured on December 24, 2026 on Windows 11 with a Ryzen 7 9800X3D. Median values, without the plugins, with the PC's usual programs open and different keys on each side. Memory: as shown by Task Manager. Processor: average over 40 s. On opening, NovyDeck also plays an animation of about 1 s. FIFINE features: as found in the installed 3.10 version, with no added plugin.</sub>
 
 ## Install
 

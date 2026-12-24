@@ -212,6 +212,24 @@ html[lang="en"] .work-say p::before { content: "“"; } html[lang="en"] .work-sa
 .all dt { font-size: 23px; line-height: 1.1; letter-spacing: -.03em; margin-bottom: 8px; }
 .all dd { line-height: 1.45; max-width: 19em; }
 
+/* Comparatif */
+.versus { background: #eef3ff; }
+.versus .lead { margin-top: 24px; }
+.versus-bars { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(30px, 3.4vw, 56px) clamp(32px, 6vw, 110px); margin-top: clamp(36px, 4.4vw, 70px); }
+.versus dt { font: 700 clamp(19px, 1.6vw, 25px)/1.2 var(--display); letter-spacing: -.03em; margin-bottom: 12px; }
+.versus dd { display: grid; grid-template-columns: 5.4em minmax(0, 1fr) 6em; align-items: center; gap: 14px; margin-top: 8px; }
+.versus dd i { display: block; height: 18px; }
+.versus dd b { display: block; height: 100%; background: #8d95a5; border-radius: 5px; }
+.versus dd strong { text-align: right; font-variant-numeric: tabular-nums; }
+.versus dd[data-best="true"] b { background: var(--blue); } .versus dd[data-best="true"] strong { color: #1747cc; }
+.versus-note { margin-top: 34px; max-width: 62em; font-size: 15px; line-height: 1.5; }
+.versus table { width: 100%; margin-top: clamp(40px, 5vw, 80px); border-collapse: collapse; text-align: left; }
+.versus th, .versus td { padding: 15px 18px 15px 0; border-top: 2px solid var(--ink); vertical-align: top; line-height: 1.35; font-weight: 400; }
+.versus thead th { font: 700 clamp(18px, 1.6vw, 25px)/1.2 var(--display); letter-spacing: -.03em; }
+.versus thead th, .versus thead td { border-top: 0; }
+.versus tbody th { width: 46%; font-weight: 600; } .versus tbody td { width: 27%; }
+.versus td[data-v="yes"] { color: #1747cc; font-weight: 700; } .versus td[data-v="no"] { color: #5b6270; }
+
 /* Film */
 .film { background: var(--ink); color: #fff; }
 .film button { position: relative; width: 100%; margin: 40px 0 16px; border-radius: 16px; overflow: clip; display: block; }
@@ -391,6 +409,13 @@ footer nav a { padding: 10px 0; }
   .all dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 18px; margin-top: 28px; }
   .all dt { font-size: 18px; margin-bottom: 4px; }
   .all dd { font-size: 15px; line-height: 1.4; }
+
+  .versus-bars { grid-template-columns: minmax(0, 1fr); gap: 26px; margin-top: 28px; }
+  .versus dd { grid-template-columns: 4.8em minmax(0, 1fr) 5.2em; gap: 10px; font-size: 15px; }
+  .versus dd i { height: 14px; }
+  .versus table { font-size: 15px; margin-top: 34px; }
+  .versus thead th { font-size: 16px; } .versus th, .versus td { padding: 12px 10px 12px 0; }
+  .versus tbody th { width: 42%; } .versus tbody td { width: 29%; }
 
   .film button, .film video { margin-top: 24px; }
   .faq { gap: 24px; }

@@ -114,15 +114,31 @@ NovyDeck vérifie que le fichier téléchargé est bien celui du catalogue. Cela
 
 ### Face au logiciel FIFINE
 
-| Sur le même PC, avec le même FIFINE D6 | NovyDeck | FIFINE Control Deck 3.10 |
+| Même PC, même FIFINE D6, 5 passages de chaque | NovyDeck 0.24.2 | FIFINE Control Deck 3.10 |
 |---|---:|---:|
-| Taille installée | **236 Mo** | 931 Mo |
-| Ouverture de la fenêtre | **0,7 à 1 s** | 4,5 s |
+| Ouverture de la fenêtre | **0,74 s** | 2,8 s |
+| Taille installée | **240 Mo** | 931 Mo |
 | Processus du logiciel | **1** | 10 |
-| Mémoire, caché près de l'horloge | 320 Mo | **279 Mo** |
-| Processeur, caché (part d'un seul cœur) | 2 % | **1 %** |
+| Mémoire, caché près de l'horloge | 354 Mo | **265 Mo** |
+| Processeur, caché (part d'un seul cœur) | 8,9 % | **1,8 %** |
 
-<sub>Mesuré le 23 décembre 2026 sous Windows 11 avec un Ryzen 7 9800X3D, sans compter les plugins, qui ne sont pas les mêmes des deux côtés. NovyDeck : version de développement de la 0.24.0, taille de la 0.23.5, plusieurs passages. FIFINE : un seul passage. Mémoire : celle du Gestionnaire des tâches. Processeur : moyenne sur 40 s.</sub>
+| Fonctions | NovyDeck | FIFINE Control Deck |
+|---|---|---|
+| Conditions, boucles et variables dans une macro | **Oui** | Non |
+| Simuler une macro sans rien lancer | **Oui** | Non |
+| Reprendre un profil Elgato | **Oui** | Non |
+| Decks pris en charge | **Près de 100 modèles, toutes marques** | Ceux de FIFINE |
+| Une IA peut proposer des touches, tu valides | **Oui** | Non |
+| Code public et libre | **Oui** | Non |
+| OBS, soundboard, dossiers, GIF et vidéos | Oui | Oui |
+| Profil qui suit l'application ouverte | Oui | Oui |
+| Magasin de plugins | Oui, 14 plugins au catalogue signé | Oui |
+| Touches YouTube intégrées (chat, spectateurs) | Non | **Oui** |
+| Mise à jour interne du deck (firmware) | Non | **Oui** |
+| Version Mac | Non | **Oui** |
+| Langues | 2 | **13** |
+
+<sub>Mesuré le 24 décembre 2026 sous Windows 11 avec un Ryzen 7 9800X3D. Valeurs médianes, sans compter les plugins, avec les programmes habituels du PC ouverts et des touches différentes de chaque côté. Mémoire : celle du Gestionnaire des tâches. Processeur : moyenne sur 40 s. À l'ouverture, NovyDeck joue aussi une animation d'environ 1 s. Fonctions de FIFINE : relevées dans la version 3.10 installée, sans plugin ajouté.</sub>
 
 ## Installer
 
