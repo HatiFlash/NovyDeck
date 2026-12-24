@@ -446,8 +446,8 @@ impl<'a> Item<'a> {
     fn updatable(&self) -> bool {
         self.local.is_some() && self.choice == Choice::Update
     }
-    /// Bouton principal, ou état quand il n'y a rien à faire.
-    fn action(&self, ui: &mut egui::Ui, large: bool) -> Option<Act> {
+    /// Bouton principal, ou état (couleur `settled`) quand il n'y a rien à faire.
+    fn action(&self, ui: &mut egui::Ui, large: bool, settled: Color32) -> Option<Act> {
         let p = theme::palette(ui.ctx());
         let label = match self.choice {
             Choice::Install => tr("Installer"),
@@ -460,7 +460,7 @@ impl<'a> Item<'a> {
                     } else {
                         tr("Installé")
                     },
-                    p.success,
+                    settled,
                 );
                 return None;
             }
@@ -651,7 +651,7 @@ fn card(ui: &mut egui::Ui, item: &Item, width: f32) -> Option<Act> {
     text.add(egui::Label::new(job).selectable(false));
     let bottom = Rect::from_min_max(pos2(inner.left(), inner.bottom() - 36.0), inner.max);
     let mut foot = child(ui, bottom, Layout::right_to_left(Align::Center));
-    let act = item.action(&mut foot, false);
+    let act = item.action(&mut foot, false, p.success);
     foot.with_layout(Layout::top_down(Align::Min), |ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
         let (trust, warning) = item.trust();
@@ -930,35 +930,41 @@ fn showcase(ui: &mut egui::Ui, item: &Item, rect: Rect, detail: bool) -> Option<
         pos2(left, inner.bottom() - 42.0),
         pos2(right, inner.bottom()),
     );
-    child(ui, buttons, Layout::left_to_right(Align::Center)).horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
-        let quiet_button = |label: &str| {
-            let button = theme::ghost_button(RichText::new(label).color(ink));
-            let button = if illustrated {
-                button.fill(Color32::from_white_alpha(30))
-            } else {
-                button
-            };
-            button.min_size(vec2(0.0, 40.0))
+    // Rangée directement dans la bande : une ligne imbriquée y descendait et coupait les boutons.
+    let mut row = child(ui, buttons, Layout::left_to_right(Align::Center));
+    row.spacing_mut().item_spacing.x = 10.0;
+    // Pastille d'état lisible sur l'illustration sombre, même en thème clair.
+    let settled = if illustrated {
+        Color32::from_rgb(110, 231, 160)
+    } else {
+        p.success
+    };
+    let quiet_button = |label: &str| {
+        let button = theme::ghost_button(RichText::new(label).color(ink));
+        let button = if illustrated {
+            button.fill(Color32::from_white_alpha(30))
+        } else {
+            button
         };
-        act = item.action(ui, true).or(act.take());
-        if !detail {
-            if ui.add(quiet_button(tr("Voir la fiche"))).clicked() {
-                act = Some(Act::Open(entry.id.clone()));
-            }
-        } else if let Some(local) = item.local {
-            if ui
-                .add_enabled(!item.busy, quiet_button(tr("Désinstaller")))
-                .clicked()
-            {
-                act = Some(Act::Manage(Box::new(Request::Remove {
-                    id: local.uuid.clone(),
-                    name: local.display_name().to_owned(),
-                    version: local.version.clone(),
-                })));
-            }
+        button.min_size(vec2(0.0, 40.0))
+    };
+    act = item.action(&mut row, true, settled).or(act.take());
+    if !detail {
+        if row.add(quiet_button(tr("Voir la fiche"))).clicked() {
+            act = Some(Act::Open(entry.id.clone()));
         }
-    });
+    } else if let Some(local) = item.local {
+        if row
+            .add_enabled(!item.busy, quiet_button(tr("Désinstaller")))
+            .clicked()
+        {
+            act = Some(Act::Manage(Box::new(Request::Remove {
+                id: local.uuid.clone(),
+                name: local.display_name().to_owned(),
+                version: local.version.clone(),
+            })));
+        }
+    }
     act
 }
 /// Les touches du plugin à droite d'un bandeau sans illustration ; renvoie leur bord gauche.
