@@ -433,14 +433,15 @@ impl Engine {
                 }));
                 drop(cleanup);
                 finish_automation(&tx, &key, matches!(&result, Ok(Ok(()))));
+                let ok = matches!(&result, Ok(Ok(())));
                 let message = match result {
-                    Ok(Ok(())) => "Macro terminée".into(),
-                    Ok(Err(e)) => format!("Macro arrêtée : {e}"),
-                    Err(_) => "Erreur interne : macro interrompue".into(),
+                    Ok(Ok(())) => crate::i18n::tr("Macro terminée").to_owned(),
+                    Ok(Err(e)) => crate::i18n::trf("Macro arrêtée : {error}", &[("error", &e)]),
+                    Err(_) => crate::i18n::tr("Erreur interne : macro interrompue").to_owned(),
                 };
                 if workshop {
                     let _ = tx.send(Event::WorkshopFinished {
-                        ok: message == "Macro terminée",
+                        ok,
                         elapsed: run_started.elapsed(),
                         message: message.clone(),
                     });
