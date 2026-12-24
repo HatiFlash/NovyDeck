@@ -73,7 +73,7 @@ pub(super) fn parse_notes(markdown: &str, lang: &str) -> Vec<NoteBlock> {
             if let Some(tail) = bullet.strip_prefix("**") {
                 if let Some((title, body)) = tail.split_once("**") {
                     let title = plain(title).trim_end_matches(':').trim().to_owned();
-                    let body = plain(body);
+                    let body = plain(body.trim_start().trim_start_matches(':'));
                     let mut chars = body.chars();
                     let body = chars
                         .next()
