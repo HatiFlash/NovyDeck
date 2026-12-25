@@ -56,7 +56,7 @@ Do you own an experimental deck? Run the **deck check** and send the report in o
 
 | | |
 |---|---|
-| ![Plugin store: large banner, categories and an Install button on every card](docs/images/readme-store-en.webp)<br>**Plugin store.** Home Assistant, weather, system monitor, music, YouTube, EMEET webcam: 16 plugins in a signed catalogue. | ![Home Assistant plugin page: real captures, highlights and all its keys](docs/images/readme-store-detail-en.webp)<br>**Complete pages.** Real captures and the list of keys before you install. |
+| ![Plugin store: large banner, categories and an Install button on every card](docs/images/readme-store-en.webp)<br>**Plugin store.** Home Assistant, weather, system monitor, music, YouTube, EMEET webcam, NVIDIA, Discord: 18 plugins in a signed catalogue. | ![Home Assistant plugin page: real captures, highlights and all its keys](docs/images/readme-store-detail-en.webp)<br>**Complete pages.** Real captures and the list of keys before you install. |
 | ![Icon window: search, packs and animated icons](docs/images/readme-icons-en.webp)<br>**Icon library.** A search, packs, and your own pictures. | ![The AJAZZ AKP03 in NovyDeck, with its screens, buttons and knobs](docs/images/readme-knobs-en.webp)<br>**Knobs and screens.** One action for the press, one for each direction. |
 | ![Import preview: three plugins, one imported, one replaced, the last one impossible to import](docs/images/readme-import-en.webp)<br>**Your old profiles.** Elgato, FIFINE and Stream Dock, with a preview before importing. [Guide](docs/ELGATO.md) | ![Deck check at the Keys step: NovyDeck asks whether an unknown code comes from key 3](docs/images/readme-check-en.webp)<br>**Guided deck check.** It tests the deck and offers a repair when it knows one. [Guide](docs/TEST-PERIPHERIQUES.md) |
 | ![Connect an AI window: Claude Desktop is connected, the other apps have a Connect button](docs/images/readme-ai-en.webp)<br>**An AI, if you want one.** It suggests keys, you approve them. Off by default. [Guide](docs/MCP.md) | ![Settings window: pages on the left, themes with a preview and interface size](docs/images/readme-settings-en.webp)<br>**Settings.** Light or dark theme, size, language: all in one window. |
@@ -92,7 +92,7 @@ With its window open, NovyDeck animates the deck on screen and uses more process
 
 ## Install
 
-1. Download `NovyDeck-0.24.4-Setup.exe` from the [latest release](https://github.com/HatiFlash/NovyDeck/releases/latest).
+1. Download `NovyDeck-0.24.5-Setup.exe` from the [latest release](https://github.com/HatiFlash/NovyDeck/releases/latest).
 2. Run it. It does not need administrator rights, and your settings are kept when updating.
 3. Close your deck brand's software, plug the deck in and open NovyDeck.
 
@@ -133,7 +133,7 @@ With **Ctrl + Alt + F12**, at any time.
 - **Write a plugin**: [novydeck-plugins](https://github.com/HatiFlash/novydeck-plugins).
 - **Build** on Windows: `cargo build --release --locked`, then `cargo test --locked`.
 
-[What's new in 0.24](docs/RELEASE-0.24.0.md) · [New in 0.24.4](docs/RELEASE-0.24.4.md) · [History](docs/HISTORY.md) · [Visual identity](docs/DESIGN.md)
+[What's new in 0.24](docs/RELEASE-0.24.0.md) · [New in 0.24.5](docs/RELEASE-0.24.5.md) · [History](docs/HISTORY.md) · [Visual identity](docs/DESIGN.md)
 
 ## Licence
 
