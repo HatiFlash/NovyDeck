@@ -156,7 +156,7 @@ fn category_colour_and_icon_are_identical_on_card_and_library() {
         (15, "Répéter des blocs"),
         (39, "Si… sinon"),
     ] {
-        let step = crate::automation::step(kind);
+        let step = crate::catalog::action(kind, "Bureau").steps.remove(0);
         let mut h = scene(vec![step.clone()]);
         h.ctx.data_mut(|d| {
             d.insert_temp(egui::Id::new("workshop_palette_open"), true);

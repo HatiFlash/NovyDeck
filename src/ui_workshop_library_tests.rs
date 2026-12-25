@@ -1,6 +1,7 @@
 // Bibliothèque de blocs et plugins de l'Atelier (tranche 3) : recherche, favoris, double-clic, plugins groupés,
 // carte d'action de plugin, plugin manquant, inventaire en cache. Tout passe par des événements réels du Harness.
 use super::*;
+use crate::ui::extras::{block_help, block_name, BLOCK_CATEGORIES};
 use egui::Event as Input;
 
 const NO_RESULT: &str = "Aucun bloc trouvé. Essaie un autre mot-clé.";
@@ -116,6 +117,100 @@ fn rect_of(h: &Harness, kind: &str, salt: &str) -> egui::Rect {
     h.ctx
         .data(|d| d.get_temp::<egui::Rect>(egui::Id::new((kind.to_owned(), salt.to_owned()))))
         .unwrap_or_else(|| panic!("{kind} {salt} introuvable"))
+}
+
+/// Clique l'icône d'une catégorie ; la liste défile jusqu'à elle.
+pub(super) fn jump(h: &mut Harness, size: egui::Vec2, section: &'static str) -> egui::FullOutput {
+    let rect = h
+        .ctx
+        .data(|d| d.get_temp::<egui::Rect>(egui::Id::new(("workshop_rail_rect", section))))
+        .unwrap_or_else(|| panic!("icône de {section} introuvable"));
+    h.click(size, rect.center());
+    for _ in 0..40 {
+        h.warm(size);
+    }
+    h.warm(size)
+}
+
+#[test]
+fn library_is_open_at_once_and_hides_on_demand_at_every_size() {
+    for size in [vec2(1000.0, 700.0), size(), vec2(1920.0, 1080.0)] {
+        crate::i18n::set_language("fr");
+        let mut h = Harness::new();
+        h.app.show_workflow = true;
+        h.app.config.keys_mut()[0].steps = vec![delay(100)];
+        let out = h.warm(size);
+        assert!(visible(&out.shapes, "BIBLIOTHÈQUE DE BLOCS"), "{size:?}");
+        h.click(size, at(&out.shapes, "Masquer les blocs"));
+        let out = h.warm(size);
+        assert!(!visible(&out.shapes, "BIBLIOTHÈQUE DE BLOCS"), "{size:?}");
+        h.click(size, at(&out.shapes, "Afficher les blocs"));
+        assert!(visible(&h.warm(size).shapes, "BIBLIOTHÈQUE DE BLOCS"));
+    }
+}
+
+/// Un clic sur un bloc montre ses propriétés ; sans la place pour deux colonnes, elles
+/// remplacent la bibliothèque, qui revient à la fermeture.
+#[test]
+fn block_properties_and_library_share_a_narrow_window() {
+    for (size, both) in [(vec2(1000.0, 700.0), false), (size(), true)] {
+        let mut h = scene(vec![delay(100)], vec![]);
+        let out = h.warm(size);
+        let card = in_workshop(&h, &out.shapes, "Attendre").expect("carte du bloc");
+        h.click(size, card);
+        h.warm(size);
+        let out = h.warm(size);
+        assert!(visible(&out.shapes, "Propriétés du bloc"), "{size:?}");
+        assert_eq!(visible(&out.shapes, "BIBLIOTHÈQUE DE BLOCS"), both);
+        h.click(size, at(&out.shapes, "× Fermer les propriétés"));
+        h.warm(size);
+        let out = h.warm(size);
+        assert!(visible(&out.shapes, "BIBLIOTHÈQUE DE BLOCS"));
+        assert!(!visible(&out.shapes, "Propriétés du bloc"));
+    }
+}
+
+#[test]
+fn every_block_is_listed_once_without_opening_anything() {
+    let mut listed: Vec<usize> = BLOCK_CATEGORIES
+        .iter()
+        .flat_map(|(_, kinds)| kinds.iter().copied())
+        .collect();
+    listed.sort();
+    // « Créer un dossier » (12) crée une page : ce n'est pas un bloc.
+    let mut expected: Vec<usize> = (0..crate::automation::NAMES.len())
+        .filter(|kind| *kind != 12)
+        .chain((0..crate::automation::READY_NAMES.len()).map(|n| crate::automation::READY + n))
+        .collect();
+    expected.sort();
+    assert_eq!(listed, expected);
+    let mut h = scene(vec![], vec![]);
+    let out = h.warm(vec2(1366.0, 4000.0));
+    for (_, kinds) in BLOCK_CATEGORIES {
+        for &kind in *kinds {
+            assert!(!block_help(kind).is_empty(), "{kind}");
+            assert!(
+                kind == 18 || visible(&out.shapes, block_name(kind)),
+                "{}",
+                block_name(kind)
+            );
+        }
+    }
+}
+
+#[test]
+fn a_category_icon_scrolls_to_its_blocks_and_a_ready_block_is_added_as_is() {
+    let mut h = scene(vec![], vec![]);
+    let out = h.warm(size());
+    assert!(!visible(&out.shapes, "Widget : batterie"));
+    let out = jump(&mut h, size(), "Widgets");
+    assert!(visible(&out.shapes, "Widget : batterie"));
+    let out = jump(&mut h, size(), "Médias et audio");
+    h.click(size(), at(&out.shapes, "Piste suivante"));
+    let next = Step::Media {
+        command: "next".into(),
+    };
+    assert_eq!(steps_of(&h), vec![next]);
 }
 
 /// Clique le champ de recherche puis tape `text` au clavier.
@@ -413,9 +508,8 @@ fn plugin_actions_are_grouped_by_plugin_and_an_action_can_be_dragged_into_the_se
             plugin("Bêta", "test.beta", 2),
         ],
     );
-    let out = h.warm(tall());
-    h.click(tall(), at(&out.shapes, "Plugins"));
-    let out = h.warm(tall());
+    h.warm(tall());
+    let out = jump(&mut h, tall(), "Plugins");
     assert!(
         visible(&out.shapes, "Alpha") && visible(&out.shapes, "Bêta"),
         "un en-tête par plugin"
@@ -424,10 +518,22 @@ fn plugin_actions_are_grouped_by_plugin_and_an_action_can_be_dragged_into_the_se
         !visible(&out.shapes, "Alpha action 1"),
         "groupes repliés par défaut : aucun plugin ne masque les suivants"
     );
-    h.click(tall(), at(&out.shapes, "Alpha"));
-    let out = h.warm(tall());
     h.click(tall(), at(&out.shapes, "Bêta"));
-    let out = h.warm(tall());
+    let mut out = h.warm(tall());
+    for _ in 0..40 {
+        out = h.warm(tall());
+    }
+    assert!(
+        visible(&out.shapes, "Bêta action 2"),
+        "un groupe ouvert en bas de liste montre ses actions"
+    );
+    // La suite se joue dans une fenêtre où tout tient, sans défilement.
+    let all = vec2(1600.0, 4000.0);
+    out = h.warm(all);
+    h.click(all, at(&out.shapes, "Alpha"));
+    for _ in 0..40 {
+        out = h.warm(all);
+    }
     let ys: Vec<f32> = [
         "Alpha",
         "Alpha action 1",
@@ -446,17 +552,17 @@ fn plugin_actions_are_grouped_by_plugin_and_an_action_can_be_dragged_into_the_se
     // Glisser directement l'action de Bêta vers la séquence (avant le bloc 2).
     let source = at(&out.shapes, "Bêta action 2");
     let target = at(&out.shapes, "2");
-    h.frame(tall(), vec![Input::PointerMoved(source)]);
-    h.frame(tall(), vec![press(source, true)]);
-    h.frame(tall(), vec![Input::PointerMoved(target)]);
+    h.frame(all, vec![Input::PointerMoved(source)]);
+    h.frame(all, vec![press(source, true)]);
+    h.frame(all, vec![Input::PointerMoved(target)]);
     assert_eq!(
         h.ctx
             .data(|d| d.get_temp::<(String, String)>(egui::Id::new("workshop_palette_plugin"))),
         Some(("test.beta".to_owned(), "test.beta.action2".to_owned())),
         "glisser de plugin enregistré"
     );
-    h.frame(tall(), vec![Input::PointerMoved(target)]);
-    h.frame(tall(), vec![press(target, false)]);
+    h.frame(all, vec![Input::PointerMoved(target)]);
+    h.frame(all, vec![press(target, false)]);
     let steps = steps_of(&h);
     assert_eq!(steps.len(), 3, "{steps:?}");
     assert!(

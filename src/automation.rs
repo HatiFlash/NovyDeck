@@ -57,7 +57,68 @@ pub const NAMES: &[&str] = &[
 ];
 /// Premier widget de la liste, dans l'ordre de `widgets::KINDS`.
 pub const FIRST_WIDGET: usize = 47;
+/// Au-delà : blocs déjà réglés, repris des modèles de la bibliothèque d'actions.
+pub const READY: usize = 100;
+pub const READY_NAMES: &[&str] = &[
+    "Copier",
+    "Coller",
+    "Couper",
+    "Annuler",
+    "Rétablir",
+    "Tout sélectionner",
+    "Enregistrer",
+    "Rechercher",
+    "Capture d’écran",
+    "Verrouiller le PC",
+    "Afficher le bureau",
+    "Explorateur",
+    "Paramètres",
+    "Gestionnaire des tâches",
+    "Reconnaissance vocale",
+    "Changer de fenêtre",
+    "Vue des tâches",
+    "Lecture / pause",
+    "Piste suivante",
+    "Piste précédente",
+    "Muet",
+    "Micro muet / rétabli",
+    "Nouvel onglet",
+    "Rouvrir un onglet",
+    "Actualiser",
+];
+pub struct Ready {
+    pub name: &'static str,
+    pub help: &'static str,
+    pub step: Step,
+}
+pub fn ready(kind: usize) -> Option<&'static Ready> {
+    static BLOCKS: std::sync::OnceLock<Vec<Ready>> = std::sync::OnceLock::new();
+    BLOCKS
+        .get_or_init(|| {
+            let mut presets = crate::catalog::presets();
+            READY_NAMES
+                .iter()
+                .map(|name| {
+                    let at = presets.iter().position(|p| p.key.label == *name);
+                    let mut preset = presets.swap_remove(at.expect("modèle du bloc prêt"));
+                    Ready {
+                        name,
+                        help: preset.description,
+                        step: preset.key.steps.remove(0),
+                    }
+                })
+                .collect()
+        })
+        .get(kind.checked_sub(READY)?)
+}
+/// Un favori enregistré par une autre version peut désigner un bloc inconnu.
+pub fn exists(kind: usize) -> bool {
+    kind < NAMES.len() || ready(kind).is_some()
+}
 pub fn step(kind: usize) -> Step {
+    if let Some(ready) = ready(kind) {
+        return ready.step.clone();
+    }
     match kind {
         46 => Step::WindowOp {
             target: "foreground".into(),

@@ -799,6 +799,14 @@ pub fn overline(ui: &mut egui::Ui, text: &str) {
     ui.label(job);
 }
 
+/// Après l'ouverture d'une ligne : montre ce qui vient d'apparaître dessous, sans perdre son titre.
+pub fn reveal(ui: &egui::Ui, header: egui::Rect) {
+    let mut opened = header;
+    opened.max.y = ui.min_rect().max.y;
+    let whole = opened.height() <= ui.clip_rect().height();
+    ui.scroll_to_rect(opened, (!whole).then_some(egui::Align::TOP));
+}
+
 pub fn list_row(
     ui: &mut egui::Ui,
     height: f32,

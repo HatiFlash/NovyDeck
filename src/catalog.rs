@@ -62,6 +62,7 @@ pub fn display_name(name: &str) -> &str {
         "Capture d’écran" => crate::i18n::tr("Capture d’écran"),
         "Presse-papiers" => crate::i18n::tr("Presse-papiers"),
         "Paramètres" => crate::i18n::tr("Paramètres"),
+        "Verrouiller le PC" => crate::i18n::tr("Verrouiller le PC"),
         "Gestionnaire des tâches" => crate::i18n::tr("Gestionnaire des tâches"),
         "Nouvel onglet" => crate::i18n::tr("Nouvel onglet"),
         "Rouvrir un onglet" => crate::i18n::tr("Rouvrir un onglet"),
@@ -123,6 +124,7 @@ pub fn display_category(name: &str) -> &str {
 
 pub fn display_description(text: &str) -> &str {
     match text {
+        "Verrouiller la session Windows, comme Win+L." => crate::i18n::tr("Verrouiller la session Windows, comme Win+L."),
         "Clique sur le bouton gauche de la souris." => crate::i18n::tr("Clique sur le bouton gauche de la souris."),
         "Déplace le curseur relativement à sa position." => crate::i18n::tr("Déplace le curseur relativement à sa position."),
         "Fait défiler la fenêtre active d'un cran." => crate::i18n::tr("Fait défiler la fenêtre active d'un cran."),
@@ -506,6 +508,18 @@ pub fn presets() -> Vec<Preset> {
             vec![Step::Hotkey { keys: keys.into() }],
         );
     }
+    add(
+        "Windows",
+        "Verrouiller le PC",
+        "Verrouiller la session Windows, comme Win+L.",
+        [73, 160, 217],
+        vec![Step::Launch {
+            program: "rundll32.exe".into(),
+            args: vec!["user32.dll,LockWorkStation".into()],
+            focus_if_running: false,
+            hide_console: false,
+        }],
+    );
     for (label, keys, description) in [
         (
             "Nouvel onglet",
@@ -1161,7 +1175,7 @@ mod tests {
     #[test]
     fn every_preset_and_action_is_executable_with_valid_configuration() {
         let c = Config::default();
-        assert_eq!(presets().len(), 84);
+        assert_eq!(presets().len(), 85);
         for p in presets() {
             validate_key(&p.key, &c).unwrap();
             assert!(!p.key.steps.is_empty());

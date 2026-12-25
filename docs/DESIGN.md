@@ -106,7 +106,7 @@ Typographie : texte courant à 14 pt, petite légende à 11–12 pt, titres de s
 
 ## Icônes
 
-L'interface utilise un sous-ensemble verrouillé d'[IconPark](https://github.com/bytedance/IconPark) (Apache 2.0) : les 66 pictogrammes utilisés sont embarqués dans `res/iconpark`, recolorés par famille d'actions et mis en cache en texture. Ils n'ont pas été remplacés par Tabler Icons. Un tel changement toucherait plus de soixante écrans et icônes de touches par défaut, pour un gain de cohérence nul : la bibliothèque actuelle est déjà homogène, sous licence libre et embarquée localement.
+L'interface utilise un sous-ensemble verrouillé d'[IconPark](https://github.com/bytedance/IconPark) (Apache 2.0) : les 78 pictogrammes utilisés sont embarqués dans `res/iconpark`, recolorés par famille d'actions et mis en cache en texture. Ils n'ont pas été remplacés par Tabler Icons. Un tel changement toucherait plus de soixante écrans et icônes de touches par défaut, pour un gain de cohérence nul : la bibliothèque actuelle est déjà homogène, sous licence libre et embarquée localement.
 
 ## Transparence du logo (0.8.10)
 

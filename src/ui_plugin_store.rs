@@ -50,46 +50,40 @@ impl App {
    ui.add(egui::Label::new(RichText::new(crate::i18n::tr("Installer et mettre à jour des plugins")).small()).wrap());
    let inventory=self.plugin_inventory();
    ui.separator();iconset::heading(ui,Ico::Plug,RichText::new(crate::i18n::tr("Installés dans NovyDeck")).strong());
+   ui.add(egui::Label::new(RichText::new(crate::i18n::tr("Glissez une action sur une touche, ou cliquez pour la poser sur la touche choisie.")).small().color(palette.muted)).wrap());
    {for plugin in inventory.installed.iter(){
     if !format!("{} {}",plugin.display_name(),plugin.uuid).to_lowercase().contains(search) && !plugin.actions.iter().any(|a|a.name.to_lowercase().contains(search)){continue;}
     let ty=match plugin.runtime{Runtime::Exe(_)|Runtime::Node(_)=>crate::i18n::tr("programme"),Runtime::Html(_)=>crate::i18n::tr("web"),Runtime::Protected=>crate::i18n::tr("protégé"),Runtime::Unsupported=>crate::i18n::tr("indisponible")};
     let expanded_id=egui::Id::new("installed_plugin_expanded").with(&plugin.uuid);
     let expanded=ui.ctx().data(|d|d.get_temp::<bool>(expanded_id)).unwrap_or(false);
-    ui.group(|ui|{
-     ui.horizontal(|ui|{
-      if let Some(icon)=plugin.icon.as_ref().and_then(|p|super::icon_ui::texture(ui.ctx(),&p.to_string_lossy())){ui.image((icon.id(),egui::vec2(24.0,24.0)));}
-      let title=format!("{} · v{}",plugin.display_name(),plugin.version);
-      ui.add(egui::Label::new(RichText::new(&title).strong()).truncate()).on_hover_text(title);
-     });
-     let error=self.plugin_errors.get(&plugin.uuid);
-     let used=self.plugins.as_ref().is_some_and(|m|m.visible().values().any(|v|v.plugin==plugin.uuid));
-     let state=error.map(String::as_str).unwrap_or(if used {crate::i18n::tr("Actif")}else if placed(&self.config,&plugin.uuid){crate::i18n::tr("sur une touche")}else{crate::i18n::tr("pas encore sur une touche")});
-     let count=match plugin.actions.len(){1=>crate::i18n::tr("1 action").to_owned(),n=>crate::i18n::trf("{count} actions",&[("count",&n)])};
-     let status=format!("{count} · {state}");
-     ui.add(egui::Label::new(RichText::new(&status).small().color(if error.is_some(){palette.warning}else{palette.muted})).truncate()).on_hover_text(status);
-     ui.horizontal(|ui|{
-      if ui.button(if expanded {crate::i18n::tr("Replier")}else{crate::i18n::tr("Étendre")}).clicked(){ui.ctx().data_mut(|d|d.insert_persisted(expanded_id,!expanded));}
-      if ui.add_enabled(self.plugin_management.working.is_none(),egui::Button::new(crate::i18n::tr("Désinstaller"))).clicked(){self.plugin_management.confirmation=Some(super::plugin_management_ui::Request::Remove{id:plugin.uuid.clone(),name:plugin.display_name().to_owned(),version:plugin.version.clone()});}
-     });
-     if !expanded{return;}
+    let error=self.plugin_errors.get(&plugin.uuid);
+    let used=self.plugins.as_ref().is_some_and(|m|m.visible().values().any(|v|v.plugin==plugin.uuid));
+    let state=error.map(String::as_str).unwrap_or(if used {crate::i18n::tr("Actif")}else if placed(&self.config,&plugin.uuid){crate::i18n::tr("sur une touche")}else{crate::i18n::tr("pas utilisé")});
+    let status=format!("{} · {state}",action_count(plugin.actions.len()));
+    let hover=format!("{} · v{}\n{status}",plugin.display_name(),plugin.version);
+    let row=fold_row(ui,plugin.icon.as_deref(),Ico::Plugin,plugin.display_name(),&status,error.is_some(),expanded).on_hover_text(hover);
+    if row.clicked(){ui.ctx().data_mut(|d|d.insert_persisted(expanded_id,!expanded));}
+    let opening=row.clicked()&&!expanded;
+    if !expanded&&!opening{continue;}
+    unfolded(ui,&plugin.uuid,|ui|{
+     let mut settings=false;
      if let Some(reason)=&plugin.prerequisite {ui.colored_label(egui::Color32::YELLOW,crate::i18n::trf("Prérequis manquant : {reason}", &[("reason", &(reason))] ));}
-     if crate::plugin_runtime::plugin_has_inspector(plugin) && ui.button(crate::i18n::tr("Réglages du plugin")).clicked(){self.open_plugin_inspector(&plugin.uuid);}
-     ui.add(egui::Label::new(RichText::new(crate::i18n::tr("Glissez une action sur une touche, ou cliquez pour la poser sur la touche choisie.")).small().color(palette.muted)).wrap());
+     if crate::plugin_runtime::plugin_has_inspector(plugin){settings=true;}
      for action in &plugin.actions{
       let name=action.display_name().to_owned();
       let mut key=Key{label:name.clone(),show_label:Some(false),..Key::default()};
       key.image=action.states.first().and_then(|p|p.as_ref()).or(action.icon.as_ref()).map(|p|p.to_string_lossy().into_owned()).unwrap_or_default();
       key.plugin=Some(PluginBinding{plugin:plugin.uuid.clone(),action:action.uuid.clone(),settings:serde_json::json!({}),state:0});
-      let size=egui::vec2(ui.available_width(),36.0);
-      let button=match super::icon_ui::texture(ui.ctx(),&key.image){
-       Some(icon)=>egui::Button::image_and_text(egui::load::SizedTexture::new(icon.id(),egui::vec2(24.0,24.0)),&name),
-       None=>egui::Button::new(format!("+ {name}")),
-      };
-      let response=ui.add(button.min_size(size).truncate());
+      let response=action_row(ui,&key.image,&name);
       self.drag_sources.push((response.rect.intersect(ui.clip_rect()),DragItem::Bind(key.clone())));
       if response.clicked(){self.assign(DragItem::Bind(key),self.selected);}
       response.on_hover_text(crate::i18n::tr("Placer sur la touche sélectionnée, ou glisser sur une touche"));
      }
+     ui.add_space(4.0);
+     ui.horizontal(|ui|{
+      if settings && ui.button(crate::i18n::tr("Réglages du plugin")).clicked(){self.open_plugin_inspector(&plugin.uuid);}
+      if ui.add_enabled(self.plugin_management.working.is_none(),egui::Button::new(crate::i18n::tr("Désinstaller"))).clicked(){self.plugin_management.confirmation=Some(super::plugin_management_ui::Request::Remove{id:plugin.uuid.clone(),name:plugin.display_name().to_owned(),version:plugin.version.clone()});}
+     });
      egui::CollapsingHeader::new(RichText::new(crate::i18n::tr("Détails techniques")).small()).id_salt(("plugin_details",&plugin.uuid)).show(ui,|ui|{
      ui.label(crate::i18n::trf("Auteur : {author} · Origine : import local", &[("author", &(if plugin.author.trim().is_empty(){crate::i18n::tr("inconnu")}else{&plugin.author}))] ));
      ui.label(crate::i18n::trf("Runtime : {ty} · Windows · Compatibilité : non vérifiée · Installé / inactif si aucune touche liée", &[("ty", &(ty))] ));
@@ -110,6 +104,7 @@ impl App {
      if oracle.as_ref().is_some_and(|o|o.actions.iter().any(|a|a.real_effects)) && ui.button(crate::i18n::tr("Essai réel…")).clicked(){self.plugin_real_confirmation=Some(plugin.clone());}
      });
     });
+    if opening{crate::theme::reveal(ui,row.rect);}
    }}
    ui.separator();
    ui.menu_button(crate::i18n::tr("Importer…"), |ui| {
@@ -122,9 +117,10 @@ impl App {
    ui.separator();
    iconset::heading(ui,Ico::Store,RichText::new(crate::i18n::tr("Plugins disponibles sur ce PC")).strong());
   if search.is_empty() || "volumecontroller audio volume muet peripherique".contains(&search.to_lowercase()) {
-   ui.collapsing(crate::i18n::tr("Audio natif · sans plugin"),|ui| ui.group(|ui| {
-    ui.set_max_width((content_width-24.0).max(120.0));
-    iconset::heading(ui,Ico::Headset,RichText::new(crate::i18n::tr("Audio natif NovyDeck")).strong());
+   let id=egui::Id::new("native_audio_expanded");
+   let expanded=ui.ctx().data(|d|d.get_temp::<bool>(id)).unwrap_or(false);
+   if fold_row(ui,None,Ico::Headset,crate::i18n::tr("Audio natif NovyDeck"),crate::i18n::tr("Volume, muet et sorties · sans plugin"),false,expanded).clicked(){ui.ctx().data_mut(|d|d.insert_temp(id,!expanded));}
+   if expanded {unfolded(ui,"native_audio",|ui| {
     ui.add(egui::Label::new(crate::i18n::tr("Volume + / - et muet contrôlent le volume Windows par touches multimédias. Le basculement utilise les périphériques Core Audio détectés ci-dessous.")).wrap());
     ui.horizontal_wrapped(|ui| {
      for (label,command) in [("+ Volume +","volume_up"),("+ Volume -","volume_down"),("+ Muet / rétablir","mute")] {
@@ -147,7 +143,7 @@ impl App {
      }
     }
     ui.add(egui::Label::new(RichText::new(crate::i18n::tr("La liste est actualisée automatiquement par Core Audio. Choisis ensuite les deux périphériques dans l’inspecteur ; aucune configuration de plugin existante n’est convertie.")).small()).wrap());
-   }));
+   });}
   }
    let matches=|p:&&Plugin|format!("{} {}",p.display_name(),p.uuid).to_lowercase().contains(search);
    let available:Vec<&Plugin>=inventory.available.iter().filter(matches).collect();
@@ -159,26 +155,25 @@ impl App {
     iconset::heading(ui,Ico::Install,RichText::new(crate::i18n::trf("Disponibles ({count})", &[("count", &(available.len()))] )).strong());
     if ui.button(crate::i18n::trf("Importer tout ({count})", &[("count", &(available.len()))] )).clicked(){self.plugin_import_request(None);}
    });}
-   for plugin in &available {ui.push_id(&plugin.uuid,|ui|ui.group(|ui|{
-    ui.set_min_width((content_width-18.0).max(140.0));
-    // A horizontal row must have a bounded text column; otherwise long names expand past the side panel.
-    ui.horizontal(|ui|{
-     plugin_icon(ui,plugin);
-     let name_width=(content_width-if plugin.icon.is_some(){80.0}else{32.0}).max(110.0);
-     ui.vertical(|ui|{
-      ui.set_max_width(name_width);
-      ui.add(egui::Label::new(RichText::new(plugin.display_name()).strong()).wrap());
-      ui.add(egui::Label::new(format!("{} · v{}",if plugin.author.trim().is_empty(){crate::i18n::tr("Auteur inconnu")}else{&plugin.author},plugin.version)).wrap());
-     });
-    });
-    ui.label(crate::i18n::trf("{count} action(s) · {type} · Windows", &[("count", &plugin.actions.len()), ("type", &plugin_type(&plugin.runtime))]));
-    if matches!(&plugin.runtime,crate::plugins::Runtime::Exe(_)){ui.colored_label(crate::theme::palette(ui.ctx()).warning,community_plugins::native_warning());}
+   for plugin in &available {
+    let id=egui::Id::new("available_plugin_expanded").with(&plugin.uuid);
+    let expanded=ui.ctx().data(|d|d.get_temp::<bool>(id)).unwrap_or(false);
+    let author=if plugin.author.trim().is_empty(){crate::i18n::tr("Auteur inconnu")}else{&plugin.author};
+    let status=format!("{} · {author}",action_count(plugin.actions.len()));
+    let hover=format!("{} · v{}",plugin.display_name(),plugin.version);
+    let row=fold_row(ui,plugin.icon.as_deref(),Ico::Plugin,plugin.display_name(),&status,false,expanded).on_hover_text(hover);
+    if row.clicked(){ui.ctx().data_mut(|d|d.insert_temp(id,!expanded));}
+    let opening=row.clicked()&&!expanded;
+    if !expanded&&!opening{continue;}
+    unfolded(ui,&plugin.uuid,|ui|{
+    ui.add(egui::Label::new(RichText::new(format!("v{} · {}",plugin.version,plugin_type(&plugin.runtime))).small().color(palette.muted)).wrap());
+    for action in &plugin.actions {ui.add(egui::Label::new(action.display_name()).truncate());}
+    if matches!(&plugin.runtime,crate::plugins::Runtime::Exe(_)){ui.add(egui::Label::new(RichText::new(community_plugins::native_warning()).small().color(palette.warning)).wrap());}
+    ui.add(egui::Label::new(RichText::new(crate::i18n::trf("Origine locale · Analyse : {analysis} · Compatibilité non vérifiée · Redistribution non évaluée", &[("analysis", &format!("{:?}", plugin_import::compatibility(plugin)))] )).small().color(palette.muted)).wrap());
     if ui.add(iconset::button(ui.ctx(),Ico::Install,crate::i18n::tr("Importer ce plugin"))).clicked(){self.plugin_import_request(Some(plugin.folder.clone()));}
-    ui.collapsing(crate::i18n::trf("Détails et actions ({count})", &[("count", &(plugin.actions.len()))] ),|ui|{
-     ui.add(egui::Label::new(crate::i18n::trf("Origine locale · Analyse : {analysis} · Compatibilité non vérifiée · Redistribution non évaluée", &[("analysis", &format!("{:?}", plugin_import::compatibility(plugin)))] )).wrap());
-     for action in &plugin.actions {ui.add(egui::Label::new(crate::i18n::trf("Action : {action}", &[("action", &(action.display_name()))] )).wrap());}
     });
-   }));}
+    if opening{crate::theme::reveal(ui,row.rect);}
+   }
    if !built_in.is_empty() {
    ui.collapsing(crate::i18n::trf("Intégrés à FIFINE ({count})", &[("count", &(built_in.len()))] ),|ui|{
     for plugin in &built_in{ui.label(plugin.display_name());}
@@ -483,14 +478,138 @@ fn plugin_type(runtime: &Runtime) -> &'static str {
         _ => crate::i18n::tr("Non exécutable"),
     }
 }
-fn plugin_icon(ui: &mut egui::Ui, plugin: &Plugin) {
-    if let Some(texture) = plugin
-        .icon
-        .as_ref()
-        .and_then(|p| super::icon_ui::texture(ui.ctx(), &p.to_string_lossy()))
-    {
-        ui.image((texture.id(), egui::vec2(42.0, 42.0)));
+fn action_count(count: usize) -> String {
+    match count {
+        1 => crate::i18n::tr("1 action").to_owned(),
+        n => crate::i18n::trf("{count} actions", &[("count", &n)]),
     }
+}
+const FULL: egui::Rect = egui::Rect {
+    min: egui::pos2(0.0, 0.0),
+    max: egui::pos2(1.0, 1.0),
+};
+fn row_text(ui: &egui::Ui, at: egui::Pos2, text: &str, font: egui::FontId, color: egui::Color32) {
+    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
+    job.wrap.max_width = (ui.max_rect().right() - at.x - 24.0).max(20.0);
+    job.wrap.max_rows = 1;
+    job.wrap.break_anywhere = true;
+    let galley = ui.painter().layout_job(job);
+    ui.painter().galley(at, galley, color);
+}
+/// Un plugin : la même ligne que les onglets Actions et Modèles, qui s'étend au clic.
+fn fold_row(
+    ui: &mut egui::Ui,
+    icon: Option<&std::path::Path>,
+    fallback: Ico,
+    title: &str,
+    status: &str,
+    warning: bool,
+    open: bool,
+) -> egui::Response {
+    let p = crate::theme::palette(ui.ctx());
+    let (r, response) = crate::theme::list_row(ui, 42.0, open, egui::Sense::click());
+    let badge = egui::Rect::from_center_size(
+        r.left_center() + egui::vec2(24.0, 0.0),
+        egui::Vec2::splat(28.0),
+    );
+    match icon.and_then(|path| super::icon_ui::texture(ui.ctx(), &path.to_string_lossy())) {
+        Some(texture) => {
+            egui::Image::new((texture.id(), badge.size()))
+                .uv(FULL)
+                .corner_radius(7)
+                .paint_at(ui, badge);
+        }
+        None => {
+            let fill = iconset::family_color(ui.ctx(), fallback).gamma_multiply(0.16);
+            ui.painter().rect_filled(badge, 9.0, fill);
+            iconset::paint(
+                ui.painter(),
+                badge.center(),
+                20.0,
+                fallback,
+                fallback.family(),
+                1.0,
+                0,
+            );
+        }
+    }
+    let left = r.min.x + 49.0;
+    row_text(
+        ui,
+        egui::pos2(left, r.min.y + 4.0),
+        title,
+        crate::theme::strong(13.0),
+        p.text_primary,
+    );
+    row_text(
+        ui,
+        egui::pos2(left, r.min.y + 23.0),
+        status,
+        egui::FontId::proportional(12.0),
+        if warning { p.warning } else { p.muted },
+    );
+    let turn = ui.ctx().animate_bool_with_time(
+        response.id.with("open"),
+        open,
+        ui.style().animation_time.min(0.12),
+    );
+    let center = r.right_center() - egui::vec2(13.0, 0.0);
+    let rotation = egui::emath::Rot2::from_angle(turn * std::f32::consts::FRAC_PI_2);
+    let points = [(-2.0, -4.0), (2.0, 0.0), (-2.0, 4.0)]
+        .map(|(x, y)| center + rotation * egui::vec2(x, y))
+        .to_vec();
+    ui.painter().add(egui::Shape::line(
+        points,
+        egui::Stroke::new(1.6_f32, p.text_tertiary),
+    ));
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+/// Contenu d'une ligne étendue, aligné sous son titre.
+fn unfolded(ui: &mut egui::Ui, id: impl std::hash::Hash, content: impl FnOnce(&mut egui::Ui)) {
+    ui.push_id(id, |ui| {
+        egui::Frame::new()
+            .inner_margin(egui::Margin {
+                left: 12,
+                right: 0,
+                top: 2,
+                bottom: 8,
+            })
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                content(ui);
+            });
+    });
+}
+fn action_row(ui: &mut egui::Ui, image: &str, name: &str) -> egui::Response {
+    let p = crate::theme::palette(ui.ctx());
+    let (r, response) = crate::theme::list_row(ui, 36.0, false, egui::Sense::click_and_drag());
+    let badge = egui::Rect::from_center_size(
+        r.left_center() + egui::vec2(20.0, 0.0),
+        egui::Vec2::splat(26.0),
+    );
+    match super::icon_ui::texture(ui.ctx(), image) {
+        Some(texture) => egui::Image::new((texture.id(), badge.size()))
+            .corner_radius(6)
+            .paint_at(ui, badge),
+        None => iconset::paint(
+            ui.painter(),
+            badge.center(),
+            18.0,
+            Ico::Plugin,
+            Ico::Plugin.family(),
+            1.0,
+            0,
+        ),
+    }
+    let height = ui.fonts(|f| f.row_height(&egui::FontId::proportional(13.0)));
+    row_text(
+        ui,
+        egui::pos2(r.min.x + 41.0, r.center().y - height / 2.0),
+        name,
+        egui::FontId::proportional(13.0),
+        p.text_primary,
+    );
+    response
 }
 fn egui_file_dialog_archive() -> Option<std::path::PathBuf> {
     rfd::FileDialog::new()

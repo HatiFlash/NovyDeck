@@ -1,9 +1,10 @@
-//! Bibliothèque de blocs de l'Atelier : champ de recherche, favoris, entrées avec pastille de catégorie,
+//! Bibliothèque de blocs de l'Atelier : recherche, favoris, tous les blocs à la suite, catégories en icônes,
 //! glisser direct vers la séquence et plugins installés regroupés par plugin.
 use super::*;
 
 const ROW_HEIGHT: f32 = 30.0;
 const STAR_ZONE: f32 = 26.0;
+const RAIL: f32 = 34.0;
 
 /// Résultat d'une image de la bibliothèque (appliqué par l'Atelier après le rendu).
 #[derive(Default)]
@@ -288,6 +289,7 @@ fn library_row(
     salt: &str,
     step: &Step,
     texture: Option<egui::TextureId>,
+    ico: Option<Ico>,
     title: &str,
     help: &str,
     favorite: bool,
@@ -338,7 +340,11 @@ fn library_row(
         egui::pos2(rect.min.x + 4.0, rect.center().y - 12.0),
         egui::vec2(24.0, 24.0),
     );
-    paint_badge(&painter, badge, &block_style(ui.ctx(), step), texture);
+    let mut style = block_style(ui.ctx(), step);
+    if let Some(ico) = ico {
+        style.ico = ico;
+    }
+    paint_badge(&painter, badge, &style, texture);
     let text_width = rect.width() - 4.0 - 24.0 - 8.0 - STAR_ZONE;
     let galley = row_galley(
         ui,
@@ -385,6 +391,102 @@ fn library_row(
     }
 }
 
+/// Les blocs déjà réglés partagent le même bloc de base : l'icône dit ce que fait chacun.
+fn ready_icon(kind: usize) -> Option<Ico> {
+    Some(match crate::automation::ready(kind)?.name {
+        "Copier" => Ico::Copy,
+        "Coller" => Ico::Clipboard,
+        "Couper" => Ico::Cut,
+        "Annuler" => Ico::Undo,
+        "Rétablir" => Ico::Redo,
+        "Tout sélectionner" => Ico::Text,
+        "Enregistrer" => Ico::Save,
+        "Rechercher" => Ico::Search,
+        "Capture d’écran" => Ico::Screenshot,
+        "Verrouiller le PC" => Ico::Lock,
+        "Afficher le bureau" => Ico::Computer,
+        "Explorateur" => Ico::Folder,
+        "Paramètres" => Ico::Settings,
+        "Gestionnaire des tâches" => Ico::Diagnostic,
+        "Reconnaissance vocale" | "Micro muet / rétabli" => Ico::Microphone,
+        "Changer de fenêtre" | "Vue des tâches" => Ico::Window,
+        "Piste suivante" => Ico::Next,
+        "Piste précédente" => Ico::Previous,
+        "Muet" => Ico::Mute,
+        "Actualiser" => Ico::Refresh,
+        "Nouvel onglet" | "Rouvrir un onglet" => Ico::WebPage,
+        _ => Ico::Play,
+    })
+}
+
+fn category_icon(category: &str) -> Ico {
+    match category {
+        "Favoris" => Ico::Bookmark,
+        "Clavier" => Ico::Keyboard,
+        "Souris" => Ico::Mouse,
+        "Texte" => Ico::Text,
+        "Applications et sites" => Ico::Application,
+        "Fenêtres" => Ico::Window,
+        "Système" => Ico::Settings,
+        "Médias et audio" => Ico::VolumeUp,
+        "Attendre" => Ico::Delay,
+        "Logique et répétitions" => Ico::Condition,
+        "Variables" => Ico::Variable,
+        "Notifications" => Ico::Notify,
+        "Streaming" => Ico::Broadcast,
+        "Réseau" => Ico::Network,
+        "Widgets" => Ico::Wait,
+        "Navigation NovyDeck" => Ico::Page,
+        "Avancé / AutoHotkey" => Ico::Advanced,
+        _ => Ico::Plugin,
+    }
+}
+
+fn section_name(section: &str) -> &'static str {
+    match section {
+        "Favoris" => crate::i18n::tr("Favoris"),
+        "Plugins" => crate::i18n::tr("Plugins"),
+        other => category_name(other),
+    }
+}
+
+/// Colonne d'icônes : un clic amène la catégorie en haut de la liste.
+fn rail(ui: &mut egui::Ui, sections: &[&'static str], active: &str) -> Option<&'static str> {
+    let p = theme::palette(ui.ctx());
+    let mut clicked = None;
+    ui.spacing_mut().item_spacing.y = 0.0;
+    let height = (ui.available_height() / sections.len().max(1) as f32).clamp(24.0, 36.0);
+    for &section in sections {
+        let (rect, response) =
+            ui.allocate_exact_size(egui::vec2(RAIL, height), egui::Sense::click());
+        #[cfg(test)]
+        ui.ctx()
+            .data_mut(|d| d.insert_temp(egui::Id::new(("workshop_rail_rect", section)), rect));
+        let on = section == active;
+        if on || response.hovered() {
+            ui.painter().rect_filled(
+                rect.shrink(1.0),
+                8.0,
+                if on { p.accent_soft } else { p.hover },
+            );
+        }
+        let ico = category_icon(section);
+        iconset::paint(
+            ui.painter(),
+            rect.center(),
+            18.0,
+            ico,
+            ico.family(),
+            if on || response.hovered() { 1.0 } else { 0.7 },
+            0,
+        );
+        if response.on_hover_text(section_name(section)).clicked() {
+            clicked = Some(section);
+        }
+    }
+    clicked
+}
+
 fn block_row(
     ui: &mut egui::Ui,
     out: &mut LibraryOut,
@@ -397,8 +499,9 @@ fn block_row(
     let row = library_row(
         ui,
         &format!("{section}:{key}"),
-        &crate::automation::step(kind),
+        &new_block(kind, &[]),
         None,
+        ready_icon(kind),
         block_name(kind),
         block_help(kind),
         favorites.contains(&key),
@@ -448,6 +551,7 @@ fn plugin_row(
         &format!("{section}:{key}"),
         &plugin_step(plugin, action),
         texture,
+        None,
         title,
         plugin.display_name(),
         favorites.contains(&key),
@@ -561,6 +665,9 @@ fn plugin_group(
                 plugin_row(ui, out, "plugin", plugin, action, favorites);
             }
         });
+        if response.clicked() {
+            theme::reveal(ui, rect);
+        }
     }
 }
 
@@ -569,7 +676,8 @@ enum Favorite<'a> {
     Plugin(&'a crate::plugins::Plugin, &'a crate::plugins::Action),
 }
 
-/// Affiche toute la bibliothèque (favoris, catégories, plugins). `keyboard` = entrée surlignée au clavier.
+/// Affiche toute la bibliothèque : les catégories en icônes à gauche, tous les blocs à la suite à droite.
+/// `keyboard` = entrée surlignée au clavier.
 pub(super) fn show(
     ui: &mut egui::Ui,
     search: &str,
@@ -581,14 +689,13 @@ pub(super) fn show(
     let mut out = LibraryOut::default();
     let needles = tokens(search);
     let searching = !needles.is_empty();
-    let mut found = false;
 
     let pinned: Vec<Favorite> = favorites
         .iter()
         .filter_map(|key| {
             if let Some(number) = key.strip_prefix("bloc:") {
                 let kind: usize = number.parse().ok()?;
-                if kind >= crate::automation::NAMES.len() || (!advanced && kind == 18) {
+                if !crate::automation::exists(kind) || (!advanced && kind == 18) {
                     return None;
                 }
                 let category = BLOCK_CATEGORIES
@@ -606,55 +713,17 @@ pub(super) fn show(
             }
         })
         .collect();
-    if !pinned.is_empty() {
-        found = true;
-        egui::CollapsingHeader::new(crate::i18n::tr("Favoris"))
-            .id_salt(("library_favorites", searching))
-            .default_open(true)
-            .show(ui, |ui| {
-                for favorite in &pinned {
-                    match favorite {
-                        Favorite::Block(kind) => {
-                            block_row(ui, &mut out, "fav", *kind, favorites, false)
-                        }
-                        Favorite::Plugin(plugin, action) => {
-                            plugin_row(ui, &mut out, "fav", plugin, action, favorites)
-                        }
-                    }
-                }
-            });
-    }
-
-    let mut index = 0;
-    for &(category, kinds) in BLOCK_CATEGORIES {
-        let matches: Vec<usize> = kinds
-            .iter()
-            .copied()
-            .filter(|&kind| (advanced || kind != 18) && matches_palette(kind, category, search))
-            .collect();
-        if matches.is_empty() {
-            continue;
-        }
-        found = true;
-        let base = index;
-        index += matches.len();
-        egui::CollapsingHeader::new(category_name(category))
-            .id_salt(("library_category", category, searching))
-            .default_open(searching || category == "Clavier")
-            .show(ui, |ui| {
-                for (n, kind) in matches.into_iter().enumerate() {
-                    block_row(
-                        ui,
-                        &mut out,
-                        "cat",
-                        kind,
-                        favorites,
-                        keyboard == Some(base + n),
-                    );
-                }
-            });
-    }
-
+    let blocks: Vec<(&'static str, Vec<usize>)> = BLOCK_CATEGORIES
+        .iter()
+        .filter_map(|&(category, kinds)| {
+            let kinds: Vec<usize> = kinds
+                .iter()
+                .copied()
+                .filter(|&kind| (advanced || kind != 18) && matches_palette(kind, category, search))
+                .collect();
+            (!kinds.is_empty()).then_some((category, kinds))
+        })
+        .collect();
     let groups: Vec<(&crate::plugins::Plugin, Vec<&crate::plugins::Action>)> = plugins
         .iter()
         .filter(|p| is_eligible(p))
@@ -670,21 +739,113 @@ pub(super) fn show(
             (!actions.is_empty()).then_some((plugin, actions))
         })
         .collect();
-    if !groups.is_empty() {
-        found = true;
-        egui::CollapsingHeader::new(crate::i18n::tr("Plugins"))
-            .id_salt(("library_plugins", searching))
-            .default_open(searching)
-            .show(ui, |ui| {
-                for (plugin, actions) in &groups {
-                    plugin_group(ui, &mut out, plugin, actions, searching, favorites);
-                }
-            });
+
+    let mut sections: Vec<&'static str> = Vec::new();
+    if !pinned.is_empty() {
+        sections.push("Favoris");
     }
-    if !found {
+    sections.extend(blocks.iter().map(|(category, _)| *category));
+    if !groups.is_empty() {
+        sections.push("Plugins");
+    }
+    if sections.is_empty() {
         ui.label(crate::i18n::tr(
             "Aucun bloc trouvé. Essaie un autre mot-clé.",
         ));
+        return out;
     }
+
+    let active_id = egui::Id::new("workshop_library_section");
+    let jumped_id = egui::Id::new("workshop_library_jumped");
+    let active = ui
+        .ctx()
+        .data(|d| d.get_temp::<&'static str>(active_id))
+        .unwrap_or(sections[0]);
+    let area = ui.available_rect_before_wrap();
+    let rail_rect = egui::Rect::from_min_size(area.min, egui::vec2(RAIL, area.height()));
+    let list_rect =
+        egui::Rect::from_min_max(egui::pos2(rail_rect.max.x + 8.0, area.min.y), area.max);
+    let jump = ui
+        .scope_builder(egui::UiBuilder::new().max_rect(rail_rect), |ui| {
+            rail(ui, &sections, active)
+        })
+        .inner;
+    ui.painter().vline(
+        rail_rect.max.x + 4.0,
+        area.y_range(),
+        egui::Stroke::new(1.0_f32, theme::palette(ui.ctx()).hairline),
+    );
+    if let Some(section) = jump {
+        ui.ctx().data_mut(|d| d.insert_temp(jumped_id, section));
+    } else if ui.input(|i| i.raw_scroll_delta != egui::Vec2::ZERO || i.pointer.any_pressed()) {
+        ui.ctx().data_mut(|d| d.remove::<&'static str>(jumped_id));
+    }
+
+    ui.scope_builder(egui::UiBuilder::new().max_rect(list_rect), |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt(("block_palette", searching))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                let p = theme::palette(ui.ctx());
+                let top = ui.clip_rect().top();
+                let mut current = sections[0];
+                let mut index = 0;
+                for &section in &sections {
+                    if section != sections[0] {
+                        ui.add_space(8.0);
+                    }
+                    let title = ui.label(
+                        RichText::new(section_name(section))
+                            .font(theme::strong(13.0))
+                            .color(p.text_secondary),
+                    );
+                    if title.rect.top() <= top + 24.0 {
+                        current = section;
+                    }
+                    if jump == Some(section) {
+                        ui.scroll_to_rect(title.rect, Some(egui::Align::TOP));
+                    }
+                    match section {
+                        "Favoris" => {
+                            for favorite in &pinned {
+                                match favorite {
+                                    Favorite::Block(kind) => {
+                                        block_row(ui, &mut out, "fav", *kind, favorites, false)
+                                    }
+                                    Favorite::Plugin(plugin, action) => {
+                                        plugin_row(ui, &mut out, "fav", plugin, action, favorites)
+                                    }
+                                }
+                            }
+                        }
+                        "Plugins" => {
+                            for (plugin, actions) in &groups {
+                                plugin_group(ui, &mut out, plugin, actions, searching, favorites);
+                            }
+                        }
+                        category => {
+                            let kinds = blocks.iter().find(|(name, _)| *name == category);
+                            for &kind in kinds.map_or(&[][..], |(_, kinds)| kinds) {
+                                let cursor = keyboard == Some(index);
+                                block_row(ui, &mut out, "cat", kind, favorites, cursor);
+                                index += 1;
+                            }
+                        }
+                    }
+                }
+                ui.add_space(8.0);
+                // En bas de liste, la catégorie demandée ne peut pas monter jusqu'en haut.
+                let shown = ui
+                    .ctx()
+                    .data(|d| d.get_temp::<&'static str>(jumped_id))
+                    .filter(|section| sections.contains(section))
+                    .unwrap_or(current);
+                if shown != active {
+                    ui.ctx().data_mut(|d| d.insert_temp(active_id, shown));
+                    ui.ctx().request_repaint();
+                }
+            });
+    });
     out
 }

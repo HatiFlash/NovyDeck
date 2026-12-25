@@ -71,6 +71,13 @@ icons! {
     Mouse => "mouse", Input;
     Text => "text", Input;
     Clipboard => "clipboard", Input;
+    Copy => "copy", Input;
+    Cut => "scissors", Input;
+    Search => "search", Input;
+    Screenshot => "screenshot-one", Input;
+    Refresh => "refresh", Mono;
+    Lock => "lock", System;
+    Computer => "computer", System;
     // Applications, fenêtres, web
     Application => "application-one", App;
     Window => "app-switch", App;

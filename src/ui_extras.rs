@@ -366,23 +366,32 @@ fn plugin_fields(
     let _ = label;
     changed
 }
-const BLOCK_CATEGORIES: &[(&str, &[usize])] = &[
-    ("Clavier", &[0, 45]),
-    ("Streaming", &[19, 20, 21, 22, 23, 24, 25, 30, 31, 0, 4]),
-    ("Système", &[0, 2, 4, 26, 27, 28, 29, 32, 33]),
-    ("Widgets", &[47, 48, 49, 50, 51, 52]),
+/// Chaque bloc n'apparaît qu'une fois ; les numéros à partir de 100 sont des blocs déjà réglés.
+pub(super) const BLOCK_CATEGORIES: &[(&str, &[usize])] = &[
+    ("Clavier", &[0, 45, 100, 101, 102, 103, 104, 105, 106, 107]),
+    ("Souris", &[27, 28, 29]),
     ("Texte", &[1, 43, 44]),
-    ("Applications et sites", &[2, 3]),
-    ("Médias et audio", &[4, 13, 37, 38]),
-    ("Fenêtres", &[6, 46]),
+    ("Applications et sites", &[2, 3, 122, 123, 124]),
+    ("Fenêtres", &[46, 26, 6, 115, 116]),
+    ("Système", &[108, 109, 110, 111, 112, 113, 114, 32, 33]),
+    (
+        "Médias et audio",
+        &[4, 117, 118, 119, 120, 121, 13, 37, 38, 30, 31],
+    ),
     ("Attendre", &[5, 40]),
-    ("Notifications", &[41]),
-    ("Logique et répétitions", &[14, 15, 36, 39]),
+    ("Logique et répétitions", &[39, 14, 15, 36]),
     ("Variables", &[16, 17, 42]),
+    ("Notifications", &[41]),
+    ("Streaming", &[19, 20, 21, 22, 23, 24, 25]),
+    ("Réseau", &[34, 35]),
+    ("Widgets", &[47, 48, 49, 50, 51, 52]),
     ("Navigation NovyDeck", &[7, 8, 9, 10, 11]),
     ("Avancé / AutoHotkey", &[18]),
 ];
-fn block_name(kind: usize) -> &'static str {
+pub(super) fn block_name(kind: usize) -> &'static str {
+    if let Some(ready) = crate::automation::ready(kind) {
+        return catalog::display_name(ready.name);
+    }
     match kind {
         0 => crate::i18n::tr("Raccourci clavier"),
         1 => crate::i18n::tr("Saisir du texte"),
@@ -465,6 +474,8 @@ pub(super) fn step_label(step: &Step) -> &'static str {
 fn category_name(category: &str) -> &'static str {
     match category {
         "Clavier" => crate::i18n::tr("Clavier"),
+        "Souris" => crate::i18n::tr("Souris"),
+        "Réseau" => crate::i18n::tr("Réseau"),
         "Streaming" => crate::i18n::tr("Streaming"),
         "Système" => crate::i18n::tr("Système"),
         "Widgets" => crate::i18n::tr("Widgets"),
@@ -492,7 +503,10 @@ fn template_name(index: usize) -> &'static str {
         _ => "",
     }
 }
-fn block_help(kind: usize) -> &'static str {
+pub(super) fn block_help(kind: usize) -> &'static str {
+    if let Some(ready) = crate::automation::ready(kind) {
+        return catalog::display_description(ready.help);
+    }
     match kind {
         27 => crate::i18n::tr("Clique à la position actuelle, ou à des coordonnées écran, zone client ou curseur."),
         28 => crate::i18n::tr("Déplace la souris dans l’écran, depuis le curseur ou dans la zone client capturée au déclenchement."),
@@ -515,6 +529,9 @@ fn block_help(kind: usize) -> &'static str {
         32 => crate::i18n::tr("Règle ou ajuste la luminosité du périphérique (0 à 100 %)."),
         33 => crate::i18n::tr("Met le périphérique en veille ; le prochain appui le réveille."),
         47..=52 => crate::i18n::tr("Affiche une valeur en direct sur la touche ou l’écran."),
+        30 => crate::i18n::tr("Lit un fichier WAV ou MP3 sans interrompre la macro (8 sons maximum)."), 31 => crate::i18n::tr("Arrête les sons lancés par NovyDeck."),
+        34 => crate::i18n::tr("Envoie un message à un service local (vMix)."), 35 => crate::i18n::tr("Appelle une API HTTP locale (sans HTTPS)."),
+        26 => crate::i18n::tr("Demande à Windows de fermer la fenêtre active, sauf NovyDeck."), 36 => crate::i18n::tr("Alterner deux actions à chaque appui sur cette touche."),
         18 => crate::i18n::tr("Exécute un script AutoHotkey v2."), _ => crate::i18n::tr("Change la page, le dossier ou le profil affiché."),
     }
 }
@@ -922,6 +939,9 @@ fn simulation_trace(steps: &[Step]) -> Vec<TraceLine> {
     result
 }
 fn new_block(kind: usize, profiles: &[String]) -> Step {
+    if let Some(ready) = crate::automation::ready(kind) {
+        return ready.step.clone();
+    }
     if kind == 36 {
         return Step::Toggle {
             a: vec![],
@@ -2880,12 +2900,19 @@ impl App {
         }
         let compact = ctx.screen_rect().width() < 1500.0;
         let palette_id = egui::Id::new("workshop_palette_open");
-        let mut palette_open = ctx
-            .data(|d| d.get_temp::<bool>(palette_id))
-            .unwrap_or(!compact);
+        let mut palette_open = ctx.data(|d| d.get_temp::<bool>(palette_id)).unwrap_or(true);
         if compact && self.workshop_chat.open {
             palette_open = false;
         }
+        // Trop étroit pour les deux colonnes : les propriétés d'un bloc prennent la place de la
+        // bibliothèque, qui revient quand on les ferme.
+        let narrow = ctx.screen_rect().width() < 1060.0;
+        let aside_id = egui::Id::new("workshop_palette_aside");
+        let mut aside = narrow
+            && selection.is_some()
+            && !self.preferences.workshop_advanced
+            && ctx.data(|d| d.get_temp::<bool>(aside_id)).unwrap_or(false);
+        let library_shown = palette_open && !aside;
         egui::TopBottomPanel::top("workshop_header").show(ctx, |ui| {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
@@ -2893,9 +2920,11 @@ impl App {
                     self.show_workflow = false;
                     selection = None;
                 }
-                if compact {
-                    let text = if palette_open { crate::i18n::tr("Masquer les blocs") } else { crate::i18n::tr("Blocs") };
-                    if ui.button(text).clicked() { palette_open = !palette_open; }
+                let text = if library_shown { crate::i18n::tr("Masquer les blocs") } else { crate::i18n::tr("Afficher les blocs") };
+                if ui.button(text).clicked() {
+                    palette_open = !library_shown;
+                    aside = false;
+                    if palette_open && compact { self.workshop_chat.open = false; }
                 }
                 // Tout ce qui agit sur la macro est à droite, l'action principale au bord.
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -2951,13 +2980,17 @@ impl App {
         });
         let mut to_end = false;
         let mut favorite_toggle: Option<String> = None;
-        ctx.data_mut(|d| d.insert_temp(palette_id, palette_open));
-        if (!compact || palette_open) && !(compact && self.workshop_chat.open) {
+        if !(compact && self.workshop_chat.open) {
+            ctx.data_mut(|d| d.insert_temp(palette_id, palette_open));
+        }
+        ctx.data_mut(|d| d.insert_temp(aside_id, aside));
+        let library_shown = palette_open && !aside && !(compact && self.workshop_chat.open);
+        if library_shown {
             egui::SidePanel::left("workshop_library")
                 .resizable(!compact)
-                .default_width(if compact { 240.0 } else { 280.0 })
-                .min_width(200.0)
-                .max_width(if compact { 260.0 } else { 350.0 })
+                .default_width(if compact { 270.0 } else { 300.0 })
+                .min_width(240.0)
+                .max_width(if compact { 270.0 } else { 360.0 })
                 .frame(workshop_side_frame(ctx))
                 .show(ctx, |ui| {
                     ui.label(RichText::new(crate::i18n::tr("BIBLIOTHÈQUE DE BLOCS")).strong());
@@ -2992,28 +3025,24 @@ impl App {
                     }
                     ctx.data_mut(|d| d.insert_temp(cursor_id, cursor));
                     ui.separator();
-                    egui::ScrollArea::vertical()
-                        .id_salt("block_palette")
-                        .show(ui, |ui| {
-                            let result = library::show(
-                                ui,
-                                &search,
-                                self.preferences.workshop_advanced,
-                                response.has_focus().then_some(cursor),
-                                &installed_plugins,
-                                &self.preferences.workshop_favorites,
-                            );
-                            if result.add.is_some() {
-                                add = result.add;
-                            }
-                            if result.add_plugin.is_some() {
-                                add_plugin = result.add_plugin;
-                            }
-                            to_end |= result.to_end;
-                            if result.favorite.is_some() {
-                                favorite_toggle = result.favorite;
-                            }
-                        });
+                    let result = library::show(
+                        ui,
+                        &search,
+                        self.preferences.workshop_advanced,
+                        response.has_focus().then_some(cursor),
+                        &installed_plugins,
+                        &self.preferences.workshop_favorites,
+                    );
+                    if result.add.is_some() {
+                        add = result.add;
+                    }
+                    if result.add_plugin.is_some() {
+                        add_plugin = result.add_plugin;
+                    }
+                    to_end |= result.to_end;
+                    if result.favorite.is_some() {
+                        favorite_toggle = result.favorite;
+                    }
                 });
         }
         ctx.data_mut(|d| d.insert_temp(search_id, search));
@@ -3150,7 +3179,7 @@ impl App {
             .unwrap_or_default();
         if !self.preferences.workshop_advanced
             && !self.workshop_chat.open
-            && (!compact || !palette_open)
+            && (!narrow || !library_shown)
         {
             if let Some(path) = selection.clone() {
                 let mut close = false;
@@ -3461,15 +3490,13 @@ impl App {
         if switched {
             self.block_inspector_close();
         }
-        // Un clic sur un bloc doit afficher ses propriétés : en fenêtre compacte, la
-        // bibliothèque et l'assistant occupent la même colonne et sont donc refermés.
+        // Un clic sur un bloc affiche ses propriétés, à la place de l'assistant (et de la
+        // bibliothèque si la fenêtre est étroite).
         if selection.is_some()
             && selection != selection_before
             && !self.preferences.workshop_advanced
         {
-            if compact {
-                ctx.data_mut(|d| d.insert_temp(palette_id, false));
-            }
+            ctx.data_mut(|d| d.insert_temp(aside_id, narrow));
             self.workshop_chat.open = false;
         }
         if let Some(kind) = add {
@@ -3550,7 +3577,7 @@ impl App {
             {
                 workshop_palette_ghost(
                     ctx,
-                    &crate::automation::step(kind),
+                    &new_block(kind, &[]),
                     block_name(kind),
                     &installed_plugins,
                     motion_enabled,

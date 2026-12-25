@@ -171,6 +171,9 @@ fn workshop_responsive_panels_reserve_space_at_multiple_sizes_and_dpi() {
             assert!(text_position(&output.shapes, "Propriétés du bloc").is_none());
         }
         h.app.workshop_chat.open = false;
+        // Fenêtre étroite : la bibliothèque et les propriétés partagent la même place.
+        h.ctx
+            .data_mut(|d| d.insert_temp(egui::Id::new("workshop_palette_open"), size.x >= 1060.0));
         h.ctx
             .data_mut(|d| d.insert_temp(egui::Id::new("workshop_path"), vec![0_usize]));
         let output = h.warm(size);
@@ -3752,6 +3755,10 @@ fn plugin_cards_keep_an_import_button_visible_inside_the_library_on_small_window
         }));
         let panel =
             egui::containers::panel::PanelState::load(&h.ctx, egui::Id::new("action_catalog"));
+        h.ctx.data_mut(|d| {
+            let id = egui::Id::new("available_plugin_expanded").with("test.demo");
+            d.insert_temp(id, true)
+        });
         let mut out = h.warm(physical);
         let panel = panel
             .or_else(|| {
@@ -5082,12 +5089,14 @@ fn workshop_plugin_catalogue_adds_action_card_and_capture() {
     h.app.config.keys_mut()[h.app.selected].steps.clear();
     let size = vec2(1600.0, 1000.0);
     let output = h.warm(size);
-    let category = text_position(&output.shapes, "Plugins").expect("plugin category");
-    h.click(size, category);
-    let output = h.warm(size);
+    assert!(text_position(&output.shapes, "BIBLIOTHÈQUE DE BLOCS").is_some());
+    let output = workshop_library_tests::jump(&mut h, size, "Plugins");
     let plugin_pos =
         text_position(&output.shapes, "Atelier Témoin").expect("installed plugin group");
     h.click(size, plugin_pos);
+    for _ in 0..40 {
+        h.warm(size);
+    }
     let output = h.warm(size);
     let action_pos =
         text_position(&output.shapes, "Incrémenter").expect("installed action in palette");
@@ -5321,26 +5330,9 @@ fn installed_plugin_cards_expand_independently_and_keep_inventory_cache() {
     let a_id = egui::Id::new("installed_plugin_expanded").with(&first.uuid);
     let b_id = egui::Id::new("installed_plugin_expanded").with(&second.uuid);
     for (plugin, id, other) in [(&first, a_id, b_id), (&second, b_id, a_id)] {
-        let label = format!("{} · v{}", plugin.display_name(), plugin.version);
+        let label = plugin.display_name().to_owned();
         let header = navigation_seek(&mut h, size, &label, panel.center(), -80.0);
-        let output = h.warm(size);
-        let button = output
-            .shapes
-            .iter()
-            .filter_map(|shape| {
-                if let egui::Shape::Text(text) = &shape.shape {
-                    let pos = text.pos + text.galley.size() * 0.5;
-                    if text.galley.job.text == "Étendre" && shape.clip_rect.contains(pos) {
-                        return Some(pos);
-                    }
-                }
-                None
-            })
-            // Le premier sous le titre : celui de la fiche précédente peut être plus proche.
-            .filter(|pos| pos.y > header.y)
-            .min_by(|a, b| a.y.total_cmp(&b.y))
-            .expect("bouton Étendre visible dans sa fiche");
-        h.click(size, button);
+        h.click(size, header);
         h.warm(size);
         assert_eq!(h.ctx.data(|d| d.get_temp::<bool>(id)), Some(true));
         assert_ne!(
@@ -5348,13 +5340,10 @@ fn installed_plugin_cards_expand_independently_and_keep_inventory_cache() {
             Some(true),
             "l'autre plugin doit rester replié"
         );
-        let action = format!("+ {}", plugin.actions[0].display_name());
+        let action = plugin.actions[0].display_name().to_owned();
         navigation_seek(&mut h, size, &action, panel.center(), -80.0);
-        navigation_seek(&mut h, size, &label, panel.center(), 100.0);
-        let output = h.warm(size);
-        let collapse =
-            text_position(&output.shapes, "Replier").expect("bouton Replier atteignable");
-        h.click(size, collapse);
+        let header = navigation_seek(&mut h, size, &label, panel.center(), 100.0);
+        h.click(size, header);
         let output = h.warm(size);
         assert_eq!(h.ctx.data(|d| d.get_temp::<bool>(id)), Some(false));
         assert!(

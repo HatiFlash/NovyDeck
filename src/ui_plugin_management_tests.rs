@@ -475,6 +475,10 @@ fn management_local_uninstall_is_visible_and_cancel_preserves_everything_in_both
             egui::containers::panel::PanelState::load(&h.ctx, egui::Id::new("action_catalog"))
                 .unwrap()
                 .rect;
+        h.ctx.data_mut(|d| {
+            let id = egui::Id::new("installed_plugin_expanded").with(&local.uuid);
+            d.insert_persisted(id, true)
+        });
         super::navigation_seek(
             &mut h,
             size,
