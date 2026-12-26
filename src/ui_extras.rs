@@ -1,6 +1,7 @@
 use super::*;
 #[path = "ui_workshop_library.rs"]
 mod library;
+pub(super) use library::fold;
 use library::matches_palette;
 
 // These two presets send hotkeys; Discord does not report its real mute state.

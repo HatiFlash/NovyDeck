@@ -40,6 +40,10 @@ pub struct Need {
     pub equivalent: bool,
     pub found: Found,
     pub keys: Vec<String>,
+    /// Noms des actions posées sur ces touches, tels que le plugin les donne.
+    pub actions: Vec<String>,
+    /// Toutes les actions du plugin, s'il est sur ce PC.
+    pub offered: Vec<String>,
 }
 #[derive(Clone, Debug)]
 pub struct Lost {
@@ -329,6 +333,7 @@ impl Target {
 pub struct Known {
     pub uuid: String,
     pub actions: Vec<String>,
+    pub names: Vec<String>,
     pub place: Found,
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -353,6 +358,7 @@ impl Env {
         use crate::plugin_import::{category, installed_root, inventory, sources, Category};
         let known = |plugin: crate::plugins::Plugin, place| Known {
             uuid: plugin.uuid,
+            names: plugin.actions.iter().map(|a| a.name.clone()).collect(),
             actions: plugin.actions.into_iter().map(|a| a.uuid).collect(),
             place,
         };
@@ -640,9 +646,8 @@ fn convert_with(
                     report.converted += 1;
                 }
                 Ok(Outcome::Plugin(used)) => {
-                    let found = env
-                        .find(&used.plugin, &used.action)
-                        .map_or(Found::Missing, |known| known.place.clone());
+                    let known = env.find(&used.plugin, &used.action);
+                    let found = known.map_or(Found::Missing, |known| known.place.clone());
                     let need = match report
                         .plugins
                         .iter_mut()
@@ -656,11 +661,19 @@ fn convert_with(
                                 equivalent: used.equivalent,
                                 found: found.clone(),
                                 keys: Vec::new(),
+                                actions: Vec::new(),
+                                offered: known.map(|k| k.names.clone()).unwrap_or_default(),
                             });
                             report.plugins.last_mut().unwrap()
                         }
                     };
                     need.keys.push(title.clone());
+                    // Le nom de l'action, jamais le titre écrit par l'utilisateur.
+                    let name = action["Name"].as_str().filter(|n| !n.trim().is_empty());
+                    let name = name.unwrap_or(&used.action).to_owned();
+                    if !need.actions.contains(&name) {
+                        need.actions.push(name);
+                    }
                     if found != Found::Protected {
                         key.plugin = Some(PluginBinding {
                             plugin: used.plugin,
@@ -1576,11 +1589,13 @@ mod tests {
                 Known {
                     uuid: "fr.exemple.lampe".into(),
                     actions: vec!["fr.exemple.lampe.on".into()],
+                    names: vec!["Lampe".into()],
                     place: Found::Local("C:/lampe".into()),
                 },
                 Known {
                     uuid: "fr.exemple.coffre".into(),
                     actions: vec!["fr.exemple.coffre.open".into()],
+                    names: vec!["Coffre".into(), "Fermer".into()],
                     place: Found::Protected,
                 },
             ],

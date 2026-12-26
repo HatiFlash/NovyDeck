@@ -412,6 +412,8 @@ fn matching(entry: &Entry, search: &str, category: &str) -> bool {
 
 /// Ce que l'utilisateur vient de demander ; appliqué une fois l'écran dessiné.
 enum Act {
+    /// Demander un plugin absent, avec ce qui était cherché.
+    Ask(String),
     Open(String),
     Install(Box<Entry>),
     Manage(Box<Request>),
@@ -1458,7 +1460,7 @@ fn skeleton(ui: &mut egui::Ui, motion: bool) {
 }
 
 impl App {
-    fn market_poll(&mut self) {
+    pub(super) fn market_poll(&mut self) {
         let mut state = community_state().lock().unwrap_or_else(|e| e.into_inner());
         if let Some(Ok(result)) = state.fetching.as_ref().map(|rx| rx.try_recv()) {
             state.fetching = None;
@@ -1566,6 +1568,16 @@ impl App {
                     refresh = ui
                         .add(iconset::secondary_button(&ctx, Ico::Redo, tr("Actualiser")))
                         .clicked();
+                    if ui
+                        .add(iconset::secondary_button(
+                            &ctx,
+                            Ico::Plugin,
+                            tr("Demander un plugin"),
+                        ))
+                        .clicked()
+                    {
+                        self.open_request(&ctx, "");
+                    }
                     let size = vec2(ui.available_width().min(360.0), 34.0);
                     ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
                         theme::search_field(ui, &mut view.search, tr("Rechercher un plugin…"));
@@ -1659,6 +1671,7 @@ impl App {
                 view.shot = 0;
             }
             Some(Act::Install(entry)) => state.confirmation = Some(*entry),
+            Some(Act::Ask(name)) => self.open_request(&ctx, &name),
             Some(Act::Manage(request)) => self.plugin_management.confirmation = Some(*request),
             None => {}
         }
@@ -1752,9 +1765,8 @@ fn browse(
             ui.label(RichText::new(text).size(16.0).color(p.text_secondary));
             ui.add_space(8.0);
             if view.tab == Tab::Discover {
-                if ui.button(tr("Proposer un plugin")).clicked() {
-                    ui.ctx()
-                        .open_url(egui::OpenUrl::new_tab(community_plugins::CONTRIBUTE_URL));
+                if ui.add(theme::primary(tr("Demander ce plugin"))).clicked() {
+                    act = Some(Act::Ask(view.search.clone()));
                 }
             } else if ui.button(tr("Découvrir les plugins")).clicked() {
                 view.tab = Tab::Discover;

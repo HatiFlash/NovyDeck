@@ -33,6 +33,8 @@ struct Done {
     converted: usize,
     needs: Vec<Need>,
     lost: Vec<Lost>,
+    /// Les plugins absents ont été cherchés dans le magasin.
+    searched: bool,
     /// Touches Discord : un raccourci reste à choisir dans Discord.
     discord: bool,
 }
@@ -109,7 +111,14 @@ fn needs<'a>(reports: impl Iterator<Item = &'a Report>) -> Vec<Need> {
     let mut list: Vec<Need> = Vec::new();
     for need in reports.flat_map(|report| &report.plugins) {
         match list.iter_mut().find(|known| known.plugin == need.plugin) {
-            Some(known) => known.keys.extend(need.keys.iter().cloned()),
+            Some(known) => {
+                known.keys.extend(need.keys.iter().cloned());
+                for action in &need.actions {
+                    if !known.actions.contains(action) {
+                        known.actions.push(action.clone());
+                    }
+                }
+            }
             None => list.push(need.clone()),
         }
     }
@@ -353,6 +362,7 @@ impl App {
             profiles: reports.len(),
             converted,
             needs,
+            searched: import.use_store,
             discord: reports.iter().any(|r| uses_discord_shortcut(&r.profile)),
             lost: reports.into_iter().flat_map(|report| report.lost).collect(),
         });
@@ -751,10 +761,11 @@ impl App {
     }
     fn import_done(&mut self, ctx: &egui::Context) {
         let p = theme::palette(ctx);
-        let Some(done) = &self.import.done else {
+        let Some(done) = self.import.done.take() else {
             return;
         };
         let (mut open, mut close, mut store) = (true, false, None);
+        let mut released = None;
         theme::fixed_window(tr("Import terminé"))
             .open(&mut open)
             .default_width(620.0)
@@ -793,6 +804,11 @@ impl App {
                         }
                         if !rest.is_empty() {
                             let busy = self.import.loading;
+                            // Le magasin peut encore apporter un plugin : attendre son résultat.
+                            if !busy {
+                                released = self.request_after_import(ui, &rest, done.searched);
+                                ui.add_space(4.0);
+                            }
                             store = plugin_rows(ui, &rest, busy, busy, !busy);
                         }
                         if !done.lost.is_empty() {
@@ -806,11 +822,16 @@ impl App {
                     close = ui.add(theme::primary(tr("Voir mes touches"))).clicked();
                 });
             });
-        if let Some(need) = store {
+        if let Some((id, name)) = released {
+            plugin_market_ui::look_for(&id, &name);
+            self.import = Import::default();
+        } else if let Some(need) = store {
             plugin_market_ui::look_for(&need.plugin, &need.name);
             self.import = Import::default();
         } else if close || !open {
             self.import = Import::default();
+        } else {
+            self.import.done = Some(done);
         }
     }
 }

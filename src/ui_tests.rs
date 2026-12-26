@@ -31,6 +31,8 @@ mod readme_tests;
 mod release013_tests;
 #[path = "ui_release0151_tests.rs"]
 mod release0151_tests;
+#[path = "ui_requests_tests.rs"]
+mod requests_tests;
 #[path = "ui_store_capture_tests.rs"]
 mod store_capture_tests;
 #[path = "ui_toggle_device_tests.rs"]
@@ -2693,6 +2695,8 @@ fn sample_import() -> Vec<crate::elgato::Report> {
         equivalent,
         found,
         keys: keys.iter().map(|key| key.to_string()).collect(),
+        actions: vec!["Action".into()],
+        offered: Vec::new(),
     };
     let mut profile = crate::model::Profile::new("Streaming".into());
     profile.keys[0].label = "OBS".into();

@@ -1,6 +1,8 @@
 // Relais des rapports de diagnostic : reçoit un rapport de NovyDeck et crée une demande GitHub.
 // Le secret (clé de l'application GitHub) reste ici, jamais dans NovyDeck.
 // Tout ce qui arrive vient d'un inconnu : tailles bornées, mise en forme GitHub neutralisée.
+import { PER_CALL, ask, listed, record, wishes } from './plugins.js';
+
 const REPO = 'HatiFlash/NovyDeck';
 const OWNER = 'HatiFlash';
 const API = 'https://api.github.com';
@@ -96,9 +98,9 @@ export async function appToken(id, pem, now) {
   const key = await crypto.subtle.importKey('pkcs8', keyBytes(pem), algorithm, false, ['sign']);
   return `${head}.${base64url(await crypto.subtle.sign(algorithm, key, new TextEncoder().encode(head)))}`;
 }
-async function github(token, path, body) {
+async function github(token, path, body, method = body === undefined ? 'GET' : 'POST') {
   const response = await fetch(API + path, {
-    method: body === undefined ? 'GET' : 'POST',
+    method,
     headers: {
       Authorization: `Bearer ${token}`,
       Accept: 'application/vnd.github+json',
@@ -149,14 +151,49 @@ async function read(request) {
   return new Blob(parts).text();
 }
 
+// Liste des demandes de plugins, gardée cinq minutes pour ménager GitHub.
+let listing = { requests: [], until: 0 };
+async function plugins(request, env) {
+  let asks = null;
+  if (request.method === 'POST') {
+    const raw = await read(request);
+    if (raw === null) return answer(413, { error: 'demande trop lourde' });
+    try {
+      const data = JSON.parse(raw);
+      asks = data?.format === 1 ? list(data.requests, PER_CALL).map(value => ask(value, { plain, text })) : [];
+    } catch {
+      asks = [];
+    }
+    if (!asks.length || asks.includes(null)) return answer(400, { error: 'demande illisible' });
+  } else if (listing.until > Date.now()) {
+    return answer(200, { requests: listing.requests });
+  }
+  try {
+    const token = await installationToken(env);
+    const api = (...args) => github(token, ...args);
+    if (asks) {
+      const requests = await record(api, REPO, OWNER, asks, block);
+      listing.until = 0;
+      return requests.every(value => value === null) ? answer(429, { error: 'trop de demandes' }) : answer(200, { requests });
+    }
+    listing = { requests: listed(await wishes(api, REPO)), until: Date.now() + 300_000 };
+    return answer(200, { requests: listing.requests });
+  } catch (error) {
+    console.error(error.message);
+    return answer(502, { error: 'GitHub indisponible' });
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    const wishing = url.pathname === '/plugins' && ['GET', 'POST'].includes(request.method);
     const checking = request.method === 'GET' && url.pathname === '/etat';
-    if (!checking && (request.method !== 'POST' || url.pathname !== '/report')) return answer(404, { error: 'inconnu' });
+    if (!wishing && !checking && (request.method !== 'POST' || url.pathname !== '/report')) return answer(404, { error: 'inconnu' });
     // L'adresse IP sert à limiter les envois ; elle n'est ni enregistrée ni transmise.
     const ip = request.headers.get('CF-Connecting-IP') ?? 'inconnue';
     if (env.LIMITER && !(await env.LIMITER.limit({ key: ip })).success) return answer(429, { error: 'trop de rapports' });
+    if (wishing) return plugins(request, env);
     if (checking) {
       // Vérifie la connexion à GitHub sans rien créer.
       try {

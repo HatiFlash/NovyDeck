@@ -18,7 +18,7 @@ pub(super) struct LibraryOut {
 }
 
 /// Minuscules sans accents : « Fenêtre » et « FENETRE » se trouvent mutuellement.
-pub(super) fn fold(text: &str) -> String {
+pub(crate) fn fold(text: &str) -> String {
     text.chars()
         .flat_map(char::to_lowercase)
         .map(|c| match c {

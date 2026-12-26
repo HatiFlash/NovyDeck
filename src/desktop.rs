@@ -167,6 +167,8 @@ pub enum Command {
     Triggers(Vec<Trigger>),
     Window(isize),
     Notify(String, String),
+    /// Sortie d'un plugin demandé : titre, message, puis identifiant et nom à ouvrir au clic.
+    Released(String, String, (String, String)),
     Stop,
 }
 pub struct Desktop {
@@ -207,6 +209,8 @@ struct State {
     icon: NOTIFYICONDATAW,
     taskbar: u32,
     main: std::cell::Cell<isize>,
+    /// Plugin à ouvrir si la notification affichée est cliquée.
+    released: std::cell::RefCell<Option<(String, String)>>,
 }
 impl State {
     fn send(&self, event: Event) {
@@ -256,6 +260,13 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LR
         if msg == CALLBACK {
             match l as u32 {
                 WM_LBUTTONUP | WM_LBUTTONDBLCLK => s.send(Event::Open),
+                NIN_BALLOONUSERCLICK => {
+                    let released = s.released.borrow_mut().take();
+                    if let Some((id, name)) = released {
+                        s.send(Event::Open);
+                        s.send(Event::Released(id, name));
+                    }
+                }
                 WM_RBUTTONUP => {
                     let menu = CreatePopupMenu();
                     for (id, label) in [
@@ -391,6 +402,7 @@ pub fn spawn(tx: Sender<Event>, ctx: eframe::egui::Context) -> Desktop {
             icon,
             taskbar: RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()),
             main: std::cell::Cell::new(0),
+            released: Default::default(),
         });
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, (&*state as *const State) as isize);
         let ready = Shell_NotifyIconW(NIM_ADD, &state.icon) != 0;
@@ -426,7 +438,15 @@ pub fn spawn(tx: Sender<Event>, ctx: eframe::egui::Context) -> Desktop {
                         timers = vec![Instant::now(); triggers.len()];
                         last_clock = None;
                     }
-                    Command::Notify(title, message) => {
+                    command @ (Command::Notify(..) | Command::Released(..)) => {
+                        let (title, message, released) = match command {
+                            Command::Released(title, message, plugin) => {
+                                (title, message, Some(plugin))
+                            }
+                            Command::Notify(title, message) => (title, message, None),
+                            _ => unreachable!(),
+                        };
+                        *state.released.borrow_mut() = released;
                         let mut balloon = state.icon;
                         balloon.uFlags = NIF_INFO;
                         for (target, text) in [

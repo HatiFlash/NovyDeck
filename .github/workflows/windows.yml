@@ -32,7 +32,10 @@ jobs:
       - name: MCP HTTP transport
         run: node tests/mcp-http.cjs
       - name: Diagnostic report relay
-        run: node tests/report-relay.mjs
+        run: |
+          node tests/report-relay.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node tests/plugin-requests.mjs
       # Service externe : son absence est signalée sans bloquer la version.
       - name: Live relay reachability
         continue-on-error: true

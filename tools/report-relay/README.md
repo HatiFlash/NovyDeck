@@ -23,13 +23,34 @@ Pour mettre à jour le relais plus tard, relance la même commande.
 Écris ensuite l'adresse affichée dans `RELAY`
 (`src/hardware_report.rs`). Tant qu'elle est vide, NovyDeck propose la demande GitHub préremplie.
 
+## Demandes de plugins
+
+Le même relais reçoit les demandes de plugins, depuis l'import de profils ou le magasin.
+
+- Une seule demande GitHub par plugin, étiquetée `demande-plugin`, avec un compteur dans son titre. Trie par
+  titre ou lis la liste dans NovyDeck (**Magasin → Demander un plugin**) pour voir les plus attendus.
+- Même plugin d'origine, ou même nom aux mots courants près : la demande existante prend une voix de plus. Une
+  description ajoutée ensuite arrive en commentaire.
+- Pour une idée seulement ressemblante, NovyDeck demande à l'utilisateur si c'est la même.
+- Écris tes notes sous la ligne `fin de la partie automatique` : tout ce qui est au-dessus est refait à chaque
+  nouvelle voix.
+
+Répondre à une demande :
+
+- **Le plugin est prêt** : ajoute le numéro de la demande dans son entrée du catalogue, `"requests": [123]`,
+  puis signe et mets en ligne le catalogue comme d'habitude. Ceux qui ont cliqué sur « Me prévenir quand il
+  sort » reçoivent une notification qui ouvre sa fiche. Ferme ensuite la demande.
+- **Il est impossible à faire** : explique pourquoi, puis ferme la demande avec **Close as not planned**.
+  NovyDeck le dit à ceux qui l'attendent.
+
 ## Protections
 
 - Cinq rapports par minute et par connexion, soixante par jour au total.
 - Mentions, liens, images et balises neutralisés : un inconnu ne peut rien mettre en forme dans la demande.
+- Quarante nouvelles demandes de plugins par jour ; au-delà, seules les voix sur une demande existante passent.
 - L'application GitHub ne peut toucher qu'aux demandes de ce dépôt.
 - L'adresse IP sert à limiter les envois ; le relais ne l'enregistre pas et ne la transmet pas à GitHub.
 
 En cas d'abus : **Cloudflare → Workers → novydeck-rapports → Disable**. NovyDeck repasse à la demande préremplie.
 
-Tests : `node tests/report-relay.mjs`
+Tests : `node tests/report-relay.mjs` et `node tests/plugin-requests.mjs`

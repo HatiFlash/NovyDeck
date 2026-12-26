@@ -76,6 +76,9 @@ pub struct Entry {
     pub setup_fr: Vec<String>,
     #[serde(default)]
     pub tested_by_novydeck: Option<TestedBy>,
+    /// Numéros des demandes d'utilisateurs auxquelles ce plugin répond.
+    #[serde(default)]
+    pub requests: Vec<u64>,
     #[serde(skip)]
     pub compatible: bool,
 }

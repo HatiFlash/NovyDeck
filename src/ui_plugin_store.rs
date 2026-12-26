@@ -720,6 +720,7 @@ mod tests {
             setup: Vec::new(),
             setup_fr: Vec::new(),
             tested_by_novydeck: None,
+            requests: vec![],
             compatible: true,
         };
         for query in ["nom", "alice", "1.2", "audio", "son", "mit", "fifine"] {

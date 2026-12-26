@@ -63,6 +63,7 @@ mod plugin_inspector;
 mod plugin_inspector_proxy;
 mod plugin_management;
 #[allow(dead_code)]
+mod plugin_requests;
 mod plugin_runtime;
 mod plugin_state_display;
 mod plugin_state_triggers;
@@ -161,6 +162,8 @@ pub enum Event {
     ToggleVisual,
     StateDisplay(u64, usize, bool),
     Open,
+    /// Clic sur la notification d'un plugin sorti : identifiant et nom.
+    Released(String, String),
     TrayReady(bool),
     Toggle,
     Quit,

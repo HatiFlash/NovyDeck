@@ -43,6 +43,8 @@ mod diagnostic_ui;
 mod import_ui;
 #[path = "ui_menus.rs"]
 mod menus;
+#[path = "ui_requests.rs"]
+mod requests_ui;
 
 #[path = "ui_plugin_management.rs"]
 mod plugin_management_ui;
@@ -1247,6 +1249,7 @@ pub struct App {
     hardware_report: Option<crate::hardware_report::Report>,
     /// Adresse du relais qui reçoit les rapports ; vide : demande GitHub à la main.
     report_relay: String,
+    requests: requests_ui::Requests,
     show_hardware_test: bool,
     hardware_test: Option<crate::devices::test_assistant::Session>,
     hardware_test_prior_enabled: bool,
@@ -1778,6 +1781,7 @@ impl App {
             } else {
                 crate::hardware_report::RELAY.into()
             },
+            requests: Default::default(),
             show_hardware_test: false,
             hardware_test: None,
             hardware_test_prior_enabled: false,
@@ -4340,6 +4344,7 @@ impl App {
                     self.open_requested = true;
                     self.hide_frames = 0;
                 }
+                Event::Released(id, name) => self.open_released(&id, &name),
                 Event::TrayReady(ready) => {
                     self.tray_ready = ready;
                     if !ready {
@@ -8905,6 +8910,7 @@ impl App {
             self.rename = open && !done;
         }
         about::hardware_report_window(ctx, self);
+        self.requests_windows(ctx);
     }
     fn frame(&mut self, ctx: &egui::Context) {
         let mut timer = crate::frame_stats::StepTimer::new();
@@ -8922,6 +8928,7 @@ impl App {
         timer.step("historique-clone");
         self.replaying = false;
         self.dialog_results();
+        self.requests_tick(ctx);
         self.management_poll(ctx);
         self.record_trigger(ctx);
         self.record_events(ctx);

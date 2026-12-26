@@ -971,6 +971,9 @@ pub struct Preferences {
     /// Corrections du diagnostic guidé, par appareil USB.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deck_fixes: Vec<crate::devices::DeckFix>,
+    /// Plugins demandés depuis ce PC, pour prévenir de leur sortie.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plugin_requests: Vec<crate::plugin_requests::Followed>,
     /// Le journal réduit ne garde que son en-tête et le dernier événement.
     #[serde(default)]
     pub activity_collapsed: bool,
@@ -1066,6 +1069,7 @@ impl Default for Preferences {
             deck_color: None,
             preview_deck: String::new(),
             deck_fixes: Vec::new(),
+            plugin_requests: Vec::new(),
             activity_collapsed: false,
             sidebar_open: false,
             local_ai: LocalAi::default(),
