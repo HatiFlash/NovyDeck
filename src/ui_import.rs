@@ -15,7 +15,17 @@ pub(super) struct Import {
     keep_plugins: bool,
     /// Installer les plugins manquants que le magasin propose.
     use_store: bool,
+    /// Conversion des vidéos, entre le clic sur « Importer » et l'enregistrement.
+    videos: Option<Conversion>,
     done: Option<Done>,
+}
+/// Profil, page, touche, puis l'image animée ou la raison de l'échec.
+type Converted = (usize, String, usize, std::result::Result<Vec<u8>, String>);
+/// Abandonner cette valeur arrête la conversion : plus personne n'écoute le résultat.
+struct Conversion {
+    rx: mpsc::Receiver<Converted>,
+    done: usize,
+    total: usize,
 }
 /// Bilan affiché après l'import.
 struct Done {
@@ -290,6 +300,9 @@ impl App {
         }
     }
     pub(super) fn apply_import(&mut self) {
+        if self.convert_videos() {
+            return;
+        }
         let mut import = std::mem::take(&mut self.import);
         let mut index = 0;
         let mut reports = import.reports.clone();
@@ -393,6 +406,73 @@ impl App {
             }))
         });
     }
+    /// Lance la conversion des vidéos des profils cochés ; `false` s'il n'y en a aucune.
+    fn convert_videos(&mut self) -> bool {
+        let import = &mut self.import;
+        // Trop de profils : l'import sera refusé, inutile de convertir avant de le dire.
+        let kept = import.reports.len() - import.skipped.len();
+        if self.config.profiles.len() + kept > 64 {
+            return false;
+        }
+        let mut jobs = Vec::new();
+        for (index, report) in import.reports.iter_mut().enumerate() {
+            if !import.skipped.contains(&index) {
+                let videos = report.videos.drain(..);
+                jobs.extend(videos.map(|(page, key, video)| (index, page, key, video)));
+            }
+        }
+        if jobs.is_empty() {
+            return false;
+        }
+        let (tx, rx) = mpsc::channel();
+        import.videos = Some(Conversion {
+            rx,
+            done: 0,
+            total: jobs.len(),
+        });
+        let size = self.config.image_size;
+        std::thread::spawn(move || {
+            for (report, page, key, video) in jobs {
+                let result = elgato::video_gif(&video, size);
+                if tx.send((report, page, key, result)).is_err() {
+                    break;
+                }
+            }
+        });
+        true
+    }
+    /// Range les images converties ; la dernière déclenche l'enregistrement des profils.
+    fn poll_videos(&mut self) {
+        let import = &mut self.import;
+        let Some(videos) = &mut import.videos else {
+            return;
+        };
+        while let Ok((index, page, key, result)) = videos.rx.try_recv() {
+            videos.done += 1;
+            let Some(report) = import.reports.get_mut(index) else {
+                continue;
+            };
+            match result {
+                Ok(gif) => report.icons.push((page, key, gif)),
+                Err(reason) => {
+                    let label = report
+                        .profile
+                        .keys_at_mut(&page)
+                        .and_then(|keys| keys.get(key))
+                        .map(|key| key.label.clone())
+                        .unwrap_or_default();
+                    report.lost.push(Lost {
+                        key: label,
+                        reason: trf("Image non reprise : {reason}", &[("reason", &reason)]),
+                    });
+                }
+            }
+        }
+        if videos.done >= videos.total {
+            import.videos = None;
+            self.apply_import();
+        }
+    }
     /// Ajoute les profils à la configuration et l'enregistre ; rien ne change en cas d'erreur.
     fn save_import(&mut self, reports: &mut [Report]) -> anyhow::Result<()> {
         let mut next = self.config.clone();
@@ -479,6 +559,10 @@ impl App {
         Ok(())
     }
     pub(super) fn import_windows(&mut self, ctx: &egui::Context) {
+        self.poll_videos();
+        if self.import.videos.is_some() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
         if !self.import.reports.is_empty() {
             self.import_preview(ctx);
         } else if self.import.done.is_some() {
@@ -536,6 +620,10 @@ impl App {
                 ui.set_min_width(600.0);
                 egui::ScrollArea::vertical().max_height(430.0).show(ui, |ui| {
                     ui.set_max_width(ui.available_width() - 12.0);
+                    // Le choix des profils est fait une fois la conversion lancée.
+                    if import.videos.is_some() {
+                        ui.disable();
+                    }
                     let several = import.reports.len() > 1;
                     for (index, report) in import.reports.iter().enumerate() {
                         let mut kept = !import.skipped.contains(&index);
@@ -555,7 +643,7 @@ impl App {
                                 &[
                                     ("actions", &report.converted),
                                     ("pages", &(report.profile.pages.len() + 1)),
-                                    ("icons", &report.icons.len()),
+                                    ("icons", &(report.icons.len() + report.videos.len())),
                                 ],
                             );
                             ui.label(RichText::new(detail).color(p.text_secondary));
@@ -577,6 +665,18 @@ impl App {
                             &trf(
                                 "Disposition adaptée à {deck} : {count} touches déplacées sur une place libre ou dans un dossier « suite ».",
                                 &[("deck", &deck), ("count", &moved)],
+                            ),
+                            p.accent,
+                        );
+                    }
+                    let videos: usize = kept.iter().map(|report| report.videos.len()).sum();
+                    if videos > 0 {
+                        ui.add_space(4.0);
+                        bullet(
+                            ui,
+                            &trf(
+                                "Vidéos à convertir en images animées : {count} (10 premières secondes de chacune).",
+                                &[("count", &videos)],
                             ),
                             p.accent,
                         );
@@ -628,8 +728,18 @@ impl App {
                 } else {
                     tr("Importer ce profil").into()
                 };
+                if let Some(videos) = &import.videos {
+                    motion::loading(
+                        ui,
+                        trf(
+                            "Conversion des vidéos… {done} sur {total}",
+                            &[("done", &videos.done), ("total", &videos.total)],
+                        ),
+                    );
+                }
                 crate::dialog::footer(ui, |ui| {
-                    install = ui.add_enabled(count > 0, theme::primary(text)).clicked();
+                    let ready = count > 0 && import.videos.is_none();
+                    install = ui.add_enabled(ready, theme::primary(text)).clicked();
                     cancel = ui.button(tr("Annuler")).clicked();
                 });
             });

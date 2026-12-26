@@ -187,6 +187,43 @@ fn normalized_gif(bytes: &[u8]) -> Result<Option<Vec<u8>>> {
     ensure!(output.len() <= 20_000_000, "GIF converti trop volumineux");
     Ok(Some(output))
 }
+/// WebP animé converti en GIF de 256 px au plus ; `None` pour une image fixe.
+pub fn animated_webp(bytes: &[u8]) -> Result<Option<Vec<u8>>> {
+    use image::{AnimationDecoder, ImageDecoder};
+    let decoder = image::codecs::webp::WebPDecoder::new(Cursor::new(bytes))?;
+    if !decoder.has_animation() {
+        return Ok(None);
+    }
+    let (width, height) = decoder.dimensions();
+    ensure!(width <= 2048 && height <= 2048, "WebP trop grand");
+    let most = 150 * 2048 * 2048 / (width as usize * height as usize).max(1);
+    let mut output = Vec::new();
+    {
+        let mut encoder = image::codecs::gif::GifEncoder::new_with_speed(&mut output, 10);
+        encoder.set_repeat(image::codecs::gif::Repeat::Infinite)?;
+        let mut elapsed = 0u32;
+        for (index, frame) in decoder.into_frames().enumerate() {
+            if elapsed >= crate::key_render::MAX_GIF_MS {
+                break;
+            }
+            ensure!(index < most, "WebP de plus de {most} images");
+            let frame = frame?;
+            let (num, den) = frame.delay().numer_denom_ms();
+            let delay = num.checked_div(den).unwrap_or(100).max(20);
+            elapsed = elapsed.saturating_add(delay);
+            let mut picture = frame.into_buffer();
+            if width > 256 || height > 256 {
+                picture = image::DynamicImage::ImageRgba8(picture)
+                    .thumbnail(256, 256)
+                    .into_rgba8();
+            }
+            let delay = image::Delay::from_numer_denom_ms(delay, 1);
+            encoder.encode_frame(image::Frame::from_parts(picture, 0, 0, delay))?;
+        }
+    }
+    ensure!(output.len() <= 20_000_000, "WebP converti trop volumineux");
+    Ok(Some(output))
+}
 pub fn import_image(bytes: &[u8], dest: &Path, name: &str) -> Result<PathBuf> {
     ensure!(bytes.len() <= 20_000_000, "Image trop volumineuse");
     let gif = bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a");
@@ -228,6 +265,17 @@ pub fn is_video(path: &Path) -> bool {
             .as_str(),
         "mp4" | "webm" | "mov" | "mkv" | "avi"
     )
+}
+
+/// Le début du fichier est bien celui d'une vidéo de ce type : un fichier reçu d'ailleurs ne doit
+/// pas faire lire autre chose au décodeur.
+pub fn video_signature(bytes: &[u8], extension: &str) -> bool {
+    match extension {
+        "mp4" | "mov" => bytes.get(4..8) == Some(b"ftyp".as_slice()),
+        "webm" | "mkv" => bytes.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]),
+        "avi" => bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"AVI ".as_slice()),
+        _ => false,
+    }
 }
 
 pub fn ffmpeg_path() -> Option<PathBuf> {

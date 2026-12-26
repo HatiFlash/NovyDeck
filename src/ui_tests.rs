@@ -2704,6 +2704,7 @@ fn sample_import() -> Vec<crate::elgato::Report> {
         warnings: Vec::new(),
         converted: 21,
         icons: Vec::new(),
+        videos: Vec::new(),
         plugins: vec![
             need(
                 "fr.exemple.hue",
@@ -2779,6 +2780,60 @@ fn import_adds_the_profile_then_lists_what_is_left() {
     h.app.show_import(Ok(reports));
     h.app.apply_import();
     assert_eq!(h.app.config.profiles[before + 1].name, "Streaming (2)");
+}
+#[test]
+fn import_converts_videos_before_saving_and_cancelling_saves_nothing() {
+    let mut h = Harness::new();
+    let before = h.app.config.profiles.len();
+    let size = vec2(1600.0, 1000.0);
+    // L'en-tête est faux : la conversion échoue tout de suite, sans décodeur.
+    let with_video = || {
+        let mut reports = sample_import();
+        reports[0].plugins.clear();
+        reports[0].videos = vec![(
+            String::new(),
+            0,
+            crate::elgato::Video {
+                extension: "mp4",
+                bytes: b"pas une video".to_vec(),
+            },
+        )];
+        reports
+    };
+    h.app.show_import(Ok(with_video()));
+    let out = settle(&mut h, size);
+    let text = trf(
+        "Vidéos à convertir en images animées : {count} (10 premières secondes de chacune).",
+        &[("count", &1)],
+    );
+    assert!(text_position(&out.shapes, &text).is_some());
+    let shots = std::env::var_os("NOVYDECK_UI_OUTPUT").map(PathBuf::from);
+    if let Some(dir) = &shots {
+        std::fs::create_dir_all(dir).unwrap();
+        h.png(size, out, &dir.join("import-videos.png"));
+    }
+    h.app.apply_import();
+    assert_eq!(h.app.config.profiles.len(), before, "rien avant la fin");
+    // Fermer l'aperçu pendant la conversion abandonne tout.
+    h.app.import = Default::default();
+    settle(&mut h, size);
+    assert_eq!(h.app.config.profiles.len(), before);
+    h.app.show_import(Ok(with_video()));
+    h.app.apply_import();
+    let limit = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while h.app.config.profiles.len() == before {
+        assert!(std::time::Instant::now() < limit, "conversion sans fin");
+        settle(&mut h, size);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let profile = &h.app.config.profiles[before];
+    assert_eq!(profile.keys[0].label, "OBS");
+    assert!(profile.keys[0].image.is_empty() && !profile.keys[0].steps.is_empty());
+    let out = settle(&mut h, size);
+    assert!(text_position(&out.shapes, tr("Touches à refaire")).is_some());
+    if let Some(dir) = &shots {
+        h.png(size, out, &dir.join("import-videos-done.png"));
+    }
 }
 #[test]
 fn readme_captures_from_the_demo_profile() {

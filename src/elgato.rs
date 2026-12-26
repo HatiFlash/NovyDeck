@@ -18,12 +18,19 @@ pub struct Report {
     pub warnings: Vec<String>,
     pub converted: usize,
     pub icons: Vec<(String, usize, Vec<u8>)>,
+    /// Vidéos à convertir en image animée avant d'enregistrer le profil.
+    pub videos: Vec<(String, usize, Video)>,
     /// Plugins dont le profil a besoin, avec leurs touches.
     pub plugins: Vec<Need>,
     /// Touches laissées vides, avec la raison.
     pub lost: Vec<Lost>,
     /// Touches et molettes déplacées faute de place équivalente sur ce deck.
     pub moved: usize,
+}
+#[derive(Clone, Debug)]
+pub struct Video {
+    pub extension: &'static str,
+    pub bytes: Vec<u8>,
 }
 #[derive(Clone, Debug)]
 pub struct Need {
@@ -123,11 +130,22 @@ fn load_all_zip_bytes(data: &[u8], env: &Env) -> Result<Vec<Report>> {
         if !wanted(&lower) {
             continue;
         }
+        let video = video_extension(&lower).is_some();
         let limit = if json {
             2 * 1024 * 1024
+        } else if video {
+            VIDEO_LIMIT
         } else {
-            5 * 1024 * 1024
+            IMAGE_LIMIT
         };
+        // Une vidéo trop lourde prive sa touche d'image, pas le profil entier.
+        if video && file.size() > limit {
+            ensure!(
+                files.insert(name, Vec::new()).is_none(),
+                "Entrées ZIP en double"
+            );
+            continue;
+        }
         ensure!(
             file.size() <= limit,
             "Fichier trop volumineux dans le profil"
@@ -157,16 +175,19 @@ fn load_all_zip_bytes(data: &[u8], env: &Env) -> Result<Vec<Report>> {
         }
         return Ok(reports);
     }
-    let mut profile_groups: HashMap<String, HashMap<String, Vec<u8>>> = HashMap::new();
-    for (name, bytes) in &files {
-        if let Some((prefix, relative)) = extract_sdprofile_root(name) {
-            profile_groups
-                .entry(prefix.to_string())
-                .or_default()
-                .insert(relative.to_string(), bytes.clone());
+    if files
+        .keys()
+        .any(|name| extract_sdprofile_root(name).is_some())
+    {
+        let mut profile_groups: HashMap<String, HashMap<String, Vec<u8>>> = HashMap::new();
+        for (name, bytes) in files {
+            if let Some((prefix, relative)) = extract_sdprofile_root(&name) {
+                profile_groups
+                    .entry(prefix.to_string())
+                    .or_default()
+                    .insert(relative.to_string(), bytes);
+            }
         }
-    }
-    if !profile_groups.is_empty() {
         let mut groups: Vec<_> = profile_groups.into_iter().collect();
         groups.sort_by(|a, b| a.0.cmp(&b.0));
         return convert_groups(groups, env, false);
@@ -375,10 +396,15 @@ impl Env {
     }
 }
 
+/// Image d'une touche : prête, ou vidéo encore à convertir.
+enum Picture {
+    Icon(Vec<u8>),
+    Video(Video),
+}
 /// Une touche en cours de placement.
 struct Item {
     key: Key,
-    icon: Option<Vec<u8>>,
+    icon: Option<Picture>,
 }
 fn free(key: &Key) -> bool {
     key.steps.is_empty() && key.plugin.is_none() && key.label.is_empty()
@@ -550,6 +576,7 @@ fn convert_with(
         warnings,
         converted: 0,
         icons: Vec::new(),
+        videos: Vec::new(),
         plugins: Vec::new(),
         lost: Vec::new(),
         moved: 0,
@@ -563,7 +590,7 @@ fn convert_with(
             .any(|p| p.id == page_id && p.folder);
         let mut keys = vec![Key::default(); inputs.max(15)];
         let mut waiting: Vec<Item> = Vec::new();
-        let mut icons: HashMap<usize, Vec<u8>> = HashMap::new();
+        let mut icons: HashMap<usize, Picture> = HashMap::new();
         for (place, action) in actions(value).unwrap_or_default() {
             let (title, typed) = title(action);
             if let Place::Dial(n) = place {
@@ -735,11 +762,12 @@ fn convert_with(
                     reason: tr("Trop de touches pour ce profil").into(),
                 });
             }
-            report.icons.extend(
-                icons
-                    .drain()
-                    .map(|(index, icon)| (page_id.clone(), index, icon)),
-            );
+            for (index, picture) in icons.drain() {
+                match picture {
+                    Picture::Icon(icon) => report.icons.push((page_id.clone(), index, icon)),
+                    Picture::Video(video) => report.videos.push((page_id.clone(), index, video)),
+                }
+            }
             if let Some(slot) = report.profile.keys_at_mut(&page_id) {
                 *slot = std::mem::replace(&mut keys, vec![Key::default(); inputs.max(15)]);
             }
@@ -851,13 +879,14 @@ fn image(
     path: &str,
     files: &HashMap<String, Vec<u8>>,
     local: bool,
-) -> Option<std::result::Result<Vec<u8>, String>> {
+) -> Option<std::result::Result<Picture, String>> {
     let image = state(action)["Image"].as_str().filter(|s| !s.is_empty())?;
     let image = image.replace('\\', "/");
     let extension = image
         .rsplit_once('.')
         .map(|(_, e)| e.to_ascii_lowercase())?;
-    if !IMAGES.contains(&extension.as_str()) {
+    let video = video_extension(&image);
+    if video.is_none() && !IMAGES.contains(&extension.as_str()) {
         return Some(Err(tr("format non pris en charge").into()));
     }
     let absolute = image.contains(':');
@@ -865,10 +894,13 @@ fn image(
         local
             .then(|| {
                 let file = Path::new(&image);
-                let small = file
-                    .metadata()
-                    .is_ok_and(|m| m.is_file() && m.len() <= IMAGE_LIMIT);
-                small.then(|| std::fs::read(file).ok()).flatten()
+                let size = file.metadata().ok().filter(|m| m.is_file())?.len();
+                if video.is_some() && size > VIDEO_LIMIT {
+                    return Some(Vec::new());
+                }
+                (video.is_some() || size <= IMAGE_LIMIT)
+                    .then(|| std::fs::read(file).ok())
+                    .flatten()
             })
             .flatten()
     } else if safe(&image) {
@@ -886,12 +918,60 @@ fn image(
     let Some(bytes) = bytes else {
         return Some(Err(tr("fichier absent").into()));
     };
-    Some(normalized_icon(&bytes).map_err(|_| tr("image illisible").to_string()))
+    if let Some(extension) = video {
+        return Some(if bytes.is_empty() {
+            Err(tr("vidéo vide ou trop lourde (50 Mo au plus)").into())
+        } else if !crate::assets::video_signature(&bytes, extension) {
+            Err(tr("vidéo illisible").into())
+        } else {
+            Ok(Picture::Video(Video { extension, bytes }))
+        });
+    }
+    Some(
+        normalized_icon(&bytes)
+            .map(Picture::Icon)
+            .map_err(|_| tr("image illisible").to_string()),
+    )
 }
-const IMAGES: [&str; 5] = ["png", "jpg", "jpeg", "gif", "bmp"];
+const IMAGES: [&str; 7] = ["png", "jpg", "jpeg", "gif", "bmp", "webp", "svg"];
 const IMAGE_LIMIT: u64 = 5 * 1024 * 1024;
+/// Au-delà, la vidéo est gardée vide : la touche dit alors pourquoi elle n'a pas d'image.
+const VIDEO_LIMIT: u64 = 50 * 1024 * 1024;
+const VIDEOS: [&str; 5] = ["mp4", "webm", "mov", "mkv", "avi"];
+fn video_extension(name: &str) -> Option<&'static str> {
+    let extension = name.rsplit_once('.')?.1;
+    VIDEOS
+        .into_iter()
+        .find(|known| known.eq_ignore_ascii_case(extension))
+}
+/// Convertit une vidéo en GIF dans un dossier temporaire, sans jamais attendre indéfiniment.
+pub fn video_gif(video: &Video, size: u32) -> std::result::Result<Vec<u8>, String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let video = video.clone();
+    std::thread::spawn(move || {
+        let convert = || -> Result<Vec<u8>> {
+            let folder = tempfile::tempdir()?;
+            let source = folder.path().join(format!("video.{}", video.extension));
+            std::fs::write(&source, &video.bytes)?;
+            let gif =
+                crate::assets::import_video(&source, &folder.path().join("import/gif"), size)?;
+            Ok(std::fs::read(gif)?)
+        };
+        let _ = tx.send(convert());
+    });
+    match rx.recv_timeout(std::time::Duration::from_secs(90)) {
+        Ok(Ok(gif)) => Ok(gif),
+        Ok(Err(e)) if e.to_string().contains(crate::assets::FFMPEG_MISSING) => Err(tr(
+            "Windows ne sait pas lire cette vidéo : choisis une image ou un GIF pour cette touche",
+        )
+        .into()),
+        Ok(Err(e)) => Err(e.to_string()),
+        Err(_) => Err(tr("La conversion de la vidéo a pris trop de temps").into()),
+    }
+}
 
-/// Image prête pour NovyDeck : un GIF valide garde son animation, le reste devient un petit PNG.
+/// Image prête pour NovyDeck : une image animée (GIF, WebP) le reste, les autres deviennent un
+/// petit PNG.
 fn normalized_icon(bytes: &[u8]) -> Result<Vec<u8>> {
     let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
     let mut limits = image::Limits::default();
@@ -899,8 +979,17 @@ fn normalized_icon(bytes: &[u8]) -> Result<Vec<u8>> {
     limits.max_image_height = Some(4096);
     limits.max_alloc = Some(32 * 1024 * 1024);
     reader.limits(limits);
-    let gif = reader.format() == Some(image::ImageFormat::Gif);
-    let img = reader.decode()?;
+    let format = reader.format();
+    let gif = format == Some(image::ImageFormat::Gif);
+    if format == Some(image::ImageFormat::WebP) {
+        if let Some(gif) = crate::assets::animated_webp(bytes)? {
+            return Ok(gif);
+        }
+    }
+    let img = match format {
+        Some(_) => reader.decode()?,
+        None => crate::assets::decode_image(bytes, 256)?,
+    };
     if gif {
         return Ok(bytes.to_vec());
     }
@@ -964,7 +1053,13 @@ fn installed_in(appdata: &Path) -> Vec<Installed> {
 }
 /// Lit tous les profils d'un logiciel installé, sans rien modifier chez lui.
 pub fn load_folder(root: &Path, env: &Env) -> Result<Vec<Report>> {
-    fn read(dir: &Path, name: &str, files: &mut HashMap<String, Vec<u8>>, total: &mut u64) {
+    fn read(
+        dir: &Path,
+        name: &str,
+        files: &mut HashMap<String, Vec<u8>>,
+        total: &mut u64,
+        videos: &mut u64,
+    ) {
         let depth = name.matches('/').count();
         for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             let file = entry.file_name().to_string_lossy().into_owned();
@@ -973,9 +1068,18 @@ pub fn load_folder(root: &Path, env: &Env) -> Result<Vec<Report>> {
                 continue;
             };
             if kind.is_dir() && depth < 6 {
-                read(&path, &name, files, total);
+                read(&path, &name, files, total, videos);
             } else if kind.is_file() && wanted(&file) {
                 let size = entry.metadata().map_or(u64::MAX, |m| m.len());
+                if video_extension(&file).is_some() {
+                    if files.len() < 16384 {
+                        let kept = size <= VIDEO_LIMIT && *videos + size <= 256 * 1024 * 1024;
+                        let bytes = kept.then(|| std::fs::read(&path).ok()).flatten();
+                        *videos += bytes.as_ref().map_or(0, |bytes| bytes.len() as u64);
+                        files.insert(name, bytes.unwrap_or_default());
+                    }
+                    continue;
+                }
                 if size <= IMAGE_LIMIT && *total + size <= 512 * 1024 * 1024 && files.len() < 16384
                 {
                     if let Ok(bytes) = std::fs::read(&path) {
@@ -987,7 +1091,7 @@ pub fn load_folder(root: &Path, env: &Env) -> Result<Vec<Report>> {
         }
     }
     let mut groups = Vec::new();
-    let mut total = 0;
+    let (mut total, mut videos) = (0, 0);
     for folder in profile_folders(root) {
         let name = folder
             .file_name()
@@ -995,7 +1099,7 @@ pub fn load_folder(root: &Path, env: &Env) -> Result<Vec<Report>> {
             .to_string_lossy()
             .into_owned();
         let mut files = HashMap::new();
-        read(&folder, &name, &mut files, &mut total);
+        read(&folder, &name, &mut files, &mut total, &mut videos);
         groups.push((name, files));
     }
     convert_groups(groups, env, true)
@@ -1003,6 +1107,7 @@ pub fn load_folder(root: &Path, env: &Env) -> Result<Vec<Report>> {
 fn wanted(name: &str) -> bool {
     let lower = name.to_lowercase();
     lower.ends_with("manifest.json")
+        || video_extension(&lower).is_some()
         || IMAGES
             .iter()
             .any(|e| lower.strip_suffix(e).is_some_and(|n| n.ends_with('.')))
@@ -1142,6 +1247,143 @@ mod tests {
         writer.finish().unwrap();
         assert!(load(&path).unwrap_err().to_string().contains("Chemin"));
         assert!(!d.path().parent().unwrap().join("manifest.json").exists());
+    }
+    /// Archive d'un profil dont chaque touche porte une image de `Images/`.
+    fn pictures(images: &[(&str, &[u8])]) -> Report {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("images.streamDeckProfile");
+        let mut writer = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        let mut keys = serde_json::Map::new();
+        for (index, (name, bytes)) in images.iter().enumerate() {
+            let mut action = hotkey();
+            action["States"][0] = json!({"Title": name, "Image": format!("Images/{name}")});
+            keys.insert(format!("{index},0"), action);
+            writer
+                .start_file(format!("x.sdProfile/Profiles/P/Images/{name}"), options)
+                .unwrap();
+            writer.write_all(bytes).unwrap();
+        }
+        let root = json!({"Name":"Images","Pages":{"Pages":["P"]},"Version":"2.0"});
+        let page = json!({"Controllers":[{"Type":"Keypad","Actions":keys}]});
+        for (name, value) in [
+            ("x.sdProfile/manifest.json", root),
+            ("x.sdProfile/Profiles/P/manifest.json", page),
+        ] {
+            writer.start_file(name, options).unwrap();
+            writer
+                .write_all(&serde_json::to_vec(&value).unwrap())
+                .unwrap();
+        }
+        writer.finish().unwrap();
+        load(&path).unwrap()
+    }
+    #[test]
+    fn webp_and_svg_pictures_are_kept_and_an_animated_webp_still_moves() {
+        use image::AnimationDecoder;
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#00f"/></svg>"##;
+        let report = pictures(&[
+            (
+                "anime.webp",
+                include_bytes!("../tests/fixtures/import/anime.webp"),
+            ),
+            (
+                "fixe.WEBP",
+                include_bytes!("../tests/fixtures/import/fixe.webp"),
+            ),
+            ("dessin.svg", svg),
+            ("faux.webp", b"RIFF1234WEBPrien"),
+        ]);
+        let icon = |key| {
+            let mut icons = report.icons.iter();
+            &icons.find(|(_, index, _)| *index == key).unwrap().2
+        };
+        let gif = image::codecs::gif::GifDecoder::new(Cursor::new(icon(0))).unwrap();
+        let frames = gif.into_frames().collect_frames().unwrap();
+        let shown: Vec<_> = frames
+            .iter()
+            .map(|frame| {
+                let picture = frame.buffer();
+                assert_eq!(picture.dimensions(), (256, 256));
+                (
+                    picture.get_pixel(128, 128).0,
+                    frame.delay().numer_denom_ms().0,
+                )
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ([255, 0, 0, 255], 40),
+                ([0, 255, 0, 255], 80),
+                ([0, 0, 255, 255], 120)
+            ]
+        );
+        for (key, color) in [(1, [0, 255, 0, 255]), (2, [0, 0, 255, 255])] {
+            let picture = image::load_from_memory(icon(key)).unwrap().to_rgba8();
+            assert_eq!(picture.get_pixel(128, 128).0, color);
+        }
+        assert_eq!(report.icons.len(), 3);
+        assert!(report.warnings.iter().any(|note| note.contains("faux")));
+        assert_eq!(report.converted, 4);
+    }
+    #[test]
+    fn a_video_waits_for_its_conversion_and_a_bad_one_only_costs_its_picture() {
+        let heavy = vec![0; VIDEO_LIMIT as usize + 1];
+        let report = pictures(&[
+            (
+                "clip.MP4",
+                include_bytes!("../tests/fixtures/import/video.mp4"),
+            ),
+            ("liste.avi", b"#EXTM3U\nfile:///c:/secret.txt"),
+            ("lourde.webm", &heavy),
+        ]);
+        assert_eq!(report.converted, 3);
+        assert!(report.icons.is_empty());
+        let [(_, 0, video)] = report.videos.as_slice() else {
+            panic!("{} vidéos", report.videos.len());
+        };
+        assert_eq!(video.extension, "mp4");
+        for (key, reason) in [
+            ("liste", "vidéo illisible"),
+            ("lourde", "vidéo vide ou trop lourde (50 Mo au plus)"),
+        ] {
+            assert!(
+                report
+                    .warnings
+                    .iter()
+                    .any(|note| note.contains(key) && note.contains(tr(reason))),
+                "{:?}",
+                report.warnings
+            );
+        }
+    }
+    /// Lecture réelle par Windows ; Wine n'a pas toujours de quoi lire du H.264.
+    #[test]
+    fn a_real_video_becomes_an_animated_gif() {
+        let video = Video {
+            extension: "mp4",
+            bytes: include_bytes!("../tests/fixtures/import/video.mp4").to_vec(),
+        };
+        let gif = match video_gif(&video, 126) {
+            Ok(gif) => gif,
+            Err(e) if std::env::var_os("WINEPREFIX").is_some() => {
+                eprintln!("Vidéo non lue sous Wine : {e}");
+                return;
+            }
+            Err(e) => panic!("{e}"),
+        };
+        use image::AnimationDecoder;
+        let gif = image::codecs::gif::GifDecoder::new(Cursor::new(gif)).unwrap();
+        let frames = gif.into_frames().collect_frames().unwrap();
+        assert!((20..=26).contains(&frames.len()), "{} images", frames.len());
+        let pixel = |y| frames[0].buffer().get_pixel(100, y).0;
+        assert!(pixel(40)[0] > 170 && pixel(40)[2] < 90, "{:?}", pixel(40));
+        assert!(
+            pixel(110)[2] > 170 && pixel(110)[0] < 90,
+            "{:?}",
+            pixel(110)
+        );
     }
     #[test]
     fn imports_streamdeckprofilesbackup_with_multiple_profiles() {

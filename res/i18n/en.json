@@ -1989,6 +1989,13 @@
     "Discord : dans Paramètres → Raccourcis clavier, ajoute « Couper le micro » ou « Couper le son », clique sur Enregistrer, puis appuie sur la touche du deck.": "Discord: in Settings → Keybinds, add “Toggle Mute” or “Toggle Deafen”, click Record Keybind, then press the deck key.",
     "Essayer": "Try it",
     "Ignorer les appuis trop rapprochés": "Ignore presses too close together",
-    "Répéter la macro à chaque appui": "Repeat the macro on each press"
+    "Répéter la macro à chaque appui": "Repeat the macro on each press",
+    "Conversion des vidéos… {done} sur {total}": "Converting videos… {done} of {total}",
+    "Image non reprise : {reason}": "Image not imported: {reason}",
+    "La conversion de la vidéo a pris trop de temps": "Converting the video took too long",
+    "Vidéos à convertir en images animées : {count} (10 premières secondes de chacune).": "Videos to convert into animated images: {count} (first 10 seconds of each).",
+    "Windows ne sait pas lire cette vidéo : choisis une image ou un GIF pour cette touche": "Windows cannot read this video: choose an image or a GIF for this key",
+    "vidéo illisible": "unreadable video",
+    "vidéo vide ou trop lourde (50 Mo au plus)": "empty or oversized video (50 MB at most)"
   }
 }

@@ -1975,7 +1975,7 @@ fn fill_square(source: &image::DynamicImage, size: u32) -> image::DynamicImage {
 /// Écart minimal entre deux images gardées d'un GIF, dont les durées vont par pas de 10 ms.
 const MIN_FRAME_MS: u32 = 30;
 /// Durée lue d'un GIF ; la suite n'est pas jouée.
-const MAX_GIF_MS: u32 = 10_000;
+pub(crate) const MAX_GIF_MS: u32 = 10_000;
 /// The same canonical JPEG path is used for the still preview, D6 upload and animation.
 pub struct AnimatedFrame {
     pub jpeg: Vec<u8>,

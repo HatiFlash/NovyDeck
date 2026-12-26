@@ -29,7 +29,11 @@ La disposition suit le deck branché, ou celui choisi dans **Réglages → Mon d
 - Pages, dossiers, retour et changement de profil.
 - Multi-actions, pauses et multi-actions à deux états.
 - Les principales commandes OBS des plugins Elgato et Stream Dock, que NovyDeck fait lui-même.
-- Les images PNG, JPEG, BMP et GIF de tes touches. Un titre s'affiche seulement si tu l'avais écrit.
+- Les images PNG, JPEG, BMP, GIF, SVG et WebP de tes touches. Une image animée, GIF ou WebP, reste animée.
+  Un titre s'affiche seulement si tu l'avais écrit.
+- Les vidéos MP4, WebM, MOV, MKV et AVI, que les logiciels Stream Dock acceptent comme images de touches.
+  Leurs 10 premières secondes deviennent une image animée au moment de l'import. Fermer la fenêtre pendant
+  la conversion annule tout : aucun profil n'est ajouté.
 
 ## Les plugins
 
@@ -49,6 +53,8 @@ Un plugin copié peut encore dépendre d'une fonction propre au logiciel de la m
 - Une molette pilotée par un plugin.
 - Un mot de passe enregistré dans une touche, par sécurité.
 - Une multi-action dont une étape est impossible : elle est laissée vide plutôt qu'à moitié faite.
+- Une vidéo de plus de 50 Mo, ou que Windows ne sait pas lire. La touche garde son action et NovyDeck lui
+  donne son icône habituelle.
 - Les applications enregistrées sur un Mac, dont le chemin n'existe pas sous Windows.
 
 Chaque cas est listé avec sa raison dans **Ce qui manquera**.
