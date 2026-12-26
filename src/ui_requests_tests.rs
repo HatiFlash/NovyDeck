@@ -45,10 +45,12 @@ fn a_close_idea_is_offered_before_a_new_request() {
     h.app.requests.known = Some(vec![
         wish(7, "Spotify", 12, "open"),
         wish(8, "Imprimante 3D", 40, "open"),
+        wish(6, "Spotify Web", 50, "done"),
     ]);
     let out = settle(&mut h, SIZE);
     assert!(shown(&out, "C’est la même idée ? Ajoute ta voix."));
     assert!(shown(&out, "Spotify") && !shown(&out, "Imprimante 3D"));
+    assert!(!shown(&out, "Spotify Web"), "déjà sorti");
     shot(&h, out, "demande-formulaire.png");
     // Hors ligne : la saisie reste, avec l'erreur.
     press(&mut h, "Moi aussi");

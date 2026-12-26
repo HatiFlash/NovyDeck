@@ -506,7 +506,8 @@ impl App {
         };
         let mut close: Vec<_> = known
             .iter()
-            .filter(|wish| wish.state == "open" || !empty)
+            // Satisfaite : le plugin est déjà proposé plus haut. Refusée : à dire seulement à qui le cherche.
+            .filter(|wish| wish.state == "open" || wish.state == "refused" && !empty)
             .map(|wish| (if empty { 1.0 } else { score(&wish.name) }, wish))
             .filter(|(score, _)| *score >= 0.5)
             .collect();
