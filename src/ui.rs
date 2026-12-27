@@ -1250,6 +1250,7 @@ pub struct App {
     /// Adresse du relais qui reçoit les rapports ; vide : demande GitHub à la main.
     report_relay: String,
     requests: requests_ui::Requests,
+    title_bar: crate::title_bar::TitleBar,
     show_hardware_test: bool,
     hardware_test: Option<crate::devices::test_assistant::Session>,
     hardware_test_prior_enabled: bool,
@@ -1782,6 +1783,7 @@ impl App {
                 crate::hardware_report::RELAY.into()
             },
             requests: Default::default(),
+            title_bar: Default::default(),
             show_hardware_test: false,
             hardware_test: None,
             hardware_test_prior_enabled: false,
@@ -9279,7 +9281,8 @@ impl eframe::App for App {
     fn clear_color(&self, _: &egui::Visuals) -> [f32; 4] {
         clear_background(self.preferences.dark)
     }
-    fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &egui::Context, window: &mut eframe::Frame) {
+        self.title_bar.update(ctx, window, self.preferences.dark);
         crate::base_icons::set_style(self.config.icon_style);
         if ctx.input(|i| i.viewport().close_requested())
             && self.preferences.close_to_tray

@@ -1,5 +1,5 @@
 //! Magasin communautaire ; aucune requête tant que l'utilisateur ne l'a pas ouvert.
-use super::plugin_management_ui::{choice, Choice, Request};
+use super::plugin_management_ui::{self, choice, Choice, Request};
 use super::plugin_store_ui::{community_state, start_community_fetch};
 use super::App;
 use crate::community_plugins::{self, Entry, Scan};
@@ -604,24 +604,27 @@ fn card(ui: &mut egui::Ui, item: &Item, width: f32) -> Option<Act> {
     );
     let icon = Rect::from_min_size(inner.min, egui::Vec2::splat(38.0));
     plugin_icon(ui, entry, icon);
+    // Un nom long passe sur deux lignes, dans la marge gardée au-dessus du bouton.
+    let room = inner.right() - icon.right() - 10.0;
+    let mut name =
+        egui::text::LayoutJob::simple(entry.name.clone(), theme::strong(15.0), p.ink, room);
+    name.wrap.max_rows = 2;
+    let name = ui.painter().layout_job(name);
+    let extra = if name.rows.len() > 1 { 16.0 } else { 0.0 };
+    let elided = name.elided;
     let mut title = child(
         ui,
         Rect::from_min_max(
             pos2(icon.right() + 10.0, inner.top()),
-            pos2(inner.right(), icon.bottom()),
+            pos2(inner.right(), icon.bottom() + extra),
         ),
         Layout::top_down(Align::Min),
     );
     title.spacing_mut().item_spacing.y = 1.0;
-    title.add(
-        egui::Label::new(
-            RichText::new(&entry.name)
-                .font(theme::strong(15.0))
-                .color(p.ink),
-        )
-        .truncate()
-        .selectable(false),
-    );
+    let name = title.add(egui::Label::new(name).selectable(false));
+    if elided {
+        name.on_hover_text(&entry.name);
+    }
     title.add(
         egui::Label::new(
             RichText::new(format!("{} · {}", entry.author, category_of(entry)))
@@ -634,8 +637,8 @@ fn card(ui: &mut egui::Ui, item: &Item, width: f32) -> Option<Act> {
     let mut text = child(
         ui,
         Rect::from_min_max(
-            pos2(inner.left(), icon.bottom() + 9.0),
-            pos2(inner.right(), icon.bottom() + 47.0),
+            pos2(inner.left(), icon.bottom() + 9.0 + extra),
+            pos2(inner.right(), icon.bottom() + 47.0 + extra),
         ),
         Layout::top_down(Align::Min),
     );
@@ -1472,6 +1475,7 @@ impl App {
                     state.message.clear();
                 }
                 Err(error) => {
+                    state.done = false;
                     state.message = trf("Bibliothèque indisponible : {error}", &[("error", &error)])
                 }
             }
@@ -1480,6 +1484,7 @@ impl App {
             state.installing = None;
             match result {
                 Ok(installed) => {
+                    state.done = true;
                     state.message = if installed {
                         tr("Plugin installé : ses actions sont dans la bibliothèque, onglet Plugins.")
                     } else {
@@ -1490,6 +1495,7 @@ impl App {
                     self.refresh_plugin_catalog();
                 }
                 Err(error) => {
+                    state.done = false;
                     state.message = trf("Installation impossible : {error}", &[("error", &error)])
                 }
             }
@@ -1606,11 +1612,9 @@ impl App {
                 ui.label(tr("Chargement de la bibliothèque…"));
             });
         }
-        for message in [&state.message, &self.plugin_management.message] {
-            if !message.is_empty() {
-                ui.add(egui::Label::new(RichText::new(message).color(p.text_secondary)).wrap());
-            }
-        }
+        let done = state.done;
+        plugin_management_ui::report(ui, "store", &mut state.message, None, done);
+        self.management_report(ui);
         let busy = state.installing.is_some() || self.plugin_management.working.is_some();
         if state.installing.is_some() {
             ui.horizontal(|ui| {

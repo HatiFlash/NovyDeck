@@ -1497,7 +1497,6 @@
     "Runtime indisponible : opération annulée.": "Runtime unavailable: operation cancelled.",
     "Plugin désinstallé": "Plugin uninstalled",
     "Plugin mis à jour": "Plugin updated",
-    "Sauvegarde": "Backup",
     "Opération impossible": "Operation failed",
     "Références conservées ; plugin indisponible. Réinstallez-le ou réaffectez les touches.": "References retained; plugin unavailable. Reinstall it or reassign the keys.",
     "Remise en route non confirmée": "Restart not confirmed",
@@ -2031,6 +2030,7 @@
     "{count} demandes": "{count} requests",
     "{name} est maintenant dans le magasin de plugins.": "{name} is now in the plugin store.",
     "« {name} » ne pourra pas être proposé dans NovyDeck. La raison est donnée sur la page de la demande.": "“{name}” cannot be offered in NovyDeck. The reason is given on the request page.",
-    "Il fait le même travail que « {name} » : ses touches sont à poser de nouveau.": "It does the same job as “{name}”: its keys must be placed again."
+    "Il fait le même travail que « {name} » : ses touches sont à poser de nouveau.": "It does the same job as “{name}”: its keys must be placed again.",
+    "Ouvrir la sauvegarde": "Open the backup"
   }
 }

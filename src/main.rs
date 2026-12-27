@@ -84,6 +84,7 @@ mod soundboard;
 mod state_display;
 mod store;
 mod theme;
+mod title_bar;
 mod token_equal;
 mod ui;
 mod ui_media_crop;
