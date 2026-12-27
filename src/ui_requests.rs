@@ -329,7 +329,12 @@ impl App {
                 tr("Voir la réponse"),
             ),
         };
+        let icon = match answer {
+            Answer::Released { .. } => Ico::Store,
+            Answer::Refused { .. } => Ico::Info,
+        };
         theme::fixed_window(title)
+            .icon(icon)
             .id(egui::Id::new("plugin_request_answer"))
             .open(&mut open)
             .default_width(400.0)
@@ -358,42 +363,44 @@ impl App {
         let p = theme::palette(ctx);
         let (mut open, mut close, mut send) = (true, false, None);
         let mut show = None;
-        theme::fixed_window(tr("Demander un plugin"))
+        theme::fixed_window(tr("Demander un plugin")).icon(crate::iconset::Ico::Plugin)
             .id(egui::Id::new("plugin_request_form"))
             .open(&mut open)
-            .default_width(560.0)
+            .default_width(if form.done.is_some() { 440.0 } else { 560.0 })
             .show(ctx, |ui| {
-                ui.set_min_width(540.0);
                 if let Some(wish) = &form.done {
-                    let text = if wish.state == "refused" {
-                        tr("Cette demande a déjà été étudiée : ce plugin ne pourra pas être proposé.")
+                    let (icon, title, text) = if wish.state == "refused" {
+                        (Some(Ico::Info), tr("Demande déjà étudiée"), tr("Ce plugin ne pourra pas être proposé."))
+                    } else if wish.already {
+                        (Some(Ico::Info), tr("Déjà demandé"), tr("Tu as déjà demandé ce plugin : ta voix est déjà comptée."))
                     } else {
-                        tr("Demande envoyée. Le créateur de NovyDeck essaiera de le proposer dans le magasin dès que possible.")
+                        (None, tr("Demande envoyée"), tr("Le créateur de NovyDeck essaiera de le proposer dans le magasin dès que possible."))
                     };
-                    let line = format!("{} — {}", wish.name, votes(wish.votes));
-                    ui.label(RichText::new(line).font(theme::strong(16.0)).color(p.ink));
-                    paragraph(ui, text);
+                    dialog::outcome(ui, icon, title, text);
+                    ui.add_space(8.0);
+                    dialog::chip(
+                        ui,
+                        Ico::Plugin,
+                        &format!("{} · {}", wish.name, votes(wish.votes)),
+                    );
                     if form.notify && wish.state != "refused" {
-                        paragraph(
-                            ui,
-                            RichText::new(tr("NovyDeck te préviendra à sa sortie."))
-                                .color(p.text_secondary),
-                        );
+                        dialog::chip(ui, Ico::Notify, tr("NovyDeck te préviendra à sa sortie."));
                     }
                     dialog::footer(ui, |ui| {
                         close = ui.add(theme::primary(tr("Terminé"))).clicked();
                     });
                     return;
                 }
+                ui.set_min_width(540.0);
                 let sending = matches!(form.send, Status::Sending);
                 egui::ScrollArea::vertical().max_height(440.0).show(ui, |ui| {
                     ui.set_max_width(ui.available_width() - 12.0);
                     if sending {
                         ui.disable();
                     }
-                    dialog::intro(ui, tr("Décris le plugin qui te manque. La demande est publique, sans ton nom : n’y écris rien de personnel."));
+                    dialog::intro(ui, tr("Décris le plugin qui te manque. La demande est publique, sans ton nom : n’y écris rien de personnel. Un PC compte pour une voix."));
                     ui.add_space(4.0);
-                    ui.label(tr("Nom du plugin ou du logiciel"));
+                    dialog::label(ui, tr("Nom du plugin ou du logiciel"));
                     dialog::field(
                         ui,
                         egui::TextEdit::singleline(&mut form.name)
@@ -402,7 +409,7 @@ impl App {
                     );
                     self.request_matches(ui, &form, &mut send, &mut show);
                     ui.add_space(6.0);
-                    ui.label(tr("Ce qu’il doit faire sur tes touches"));
+                    dialog::label(ui, tr("Ce qu’il doit faire sur tes touches"));
                     dialog::field(
                         ui,
                         egui::TextEdit::multiline(&mut form.about)
@@ -411,7 +418,7 @@ impl App {
                             .desired_width(f32::INFINITY),
                     );
                     ui.add_space(6.0);
-                    ui.label(tr("Lien vers le logiciel (facultatif)"));
+                    dialog::label(ui, tr("Lien vers le logiciel (facultatif)"));
                     dialog::field(
                         ui,
                         egui::TextEdit::singleline(&mut form.link)
@@ -444,11 +451,22 @@ impl App {
                 }
                 dialog::footer(ui, |ui| {
                     let letters = form.name.chars().filter(|c| c.is_alphanumeric()).count();
-                    let ready = letters >= 2 && form.about.trim().chars().count() >= 10;
+                    // Une seule voix par personne ; le relais le vérifie aussi.
+                    let mine = self.preferences.plugin_requests.iter().any(|followed| {
+                        let fold = super::extras::fold;
+                        plugin_requests::same_name(&form.name, &followed.name, fold)
+                    });
+                    let ready =
+                        !mine && letters >= 2 && form.about.trim().chars().count() >= 10;
+                    let reason = if mine {
+                        tr("Tu as déjà demandé ce plugin : ta voix est déjà comptée.")
+                    } else {
+                        tr("Donne un nom et quelques mots sur ce qu’il doit faire.")
+                    };
                     let button = theme::primary(tr("Envoyer la demande"));
                     if ui
                         .add_enabled(ready && !sending, button)
-                        .on_disabled_hover_text(tr("Donne un nom et quelques mots sur ce qu’il doit faire."))
+                        .on_disabled_hover_text(reason)
                         .clicked()
                     {
                         send = Some(None);
@@ -641,7 +659,7 @@ impl App {
                         RichText::new(format!("{} — {actions}", need.name)).color(p.text_secondary),
                     );
                 }
-                paragraph(ui, tr("Tu peux demander leur création. Seuls ces noms sont envoyés, sur une page publique : ni ton nom, ni tes réglages."));
+                paragraph(ui, tr("Tu peux demander leur création. Ces noms iront sur une page publique, sans ton nom ni tes réglages. Un code anonyme évite de compter deux fois le même PC."));
                 match &self.requests.import {
                     Status::Sending => motion::loading(ui, tr("Envoi de la demande…")),
                     state => {

@@ -459,16 +459,30 @@ impl App {
             let mut open = true;
             let mut confirm = false;
             let mut cancel = false;
-            let shown=crate::theme::fixed_window(crate::i18n::tr("Confirmer la gestion du plugin")).backdrop(false).id(egui::Id::new("plugin_management_confirmation")).order(egui::Order::Foreground).open(&mut open).default_width(440.0).show(ctx,|ui|{
-                ui.label(RichText::new(request.name()).strong());
+            use crate::{dialog, iconset::Ico};
+            let (title, icon) = match &request {
+                Request::Update { .. } => {
+                    (crate::i18n::tr("Mettre à jour ce plugin ?"), Ico::Install)
+                }
+                Request::Remove { .. } => {
+                    (crate::i18n::tr("Désinstaller ce plugin ?"), Ico::Delete)
+                }
+            };
+            let shown=crate::theme::fixed_window(title).icon(icon).backdrop(false).id(egui::Id::new("plugin_management_confirmation")).order(egui::Order::Foreground).open(&mut open).default_width(440.0).show(ctx,|ui|{
                 match &request {
-                    Request::Update{entry,old,..}=>{ui.label(format!("{old} → {}",entry.version));ui.label(crate::i18n::tr("Ce plugin exécute du code avec vos droits utilisateur."));if community_plugins::badges(entry,&super::plugin_store_ui::community_state().lock().unwrap_or_else(|e|e.into_inner()).scans).warning {ui.label(crate::i18n::tr("Analyse de sécurité à examiner avant mise à jour."));}},
+                    Request::Update{entry,old,..}=>{
+                        dialog::subject(ui,Ico::Plugin,request.name(),&format!("{old} → {}",entry.version));
+                        dialog::intro(ui,crate::i18n::tr("Ce plugin exécute du code avec vos droits utilisateur."));
+                        if community_plugins::badges(entry,&super::plugin_store_ui::community_state().lock().unwrap_or_else(|e|e.into_inner()).scans).warning {dialog::notice(ui,Ico::Warning,crate::i18n::tr("Analyse de sécurité à examiner avant mise à jour."));}
+                    },
                     Request::Remove{id,version,..}=>{
-                        ui.label(format!("v{version}"));
-                        ui.add(egui::Label::new(crate::i18n::tr("Les profils, pages, images, macros et réglages restent inchangés ; les actions seront indisponibles jusqu'à réinstallation ou réaffectation.")).wrap());
+                        dialog::subject(ui,Ico::Plugin,request.name(),&format!("v{version}"));
+                        dialog::intro(ui,crate::i18n::tr("Tes profils et tes images ne changent pas. Les touches de ce plugin ne feront plus rien tant qu’il n’est pas réinstallé."));
                         let uses=usages(&self.config,id);
-                        ui.label(crate::i18n::trf("Usages détectés : {count}",&[("count",&uses.len())]));
-                        egui::ScrollArea::vertical().max_height(160.0).show(ui,|ui|{for item in uses {ui.label(item);}});
+                        if !uses.is_empty(){
+                            dialog::notice(ui,Ico::Warning,&crate::i18n::trf("Usages détectés : {count}",&[("count",&uses.len())]));
+                            egui::ScrollArea::vertical().max_height(160.0).show(ui,|ui|{for item in uses {dialog::hint(ui,&item);}});
+                        }
                     }
                 }
                 crate::dialog::footer(ui,|ui|{
@@ -493,6 +507,7 @@ impl App {
         }
         if self.plugin_management.working.is_some() {
             let shown = crate::theme::fixed_window(crate::i18n::tr("Gestion du plugin en cours"))
+                .icon(crate::iconset::Ico::Plugin)
                 .backdrop(false)
                 .id(egui::Id::new("plugin_management_progress"))
                 .order(egui::Order::Foreground)

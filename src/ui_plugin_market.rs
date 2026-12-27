@@ -427,6 +427,11 @@ struct Item<'a> {
     /// Une installation ou une mise à jour est déjà en cours.
     busy: bool,
 }
+/// Nouvelles versions à installer, d'après le catalogue déjà chargé.
+pub(super) fn updates(entries: &[Entry], installed: &[Plugin]) -> usize {
+    let items = entries.iter().map(|e| Item::new(e, installed, &[], false));
+    items.filter(Item::updatable).count()
+}
 impl<'a> Item<'a> {
     fn new(entry: &'a Entry, installed: &'a [Plugin], scans: &[Scan], busy: bool) -> Self {
         let local = entry
@@ -1155,6 +1160,7 @@ fn viewer(
         .min((screen.y - 170.0) * 16.0 / 9.0)
         .clamp(320.0, 1600.0);
     theme::fixed_window(tr("Capture du plugin"))
+        .icon(crate::iconset::Ico::Picture)
         .open(&mut open)
         .show(ctx, |ui| {
             let picture = screenshot(

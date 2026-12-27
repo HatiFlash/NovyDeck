@@ -756,14 +756,11 @@ pub fn primary(text: impl Into<egui::WidgetText>) -> egui::Button<'static> {
     egui::Button::new(text.into().color(p.on_accent))
         .fill(p.accent)
         .stroke(Stroke::NONE)
-        .corner_radius(RADIUS_SM)
 }
 
 pub fn ghost_button(text: impl Into<egui::WidgetText>) -> egui::Button<'static> {
     // Pas de fond codé en dur : le fond vient des visuels du thème actif (`apply`), comme le texte.
-    egui::Button::new(text)
-        .stroke(Stroke::NONE)
-        .corner_radius(RADIUS_SM)
+    egui::Button::new(text).stroke(Stroke::NONE)
 }
 
 pub fn icon_button(ui: &mut egui::Ui, icon: crate::iconset::Ico, label: &str) -> egui::Response {
@@ -983,7 +980,6 @@ pub fn danger_button(text: impl Into<egui::WidgetText>) -> egui::Button<'static>
     egui::Button::new(text)
         .fill(current_palette().danger)
         .stroke(Stroke::NONE)
-        .corner_radius(8)
 }
 
 #[allow(dead_code)] // used by the upcoming layout refresh

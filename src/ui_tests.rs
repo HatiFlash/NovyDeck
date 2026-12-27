@@ -3943,12 +3943,13 @@ fn plugin_store_is_rendered_without_a_window() {
     let size = vec2(1180.0, 860.0);
     let output = h.warm(size);
     let store = text_position(&output.shapes, "Magasin de plugins").expect("Magasin en tête");
-    let installed =
-        text_position(&output.shapes, "Installés dans NovyDeck").expect("liste installée");
+    let installed = text_position(&output.shapes, "Mes plugins").expect("liste installée");
     assert!(store.y < installed.y);
     assert!(text_position(&output.shapes, "entrée(s) locales publiables").is_none());
-    assert!(text_position(&output.shapes, "Importer…").is_some());
-    h.click(size, text_position(&output.shapes, "Importer…").unwrap());
+    // L'import est une petite icône, au bout de la ligne du titre.
+    let panel = egui::containers::panel::PanelState::load(&h.ctx, egui::Id::new("action_catalog"));
+    let add = pos2(panel.unwrap().rect.right() - 32.0, installed.y);
+    h.click(size, add);
     let menu = h.warm(size);
     if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
         h.png(
@@ -3968,9 +3969,10 @@ fn plugin_store_is_rendered_without_a_window() {
             "entrée de menu absente : {label}"
         );
     }
-    h.click(size, text_position(&menu.shapes, "Importer…").unwrap());
+    h.click(size, add);
     let output = h.warm(size);
-    assert!(text_position(&output.shapes, "Plugins disponibles sur ce PC").is_some());
+    assert!(text_position(&output.shapes, "Dossier .sdPlugin").is_none());
+    assert!(text_position(&output.shapes, "Audio Windows").is_some());
     if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
         h.png(size, output, &PathBuf::from(dir).join("plugins-store.png"));
     }
@@ -4533,13 +4535,89 @@ fn inspector_recrop_button_stays_visible_under_the_key_preview() {
     );
 }
 
+/// L'onglet Plugins rempli : trois groupes courts, sans paragraphe, et des commandes en icônes.
+#[test]
+fn plugins_tab_groups_plugins_without_long_texts() {
+    let size = vec2(1366.0, 860.0);
+    // Vrais plugins pour la capture, sinon des plugins d'essai.
+    let real = |name: &str| {
+        let folder = PathBuf::from(std::env::var_os("NOVYDECK_PLUGINS")?).join(name);
+        let manifest = std::fs::read(folder.join("manifest.json")).ok()?;
+        crate::plugins::parse(&folder, &manifest).ok()
+    };
+    let plugin = |folder: &str, name: &str| {
+        real(folder).unwrap_or_else(|| navigation_fixture(name, &format!("test.{folder}"), 3))
+    };
+    let (weather, home, monitor) = (
+        plugin("com.novydeck.weather.sdPlugin", "Météo"),
+        plugin("com.novydeck.homeassistant.sdPlugin", "Home Assistant"),
+        plugin("com.novydeck.sysmonitor.sdPlugin", "Moniteur système"),
+    );
+    let others = ["Spotify", "OBS Studio", "Horloge"]
+        .map(|name| navigation_fixture(name, &format!("test.other.{name}"), 4));
+    for (lang, dark, open) in [
+        ("fr", true, false),
+        ("fr", true, true),
+        ("fr", false, true),
+        ("en", true, true),
+    ] {
+        let mut h = Harness::new();
+        crate::i18n::set_language(lang);
+        theme::apply(&h.ctx, dark);
+        h.app.catalog_tab = 3;
+        h.app.plugin_inventory = Some(std::sync::Arc::new(super::plugin_store_ui::Inventory {
+            installed: vec![weather.clone(), home.clone(), monitor.clone()],
+            available: others[..2].to_vec(),
+            protected: others[2..].to_vec(),
+            ..Default::default()
+        }));
+        h.app
+            .plugin_errors
+            .insert(monitor.uuid.clone(), "Le plugin ne répond plus".into());
+        let id = egui::Id::new("installed_plugin_expanded").with(&weather.uuid);
+        h.ctx.data_mut(|d| d.insert_temp(id, open));
+        let output = settle(&mut h, size);
+        for label in ["Magasin de plugins", "Mes plugins", "Trouvés sur ce PC"] {
+            let label = crate::i18n::tr(label);
+            assert!(text_position(&output.shapes, label).is_some(), "{label}");
+        }
+        let uninstall = text_position(&output.shapes, crate::i18n::tr("Désinstaller"));
+        assert_eq!(uninstall.is_some(), open);
+        if !open {
+            // Une ligne suffit à chaque plugin : aucun texte du panneau n'est un paragraphe.
+            let panel =
+                egui::containers::panel::PanelState::load(&h.ctx, egui::Id::new("action_catalog"))
+                    .unwrap()
+                    .rect;
+            for shape in &output.shapes {
+                if let egui::Shape::Text(text) = &shape.shape {
+                    let long = text.galley.rows.len() > 1;
+                    assert!(
+                        !(long && panel.contains(text.pos)),
+                        "paragraphe : {}",
+                        text.galley.job.text
+                    );
+                }
+            }
+        }
+        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
+            let name = format!(
+                "onglet-plugins-{lang}-{}{}.png",
+                if dark { "sombre" } else { "clair" },
+                if open { "-ouvert" } else { "" }
+            );
+            h.png(size, output, &PathBuf::from(dir).join(name));
+        }
+    }
+    crate::i18n::set_language("fr");
+}
+
 #[test]
 fn store_button_is_first_and_nothing_loads_before_it_is_opened() {
     let mut h = Harness::new();
     h.app.catalog_tab = 3;
     let out = h.warm(vec2(1180.0, 800.0));
-    let installed =
-        text_position(&out.shapes, "Installés dans NovyDeck").expect("inventaire local visible");
+    let installed = text_position(&out.shapes, "Mes plugins").expect("inventaire local visible");
     let store = text_position(&out.shapes, "Magasin de plugins").expect("bouton magasin présent");
     assert!(
         store.y < installed.y,
@@ -5010,7 +5088,7 @@ fn market_opens_offline_and_displays_localized_detail() {
     fixture[0].compatible = true;
     let first = h.warm(size);
     let store = text_position(&first.shapes, "Magasin de plugins").unwrap();
-    let installed = text_position(&first.shapes, "Installés dans NovyDeck").unwrap();
+    let installed = text_position(&first.shapes, "Mes plugins").unwrap();
     assert!(store.y < installed.y);
     h.click(size, store);
     let waiting = h.warm(size);

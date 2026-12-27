@@ -703,6 +703,7 @@ impl App {
         let mut open = true;
         let mut finish = false;
         theme::fixed_window(tr("Diagnostic de mon deck"))
+            .icon(crate::iconset::Ico::Diagnostic)
             .open(&mut open)
             .default_width(740.0)
             .show(ctx, |ui| {
@@ -775,8 +776,7 @@ impl App {
                         self.diagnostic_missing(ui, &missing, passed);
                     }
                 }
-                ui.add_space(10.0);
-                ui.horizontal(|ui| {
+                crate::dialog::footer_row(ui, |ui| {
                     let at = STEPS
                         .iter()
                         .position(|step| *step == self.diagnostic.step)

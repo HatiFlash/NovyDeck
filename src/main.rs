@@ -94,6 +94,7 @@ mod volume_hold;
 mod widgets;
 #[cfg(windows)]
 mod window_drag;
+mod window_fit;
 mod workshop_journal;
 mod workshop_ops;
 

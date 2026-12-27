@@ -46,7 +46,7 @@ La disposition suit le deck branché, ou celui choisi dans **Réglages → Mon d
 | Non importable | Plugin chiffré ou réservé au logiciel de la marque. La touche garde son titre, sans action. |
 
 Quand un plugin n'a pas d'équivalent, la fenêtre de fin d'import propose **Demander ces plugins**. NovyDeck
-envoie alors le nom du plugin et de ses actions, rien d'autre, et peut te prévenir de sa sortie dans le magasin.
+envoie alors le nom du plugin et de ses actions, avec un code anonyme pour ne compter qu'une voix par PC, et peut te prévenir de sa sortie dans le magasin.
 
 Un plugin copié peut encore dépendre d'une fonction propre au logiciel de la marque : essaie ses touches.
 

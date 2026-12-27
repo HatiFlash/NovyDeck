@@ -584,7 +584,7 @@ impl App {
     fn import_sources(&mut self, ctx: &egui::Context) {
         let p = theme::palette(ctx);
         let (mut open, mut chosen, mut file) = (true, None, false);
-        theme::fixed_window(tr("Importer mes profils"))
+        theme::fixed_window(tr("Importer mes profils")).icon(crate::iconset::Ico::Install)
             .open(&mut open)
             .default_width(520.0)
             .show(ctx, |ui| {
@@ -624,6 +624,7 @@ impl App {
             tr("Importer un profil — aperçu")
         };
         theme::fixed_window(title)
+            .icon(crate::iconset::Ico::Install)
             .open(&mut open)
             .default_width(620.0)
             .show(ctx, |ui| {
@@ -766,7 +767,7 @@ impl App {
         };
         let (mut open, mut close, mut store) = (true, false, None);
         let mut released = None;
-        theme::fixed_window(tr("Import terminé"))
+        theme::fixed_window(tr("Import terminé")).icon(crate::iconset::Ico::Install)
             .open(&mut open)
             .default_width(620.0)
             .show(ctx, |ui| {

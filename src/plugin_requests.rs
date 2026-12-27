@@ -19,6 +19,9 @@ pub struct Wish {
     pub state: String,
     #[serde(default)]
     pub about: String,
+    /// Ce PC avait déjà demandé ce plugin : sa voix n'est pas comptée deux fois.
+    #[serde(default)]
+    pub already: bool,
 }
 /// Ce qui est envoyé : une voix pour une demande existante, ou la description d'un plugin.
 #[derive(Clone, Debug, Default, Serialize, PartialEq)]
@@ -103,6 +106,40 @@ fn parse(bytes: &[u8]) -> Result<Vec<Option<Wish>>> {
         })
         .collect())
 }
+/// Code anonyme de ce PC : une seule voix par demande, même après une réinstallation. L'identifiant de
+/// Windows ne quitte pas l'ordinateur, seule son empreinte est envoyée.
+fn voter() -> Result<String> {
+    use sha2::{Digest, Sha256};
+    use windows_sys::Win32::System::Registry::{
+        RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY,
+    };
+    let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (key, name) = (
+        wide("SOFTWARE\\Microsoft\\Cryptography"),
+        wide("MachineGuid"),
+    );
+    let mut buffer = [0u16; 128];
+    let mut size = std::mem::size_of_val(&buffer) as u32;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            key.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY,
+            std::ptr::null_mut(),
+            buffer.as_mut_ptr().cast(),
+            &mut size,
+        )
+    };
+    let id = String::from_utf16_lossy(&buffer);
+    let id = id.trim_end_matches('\0');
+    anyhow::ensure!(
+        status == 0 && !id.is_empty(),
+        "identifiant de Windows illisible"
+    );
+    let print = Sha256::digest(format!("novydeck-demandes-1:{id}"));
+    Ok(print.iter().map(|byte| format!("{byte:02x}")).collect())
+}
 /// Même relais que le diagnostic, à une autre adresse ; vide dans les tests.
 fn address(relay: &str) -> Result<String> {
     let base = relay
@@ -118,9 +155,10 @@ pub fn list(relay: &str) -> Result<Vec<Wish>> {
 /// Une réponse par demande, dans l'ordre ; `None` si le relais n'a pas pu l'enregistrer.
 pub fn send(relay: &str, asks: &[Ask]) -> Result<Vec<Option<Wish>>> {
     let address = address(relay)?;
+    let voter = voter()?;
     let mut answers = Vec::new();
     for part in asks.chunks(PER_CALL) {
-        let body = serde_json::json!({ "format": 1, "requests": part }).to_string();
+        let body = serde_json::json!({ "format": 1, "voter": voter, "requests": part }).to_string();
         let result = crate::https_get::post_json(&address, &body)
             .and_then(|(status, body)| reply(status, &body, part.len()));
         match result {
@@ -294,5 +332,12 @@ mod tests {
             ..Ask::default()
         };
         assert_eq!(serde_json::to_string(&vote).unwrap(), r#"{"number":7}"#);
+    }
+
+    #[test]
+    fn the_same_pc_always_sends_the_same_anonymous_code() {
+        let code = voter().unwrap();
+        assert!(code.len() == 64 && code.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_eq!(code, voter().unwrap());
     }
 }

@@ -176,6 +176,7 @@ impl App {
         let at = STAGES.iter().position(|s| *s == stage).unwrap_or(0);
         let (mut next, mut back, mut tour, mut end) = (false, false, false, false);
         theme::fixed_window(tr("Bienvenue dans NovyDeck"))
+            .icon(crate::iconset::Ico::Actions)
             .id(egui::Id::new("welcome"))
             .open(&mut open)
             .default_width(600.0)
@@ -195,8 +196,7 @@ impl App {
                             }
                         }
                     });
-                ui.add_space(10.0);
-                ui.horizontal(|ui| {
+                crate::dialog::footer_row(ui, |ui| {
                     if at > 0 && ui.button(tr("Précédent")).clicked() {
                         back = true;
                     }

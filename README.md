@@ -113,7 +113,7 @@ No. NovyDeck reads its files and makes an adapted copy.
 <details>
 <summary>Does NovyDeck send data on its own?</summary>
 
-No. It works offline. The deck check report is shown to you in full, and nothing leaves without you. The same goes for plugin requests: they are sent only when you click, without your name or settings.
+No. It works offline. The deck check report is shown to you in full, and nothing leaves without you. The same goes for plugin requests: they are sent only when you click, without your name or settings. An anonymous code keeps one PC from counting twice.
 </details>
 <details>
 <summary>Are plugins safe?</summary>

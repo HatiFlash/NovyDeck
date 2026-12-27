@@ -178,6 +178,7 @@ impl App {
         let mut open = true;
         let mut target = None;
         let window = theme::fixed_window(tr("Réglages"))
+            .icon(crate::iconset::Ico::Settings)
             // La même fenêtre pour toutes les pages : une nouvelle fenêtre reste invisible le temps
             // d'une image, et l'interface derrière clignotait.
             .id(egui::Id::new("device_settings"))
@@ -1293,7 +1294,7 @@ impl App {
             return;
         }
         let (mut open, mut export) = (true, false);
-        theme::fixed_window(tr("Exporter les profils"))
+        theme::fixed_window(tr("Exporter les profils")).icon(crate::iconset::Ico::Save)
             .open(&mut open)
             .default_width(440.0)
             .show(ctx, |ui| {

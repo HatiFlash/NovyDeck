@@ -1599,6 +1599,7 @@ impl App {
                 #[cfg(windows)]
                 {
                     app.main_hwnd = Some(handle.hwnd.get());
+                    crate::window_fit::fit(handle.hwnd.get());
                     let ctx = cc.egui_ctx.clone();
                     crate::window_drag::install(handle.hwnd.get(), move || ctx.request_repaint());
                 }
@@ -5498,7 +5499,7 @@ impl App {
         self.connect_ai_window(ctx);
         let mut decision = None;
         if let Some(p) = self.proposals.pending.front() {
-            theme::fixed_window(tr("Proposition de ton assistant")).id(egui::Id::new("ai_review")).resizable(true).default_width(570.0).show(ctx,|ui|{
+            theme::fixed_window(tr("Proposition de ton assistant")).icon(crate::iconset::Ico::Robot).id(egui::Id::new("ai_review")).resizable(true).default_width(570.0).show(ctx,|ui|{
                 theme::pill(ui,tr("VALIDATION NÉCESSAIRE"),accent());ui.add_space(8.0);ui.label(RichText::new(&p.title).size(16.0).strong());
                 dialog::intro(ui, tr("Aucun changement ni lancement n’a encore eu lieu. Vérifie les actions avant de continuer."));
                 theme::card(theme::palette(ctx)).show(ui,|ui|{egui::ScrollArea::vertical().max_height(340.0).show(ui,|ui|{ui.set_width(ui.available_width());ui.label(&p.details);});});
@@ -8279,7 +8280,7 @@ impl App {
         if let Some((_, _, _, _, enabled)) = self.recording.clone() {
             let mut open = true;
             let mut cancel = false;
-            theme::fixed_window(tr("Enregistrer un raccourci")).open(&mut open).default_width(410.0).show(ctx,|ui|{
+            theme::fixed_window(tr("Enregistrer un raccourci")).icon(crate::iconset::Ico::Keyboard).open(&mut open).default_width(410.0).show(ctx,|ui|{
                 theme::card(p).show(ui,|ui|{
                     ui.set_width(ui.available_width());
                     ui.vertical_centered(|ui|{
@@ -8306,6 +8307,7 @@ impl App {
             let mut create = false;
             let mut changed = false;
             theme::fixed_window(tr("Pages et dossiers"))
+                .icon(crate::iconset::Ico::Folder)
                 .open(&mut open)
                 .default_width(480.0)
                 .show(ctx, |ui| {
@@ -8391,7 +8393,7 @@ impl App {
         if let Some(id) = self.delete_page.clone() {
             let mut open = true;
             let (mut remove, mut cancel) = (false, false);
-            theme::fixed_window(tr("Supprimer cette page ?")).open(&mut open).default_width(380.0).show(ctx,|ui|{
+            theme::fixed_window(tr("Supprimer cette page ?")).icon(crate::iconset::Ico::Delete).open(&mut open).default_width(380.0).show(ctx,|ui|{
                 let name = self.config.profiles[self.config.active].pages.iter().find(|page| page.id == id).map(|page| page.name.clone());
                 if let Some(name) = name { ui.label(RichText::new(name).size(15.0).strong()); }
                 dialog::intro(ui, tr("Son contenu et les touches qui ouvrent cette page seront retirés du profil. Les autres pages seront conservées."));
@@ -8448,7 +8450,7 @@ impl App {
         if self.save_bind {
             let mut open = true;
             let (mut save, mut cancel) = (false, false);
-            theme::fixed_window(tr("Garder dans mes raccourcis"))
+            theme::fixed_window(tr("Garder dans mes raccourcis")).icon(crate::iconset::Ico::Bookmark)
                 .open(&mut open)
                 .default_width(380.0)
                 .show(ctx, |ui| {
@@ -8583,7 +8585,7 @@ impl App {
         }
         if self.startup_prompts && !self.legacy_ha_keys.is_empty() {
             let (mut open, mut close) = (true, false);
-            theme::fixed_window(tr("Conditions Home Assistant retirées"))
+            theme::fixed_window(tr("Conditions Home Assistant retirées")).icon(crate::iconset::Ico::Warning)
                 .open(&mut open).default_width(420.0)
                 .show(ctx, |ui| {
                     dialog::intro(ui, tr("Ces touches utilisent encore l'ancienne condition Home Assistant de la 0.19.0, qui ne fonctionne plus. Remplace-la par le plugin Home Assistant (bloc « Quand l’état du plugin change »)."));
@@ -8613,7 +8615,7 @@ impl App {
         {
             let mut open = true;
             let mut choice = None;
-            theme::fixed_window(tr("Mises à jour automatiques"))
+            theme::fixed_window(tr("Mises à jour automatiques")).icon(crate::iconset::Ico::Install)
                 .open(&mut open).default_width(420.0)
                 .show(ctx, |ui| {
                     dialog::intro(ui, tr("NovyDeck peut vérifier au démarrage si une nouvelle version est disponible. Il contacte seulement GitHub pour lire le numéro de la dernière version ; rien n'est installé sans votre accord."));
@@ -8681,7 +8683,7 @@ impl App {
             let mut open = true;
             let mut install = false;
             let installing = self.ffmpeg_installing;
-            theme::fixed_window(tr("Importer une vidéo")).id(egui::Id::new("ffmpeg_offer"))
+            theme::fixed_window(tr("Importer une vidéo")).icon(crate::iconset::Ico::Video).id(egui::Id::new("ffmpeg_offer"))
                 .open(&mut open).default_width(380.0)
                 .show(ctx, |ui| {
                     dialog::intro(ui, tr("Windows n’a pas réussi à convertir cette vidéo (format ou codec non pris en charge). NovyDeck peut télécharger son module vidéo FFmpeg, gratuit, une seule fois."));
@@ -8735,7 +8737,7 @@ impl App {
         }
         if self.show_apps {
             let mut open = true;
-            theme::fixed_window(tr("Applications associées"))
+            theme::fixed_window(tr("Applications associées")).icon(crate::iconset::Ico::Application)
                 .open(&mut open)
                 .default_width(460.0)
                 .show(ctx, |ui| {
@@ -8797,6 +8799,7 @@ impl App {
         if self.show_device_report {
             let mut open = true;
             theme::fixed_window(tr("Rapport périphérique"))
+                .icon(crate::iconset::Ico::Device)
                 .open(&mut open)
                 .default_width(750.0)
                 .default_height(500.0)
@@ -8875,6 +8878,7 @@ impl App {
         if self.rename {
             let (mut open, mut done) = (true, false);
             theme::fixed_window(tr("Ce profil"))
+                .icon(crate::iconset::Ico::Profile)
                 .open(&mut open)
                 .default_width(380.0)
                 .show(ctx, |ui| {

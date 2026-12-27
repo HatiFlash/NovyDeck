@@ -250,7 +250,7 @@ impl App {
             return;
         }
         let (mut open, mut more) = (true, false);
-        theme::fixed_window(tr("Connecter une IA"))
+        theme::fixed_window(tr("Connecter une IA")).icon(crate::iconset::Ico::Connection)
             .open(&mut open)
             .default_width(560.0)
             .default_height(560.0)

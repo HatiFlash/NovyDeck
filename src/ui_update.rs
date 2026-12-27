@@ -207,6 +207,7 @@ pub(super) fn whats_new(ctx: &egui::Context, markdown: &str) -> bool {
         "Quoi de neuf dans NovyDeck {version}",
         &[("version", &env!("CARGO_PKG_VERSION"))],
     ))
+    .icon(crate::iconset::Ico::Actions)
     .id(egui::Id::new("novy_whats_new"))
     .open(&mut open)
     .default_width(560.0)
@@ -253,7 +254,7 @@ pub(super) fn offer(
 ) -> OfferAction {
     let mut open = true;
     let mut action = OfferAction::None;
-    let shown = theme::fixed_window(tr("Mise à jour disponible"))
+    let shown = theme::fixed_window(tr("Mise à jour disponible")).icon(crate::iconset::Ico::Install)
         .id(egui::Id::new("novy_update_offer"))
         .open(&mut open).default_width(570.0)
         .show(ctx, |ui| {
@@ -337,6 +338,7 @@ pub(super) fn operation(ctx: &egui::Context, app: &App) -> bool {
         .as_ref()
         .and_then(|result| result.as_ref().err());
     let shown = theme::fixed_window(tr("Installation de la mise à jour"))
+        .icon(crate::iconset::Ico::Install)
         .id(egui::Id::new("novy_update_operation"))
         .default_width(570.0)
         .show(ctx, |ui| {
@@ -453,7 +455,7 @@ pub(super) fn operation(ctx: &egui::Context, app: &App) -> bool {
 pub(super) fn confirm(ctx: &egui::Context, latest: &crate::app_update::Latest) -> Option<bool> {
     let mut open = true;
     let mut choice = None;
-    let shown = theme::fixed_window(tr("Installer la mise à jour"))
+    let shown = theme::fixed_window(tr("Installer la mise à jour")).icon(crate::iconset::Ico::Install)
         .id(egui::Id::new("novy_update_confirm"))
         .open(&mut open).default_width(530.0)
         .show(ctx, |ui| {

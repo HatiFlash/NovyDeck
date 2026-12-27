@@ -10,6 +10,7 @@ fn wish(number: u64, name: &str, votes: u64, state: &str) -> Wish {
         votes,
         state: state.into(),
         about: "Voir le titre en cours et changer de morceau".into(),
+        already: false,
     }
 }
 fn press(h: &mut Harness, text: &'static str) {
@@ -60,7 +61,13 @@ fn a_close_idea_is_offered_before_a_new_request() {
     let sent = Ok(vec![Some(wish(7, "Spotify", 13, "open"))]);
     h.app.requests.tx.send(Update::Form(true, sent)).unwrap();
     let out = settle(&mut h, SIZE);
-    assert!(shown(&out, "Demande envoyée. Le créateur de NovyDeck essaiera de le proposer dans le magasin dès que possible."));
+    assert!(
+        shown(&out, "Demande envoyée")
+            && shown(
+                &out,
+                "Le créateur de NovyDeck essaiera de le proposer dans le magasin dès que possible."
+            )
+    );
     shot(&h, out, "demande-envoyee.png");
     let saved = crate::catalog::Preferences::load(&h.dir.path().join("preferences.json")).unwrap();
     assert_eq!(saved.plugin_requests.len(), 1);
@@ -73,6 +80,26 @@ fn a_close_idea_is_offered_before_a_new_request() {
     h.app.requests.known = Some(vec![wish(7, "Spotify", 13, "open")]);
     let out = settle(&mut h, SIZE);
     assert!(shown(&out, "Déjà demandé par toi") && !shown(&out, "Moi aussi"));
+    // Le même nom, écrit autrement, ne peut pas être renvoyé.
+    let form = h.app.requests.form.as_mut().unwrap();
+    (form.name, form.about) = ("Plugin SPOTIFY".into(), "Changer de morceau".into());
+    press(&mut h, "Envoyer la demande");
+    let out = settle(&mut h, SIZE);
+    assert!(!shown(&out, "Envoi de la demande…") && h.app.requests.form.is_some());
+    // Préférences effacées : le relais reconnaît quand même le PC.
+    h.app.preferences.plugin_requests.clear();
+    let sent = Wish {
+        already: true,
+        ..wish(7, "Spotify", 13, "open")
+    };
+    let sent = Ok(vec![Some(sent)]);
+    h.app.requests.tx.send(Update::Form(true, sent)).unwrap();
+    let out = settle(&mut h, SIZE);
+    assert!(shown(
+        &out,
+        "Tu as déjà demandé ce plugin : ta voix est déjà comptée."
+    ));
+    assert_eq!(h.app.preferences.plugin_requests.len(), 1);
 }
 
 #[test]

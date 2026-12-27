@@ -113,7 +113,7 @@ Non. NovyDeck lit ses fichiers et en fait une copie adaptée.
 <details>
 <summary>NovyDeck envoie-t-il des données tout seul ?</summary>
 
-Non. Il fonctionne hors ligne. Le rapport du diagnostic s'affiche en entier, et rien ne part sans vous. Les demandes de plugins non plus : elles partent seulement quand vous cliquez, sans votre nom ni vos réglages.
+Non. Il fonctionne hors ligne. Le rapport du diagnostic s'affiche en entier, et rien ne part sans vous. Les demandes de plugins non plus : elles partent seulement quand vous cliquez, sans votre nom ni vos réglages. Un code anonyme évite de compter deux fois le même PC.
 </details>
 <details>
 <summary>Les plugins sont-ils sûrs ?</summary>

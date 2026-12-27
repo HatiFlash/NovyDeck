@@ -548,6 +548,91 @@ fn management_local_uninstall_is_visible_and_cancel_preserves_everything_in_both
     }
 }
 
+/// Les fenêtres de confirmation : le nom du plugin et deux boutons entiers, dans les deux thèmes.
+#[test]
+fn confirmation_windows_show_their_subject_and_whole_buttons() {
+    use super::plugin_store_ui::community_state;
+    let size = vec2(1366.0, 768.0);
+    let entry =
+        crate::community_plugins::parse(include_bytes!("../tests/fixtures/readme/registry.json"))
+            .unwrap()
+            .swap_remove(0);
+    let latest = crate::app_update::Latest {
+        version: "v9.9.0".into(),
+        page: String::new(),
+        setup_url: String::new(),
+        setup_size: 24_000_000,
+        sha_url: String::new(),
+        sig_url: String::new(),
+        notes: "## Français\n- **Demander un plugin.** Depuis le magasin.\n- **Onglet Plugins refait.**"
+            .into(),
+    };
+    for dark in [true, false] {
+        for (name, title, button) in [
+            (
+                "installer",
+                "Confirmer l'installation",
+                "Confirmer et installer",
+            ),
+            (
+                "desinstaller",
+                "Désinstaller ce plugin ?",
+                "Confirmer la désinstallation",
+            ),
+            (
+                "mise-a-jour",
+                "Mise à jour disponible",
+                "Mettre à jour maintenant",
+            ),
+            (
+                "essai-reel",
+                "Tester pour de vrai",
+                "Confirmer l'exécution réelle",
+            ),
+        ] {
+            let _reset = ManagementMarketReset;
+            let mut h = Harness::new();
+            crate::i18n::set_language("fr");
+            theme::apply(&h.ctx, dark);
+            h.app.catalog_tab = 3;
+            match name {
+                "installer" => {
+                    community_state().lock().unwrap().confirmation = Some(entry.clone());
+                }
+                "desinstaller" => {
+                    h.app.plugin_management.confirmation =
+                        Some(plugin_management_ui::Request::Remove {
+                            id: "com.example.absent".into(),
+                            name: entry.name.clone(),
+                            version: entry.version.clone(),
+                        });
+                }
+                "mise-a-jour" => {
+                    h.app.update_installed = true;
+                    h.app.startup_offer = Some(latest.clone());
+                }
+                _ => {
+                    h.app.show_workflow = true;
+                    h.app.workshop_journal.confirm_real = true;
+                }
+            }
+            let output = settle(&mut h, size);
+            community_state().lock().unwrap().confirmation = None;
+            assert!(text_position(&output.shapes, title).is_some(), "{title}");
+            let whole = output.shapes.iter().any(|shape| {
+                matches!(&shape.shape, egui::Shape::Text(text) if text.galley.job.text == button
+                    && shape.clip_rect.contains_rect(egui::Rect::from_min_size(text.pos, text.galley.size())))
+            });
+            assert!(whole, "bouton coupé : {button}");
+            if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT") {
+                let theme = if dark { "sombre" } else { "clair" };
+                let path = PathBuf::from(dir).join(format!("popup-{name}-{theme}.png"));
+                h.png(size, output, &path);
+            }
+        }
+    }
+}
+
 #[test]
 fn store_card_installs_opens_its_page_and_tabs_follow_the_installed_plugins() {
     use super::plugin_store_ui::{community_state, Inventory};

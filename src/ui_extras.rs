@@ -2617,7 +2617,7 @@ impl App {
             return;
         }
         let mut open = self.show_saved_variables;
-        crate::theme::fixed_window(crate::i18n::tr("Variables enregistrées"))
+        crate::theme::fixed_window(crate::i18n::tr("Variables enregistrées")).icon(crate::iconset::Ico::Variable)
             .default_width(480.0)
             .open(&mut open)
             .resizable(true)
@@ -3283,29 +3283,35 @@ impl App {
             }
         }
         if self.workshop_journal.confirm_real {
-            crate::theme::fixed_window(crate::i18n::tr("Tester pour de vrai")).show(ctx, |ui| {
-                ui.label(crate::i18n::trf(
-                    "Ceci va réellement exécuter {count} blocs sur ce PC.",
-                    &[(
-                        "count",
-                        &(workshop_steps(&self.config.keys()[selected], automatic).len()),
-                    )],
-                ));
-                ui.label(crate::i18n::tr(
+            crate::theme::fixed_window(crate::i18n::tr("Tester pour de vrai"))
+                .icon(crate::iconset::Ico::Warning)
+                .show(ctx, |ui| {
+                    ui.set_max_width(420.0);
+                    dialog::intro(
+                        ui,
+                        &crate::i18n::trf(
+                            "Ceci va réellement exécuter {count} blocs sur ce PC.",
+                            &[(
+                                "count",
+                                &(workshop_steps(&self.config.keys()[selected], automatic).len()),
+                            )],
+                        ),
+                    );
+                    dialog::notice(ui, crate::iconset::Ico::Warning, crate::i18n::tr(
                     "Les actions peuvent modifier les applications, le son et les périphériques.",
                 ));
-                dialog::footer(ui, |ui| {
-                    if dialog::destructive(ui, crate::i18n::tr("Confirmer l'exécution réelle"))
-                        .clicked()
-                    {
-                        self.workshop_journal.confirm_real = false;
-                        self.start_workshop_run_path(false, automatic);
-                    }
-                    if ui.button(crate::i18n::tr("Annuler")).clicked() {
-                        self.workshop_journal.confirm_real = false;
-                    }
+                    dialog::footer(ui, |ui| {
+                        if dialog::destructive(ui, crate::i18n::tr("Confirmer l'exécution réelle"))
+                            .clicked()
+                        {
+                            self.workshop_journal.confirm_real = false;
+                            self.start_workshop_run_path(false, automatic);
+                        }
+                        if ui.button(crate::i18n::tr("Annuler")).clicked() {
+                            self.workshop_journal.confirm_real = false;
+                        }
+                    });
                 });
-            });
         }
         self.workshop_chat(ctx, selection.as_deref());
         let highlight = if selected_trace.is_empty() {

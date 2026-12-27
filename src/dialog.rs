@@ -12,13 +12,18 @@ use eframe::egui::{
 
 /// Hauteur d'une ligne de réglage ou d'une entrée de menu : assez grande pour être visée facilement.
 const ROW: f32 = 36.0;
-const HEADER: f32 = 32.0;
+const HEADER: f32 = 40.0;
+const CLOSE: f32 = 32.0;
+/// Marges du contenu : à gauche et à droite, en haut, en bas.
+const MARGIN: [f32; 3] = [22.0, 18.0, 16.0];
+const RADIUS: u8 = 18;
 
 /// Fenêtre intégrée : centrée, ni déplaçable ni repliable, avec le reste de l'application assombri.
 #[must_use]
 pub struct Dialog<'a> {
     window: egui::Window<'a>,
     title: WidgetText,
+    icon: Option<Ico>,
     open: Option<&'a mut bool>,
     vscroll: bool,
     backdrop: bool,
@@ -37,10 +42,16 @@ impl<'a> Dialog<'a> {
                 .max_width(920.0)
                 .max_height(620.0),
             title,
+            icon: None,
             open: None,
             vscroll: false,
             backdrop: true,
         }
+    }
+    /// Icône du sujet, à gauche du titre ; sa couleur teinte le haut de la fenêtre.
+    pub fn icon(mut self, icon: Ico) -> Self {
+        self.icon = Some(icon);
+        self
     }
     pub fn id(mut self, id: egui::Id) -> Self {
         self.window = self.window.id(id);
@@ -88,6 +99,7 @@ impl<'a> Dialog<'a> {
         let Self {
             window,
             title,
+            icon,
             open,
             vscroll,
             backdrop,
@@ -100,16 +112,37 @@ impl<'a> Dialog<'a> {
         if backdrop {
             dim(ctx);
         }
-        let frame = egui::Frame::window(&ctx.style()).inner_margin(egui::Margin {
-            left: 20,
-            right: 20,
-            top: 14,
-            bottom: 18,
-        });
+        let p = theme::palette(ctx);
+        let tint = icon.map_or(p.accent, |icon| iconset::family_color(ctx, icon));
+        let dark = ctx.style().visuals.dark_mode;
+        let [side, top, bottom] = MARGIN.map(|margin| margin as i8);
+        let frame = egui::Frame::window(&ctx.style())
+            .corner_radius(RADIUS)
+            .stroke(Stroke::new(
+                1.0_f32,
+                theme::mix(p.border_strong, tint, 0.30),
+            ))
+            .shadow(egui::epaint::Shadow {
+                offset: [0, 18],
+                blur: 56,
+                spread: 0,
+                color: Color32::from_black_alpha(if dark { 170 } else { 60 }),
+            })
+            .inner_margin(egui::Margin {
+                left: side,
+                right: side,
+                top,
+                bottom,
+            });
         let closable = open.is_some();
         let mut close = false;
+        let mut decor = None;
         let shown = window.frame(frame).show(ctx, |ui| {
-            let p = theme::palette(ui.ctx());
+            // Teinte du haut et bande des boutons : dessinées à la fin, quand la taille est connue.
+            let mut painter = ui.painter().clone();
+            painter.set_clip_rect(ctx.screen_rect());
+            decor = Some((painter.add(egui::Shape::Noop), painter));
+            ctx.data_mut(|data| data.insert_temp(footer_id(), Footer::new(ui.min_rect().left())));
             // Cases à cocher et curseurs visibles sur le fond des fenêtres.
             ui.visuals_mut().widgets.inactive.bg_fill = p.border_strong;
             ui.visuals_mut().slider_trailing_fill = true;
@@ -119,14 +152,25 @@ impl<'a> Dialog<'a> {
                 f32::INFINITY,
                 theme::strong(18.0),
             );
-            let width = galley.size().x + if closable { 44.0 } else { 0.0 };
+            let indent = if icon.is_some() { HEADER + 12.0 } else { 0.0 };
+            let width = indent + galley.size().x + if closable { 44.0 } else { 0.0 };
             let (header, _) = ui.allocate_exact_size(Vec2::new(width, HEADER), Sense::hover());
+            if let Some(icon) = icon {
+                let badge = Rect::from_min_size(header.min, Vec2::splat(HEADER));
+                let fill = theme::mix(p.overlay, tint, if dark { 0.24 } else { 0.16 });
+                ui.painter().rect_filled(badge, 12.0, fill);
+                let family = icon.family();
+                iconset::paint(ui.painter(), badge.center(), 23.0, icon, family, 1.0, 0);
+            }
             ui.painter().galley(
-                egui::pos2(header.left(), header.center().y - galley.size().y * 0.5),
+                egui::pos2(
+                    header.left() + indent,
+                    header.center().y - galley.size().y * 0.5,
+                ),
                 galley,
                 p.ink,
             );
-            ui.add_space(4.0);
+            ui.add_space(10.0);
             let result = if vscroll {
                 egui::ScrollArea::vertical()
                     .auto_shrink([false, false])
@@ -140,8 +184,8 @@ impl<'a> Dialog<'a> {
                 close = close_button(
                     ui,
                     Rect::from_min_size(
-                        egui::pos2(right - HEADER + 4.0, header.top()),
-                        Vec2::splat(HEADER),
+                        egui::pos2(right - CLOSE + 4.0, header.center().y - CLOSE * 0.5),
+                        Vec2::splat(CLOSE),
                     ),
                 );
             }
@@ -149,6 +193,11 @@ impl<'a> Dialog<'a> {
         });
         if let Some(shown) = &shown {
             let layer = shown.response.layer_id;
+            if let Some((slot, painter)) = decor {
+                let window = shown.response.rect.shrink(1.0);
+                let footer = ctx.data(|data| data.get_temp::<Footer>(footer_id()));
+                painter.set(slot, decoration(window, footer, &p, tint));
+            }
             if backdrop {
                 ctx.move_to_top(layer);
                 ctx.memory_mut(|memory| memory.set_modal_layer(layer));
@@ -164,6 +213,75 @@ impl<'a> Dialog<'a> {
         }
         shown
     }
+}
+
+/// Dernière rangée de boutons dessinée, et le bord gauche du contenu de la fenêtre en cours.
+#[derive(Clone, Copy)]
+struct Footer {
+    left: f32,
+    top: f32,
+    bottom: f32,
+}
+impl Footer {
+    fn new(left: f32) -> Self {
+        Self {
+            left,
+            top: 0.0,
+            bottom: 0.0,
+        }
+    }
+}
+fn footer_id() -> egui::Id {
+    egui::Id::new("dialog_footer")
+}
+/// Dégradé discret en haut, et bande plus sombre sous les boutons quand ils terminent la fenêtre.
+fn decoration(
+    window: Rect,
+    footer: Option<Footer>,
+    p: &theme::Palette,
+    tint: Color32,
+) -> egui::Shape {
+    let radius = f32::from(RADIUS) - 1.0;
+    let height = 104.0_f32.min(window.height() - radius);
+    let mut mesh = egui::Mesh::default();
+    let mut y = 0.0_f32;
+    while y <= height {
+        let t = 1.0 - y / height;
+        let color = theme::mix(p.overlay, tint, 0.17 * t * t);
+        let up = (radius - y).max(0.0);
+        let inset = radius - (radius * radius - up * up).sqrt();
+        let row = mesh.vertices.len() as u32;
+        let at = window.top() + y;
+        mesh.colored_vertex(egui::pos2(window.left() + inset, at), color);
+        mesh.colored_vertex(egui::pos2(window.right() - inset, at), color);
+        if row > 0 {
+            mesh.add_triangle(row - 2, row - 1, row);
+            mesh.add_triangle(row - 1, row, row + 1);
+        }
+        y += if y < radius { 1.0 } else { 6.0 };
+    }
+    let mut shapes = vec![egui::Shape::mesh(mesh)];
+    let last =
+        footer.filter(|f| f.top > 0.0 && (window.bottom() - f.bottom - MARGIN[2]).abs() < 8.0);
+    if let Some(footer) = last {
+        let band = Rect::from_min_max(egui::pos2(window.left(), footer.top), window.max);
+        let corner = RADIUS - 1;
+        shapes.push(egui::Shape::rect_filled(
+            band,
+            egui::CornerRadius {
+                sw: corner,
+                se: corner,
+                ..egui::CornerRadius::ZERO
+            },
+            theme::mix(p.overlay, p.canvas, 0.45),
+        ));
+        shapes.push(egui::Shape::hline(
+            band.x_range(),
+            band.top(),
+            Stroke::new(1.0_f32, p.hairline),
+        ));
+    }
+    egui::Shape::Vec(shapes)
 }
 
 /// Voile derrière les fenêtres : on voit tout de suite où agir, et un clic à côté ne change rien.
@@ -183,7 +301,7 @@ fn dim(ctx: &egui::Context) {
         .fixed_pos(rect.min)
         .show(ctx, |ui| {
             ui.painter()
-                .rect_filled(rect, 0.0, Color32::from_black_alpha(105));
+                .rect_filled(rect, 0.0, Color32::from_black_alpha(140));
             ui.allocate_rect(rect, Sense::click_and_drag());
         });
 }
@@ -202,11 +320,14 @@ fn focus_ring(ui: &Ui, response: &Response, rect: Rect, radius: f32) {
 fn close_button(ui: &mut Ui, rect: Rect) -> bool {
     let p = theme::palette(ui.ctx());
     let response = ui.interact(rect, ui.id().with("dialog_close"), Sense::click());
-    if response.hovered() || response.has_focus() {
-        ui.painter().rect_filled(rect, 8.0, p.hover);
-    }
-    focus_ring(ui, &response, rect, 8.0);
-    let (c, r) = (rect.center(), 5.0);
+    let fill = theme::mix(
+        p.overlay,
+        p.ink,
+        if response.hovered() { 0.18 } else { 0.07 },
+    );
+    ui.painter().circle_filled(rect.center(), 15.0, fill);
+    focus_ring(ui, &response, rect, 16.0);
+    let (c, r) = (rect.center(), 4.5);
     let stroke = Stroke::new(
         1.7_f32,
         if response.hovered() {
@@ -228,8 +349,124 @@ fn close_button(ui: &mut Ui, rect: Rect) -> bool {
 /// Phrase d'explication en haut d'une fenêtre ou d'une page.
 pub fn intro(ui: &mut Ui, text: &str) {
     let color = theme::palette(ui.ctx()).text_secondary;
-    ui.add(egui::Label::new(RichText::new(text).color(color)).wrap());
+    let text = RichText::new(text).size(13.5).line_height(Some(20.0));
+    ui.add(egui::Label::new(text.color(color)).wrap());
+    ui.add_space(8.0);
+}
+
+/// Nom d'un champ, au-dessus de lui.
+pub fn label(ui: &mut Ui, text: &str) {
+    let ink = theme::palette(ui.ctx()).ink;
+    ui.label(RichText::new(text).font(theme::strong(13.0)).color(ink));
+}
+
+/// Fin d'une action : grande coche (ou autre icône), un titre et ce qui se passe ensuite, au centre.
+pub fn outcome(ui: &mut Ui, icon: Option<Ico>, title: &str, text: &str) {
+    let p = theme::palette(ui.ctx());
+    let color = icon.map_or(p.success, |icon| iconset::family_color(ui.ctx(), icon));
+    ui.vertical_centered(|ui| {
+        ui.add_space(6.0);
+        let (rect, _) = ui.allocate_exact_size(Vec2::splat(76.0), Sense::hover());
+        let c = rect.center();
+        ui.painter()
+            .circle_filled(c, 38.0, theme::mix(p.overlay, color, 0.10));
+        ui.painter()
+            .circle_filled(c, 28.0, theme::mix(p.overlay, color, 0.24));
+        match icon {
+            Some(icon) => iconset::paint(ui.painter(), c, 28.0, icon, icon.family(), 1.0, 0),
+            None => {
+                let check = [(-10.0, 0.5), (-3.0, 7.5), (10.5, -7.0)];
+                let points = check.map(|(x, y)| c + Vec2::new(x, y)).to_vec();
+                let stroke = Stroke::new(3.6_f32, color);
+                for end in [points[0], points[2]] {
+                    ui.painter().circle_filled(end, 1.8, color);
+                }
+                ui.painter().add(egui::Shape::line(points, stroke));
+            }
+        }
+        ui.add_space(8.0);
+        let title = RichText::new(title).font(theme::strong(20.0)).color(p.ink);
+        ui.add(egui::Label::new(title).wrap());
+        ui.add_space(2.0);
+        let text = RichText::new(text).size(13.5).line_height(Some(20.0));
+        ui.add(egui::Label::new(text.color(p.text_secondary)).wrap());
+    });
+}
+
+/// Ce dont parle la fenêtre : icône, nom et précision, dans une carte.
+pub fn subject(ui: &mut Ui, ico: Ico, name: &str, detail: &str) {
+    let p = theme::palette(ui.ctx());
+    egui::Frame::new()
+        .fill(theme::mix(p.overlay, p.ink, 0.05))
+        .corner_radius(12)
+        .inner_margin(egui::Margin::same(12))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                let (badge, _) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
+                let color = iconset::family_color(ui.ctx(), ico);
+                let fill = theme::mix(p.overlay, color, 0.20);
+                ui.painter().rect_filled(badge, 10.0, fill);
+                iconset::paint(
+                    ui.painter(),
+                    badge.center(),
+                    21.0,
+                    ico,
+                    ico.family(),
+                    1.0,
+                    0,
+                );
+                ui.add_space(2.0);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    let name = RichText::new(name).font(theme::strong(15.0)).color(p.ink);
+                    ui.add(egui::Label::new(name).truncate());
+                    hint(ui, detail);
+                });
+            });
+        });
     ui.add_space(6.0);
+}
+
+/// Point à regarder avant de confirmer : fond teinté et icône.
+pub fn notice(ui: &mut Ui, ico: Ico, text: &str) {
+    let p = theme::palette(ui.ctx());
+    let color = iconset::family_color(ui.ctx(), ico);
+    egui::Frame::new()
+        .fill(theme::mix(p.overlay, color, 0.13))
+        .corner_radius(10)
+        .inner_margin(egui::Margin::symmetric(12, 9))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                if let Some(image) = iconset::image(ui.ctx(), ico, 18.0) {
+                    ui.add(image);
+                }
+                ui.add_space(2.0);
+                ui.add(egui::Label::new(text).wrap());
+            });
+        });
+    ui.add_space(4.0);
+}
+
+/// Petite pastille centrée sous un résultat : une icône et quelques mots.
+pub fn chip(ui: &mut Ui, icon: Ico, text: &str) {
+    let p = theme::palette(ui.ctx());
+    let font = egui::FontId::proportional(12.5);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font, p.text_primary);
+    let size = Vec2::new(galley.size().x + 44.0, 30.0);
+    ui.vertical_centered(|ui| {
+        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        ui.painter()
+            .rect_filled(rect, 15.0, theme::mix(p.overlay, p.ink, 0.07));
+        let at = rect.left_center() + Vec2::new(18.0, 0.0);
+        iconset::paint(ui.painter(), at, 16.0, icon, icon.family(), 1.0, 0);
+        let y = rect.center().y - galley.size().y * 0.5;
+        ui.painter()
+            .galley(egui::pos2(rect.left() + 31.0, y), galley, p.text_primary);
+    });
 }
 
 /// Petite aide sous un réglage.
@@ -240,12 +477,45 @@ pub fn hint(ui: &mut Ui, text: &str) {
 
 /// Boutons en bas à droite ; ajouter l'action principale en premier.
 pub fn footer(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
-    ui.add_space(10.0);
-    ui.allocate_ui_with_layout(
-        Vec2::new(ui.available_width(), 34.0),
-        Layout::right_to_left(Align::Center),
-        add,
-    );
+    bar(ui, Layout::right_to_left(Align::Center), add);
+}
+/// Même bande de boutons, remplie depuis la gauche : étapes d'un assistant.
+pub fn footer_row(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    bar(ui, Layout::left_to_right(Align::Center), add);
+}
+fn bar(ui: &mut Ui, layout: Layout, add: impl FnOnce(&mut Ui)) {
+    let state = ui.ctx().data(|data| data.get_temp::<Footer>(footer_id()));
+    // Dans une carte, les boutons restent près de ce qu'ils valident.
+    let state = state.filter(|state| (state.left - ui.min_rect().left()).abs() < 1.0);
+    ui.add_space(if state.is_some() { 12.0 } else { 6.0 });
+    let top = ui.cursor().top();
+    ui.add_space(if state.is_some() { 14.0 } else { 4.0 });
+    let row = ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 36.0), layout, |ui| {
+        let p = theme::palette(ui.ctx());
+        ui.spacing_mut().button_padding = Vec2::new(16.0, 8.0);
+        ui.spacing_mut().interact_size.y = 36.0;
+        let widgets = &mut ui.visuals_mut().widgets;
+        widgets.inactive.weak_bg_fill = theme::mix(p.overlay, p.ink, 0.09);
+        widgets.hovered.weak_bg_fill = theme::mix(p.overlay, p.ink, 0.16);
+        for widget in [
+            &mut widgets.inactive,
+            &mut widgets.hovered,
+            &mut widgets.active,
+        ] {
+            widget.corner_radius = egui::CornerRadius::same(10);
+        }
+        add(ui);
+    });
+    if let Some(state) = state {
+        let bottom = row.response.rect.bottom();
+        let footer = Footer {
+            top,
+            bottom,
+            ..state
+        };
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(footer_id(), footer));
+    }
 }
 
 /// Bouton d'une action qui supprime quelque chose.
@@ -255,7 +525,9 @@ pub fn destructive(ui: &mut Ui, text: &str) -> Response {
     } else {
         Color32::WHITE
     };
-    ui.add(theme::danger_button(RichText::new(text).color(ink).strong()).corner_radius(6))
+    ui.add(theme::danger_button(
+        RichText::new(text).color(ink).strong(),
+    ))
 }
 
 /// Texte d'exemple grisé dans un champ vide : ne se confond pas avec une valeur saisie.
