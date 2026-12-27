@@ -7,7 +7,7 @@
 - **Told when it is out.** Tick “Notify me when it is out”: once the plugin is in the store, a notification opens its page. NovyDeck has to be running.
 - **Plugins tab: redesigned.** A real entry to the store, your plugins, the ones found on your PC, and far less text. Importing is now the small “+” button.
 - **Animated pictures from your profiles.** The import now brings over WebP (still or animated) and SVG pictures from Elgato profiles, and MP4, WebM, MOV, MKV and AVI videos from Stream Dock software. The first 10 seconds of a video become an animated picture.
-- **Pop-up windows: redesigned.** Every window has its icon, clear buttons in their own bar and shorter texts.
+- **Pop-up windows: redesigned.** Every window has its icon, clear buttons and shorter texts.
 - **The window no longer opens partly under the taskbar.**
 - **Windows 10: dark title bar from the start.** It stayed white until you switched windows.
 - **Plugin store: tidier.** Long names are shown in full, and messages about a plugin can be closed or go away by themselves.
@@ -29,7 +29,7 @@ Changes in the previous version: [NovyDeck 0.24.5](https://github.com/HatiFlash/
 - **Prévenu à la sortie.** Avec « Me prévenir quand il sort », une notification ouvre la fiche du plugin dès qu'il est dans le magasin. NovyDeck doit être ouvert.
 - **Onglet Plugins : refait.** Une vraie entrée vers le magasin, vos plugins, ceux trouvés sur votre PC, et beaucoup moins de texte. L'import passe dans le petit bouton « + ».
 - **Les images animées de vos profils.** L'import reprend maintenant les images WebP (fixes ou animées) et SVG des profils Elgato, et les vidéos MP4, WebM, MOV, MKV et AVI des logiciels Stream Dock. Les 10 premières secondes d'une vidéo deviennent une image animée.
-- **Fenêtres pop-up : refaites.** Chacune a son icône, des boutons nets dans leur propre bande et des textes plus courts.
+- **Fenêtres pop-up : refaites.** Chacune a son icône, des boutons nets et des textes plus courts.
 - **La fenêtre ne s'ouvre plus en partie sous la barre des tâches.**
 - **Windows 10 : barre de titre sombre dès le démarrage.** Elle restait blanche tant qu'on ne changeait pas de fenêtre.
 - **Magasin de plugins : plus net.** Les noms longs sont entiers, et les messages sur un plugin se ferment ou disparaissent seuls.

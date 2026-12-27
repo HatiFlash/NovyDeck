@@ -138,14 +138,10 @@ impl<'a> Dialog<'a> {
         let mut close = false;
         let mut decor = None;
         let shown = window.frame(frame).show(ctx, |ui| {
-            // Teinte du haut et bande des boutons : dessinées à la fin, quand la taille est connue.
+            // Teinte du haut : dessinée à la fin, quand la taille est connue.
             let mut painter = ui.painter().clone();
             painter.set_clip_rect(ctx.screen_rect());
             decor = Some((painter.add(egui::Shape::Noop), painter));
-            ctx.data_mut(|data| data.insert_temp(footer_id(), Footer::new(ui.min_rect().left())));
-            // Cases à cocher et curseurs visibles sur le fond des fenêtres.
-            ui.visuals_mut().widgets.inactive.bg_fill = p.border_strong;
-            ui.visuals_mut().slider_trailing_fill = true;
             let galley = title.color(p.ink).into_galley(
                 ui,
                 Some(egui::TextWrapMode::Extend),
@@ -195,8 +191,7 @@ impl<'a> Dialog<'a> {
             let layer = shown.response.layer_id;
             if let Some((slot, painter)) = decor {
                 let window = shown.response.rect.shrink(1.0);
-                let footer = ctx.data(|data| data.get_temp::<Footer>(footer_id()));
-                painter.set(slot, decoration(window, footer, &p, tint));
+                painter.set(slot, header_tint(window, &p, tint));
             }
             if backdrop {
                 ctx.move_to_top(layer);
@@ -215,32 +210,8 @@ impl<'a> Dialog<'a> {
     }
 }
 
-/// Dernière rangée de boutons dessinée, et le bord gauche du contenu de la fenêtre en cours.
-#[derive(Clone, Copy)]
-struct Footer {
-    left: f32,
-    top: f32,
-    bottom: f32,
-}
-impl Footer {
-    fn new(left: f32) -> Self {
-        Self {
-            left,
-            top: 0.0,
-            bottom: 0.0,
-        }
-    }
-}
-fn footer_id() -> egui::Id {
-    egui::Id::new("dialog_footer")
-}
-/// Dégradé discret en haut, et bande plus sombre sous les boutons quand ils terminent la fenêtre.
-fn decoration(
-    window: Rect,
-    footer: Option<Footer>,
-    p: &theme::Palette,
-    tint: Color32,
-) -> egui::Shape {
+/// Dégradé discret en haut de la fenêtre, de la couleur de son icône.
+fn header_tint(window: Rect, p: &theme::Palette, tint: Color32) -> egui::Shape {
     let radius = f32::from(RADIUS) - 1.0;
     let height = 104.0_f32.min(window.height() - radius);
     let mut mesh = egui::Mesh::default();
@@ -260,28 +231,7 @@ fn decoration(
         }
         y += if y < radius { 1.0 } else { 6.0 };
     }
-    let mut shapes = vec![egui::Shape::mesh(mesh)];
-    let last =
-        footer.filter(|f| f.top > 0.0 && (window.bottom() - f.bottom - MARGIN[2]).abs() < 8.0);
-    if let Some(footer) = last {
-        let band = Rect::from_min_max(egui::pos2(window.left(), footer.top), window.max);
-        let corner = RADIUS - 1;
-        shapes.push(egui::Shape::rect_filled(
-            band,
-            egui::CornerRadius {
-                sw: corner,
-                se: corner,
-                ..egui::CornerRadius::ZERO
-            },
-            theme::mix(p.overlay, p.canvas, 0.45),
-        ));
-        shapes.push(egui::Shape::hline(
-            band.x_range(),
-            band.top(),
-            Stroke::new(1.0_f32, p.hairline),
-        ));
-    }
-    egui::Shape::Vec(shapes)
+    egui::Shape::mesh(mesh)
 }
 
 /// Voile derrière les fenêtres : on voit tout de suite où agir, et un clic à côté ne change rien.
@@ -484,13 +434,8 @@ pub fn footer_row(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
     bar(ui, Layout::left_to_right(Align::Center), add);
 }
 fn bar(ui: &mut Ui, layout: Layout, add: impl FnOnce(&mut Ui)) {
-    let state = ui.ctx().data(|data| data.get_temp::<Footer>(footer_id()));
-    // Dans une carte, les boutons restent près de ce qu'ils valident.
-    let state = state.filter(|state| (state.left - ui.min_rect().left()).abs() < 1.0);
-    ui.add_space(if state.is_some() { 12.0 } else { 6.0 });
-    let top = ui.cursor().top();
-    ui.add_space(if state.is_some() { 14.0 } else { 4.0 });
-    let row = ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 36.0), layout, |ui| {
+    ui.add_space(14.0);
+    ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 36.0), layout, |ui| {
         let p = theme::palette(ui.ctx());
         ui.spacing_mut().button_padding = Vec2::new(16.0, 8.0);
         ui.spacing_mut().interact_size.y = 36.0;
@@ -506,16 +451,6 @@ fn bar(ui: &mut Ui, layout: Layout, add: impl FnOnce(&mut Ui)) {
         }
         add(ui);
     });
-    if let Some(state) = state {
-        let bottom = row.response.rect.bottom();
-        let footer = Footer {
-            top,
-            bottom,
-            ..state
-        };
-        ui.ctx()
-            .data_mut(|data| data.insert_temp(footer_id(), footer));
-    }
 }
 
 /// Bouton d'une action qui supprime quelque chose.
