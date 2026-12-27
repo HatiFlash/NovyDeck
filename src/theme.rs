@@ -557,6 +557,38 @@ fn current_palette() -> Palette {
     )
 }
 
+/// Couleurs courantes pour les fenêtres de réglages des plugins, qui sont des pages web.
+/// `bg` est le fond de la fenêtre, `card` un bloc posé dessus, `sunken` un champ.
+pub fn page_colors() -> (bool, Vec<(&'static str, String)>) {
+    page_colors_for(&current_palette())
+}
+fn page_colors_for(p: &Palette) -> (bool, Vec<(&'static str, String)>) {
+    let dark = p.ink.r() > p.bg.r();
+    let hex = |c: Color32| format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b());
+    let (bg, card) = if dark {
+        (p.surface, p.card)
+    } else {
+        (p.bg, p.surface)
+    };
+    let colors = [
+        ("bg", bg),
+        ("card", card),
+        ("sunken", p.sunken),
+        ("over", p.overlay),
+        ("line", p.line),
+        ("border", p.border),
+        ("ink", p.ink),
+        ("soft", p.text_secondary),
+        ("muted", p.muted),
+        ("accent", p.accent),
+        ("onAccent", p.on_accent),
+        ("good", p.success),
+        ("warn", p.warning),
+        ("bad", p.danger),
+    ];
+    (dark, colors.map(|(name, c)| (name, hex(c))).to_vec())
+}
+
 pub fn palette(ctx: &egui::Context) -> Palette {
     palette_for(current_scheme(ctx.style().visuals.dark_mode), accent())
 }
@@ -1398,6 +1430,36 @@ pub fn symbol(p: &egui::Painter, c: egui::Pos2, size: f32, kind: usize, color: C
 
 #[cfg(test)]
 mod theme_tests {
+    #[test]
+    fn settings_pages_stay_readable_in_every_theme() {
+        use super::{page_colors_for, palette_for, ACCENTS, SCHEMES};
+        let light = |hex: &str| {
+            let n = u32::from_str_radix(&hex[1..], 16).unwrap();
+            let part = |shift: u32| {
+                let c = ((n >> shift) & 255) as f32 / 255.0;
+                if c <= 0.04045 {
+                    c / 12.92
+                } else {
+                    ((c + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * part(16) + 0.7152 * part(8) + 0.0722 * part(0)
+        };
+        for (scheme, _, dark) in SCHEMES {
+            for (_, _, accent) in ACCENTS {
+                let (is_dark, colors) = page_colors_for(&palette_for(scheme, accent));
+                assert_eq!(is_dark, dark, "{scheme}");
+                let color = |name| &colors.iter().find(|(n, _)| *n == name).unwrap().1;
+                for text in ["ink", "soft", "muted"] {
+                    for back in ["bg", "card", "sunken", "over"] {
+                        let (a, b) = (light(color(text)), light(color(back)));
+                        let ratio = (a.max(b) + 0.05) / (a.min(b) + 0.05);
+                        assert!(ratio >= 4.5, "{scheme}: {text} sur {back} = {ratio:.1}");
+                    }
+                }
+            }
+        }
+    }
     #[test]
     fn branding_assets_keep_transparency_and_visible_pixels() {
         for bytes in [

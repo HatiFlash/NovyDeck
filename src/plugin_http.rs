@@ -39,26 +39,56 @@ fn percent_decode(s: &str) -> Option<String> {
     }
     String::from_utf8(out).ok()
 }
-/// Habillage NovyDeck des pages de réglages (Property Inspector) : mêmes couleurs que l'application,
-/// champs plus lisibles. Purement visuel, injecté après les styles du plugin.
-const PI_THEME: &str = r#"<style id="novydeck-pi-theme">
-:root{color-scheme:dark}
-html,body{background:#171a21!important;color:#e7e9ee!important;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif!important;font-size:14px!important}
-body{padding:14px 16px!important;margin:0!important}
-.sdpi-wrapper{max-width:none!important;padding:0!important}
-.sdpi-item{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:6px!important;margin:0 0 14px!important;min-height:0!important}
-.sdpi-item-label{width:auto!important;min-width:0!important;max-width:none!important;text-align:left!important;padding:0!important;color:#9aa3b2!important;font-size:12px!important;font-weight:600!important;letter-spacing:.02em!important;text-transform:uppercase!important}
-.sdpi-item-value,.sdpi-item>*:not(.sdpi-item-label){width:100%!important;max-width:none!important;margin:0!important;padding:0!important}
-select,input[type=text],input[type=number],input[type=password],textarea{background:#232835!important;color:#e7e9ee!important;border:1px solid #343b4c!important;border-radius:8px!important;padding:8px 10px!important;min-height:36px!important;font-size:14px!important;width:100%!important;box-sizing:border-box!important;outline:none!important}
-select:focus,input:focus,textarea:focus{border-color:#4f8cff!important}
-option{background:#232835;color:#e7e9ee}
-input[type=radio],input[type=checkbox]{accent-color:#4f8cff}
-input[type=range]{accent-color:#4f8cff;width:100%!important}
-label{color:#e7e9ee!important}
-button,.sdpi-item-value button{background:#4f8cff!important;color:#fff!important;border:0!important;border-radius:8px!important;padding:8px 14px!important;cursor:pointer}
-a{color:#7aa7ff!important}
-::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#343b4c;border-radius:6px}
-</style>"#;
+/// Habillage NovyDeck des pages de réglages des autres plugins : couleurs du thème choisi, champs,
+/// boutons et cases lisibles. Purement visuel, injecté après les styles du plugin.
+const PI_THEME: &str = r##"<style id="novydeck-pi-theme">
+html,body{background:var(--nd-bg)!important;color:var(--nd-ink)!important;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif!important;font-size:14px!important;line-height:1.45!important}
+html{scrollbar-color:var(--nd-border) transparent;scrollbar-width:thin}
+body{padding:18px!important;margin:0!important;box-sizing:border-box!important}
+h1,h2,h3{color:var(--nd-ink)!important;font-weight:600!important}
+hr{border:0!important;border-top:1px solid var(--nd-line)!important;background:none!important;height:0!important}
+.sdpi-wrapper{max-width:none!important;padding:0!important;margin:0!important;background:none!important;border:0!important}
+.sdpi-item{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:7px!important;margin:0 0 16px!important;min-height:0!important;max-width:none!important}
+.sdpi-item-label{width:auto!important;min-width:0!important;max-width:none!important;text-align:left!important;padding:0!important;color:var(--nd-soft)!important;font-size:13px!important;font-weight:600!important}
+.sdpi-item-label::after{content:""!important}
+.sdpi-item-value,.sdpi-item>*:not(.sdpi-item-label){width:100%!important;max-width:none!important;margin:0!important}
+.sdpi-item-value:not(input,select,textarea,button,label){padding:0!important}
+.sdpi-heading{margin:4px 0 14px!important;color:var(--nd-ink)!important;font-size:15px!important;font-weight:600!important}
+.sdpi-heading::before,.sdpi-heading::after{background:var(--nd-line)!important}
+select,textarea,input:not([type]),input[type=text],input[type=number],input[type=password],input[type=search],input[type=url],input[type=email],input[type=tel],input[type=date],input[type=time],input[type=datetime-local]{background-color:var(--nd-sunken)!important;color:var(--nd-ink)!important;border:1px solid var(--nd-line)!important;border-radius:10px!important;padding:8px 12px!important;min-height:40px!important;height:auto;font:inherit!important;width:100%!important;box-sizing:border-box!important;outline:none!important;transition:border-color .15s,box-shadow .15s}
+select{appearance:none!important;-webkit-appearance:none!important;padding-right:36px!important;background-image:linear-gradient(45deg,transparent 50%,var(--nd-soft) 50%),linear-gradient(-45deg,transparent 50%,var(--nd-soft) 50%)!important;background-size:6px 6px!important;background-position:right 19px center,right 13px center!important;background-repeat:no-repeat!important;cursor:pointer}
+select[multiple],select[size]:not([size="1"]){background-image:none!important;padding:6px!important}
+select:hover,textarea:hover,input:hover{border-color:var(--nd-border)!important}
+select:focus,textarea:focus,input:focus{border-color:var(--nd-accent)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--nd-accent) 25%,transparent)!important}
+::placeholder{color:var(--nd-muted)!important;opacity:.75}
+option,optgroup{background:var(--nd-over);color:var(--nd-ink)}
+input[type=radio],input[type=checkbox]{accent-color:var(--nd-accent);width:18px;height:18px;vertical-align:middle}
+input[type=range]{accent-color:var(--nd-accent);width:100%!important;border:0!important;box-shadow:none!important}
+input[type=color],input[type=color].sdpi-item-value{width:64px!important;height:36px!important;padding:3px!important;background:var(--nd-sunken)!important;border:1px solid var(--nd-line)!important;border-radius:10px!important}
+label{color:var(--nd-ink)!important}
+button,.sdpi-item-value button,input[type=button],input[type=submit],.sdpi-file-label{background:var(--nd-over)!important;color:var(--nd-ink)!important;border:1px solid var(--nd-line)!important;border-radius:10px!important;padding:8px 15px!important;min-height:38px!important;height:auto!important;font:inherit!important;font-weight:600!important;cursor:pointer;transition:border-color .15s,transform .15s}
+button:hover,input[type=button]:hover,input[type=submit]:hover,.sdpi-file-label:hover{border-color:var(--nd-accent)!important}
+button:active,input[type=button]:active,input[type=submit]:active{transform:scale(.97)}
+button:disabled,input:disabled,select:disabled,textarea:disabled{opacity:.5!important;cursor:default!important}
+details{border:1px solid var(--nd-line)!important;border-radius:12px!important;padding:10px 14px!important;background:var(--nd-card)!important}
+summary{cursor:pointer;color:var(--nd-ink)!important;font-weight:600!important}
+a{color:color-mix(in srgb,var(--nd-accent) 70%,var(--nd-ink))!important}
+</style>"##;
+/// Hauteur utile de la page, pour que la fenêtre s'y adapte (seul message accepté par la fenêtre).
+const PI_HEIGHT: &str = r#"<script>window.addEventListener('load',function(){var p=function(){try{window.ipc.postMessage('novydeck:height:'+Math.ceil(document.body.getBoundingClientRect().height));}catch(e){}};p();try{new ResizeObserver(p).observe(document.body);}catch(e){}});</script>"#;
+/// Les pages des plugins NovyDeck qui chargent l'habillage commun ont déjà leur propre style.
+fn dressed_page(html: &str) -> bool {
+    html.contains(r#"<script src="inspector.js"></script>"#)
+}
+fn page_style() -> String {
+    let (dark, colors) = crate::theme::page_colors();
+    let vars = colors
+        .iter()
+        .map(|(name, value)| format!("--nd-{name}:{value};"))
+        .collect::<String>();
+    let scheme = if dark { "dark" } else { "light" };
+    format!("<style>:root{{color-scheme:{scheme};{vars}}}</style>{PI_THEME}{PI_HEIGHT}")
+}
 fn safe_file(root: &Path, request: &str, uuid: &str) -> Option<PathBuf> {
     let url = request.split('?').next()?;
     let rel = percent_decode(
@@ -250,8 +280,14 @@ fn response(
         )
     } else {
         let pi_id = serde_json::to_string(&pi_id).unwrap_or_default();
+        let info = with_page_theme(info);
+        let style = if dressed_page(&html) {
+            String::new()
+        } else {
+            page_style()
+        };
         format!(
-            r#"<script>window.addEventListener('load',function(){{var f=window.connectElgatoStreamDeckSocket||window.connectElgatoSdkSocket||window.connectSocket;if(typeof f==='function')f({port},{pi_id},'registerPropertyInspector',{info},{data});if(!f||(f.length===0&&String(f).replace(/\s+/g,'').slice(-2)==='{{}}')){{var ws=new WebSocket('ws://127.0.0.1:{port}');ws.onopen=function(){{ws.send(JSON.stringify({{event:'registerPropertyInspector',uuid:{pi_id}}}));}};}}}});</script>{PI_THEME}"#,
+            r#"<script>window.addEventListener('load',function(){{var f=window.connectElgatoStreamDeckSocket||window.connectElgatoSdkSocket||window.connectSocket;if(typeof f==='function')f({port},{pi_id},'registerPropertyInspector',{info},{data});if(!f||(f.length===0&&String(f).replace(/\s+/g,'').slice(-2)==='{{}}')){{var ws=new WebSocket('ws://127.0.0.1:{port}');ws.onopen=function(){{ws.send(JSON.stringify({{event:'registerPropertyInspector',uuid:{pi_id}}}));}};}}}});</script>{style}"#,
             info = serde_json::to_string(&info).unwrap_or_default()
         )
     };
@@ -297,6 +333,24 @@ fn rewrite_known_libraries(html: &str) -> String {
     out
 }
 /// Stream Deck always passes theme colors; EasyPI/sdtools crash on `colors.*.replace` without them.
+/// Ce que la fenêtre de réglages peut utiliser en plus : les couleurs du thème, l'essai de la touche.
+fn with_page_theme(info: &str) -> String {
+    let Ok(mut value) = serde_json::from_str::<serde_json::Value>(info) else {
+        return info.to_owned();
+    };
+    if let Some(obj) = value.as_object_mut() {
+        let (dark, colors) = crate::theme::page_colors();
+        let colors = colors
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), serde_json::json!(value)))
+            .collect::<serde_json::Map<_, _>>();
+        obj.insert(
+            "novydeck".into(),
+            serde_json::json!({"dark":dark,"press":true,"colors":colors}),
+        );
+    }
+    value.to_string()
+}
 fn with_default_colors(info: &str) -> String {
     let Ok(mut value) = serde_json::from_str::<serde_json::Value>(info) else {
         return info.to_owned();
@@ -461,6 +515,34 @@ mod tests {
             .0,
             "404 Not Found"
         );
+    }
+    #[test]
+    fn settings_pages_follow_the_theme() {
+        let style = page_style();
+        let (dark, colors) = crate::theme::page_colors();
+        assert!(style.contains(if dark {
+            "color-scheme:dark"
+        } else {
+            "color-scheme:light"
+        }));
+        for (name, value) in &colors {
+            assert!(style.contains(&format!("--nd-{name}:{value};")), "{name}");
+        }
+        // Toute couleur utilisée par l'habillage existe dans le thème.
+        for used in PI_THEME.split("var(--nd-").skip(1) {
+            let name = used.split(')').next().unwrap();
+            assert!(colors.iter().any(|(n, _)| *n == name), "{name}");
+        }
+        let info: serde_json::Value =
+            serde_json::from_str(&with_page_theme(r#"{"application":{"language":"fr"}}"#)).unwrap();
+        assert_eq!(info["novydeck"]["press"], true);
+        assert_eq!(info["novydeck"]["dark"], dark);
+        assert_eq!(info["novydeck"]["colors"]["accent"], colors[9].1);
+        assert_eq!(info["application"]["language"], "fr");
+        assert!(dressed_page(
+            r#"<head><script src="inspector.js"></script>"#
+        ));
+        assert!(!dressed_page(r#"<script src="js/inspector.js"></script>"#));
     }
     #[test]
     fn html_injected_and_confined() {

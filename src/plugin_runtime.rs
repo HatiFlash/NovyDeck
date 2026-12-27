@@ -307,6 +307,77 @@ pub struct Visible {
     pub settings: Value,
     pub state: u8,
 }
+/// Dernier visuel envoyé par le plugin pour chaque touche : la fenêtre de réglages montre la
+/// touche telle qu'elle est, dès son ouverture puis en direct.
+#[derive(Default)]
+struct Looks {
+    seen: HashMap<String, Look>,
+}
+#[derive(Default)]
+struct Look {
+    image: Option<String>,
+    title: String,
+    fresh: bool,
+    sent: Option<Instant>,
+}
+impl Looks {
+    const MAX_IMAGE: usize = 512 * 1024;
+    /// Une touche animée change sans arrêt : dix images par seconde suffisent à l'aperçu.
+    const PACE: Duration = Duration::from_millis(100);
+    fn note(&mut self, v: &Visible, message: &Value) {
+        let payload = &message["payload"];
+        if payload["state"]
+            .as_u64()
+            .is_some_and(|s| s != v.state as u64)
+        {
+            return;
+        }
+        let look = self.seen.entry(v.context.clone()).or_default();
+        if message["event"] == "setImage" {
+            // Sans image (ou trop lourde), la page montre l'icône de l'action.
+            look.image = payload["image"]
+                .as_str()
+                .filter(|i| i.starts_with("data:image/") && i.len() <= Self::MAX_IMAGE)
+                .map(str::to_owned);
+        } else {
+            look.title = payload["title"]
+                .as_str()
+                .unwrap_or("")
+                .chars()
+                .take(120)
+                .collect();
+        }
+        look.fresh = true;
+    }
+    /// Une fenêtre vient de s'ouvrir : lui montrer la touche telle qu'elle est.
+    fn touch(&mut self, context: &str) {
+        if let Some(look) = self.seen.get_mut(context) {
+            look.fresh = true;
+        }
+    }
+    fn keep(&mut self, current: &HashMap<String, Visible>) {
+        self.seen.retain(|context, _| current.contains_key(context));
+    }
+    fn due(&mut self, now: Instant) -> Vec<(String, Value)> {
+        self.seen
+            .iter_mut()
+            .filter(|(_, look)| {
+                look.fresh
+                    && look
+                        .sent
+                        .is_none_or(|t| now.saturating_duration_since(t) >= Self::PACE)
+            })
+            .map(|(context, look)| {
+                look.fresh = false;
+                look.sent = Some(now);
+                (
+                    context.clone(),
+                    json!({"image":look.image,"title":look.title}),
+                )
+            })
+            .collect()
+    }
+}
 pub fn visible(config: &Config) -> HashMap<String, Visible> {
     config
         .keys()
@@ -1164,6 +1235,7 @@ fn run(
     let mut monitored: HashMap<String, std::collections::BTreeSet<String>> = HashMap::new();
     let mut last_poll: Option<Instant> = None;
     let mut paused = HashSet::<String>::new();
+    let mut looks = Looks::default();
     loop {
         if shutting_down() {
             break;
@@ -2059,6 +2131,7 @@ fn run(
                         | "novydeckTrigger"
                         | "novydeckOpenFolder"
                         | "novydeckCloseFolder"
+                        | "novydeckPress"
                         | "setSettings"
                         | "getSettings"
                         | "setGlobalSettings"
@@ -2252,6 +2325,14 @@ fn run(
                         // Comme Stream Dock/Stream Deck : le PI reçoit tout de suite les réglages de sa touche.
                         let _=host.send(json!({"event":"didReceiveSettings","action":v.action,"context":v.context,"device":device.id,"__pi":id,
                         "payload":event("didReceiveSettings",&v,&device)["payload"]}));
+                        looks.touch(&v.context);
+                    }
+                    if name == "novydeckPress" {
+                        // La fenêtre n'essaie que sa propre touche, et seulement chez son plugin.
+                        for press in ["keyDown", "keyUp"] {
+                            let _ = host.send(event(press, &v, &device));
+                        }
+                        continue;
                     }
                     if !matches!(
                         name.as_str(),
@@ -2329,6 +2410,11 @@ fn run(
                     ));
                     continue;
                 }
+                if matches!(name.as_str(), "setImage" | "setTitle") {
+                    if let Some(v) = current.get(value["context"].as_str().unwrap_or("")) {
+                        looks.note(v, &value);
+                    }
+                }
                 if name == "getSettings" {
                     if let Some(v) = current.get(value["context"].as_str().unwrap_or("")) {
                         let mut message = event("didReceiveSettings", v, &device);
@@ -2402,6 +2488,18 @@ fn run(
                     continue;
                 }
                 let _ = reply.send(Reply::Message(plugin.clone(), value));
+            }
+        }
+        looks.keep(&current);
+        for (context, payload) in looks.due(Instant::now()) {
+            // Message propre aux pages NovyDeck : celles des autres plugins ne le connaissent pas.
+            for (id, v) in inspectors
+                .iter()
+                .filter(|(_, v)| v.context == context && v.plugin.starts_with("com.novydeck."))
+            {
+                if let Some(host) = hosts.get(&v.plugin).filter(|h| h.inspector_active(id)) {
+                    let _ = host.send(json!({"event":"novydeckPreview","context":context,"__pi":id,"payload":payload}));
+                }
             }
         }
         // A draft is alive only while one of its PI sessions remains valid.
@@ -3445,6 +3543,144 @@ ws.addEventListener('message',m=>{let v=JSON.parse(m.data);let s=v.payload&&v.pa
         wait_for("didReceiveSettings", json!({"n":5}));
         manager.close_virtual_inspector(context).unwrap();
         assert!(sessions().is_empty());
+    }
+    #[test]
+    fn looks_follow_the_key_without_flooding_the_page() {
+        let v = Visible {
+            context: "a".into(),
+            plugin: "com.novydeck.x".into(),
+            action: "com.novydeck.x.y".into(),
+            index: 0,
+            settings: json!({}),
+            state: 0,
+        };
+        let mut looks = Looks::default();
+        let t = Instant::now();
+        let image = |i: &str| json!({"event":"setImage","payload":{"image":i}});
+        looks.note(&v, &image("data:image/png;base64,AA"));
+        looks.note(&v, &json!({"event":"setTitle","payload":{"title":"42"}}));
+        assert_eq!(
+            looks.due(t),
+            [(
+                "a".to_owned(),
+                json!({"image":"data:image/png;base64,AA","title":"42"})
+            )]
+        );
+        assert!(looks.due(t + Duration::from_secs(1)).is_empty());
+        // Animation : la dernière image part au rythme prévu, pas à chaque envoi.
+        looks.note(&v, &image("data:image/png;base64,BB"));
+        assert_eq!(looks.due(t + Looks::PACE).len(), 1);
+        looks.note(&v, &image("data:image/png;base64,CC"));
+        assert!(looks
+            .due(t + Looks::PACE + Duration::from_millis(1))
+            .is_empty());
+        assert_eq!(
+            looks.due(t + Looks::PACE * 2)[0].1["image"],
+            "data:image/png;base64,CC"
+        );
+        // Un autre état de la touche ne se voit pas ; une adresse ou une image énorme non plus.
+        looks.note(
+            &v,
+            &json!({"event":"setImage","payload":{"image":"data:image/png;base64,DD","state":1}}),
+        );
+        assert!(looks.due(t + Duration::from_secs(9)).is_empty());
+        for refused in [
+            "https://example.com/x.png".to_owned(),
+            format!("data:image/png;base64,{}", "A".repeat(Looks::MAX_IMAGE)),
+        ] {
+            looks.note(&v, &image(&refused));
+            assert_eq!(looks.seen["a"].image, None);
+        }
+        // Une fenêtre qui s'ouvre reçoit la touche telle qu'elle est ; une touche retirée s'oublie.
+        looks.due(t + Duration::from_secs(20));
+        looks.touch("a");
+        assert_eq!(looks.due(t + Duration::from_secs(30)).len(), 1);
+        looks.keep(&HashMap::new());
+        assert!(looks.seen.is_empty());
+    }
+    #[test]
+    fn settings_page_shows_its_key_live_and_presses_only_it() {
+        use tungstenite::Message;
+        let fixture =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sdplugin");
+        let mut plugin = crate::plugins::parse(
+            &fixture,
+            &std::fs::read(fixture.join("manifest.json")).unwrap(),
+        )
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("pi.html"), "<html></html>").unwrap();
+        std::fs::write(dir.path().join("witness.js"),r#"
+const args=process.argv.slice(2),val=k=>args[args.indexOf(k)+1];
+const ws=new WebSocket(`ws://127.0.0.1:${val('-port')}`);
+const say=(event,context,payload)=>ws.send(JSON.stringify({event,context,payload}));
+ws.addEventListener('open',()=>ws.send(JSON.stringify({event:val('-registerEvent'),uuid:val('-pluginUUID')})));
+ws.addEventListener('message',m=>{let v=JSON.parse(m.data);
+if(v.event==='willAppear')say('setImage',v.context,{image:'data:image/png;base64,AA'});
+if(v.event==='keyDown'||v.event==='keyUp')say('setTitle',v.context,{title:v.event+' '+v.context});});
+"#).unwrap();
+        plugin.folder = dir.path().into();
+        plugin.uuid = "com.novydeck.witness".into();
+        plugin.runtime = crate::plugins::Runtime::Node(dir.path().join("witness.js"));
+        plugin.actions[0].inspector = Some("pi.html".into());
+        let manager = Manager::new(vec![plugin.clone()]);
+        let (ack, wait) = mpsc::channel();
+        manager.tx.send(Request::SimulateInspectors(ack)).unwrap();
+        wait.recv_timeout(Duration::from_secs(2)).unwrap();
+        let context = "novydeck-inspector-block-live";
+        for (index, context) in [context, "novydeck-inspector-block-other"]
+            .into_iter()
+            .enumerate()
+        {
+            manager
+                .open_virtual_inspector(Visible {
+                    context: context.into(),
+                    plugin: plugin.uuid.clone(),
+                    action: plugin.actions[0].uuid.clone(),
+                    index,
+                    settings: json!({}),
+                    state: 0,
+                })
+                .unwrap();
+        }
+        let (tx, rx) = mpsc::channel();
+        manager.tx.send(Request::TestSessions(tx)).unwrap();
+        let sessions = rx.recv_timeout(Duration::from_secs(3)).unwrap();
+        let (id, _, port) = sessions.iter().find(|(_, c, _)| c == context).unwrap();
+        let (mut page, _) = tungstenite::connect(format!("ws://127.0.0.1:{port}")).unwrap();
+        if let tungstenite::stream::MaybeTlsStream::Plain(stream) = page.get_ref() {
+            stream
+                .set_read_timeout(Some(Duration::from_secs(12)))
+                .unwrap();
+        }
+        let mut say = |page: &mut tungstenite::WebSocket<_>, message: Value| {
+            page.send(Message::Text(message.to_string().into()))
+                .unwrap();
+        };
+        say(
+            &mut page,
+            json!({"event":"registerPropertyInspector","uuid":id}),
+        );
+        let mut next = |page: &mut tungstenite::WebSocket<_>| loop {
+            if let Message::Text(text) = page.read().unwrap() {
+                let message: Value = serde_json::from_str(&text).unwrap();
+                if message["event"] == "novydeckPreview" {
+                    assert_eq!(message["context"], context);
+                    assert!(message.get("__pi").is_none());
+                    return message["payload"].clone();
+                }
+            }
+        };
+        assert_eq!(next(&mut page)["image"], "data:image/png;base64,AA");
+        // Le contexte annoncé par la page est ignoré : elle n'essaie que sa propre touche.
+        say(
+            &mut page,
+            json!({"event":"novydeckPress","context":"novydeck-inspector-block-other"}),
+        );
+        let mut title = Value::Null;
+        while title != json!(format!("keyUp {context}")) {
+            title = next(&mut page)["title"].clone();
+        }
     }
     #[test]
     fn draft_inspectors_are_independent_and_survive_sync_without_keypress() {

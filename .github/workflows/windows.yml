@@ -36,6 +36,11 @@ jobs:
           node tests/report-relay.mjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node tests/plugin-requests.mjs
+      - name: Plugin settings window
+        timeout-minutes: 5
+        env:
+          NOVYDECK_TEST_APP_EXE: ${{ github.workspace }}\target\release\novydeck.exe
+        run: cargo test --locked settings_window_fits_its_page -- --ignored --nocapture
       # Service externe : son absence est signalée sans bloquer la version.
       - name: Live relay reachability
         continue-on-error: true

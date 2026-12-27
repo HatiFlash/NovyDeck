@@ -225,6 +225,7 @@ fn supported_command(message: &Value) -> bool {
                 | "openUrl"
                 | "sendToPlugin"
                 | "sendToPropertyInspector"
+                | "novydeckPress"
                 | "switchToProfile"
         )
     )
@@ -305,6 +306,8 @@ fn event_label(name: &str) -> String {
             | "openUrl"
             | "sendToPlugin"
             | "sendToPropertyInspector"
+            | "novydeckPress"
+            | "novydeckPreview"
             | "switchToProfile"
             | "keyDown"
             | "keyUp"
@@ -899,10 +902,11 @@ impl Host {
             }
             if let Err(e) = inspector.stdin.take().unwrap().write_all(
                 format!(
-                    "{url}\n{}\n{title}\n{}\n{}\n",
+                    "{url}\n{}\n{title}\n{}\n{}\n{}\n",
                     self.ws_port,
                     MAIN_WINDOW.load(Ordering::Relaxed),
-                    std::process::id()
+                    std::process::id(),
+                    crate::plugin_inspector::Look::current()
                 )
                 .as_bytes(),
             ) {
@@ -2354,6 +2358,63 @@ mod tests {
         } else {
             std::thread::sleep(Duration::from_secs(12));
         }
+    }
+    /// Vraie fenêtre, vraie page : montrée une fois chargée, à la hauteur de son contenu, puis
+    /// agrandie avec lui.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires NOVYDECK_TEST_APP_EXE, Node.js and interactive Windows WebView2"]
+    fn settings_window_fits_its_page() {
+        use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            EnumWindows, GetClientRect, GetWindowThreadProcessId, IsWindowVisible,
+        };
+        unsafe extern "system" fn visit(hwnd: HWND, found: LPARAM) -> i32 {
+            let found = &mut *(found as *mut (u32, Option<i32>));
+            let (mut pid, mut area) = (0, std::mem::zeroed::<RECT>());
+            GetWindowThreadProcessId(hwnd, &mut pid);
+            if pid == found.0 && IsWindowVisible(hwnd) != 0 && GetClientRect(hwnd, &mut area) != 0 {
+                found.1 = Some(area.bottom);
+            }
+            1
+        }
+        let fixture =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sdplugin");
+        let mut plugin = crate::plugins::parse(
+            &fixture,
+            &std::fs::read(fixture.join("manifest.json")).unwrap(),
+        )
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("witness.js"), "setInterval(()=>{},1000)").unwrap();
+        std::fs::write(
+            dir.path().join("pi.html"),
+            r#"<!DOCTYPE html><html><body><div style="height:400px"></div><script>
+function connectElgatoStreamDeckSocket(port,uuid,event){const ws=new WebSocket('ws://127.0.0.1:'+port);ws.onopen=()=>ws.send(JSON.stringify({event,uuid}));}
+setTimeout(()=>{document.querySelector('div').style.height='500px';},3000);
+</script></body></html>"#,
+        )
+        .unwrap();
+        plugin.folder = dir.path().into();
+        plugin.runtime = Runtime::Node(dir.path().join("witness.js"));
+        plugin.actions[0].inspector = Some("pi.html".into());
+        let host = Host::start(&plugin, &crate::plugin_runtime::Device::virtual_device()).unwrap();
+        host.open_inspector("pi.html", json!({"action":plugin.actions[0].uuid,"context":"c","device":"d","payload":{"settings":{}}}))
+            .unwrap();
+        let pid = host.inspector_children.lock().unwrap()[0].child.id();
+        let until = Instant::now() + Duration::from_secs(20);
+        let mut heights = Vec::new();
+        while Instant::now() < until && heights.last() != Some(&536) {
+            let mut found = (pid, None);
+            unsafe { EnumWindows(Some(visit), &mut found as *mut _ as LPARAM) };
+            if let Some(height) = found.1.filter(|h| heights.last() != Some(h)) {
+                heights.push(height);
+            }
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        eprintln!("PI_WINDOW {heights:?}");
+        // 18 px de marge en haut et en bas de la page.
+        assert_eq!(heights, [436, 536], "hauteurs visibles successives");
     }
     /// Compatibility matrix for third-party PIs: open each PI and require the real SDK handshake
     /// (connectElgatoStreamDeckSocket -> registerPropertyInspector). Nothing is forwarded to the

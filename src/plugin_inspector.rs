@@ -4,7 +4,7 @@ use raw_window_handle::HasWindowHandle;
 use std::io::Read;
 use tao::{
     event::{Event, WindowEvent},
-    event_loop::{ControlFlow, EventLoop},
+    event_loop::{ControlFlow, EventLoopBuilder},
     window::WindowBuilder,
 };
 use webview2_com::Microsoft::Web::WebView2::Win32::{
@@ -17,7 +17,7 @@ use windows62::{
     Win32::System::Com::IStream,
 };
 use wry::{
-    NewWindowResponse, PermissionResponse, WebViewBuilder, WebViewBuilderExtWindows,
+    NewWindowResponse, PageLoadEvent, PermissionResponse, WebViewBuilder, WebViewBuilderExtWindows,
     WebViewExtWindows,
 };
 
@@ -189,6 +189,151 @@ pub(crate) fn clean_title(title: &str) -> String {
         .to_owned()
 }
 
+/// Thème de NovyDeck transmis à la fenêtre isolée : barre de titre et fond de la même couleur.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Look {
+    dark: bool,
+    bg: [u8; 3],
+    ink: [u8; 3],
+}
+impl Look {
+    pub(crate) fn current() -> Self {
+        let (dark, colors) = crate::theme::page_colors();
+        let find = |name| {
+            colors
+                .iter()
+                .find(|(n, _)| *n == name)
+                .and_then(|(_, value)| Self::color(value))
+        };
+        Self {
+            dark,
+            bg: find("bg").unwrap_or([17, 23, 35]),
+            ink: find("ink").unwrap_or([239, 243, 249]),
+        }
+    }
+    fn color(raw: &str) -> Option<[u8; 3]> {
+        let hex = raw
+            .strip_prefix('#')
+            .filter(|h| h.len() == 6 && h.bytes().all(|b| b.is_ascii_hexdigit()))?;
+        let n = u32::from_str_radix(hex, 16).ok()?;
+        Some([(n >> 16) as u8, (n >> 8) as u8, n as u8])
+    }
+    fn parse(line: &str) -> Option<Self> {
+        let mut parts = line.split(' ');
+        let look = Self {
+            dark: match parts.next()? {
+                "dark" => true,
+                "light" => false,
+                _ => return None,
+            },
+            bg: Self::color(parts.next()?)?,
+            ink: Self::color(parts.next()?)?,
+        };
+        parts.next().is_none().then_some(look)
+    }
+    /// Couleur de la barre de titre (Windows 11 ; ignoré avant, où seul clair/sombre compte).
+    fn dress(&self, window: &tao::window::Window) {
+        use windows_sys::Win32::Graphics::Dwm::{
+            DwmSetWindowAttribute, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR,
+            DWMWA_USE_IMMERSIVE_DARK_MODE,
+        };
+        let Ok(handle) = window.window_handle() else {
+            return;
+        };
+        let raw_window_handle::RawWindowHandle::Win32(raw) = handle.as_raw() else {
+            return;
+        };
+        let colorref = |c: [u8; 3]| u32::from_le_bytes([c[0], c[1], c[2], 0]);
+        for (attribute, value) in [
+            (DWMWA_USE_IMMERSIVE_DARK_MODE, u32::from(self.dark)),
+            (DWMWA_CAPTION_COLOR, colorref(self.bg)),
+            (DWMWA_TEXT_COLOR, colorref(self.ink)),
+        ] {
+            unsafe {
+                DwmSetWindowAttribute(
+                    raw.hwnd.get() as _,
+                    attribute as u32,
+                    (&value as *const u32).cast(),
+                    4,
+                );
+            }
+        }
+    }
+}
+impl std::fmt::Display for Look {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let ([a, b, c], [x, y, z]) = (self.bg, self.ink);
+        write!(
+            f,
+            "{} #{a:02x}{b:02x}{c:02x} #{x:02x}{y:02x}{z:02x}",
+            if self.dark { "dark" } else { "light" }
+        )
+    }
+}
+
+/// Ce que la fenêtre apprend de sa page : rien d'autre que « chargée » et sa hauteur.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Signal {
+    Loaded,
+    Height(u32),
+}
+const WIDTH: f64 = 520.0;
+const MIN_HEIGHT: f64 = 360.0;
+/// Au-delà, la page défile : une fenêtre plus haute sortirait des petits écrans.
+const MAX_HEIGHT: f64 = 860.0;
+/// La page n'est pas de confiance : seul un nombre borné est accepté.
+fn page_height(message: &str) -> Option<u32> {
+    message
+        .strip_prefix("novydeck:height:")
+        .filter(|n| (1..=6).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()))?
+        .parse()
+        .ok()
+}
+/// Hauteur de fenêtre (points logiques) pour une page donnée, sans dépasser 85 % de l'écran.
+fn window_height(page: u32, screen: Option<f64>) -> f64 {
+    let max = screen
+        .map_or(MAX_HEIGHT, |h| MAX_HEIGHT.min(h * 0.85))
+        .max(MIN_HEIGHT);
+    f64::from(page).clamp(MIN_HEIGHT, max)
+}
+/// Suit la hauteur de la page tant que l'utilisateur n'a pas choisi la sienne.
+struct Follow {
+    asked: Option<u32>,
+    manual: bool,
+}
+impl Follow {
+    fn page(&mut self, window: &tao::window::Window, page: u32) {
+        if self.manual {
+            return;
+        }
+        let scale = window.scale_factor();
+        let monitor = window.current_monitor();
+        let screen = monitor.as_ref().map(|m| f64::from(m.size().height) / scale);
+        let height = (window_height(page, screen) * scale).round() as u32;
+        let now = window.inner_size();
+        self.asked = Some(height);
+        if now.height.abs_diff(height) <= 1 {
+            return;
+        }
+        window.set_inner_size(tao::dpi::PhysicalSize::new(now.width, height));
+        let (Some(monitor), Ok(at)) = (monitor, window.outer_position()) else {
+            return;
+        };
+        // Une fenêtre centrée grandit des deux côtés, sans sortir de l'écran.
+        let area = (monitor.position().y, monitor.size().height as i32);
+        let outer = window.outer_size().height as i32;
+        let y = at.y - (height as i32 - now.height as i32) / 2;
+        let margin = (56.0 * scale) as i32;
+        let y = y.min(area.0 + area.1 - outer - margin).max(area.0);
+        window.set_outer_position(tao::dpi::PhysicalPosition::new(at.x, y));
+    }
+    fn resized(&mut self, height: u32) {
+        if height > 0 && self.asked.is_some_and(|asked| asked.abs_diff(height) > 2) {
+            self.manual = true;
+        }
+    }
+}
+
 /// Associate the isolated window with NovyDeck before showing it. Never trust a stale HWND.
 fn attach_owner(window: &tao::window::Window, owner: isize, parent_pid: u32) {
     use windows_sys::Win32::{
@@ -240,7 +385,7 @@ pub fn run() -> anyhow::Result<()> {
         .filter(|l| !l.is_empty())
         .collect();
     anyhow::ensure!(
-        lines.len() == 5 || (lines.len() == 3 && lines[2] == "runtime"),
+        lines.len() == 6 || (lines.len() == 3 && lines[2] == "runtime"),
         "invalid isolated inspector input"
     );
     // "runtime": hidden backend page of an HTML plugin (same network trust as Node/native plugins).
@@ -271,7 +416,12 @@ pub fn run() -> anyhow::Result<()> {
         lines[3].parse::<isize>()?
     };
     let parent_pid = if runtime { 0 } else { lines[4].parse::<u32>()? };
-    let event_loop = EventLoop::new();
+    let look = if runtime {
+        None
+    } else {
+        Some(Look::parse(lines[5]).ok_or_else(|| anyhow::anyhow!("invalid inspector look"))?)
+    };
+    let event_loop = EventLoopBuilder::<Signal>::with_user_event().build();
     let icon =
         image::load_from_memory(include_bytes!("../res/branding/novydeck-32.png"))?.into_rgba8();
     let window_icon = tao::window::Icon::from_rgba(icon.into_raw(), 32, 32)?;
@@ -279,11 +429,14 @@ pub fn run() -> anyhow::Result<()> {
         .with_title(title)
         .with_visible(false)
         .with_window_icon(Some(window_icon))
-        .with_inner_size(tao::dpi::LogicalSize::new(520.0, 560.0))
-        .with_min_inner_size(tao::dpi::LogicalSize::new(420.0, 360.0))
+        .with_inner_size(tao::dpi::LogicalSize::new(WIDTH, 560.0))
+        .with_min_inner_size(tao::dpi::LogicalSize::new(420.0, MIN_HEIGHT))
         .build(&event_loop)?;
     if !runtime {
         attach_owner(&window, owner, parent_pid);
+    }
+    if let Some(look) = &look {
+        look.dress(&window);
     }
     let expected = url.clone();
     let proxy = if runtime {
@@ -316,6 +469,27 @@ pub fn run() -> anyhow::Result<()> {
         Some(proxy)=>builder.with_additional_browser_args(format!(
             "--proxy-server=http://127.0.0.1:{} --proxy-bypass-list=<-loopback> --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection",proxy.port)),
         None=>builder,
+    };
+    // Fond de la page déjà à la bonne couleur, et fenêtre montrée une fois la page prête :
+    // plus d'éclair blanc à l'ouverture.
+    let builder = match &look {
+        Some(look) => {
+            let (loaded, sized) = (event_loop.create_proxy(), event_loop.create_proxy());
+            let [r, g, b] = look.bg;
+            builder
+                .with_background_color((r, g, b, 255))
+                .with_on_page_load_handler(move |event, _| {
+                    if matches!(event, PageLoadEvent::Finished) {
+                        let _ = loaded.send_event(Signal::Loaded);
+                    }
+                })
+                .with_ipc_handler(move |request| {
+                    if let Some(height) = page_height(request.body()) {
+                        let _ = sized.send_event(Signal::Height(height));
+                    }
+                })
+        }
+        None => builder,
     };
     let webview = builder.build(&window)?;
     let core = webview.webview();
@@ -357,21 +531,47 @@ pub fn run() -> anyhow::Result<()> {
         )?;
     }
     webview.load_url(&url)?;
-    if !runtime {
-        window.set_visible(true);
-    }
     // Never print the URL or session key, including on error.
     println!("INSPECTOR_WEBVIEW_READY pid={}", std::process::id());
+    // Montrée chargée et à la bonne taille ; une page muette ou sans fin est montrée quand même.
+    let now = std::time::Instant::now;
+    let mut late = now() + std::time::Duration::from_millis(1500);
+    let (mut hidden, mut loaded) = (!runtime, false);
+    let mut follow = Follow {
+        asked: None,
+        manual: false,
+    };
     event_loop.run(move |event, _, flow| {
         let _ = (&data_dir, &proxy);
-        *flow = ControlFlow::Wait;
-        if let Event::WindowEvent {
-            event: WindowEvent::CloseRequested,
-            ..
-        } = event
-        {
-            *flow = ControlFlow::Exit;
+        match event {
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => {
+                *flow = ControlFlow::Exit;
+                return;
+            }
+            Event::WindowEvent {
+                event: WindowEvent::Resized(size),
+                ..
+            } if !hidden => follow.resized(size.height),
+            Event::UserEvent(Signal::Height(height)) => follow.page(&window, height),
+            Event::UserEvent(Signal::Loaded) if hidden => {
+                loaded = true;
+                late = late.min(now() + std::time::Duration::from_millis(200));
+            }
+            _ => {}
         }
+        if hidden && ((loaded && follow.asked.is_some()) || now() >= late) {
+            hidden = false;
+            window.set_visible(true);
+            window.set_focus();
+        }
+        *flow = if hidden {
+            ControlFlow::WaitUntil(late)
+        } else {
+            ControlFlow::Wait
+        };
     });
 }
 
@@ -409,6 +609,60 @@ mod tests {
     fn clean_title_removes_controls_and_caps_length() {
         assert_eq!(super::clean_title(" Écran\r\n Titre\t"), "Écran Titre");
         assert_eq!(super::clean_title(&"A".repeat(400)).chars().count(), 180);
+    }
+    #[test]
+    fn page_only_tells_a_bounded_height() {
+        use super::{page_height, window_height};
+        assert_eq!(page_height("novydeck:height:640"), Some(640));
+        for bad in [
+            "",
+            "640",
+            "novydeck:height:",
+            "novydeck:height:-5",
+            "novydeck:height:+5",
+            "novydeck:height:1e3",
+            "novydeck:height:1234567",
+            "novydeck:height:640\nexit",
+            "novydeck:open:1",
+        ] {
+            assert_eq!(page_height(bad), None, "{bad}");
+        }
+        assert_eq!(window_height(10, None), 360.0);
+        assert_eq!(window_height(640, Some(1080.0)), 640.0);
+        assert_eq!(window_height(5000, Some(1080.0)), 860.0);
+        assert_eq!(window_height(5000, Some(800.0)), 680.0);
+        assert_eq!(window_height(5000, Some(300.0)), 360.0);
+    }
+    #[test]
+    fn chosen_size_stops_following_the_page() {
+        let mut follow = super::Follow {
+            asked: None,
+            manual: false,
+        };
+        follow.resized(560);
+        assert!(!follow.manual, "la taille d'ouverture n'est pas un choix");
+        follow.asked = Some(700);
+        follow.resized(701);
+        assert!(!follow.manual);
+        follow.resized(520);
+        assert!(follow.manual);
+    }
+    #[test]
+    fn look_survives_the_pipe_and_rejects_anything_else() {
+        use super::Look;
+        let look = Look::current();
+        assert_eq!(Look::parse(&look.to_string()), Some(look));
+        for bad in [
+            "",
+            "dark",
+            "dark #111723",
+            "blue #111723 #ffffff",
+            "dark #11172 #ffffff",
+            "dark #11172g #ffffff",
+            "dark #111723 #ffffff x",
+        ] {
+            assert_eq!(Look::parse(bad), None, "{bad}");
+        }
     }
     #[test]
     fn pi_url_allowlist() {
