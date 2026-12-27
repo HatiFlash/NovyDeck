@@ -92,7 +92,7 @@ Fenêtre ouverte, NovyDeck anime le deck à l'écran et utilise plus de processe
 
 ## Installer
 
-1. Téléchargez `NovyDeck-0.24.5-Setup.exe` depuis la [dernière version](https://github.com/HatiFlash/NovyDeck/releases/latest).
+1. Téléchargez `NovyDeck-0.25.0-Setup.exe` depuis la [dernière version](https://github.com/HatiFlash/NovyDeck/releases/latest).
 2. Lancez-le. Il ne demande pas les droits administrateur, et vos réglages sont conservés lors d'une mise à jour.
 3. Fermez le logiciel de la marque de votre deck, branchez-le et ouvrez NovyDeck.
 
@@ -113,7 +113,7 @@ Non. NovyDeck lit ses fichiers et en fait une copie adaptée.
 <details>
 <summary>NovyDeck envoie-t-il des données tout seul ?</summary>
 
-Non. Il fonctionne hors ligne. Le rapport du diagnostic s'affiche en entier, et rien ne part sans vous.
+Non. Il fonctionne hors ligne. Le rapport du diagnostic s'affiche en entier, et rien ne part sans vous. Les demandes de plugins non plus : elles partent seulement quand vous cliquez, sans votre nom ni vos réglages.
 </details>
 <details>
 <summary>Les plugins sont-ils sûrs ?</summary>
@@ -130,10 +130,11 @@ Avec **Ctrl + Alt + F12**, à tout moment.
 
 - **Un problème, une idée** : [issues](https://github.com/HatiFlash/NovyDeck/issues). Pour un deck, passez par le diagnostic de l'application.
 - **Traduire** : [`res/i18n/`](res/i18n) et son [guide](docs/TRANSLATING.md).
+- **Un plugin vous manque** : « Demander un plugin » dans le magasin, sans compte.
 - **Écrire un plugin** : [novydeck-plugins](https://github.com/HatiFlash/novydeck-plugins).
 - **Compiler** sous Windows : `cargo build --release --locked`, puis `cargo test --locked`.
 
-[Nouveautés de la 0.24](docs/RELEASE-0.24.0.md) · [Nouveau dans la 0.24.5](docs/RELEASE-0.24.5.md) · [Historique](docs/HISTORY.md) · [Identité visuelle](docs/DESIGN.md)
+[Nouveautés de la 0.25](docs/RELEASE-0.25.0.md) · [Celles de la 0.24](docs/RELEASE-0.24.0.md) · [Historique](docs/HISTORY.md) · [Identité visuelle](docs/DESIGN.md)
 
 ## Licence
 

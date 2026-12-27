@@ -92,7 +92,7 @@ With its window open, NovyDeck animates the deck on screen and uses more process
 
 ## Install
 
-1. Download `NovyDeck-0.24.5-Setup.exe` from the [latest release](https://github.com/HatiFlash/NovyDeck/releases/latest).
+1. Download `NovyDeck-0.25.0-Setup.exe` from the [latest release](https://github.com/HatiFlash/NovyDeck/releases/latest).
 2. Run it. It does not need administrator rights, and your settings are kept when updating.
 3. Close your deck brand's software, plug the deck in and open NovyDeck.
 
@@ -113,7 +113,7 @@ No. NovyDeck reads its files and makes an adapted copy.
 <details>
 <summary>Does NovyDeck send data on its own?</summary>
 
-No. It works offline. The deck check report is shown to you in full, and nothing leaves without you.
+No. It works offline. The deck check report is shown to you in full, and nothing leaves without you. The same goes for plugin requests: they are sent only when you click, without your name or settings.
 </details>
 <details>
 <summary>Are plugins safe?</summary>
@@ -130,10 +130,11 @@ With **Ctrl + Alt + F12**, at any time.
 
 - **A problem, an idea**: [issues](https://github.com/HatiFlash/NovyDeck/issues). For a deck, use the deck check in the app.
 - **Translate**: [`res/i18n/`](res/i18n) and its [guide](docs/TRANSLATING.md).
+- **A plugin you miss**: “Request a plugin” in the store, no account needed.
 - **Write a plugin**: [novydeck-plugins](https://github.com/HatiFlash/novydeck-plugins).
 - **Build** on Windows: `cargo build --release --locked`, then `cargo test --locked`.
 
-[What's new in 0.24](docs/RELEASE-0.24.0.md) · [New in 0.24.5](docs/RELEASE-0.24.5.md) · [History](docs/HISTORY.md) · [Visual identity](docs/DESIGN.md)
+[What's new in 0.25](docs/RELEASE-0.25.0.md) · [What was new in 0.24](docs/RELEASE-0.24.0.md) · [History](docs/HISTORY.md) · [Visual identity](docs/DESIGN.md)
 
 ## Licence
 
