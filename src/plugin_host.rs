@@ -2373,7 +2373,12 @@ mod tests {
             let found = &mut *(found as *mut (u32, Option<i32>));
             let (mut pid, mut area) = (0, std::mem::zeroed::<RECT>());
             GetWindowThreadProcessId(hwnd, &mut pid);
-            if pid == found.0 && IsWindowVisible(hwnd) != 0 && GetClientRect(hwnd, &mut area) != 0 {
+            // tao garde aussi une fenêtre technique, « visible » mais sans surface.
+            if pid == found.0
+                && IsWindowVisible(hwnd) != 0
+                && GetClientRect(hwnd, &mut area) != 0
+                && area.bottom > 0
+            {
                 found.1 = Some(area.bottom);
             }
             1
