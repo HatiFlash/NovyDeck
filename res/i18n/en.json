@@ -1498,7 +1498,6 @@
     "Runtime indisponible : opération annulée.": "Runtime unavailable: operation cancelled.",
     "Plugin désinstallé": "Plugin uninstalled",
     "Plugin mis à jour": "Plugin updated",
-    "Sauvegarde": "Backup",
     "Opération impossible": "Operation failed",
     "Références conservées ; plugin indisponible. Réinstallez-le ou réaffectez les touches.": "References retained; plugin unavailable. Reinstall it or reassign the keys.",
     "Remise en route non confirmée": "Restart not confirmed",
@@ -1996,6 +1995,7 @@
     "Vidéos à convertir en images animées : {count} (10 premières secondes de chacune).": "Videos to convert into animated images: {count} (first 10 seconds of each).",
     "Windows ne sait pas lire cette vidéo : choisis une image ou un GIF pour cette touche": "Windows cannot read this video: choose an image or a GIF for this key",
     "vidéo illisible": "unreadable video",
-    "vidéo vide ou trop lourde (50 Mo au plus)": "empty or oversized video (50 MB at most)"
+    "vidéo vide ou trop lourde (50 Mo au plus)": "empty or oversized video (50 MB at most)",
+    "Ouvrir la sauvegarde": "Open the backup"
   }
 }

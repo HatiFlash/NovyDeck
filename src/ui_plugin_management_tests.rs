@@ -685,3 +685,87 @@ fn a_plugin_key_is_never_taken_for_an_empty_one() {
     ));
     assert!(shown("Atelier de blocs") && shown("Essayer"));
 }
+
+#[test]
+fn management_report_closes_by_itself_after_success_and_on_demand_after_an_error() {
+    let mut h = Harness::new();
+    let size = vec2(420.0, 300.0);
+    let mut show = |message: &mut String, passing: bool, time: f64, events: Vec<Input>| {
+        let input = egui::RawInput {
+            time: Some(time),
+            events,
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+            ..Default::default()
+        };
+        h.ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let backup = passing.then(|| std::path::Path::new("copie"));
+                plugin_management_ui::report(ui, "test", message, backup, passing);
+            });
+        })
+    };
+    let mut message = String::from("Plugin retiré");
+    show(&mut message, true, 100.0, vec![]);
+    show(&mut message, true, 110.0, vec![]);
+    assert!(!message.is_empty(), "le temps de lire");
+    // Un nouveau texte repart pour une durée entière.
+    message = "Plugin mis à jour".into();
+    show(&mut message, true, 119.0, vec![]);
+    show(&mut message, true, 130.0, vec![]);
+    assert!(!message.is_empty());
+    show(&mut message, true, 140.0, vec![]);
+    assert!(message.is_empty(), "un compte rendu réussi disparaît seul");
+    message = "Opération impossible".into();
+    show(&mut message, false, 150.0, vec![]);
+    let out = show(&mut message, false, 9000.0, vec![]);
+    assert!(!message.is_empty(), "une erreur attend d'être lue");
+    let at = text_position(&out.shapes, "×").expect("bouton de fermeture");
+    show(
+        &mut message,
+        false,
+        9001.0,
+        vec![Input::PointerMoved(at), button(at, true)],
+    );
+    show(&mut message, false, 9001.1, vec![button(at, false)]);
+    assert!(message.is_empty());
+}
+
+#[test]
+fn management_long_plugin_names_stay_whole_on_store_cards() {
+    fn galley(shape: &egui::Shape, text: &str) -> Option<bool> {
+        match shape {
+            egui::Shape::Text(t) if t.galley.job.text == text => Some(t.galley.elided),
+            egui::Shape::Vec(list) => list.iter().find_map(|shape| galley(shape, text)),
+            _ => None,
+        }
+    }
+    let store = super::super::plugin_store_ui::community_state;
+    let bytes = include_bytes!("../tests/fixtures/readme/registry.json");
+    let mut h = Harness::new();
+    h.app.plugin_management.message = "Plugin désinstallé".into();
+    h.app.plugin_management.backup = Some("copie".into());
+    {
+        let mut state = store().lock().unwrap();
+        *state = Default::default();
+        state.asked = true;
+        state.entries = crate::community_plugins::parse(bytes).unwrap();
+    }
+    for width in [1000.0, 1093.0, 1280.0, 1366.0, 1600.0, 1920.0] {
+        super::super::plugin_market_ui::test_view(None);
+        super::super::plugin_market_ui::look_for("", "Google");
+        let size = vec2(width, 760.0);
+        let out = h.warm(size);
+        for name in [
+            "NovyDeck Google Assistant Command",
+            "NovyDeck Google Home (experimental)",
+        ] {
+            let elided = out.shapes.iter().find_map(|s| galley(&s.shape, name));
+            assert_eq!(elided, Some(false), "{name} à {width}");
+        }
+        if let Some(dir) = std::env::var_os("NOVYDECK_UI_OUTPUT").map(PathBuf::from) {
+            h.png(size, out, &dir.join(format!("noms-longs-{width}.png")));
+        }
+    }
+    super::super::plugin_market_ui::test_close();
+    *store().lock().unwrap() = Default::default();
+}

@@ -26,6 +26,8 @@ pub(super) struct CommunityState {
     pub(super) installing: Option<Receiver<Result<bool, String>>>,
     pub(super) confirmation: Option<Entry>,
     pub(super) message: String,
+    /// Le message annonce une réussite : il disparaît seul.
+    pub(super) done: bool,
 }
 pub(super) fn community_state() -> &'static Mutex<CommunityState> {
     static STATE: OnceLock<Mutex<CommunityState>> = OnceLock::new();
@@ -113,7 +115,7 @@ impl App {
     if ui.button(crate::i18n::tr("Dossier .sdPlugin")).clicked(){self.plugin_import_dialog(false);ui.close_menu();}
     if ui.button(crate::i18n::tr("Actualiser")).on_hover_text(crate::i18n::tr("Relire les dossiers de plugins")).clicked(){self.plugin_inventory=None;ui.close_menu();}
    }).response.on_hover_text(crate::i18n::tr("Catalogue local, hors ligne. Importer ne lance rien."));
-   if !self.plugin_management.message.is_empty(){ui.add(egui::Label::new(&self.plugin_management.message).wrap());}
+   self.management_report(ui);
    ui.separator();
    iconset::heading(ui,Ico::Store,RichText::new(crate::i18n::tr("Plugins disponibles sur ce PC")).strong());
   if search.is_empty() || "volumecontroller audio volume muet peripherique".contains(&search.to_lowercase()) {

@@ -205,8 +205,81 @@ pub(super) struct State {
     pub confirmation: Option<Request>,
     pub working: Option<Receiver<JobResult>>,
     pub message: String,
+    /// Copie gardée par la dernière opération réussie.
+    pub backup: Option<PathBuf>,
+}
+/// Un compte rendu réussi disparaît seul ; une erreur attend d'être fermée.
+const REPORT_TIME: std::time::Duration = std::time::Duration::from_secs(20);
+/// Affiche un compte rendu et l'efface une fois lu ou fermé.
+pub(super) fn report(
+    ui: &mut egui::Ui,
+    id: &str,
+    message: &mut String,
+    backup: Option<&std::path::Path>,
+    passing: bool,
+) {
+    if message.is_empty() {
+        return;
+    }
+    let p = crate::theme::palette(ui.ctx());
+    let id = egui::Id::new(("plugin_report", id));
+    let now = ui.input(|i| i.time);
+    // Le délai repart quand le texte change.
+    let since = ui.data_mut(|d| {
+        let seen = d.get_temp_mut_or_insert_with(id, || (message.clone(), now));
+        if seen.0 != *message {
+            *seen = (message.clone(), now);
+        }
+        seen.1
+    });
+    let mut close = false;
+    let shown = crate::theme::card(p).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+            close = ui
+                .add(crate::theme::ghost_button("×").small())
+                .on_hover_text(crate::i18n::tr("Fermer"))
+                .clicked();
+            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                ui.add(egui::Label::new(RichText::new(&*message).color(p.text_secondary)).wrap());
+                if let Some(folder) = backup {
+                    if ui
+                        .link(crate::i18n::tr("Ouvrir la sauvegarde"))
+                        .on_hover_text(folder.display().to_string())
+                        .clicked()
+                    {
+                        let _ = std::process::Command::new("explorer.exe")
+                            .arg(folder)
+                            .spawn();
+                    }
+                }
+            });
+        });
+    });
+    if passing && !shown.response.contains_pointer() {
+        let left = since + REPORT_TIME.as_secs_f64() - now;
+        close |= left <= 0.0;
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_secs_f64(left.max(0.0)));
+    }
+    if close {
+        message.clear();
+        ui.data_mut(|d| d.remove::<(String, f64)>(id));
+    }
 }
 impl App {
+    pub(super) fn management_report(&mut self, ui: &mut egui::Ui) {
+        let state = &mut self.plugin_management;
+        // Seule une réussite garde une copie.
+        let passing = state.backup.is_some();
+        report(
+            ui,
+            "management",
+            &mut state.message,
+            state.backup.as_deref(),
+            passing,
+        );
+    }
     pub(super) fn management_start(&mut self, ctx: &egui::Context) {
         let Some(request) = self.plugin_management.confirmation.take() else {
             return;
@@ -220,6 +293,7 @@ impl App {
             return;
         };
         self.plugin_management.message.clear();
+        self.plugin_management.backup = None;
         super::plugin_store_ui::community_state()
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -351,16 +425,8 @@ impl App {
                 remove,
             } => {
                 let outcome = match &disk {
-                    Ok(backup) => format!(
-                        "{} · {}: {}",
-                        if remove {
-                            crate::i18n::tr("Plugin désinstallé")
-                        } else {
-                            crate::i18n::tr("Plugin mis à jour")
-                        },
-                        crate::i18n::tr("Sauvegarde"),
-                        backup.display()
-                    ),
+                    Ok(_) if remove => crate::i18n::tr("Plugin désinstallé").to_owned(),
+                    Ok(_) => crate::i18n::tr("Plugin mis à jour").to_owned(),
                     Err(error) => format!("{}: {error}", crate::i18n::tr("Opération impossible")),
                 };
                 let resume=match result {
@@ -370,6 +436,7 @@ impl App {
                     Err(error)=>format!(" · {}: {error}",crate::i18n::tr("Remise en route non confirmée")),
                 };
                 self.plugin_management.message = format!("{outcome}{resume}");
+                self.plugin_management.backup = disk.ok();
             }
         }
     }
