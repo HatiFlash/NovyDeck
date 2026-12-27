@@ -1,7 +1,7 @@
 // Relais des rapports de diagnostic : reçoit un rapport de NovyDeck et crée une demande GitHub.
 // Le secret (clé de l'application GitHub) reste ici, jamais dans NovyDeck.
 // Tout ce qui arrive vient d'un inconnu : tailles bornées, mise en forme GitHub neutralisée.
-import { PER_CALL, ask, listed, record, wishes } from './plugins.js';
+import { PER_CALL, ask, listed, record, voterMark, wishes } from './plugins.js';
 
 const REPO = 'HatiFlash/NovyDeck';
 const OWNER = 'HatiFlash';
@@ -155,15 +155,19 @@ async function read(request) {
 let listing = { requests: [], until: 0 };
 async function plugins(request, env) {
   let asks = null;
+  let voter = '';
   if (request.method === 'POST') {
     const raw = await read(request);
     if (raw === null) return answer(413, { error: 'demande trop lourde' });
     try {
       const data = JSON.parse(raw);
+      voter = data?.voter;
       asks = data?.format === 1 ? list(data.requests, PER_CALL).map(value => ask(value, { plain, text })) : [];
     } catch {
       asks = [];
     }
+    // Code anonyme du PC, sans lequel une voix pourrait être comptée plusieurs fois.
+    if (typeof voter !== 'string' || !/^[0-9a-f]{64}$/.test(voter)) return answer(400, { error: 'code absent' });
     if (!asks.length || asks.includes(null)) return answer(400, { error: 'demande illisible' });
   } else if (listing.until > Date.now()) {
     return answer(200, { requests: listing.requests });
@@ -172,7 +176,7 @@ async function plugins(request, env) {
     const token = await installationToken(env);
     const api = (...args) => github(token, ...args);
     if (asks) {
-      const requests = await record(api, REPO, OWNER, asks, block);
+      const requests = await record(api, REPO, OWNER, asks, block, salt => voterMark(env.GITHUB_APP_KEY, salt, voter));
       listing.until = 0;
       return requests.every(value => value === null) ? answer(429, { error: 'trop de demandes' }) : answer(200, { requests });
     }

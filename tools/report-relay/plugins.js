@@ -6,6 +6,9 @@ const END = '<!-- fin de la partie automatique -->';
 const NEW_PER_DAY = 40;
 export const PER_CALL = 20;
 const PAGES = 3;
+// Au-delà, les plus anciennes marques sont oubliées : la demande GitHub a une taille maximale.
+const VOTERS = 3000;
+const MARK_SIZE = 10;
 
 // Mots qui ne distinguent pas une idée d'une autre.
 const COMMON = new Set(
@@ -47,6 +50,22 @@ export function ask(value, { plain, text }) {
     offered: names(value.offered, plain),
   };
 }
+const hex = bytes => [...new Uint8Array(bytes)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+const newSalt = () => hex(crypto.getRandomValues(new Uint8Array(8)));
+/**
+ * Marque d'un PC, différente pour chaque demande : elle évite de compter deux fois la même personne,
+ * sans permettre de relier ses demandes entre elles ni de la retrouver. Le secret reste sur le relais.
+ */
+export async function voterMark(secret, salt, voter) {
+  const algorithm = { name: 'HMAC', hash: 'SHA-256' };
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), algorithm, false, ['sign']);
+  const mark = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`demande:${salt}:${voter}`));
+  return hex(mark).slice(0, MARK_SIZE);
+}
+const voted = (voters, mark) => {
+  for (let i = 0; i < voters.length; i += MARK_SIZE) if (voters.startsWith(mark, i)) return true;
+  return false;
+};
 const state = issue => (issue.state === 'open' ? 'open' : issue.state_reason === 'not_planned' ? 'refused' : 'done');
 /** Lit une demande GitHub ; `null` si elle n'a pas été créée par le relais. */
 export function read(issue) {
@@ -65,6 +84,8 @@ export function read(issue) {
       ids: list(data.ids),
       used: list(data.used),
       offered: list(data.offered),
+      salt: /^[0-9a-f]{16}$/.test(data.salt) ? data.salt : newSalt(),
+      voters: /^[0-9a-f]*$/.test(data.voters) ? data.voters : '',
       about: typeof data.about === 'string' ? data.about : '',
     };
   } catch {
@@ -74,11 +95,11 @@ export function read(issue) {
 const title = wish => `[Plugin] ${wish.name} (${wish.votes} demande${wish.votes > 1 ? 's' : ''})`;
 /** Partie automatique, refaite à chaque voix ; ce qui suit `END` appartient au créateur. */
 export function render(wish, rest) {
-  const { name, votes, ids, used, offered, about } = wish;
+  const { name, votes, ids, used, offered, about, salt, voters } = wish;
   const lines = (label, items) => (items.length ? ['', `**${label}**`, ...items.map(item => `- ${item}`)] : []);
   const others = offered.filter(item => !used.includes(item));
   return [
-    `<!-- demande:${JSON.stringify({ votes, name, ids, used, offered, about })} -->`,
+    `<!-- demande:${JSON.stringify({ votes, name, ids, used, offered, about, salt, voters })} -->`,
     `**Plugin :** ${name}`,
     `**Demandes :** ${votes}`,
     ...(ids.length ? [`**Identifiant d’origine :** ${ids.map(id => `\`${id}\``).join(', ')}`] : []),
@@ -119,8 +140,11 @@ const same = (list, wanted) =>
     : list.find(wish => wanted.id && wish.ids.includes(wanted.id)) ??
       list.find(wish => nameKey(wish.name) === nameKey(wanted.name));
 
-/** Ajoute chaque demande à celle qui existe, ou en crée une ; `null` pour celle qui n'a pas pu l'être. */
-export async function record(github, repo, owner, asks, block) {
+/**
+ * Ajoute chaque demande à celle qui existe, ou en crée une ; `null` pour celle qui n'a pas pu l'être.
+ * `sign(salt)` donne la marque du PC qui envoie : il n'a qu'une voix par demande (`already` sinon).
+ */
+export async function record(github, repo, owner, asks, block, sign) {
   const list = await wishes(github, repo);
   const yesterday = new Date(Date.now() - 86_400_000).toISOString();
   let room = NEW_PER_DAY - list.filter(wish => wish.created > yesterday).length;
@@ -133,9 +157,15 @@ export async function record(github, repo, owner, asks, block) {
       continue;
     }
     if (known) {
+      const mark = await sign(known.salt);
+      if (!touched.has(known.number) && voted(known.voters, mark)) {
+        answers.push({ ...shown(known), already: true });
+        continue;
+      }
       // Deux touches du même envoi ne comptent que pour une voix.
       if (!touched.has(known.number)) {
         known.votes += 1;
+        known.voters = (known.voters + mark).slice(-VOTERS * MARK_SIZE);
         known.ids = union(known.ids, wanted.id ? [wanted.id] : [], 10);
         known.used = union(known.used, wanted.used ?? [], 60);
         known.offered = union(known.offered, wanted.offered ?? [], 100);
@@ -144,7 +174,7 @@ export async function record(github, repo, owner, asks, block) {
         await github(`/repos/${repo}/issues/${known.number}`, { title: title(known), body: known.body }, 'PATCH');
         if (wanted.about) {
           // Une précision perdue ne doit pas faire revoter.
-          const body = `**Une autre personne précise :**\n${block(wanted.about)}`;
+          const body = `**Précision reçue avec une nouvelle voix :**\n${block(wanted.about)}`;
           await github(`/repos/${repo}/issues/${known.number}/comments`, { body }).catch(e => console.error(e.message));
         }
         touched.add(known.number);
@@ -152,7 +182,10 @@ export async function record(github, repo, owner, asks, block) {
       answers.push(shown(known));
       continue;
     }
+    const salt = newSalt();
     const wish = {
+      salt,
+      voters: await sign(salt),
       name: wanted.name,
       votes: 1,
       ids: wanted.id ? [wanted.id] : [],

@@ -30,10 +30,15 @@ const env = {
   LIMITER: { limit: async () => ({ success: allowed }) },
 };
 const call = (method, body) => relay.fetch(new Request('https://relais.test/plugins', { method, body }), env);
-const send = async (...requests) => {
-  const response = await call('POST', JSON.stringify({ format: 1, requests }));
+const pc = n => String(n).padStart(64, '0');
+const sendFrom = async (voter, ...requests) => {
+  const response = await call('POST', JSON.stringify({ format: 1, voter, requests }));
   return { status: response.status, requests: (await response.json()).requests };
 };
+
+// Une personne différente à chaque envoi, sauf mention contraire.
+let people = 0;
+const send = (...requests) => sendFrom(pc(++people), ...requests);
 
 assert.equal(nameKey('Un plugin Spotify pour le Stream Deck'), nameKey('spotify'));
 assert.equal(nameKey('Lumières Hue'), nameKey('hue LUMIERES'));
@@ -75,16 +80,37 @@ assert.ok(!issues[2].body.includes('https://'), 'lien neutralisé');
 sent = await send({ number: 103 }, { number: 103 });
 assert.deepEqual(sent.requests.map(wish => wish.votes), [2, 2]);
 
+// Une personne n'a qu'une voix par demande, quelle que soit la façon de la refaire.
+const again = pc('abc');
+assert.equal((await sendFrom(again, { number: 103 })).requests[0].votes, 3);
+const said = comments.length;
+for (const repeat of [{ number: 103, about: 'Encore moi, avec des détails' }, { name: 'imprimante 3d', about: 'Voir la progression' }]) {
+  const { requests: [wish] } = await sendFrom(again, repeat);
+  assert.deepEqual([wish.number, wish.votes, wish.already], [103, 3, true]);
+}
+assert.equal(comments.length, said, 'pas de commentaire répété');
+// Celle qui a créé la demande ne revote pas non plus, mais peut soutenir une autre idée.
+assert.equal((await sendFrom(again, { name: 'Idée neuve', about: 'Une idée jamais demandée' })).requests[0].votes, 1);
+assert.equal((await sendFrom(again, { name: 'idee NEUVE', about: 'Une idée jamais demandée' })).requests[0].already, true);
+assert.equal((await sendFrom(pc('def'), { number: 104 })).requests[0].votes, 2);
+// Les marques publiées ne disent rien du PC et changent d'une demande à l'autre.
+assert.ok(issues.every(issue => !issue.body.includes(again)));
+const marks = [read(issues[2]).voters.slice(-10), read(issues[3]).voters.slice(0, 10)];
+assert.ok(marks.every(mark => /^[0-9a-f]{10}$/.test(mark)) && marks[0] !== marks[1]);
+
 // Une demande fermée dit son état ; celle qu'un inconnu imite est ignorée.
 Object.assign(issues[1], { state: 'closed', state_reason: 'not_planned' });
 issues.push({ number: 900, state: 'open', body: '<!-- demande:{"votes":"9","name":"x"} -->' }, { number: 901, body: null });
 const list = await (await call('GET')).json();
-assert.deepEqual(list.requests.map(wish => [wish.number, wish.votes, wish.state]), [[101, 3, 'open'], [102, 2, 'refused'], [103, 2, 'open']]);
+assert.ok(!/voters|salt/.test(JSON.stringify(list)));
+assert.deepEqual(list.requests.map(wish => [wish.number, wish.votes, wish.state]), [[101, 3, 'open'], [103, 3, 'open'], [102, 2, 'refused'], [104, 2, 'open']]);
 assert.equal((await send(spotify)).requests[0].votes, 4);
 
 for (const bad of ['{', '{"format":1}', '{"format":2,"requests":[{"number":101}]}', '{"format":1,"requests":[{"name":"x","about":"assez long pour passer"}]}', '{"format":1,"requests":[{"name":"Idée","about":"court"}]}']) {
-  assert.equal((await call('POST', bad)).status, 400, bad);
+  assert.equal((await call('POST', bad.replace('{"format"', `{"voter":"${pc(1)}","format"`))).status, 400, bad);
 }
+assert.equal((await sendFrom(undefined, { number: 101 })).status, 400, 'code absent');
+assert.equal((await sendFrom('x', { number: 101 })).status, 400, 'code invalide');
 assert.equal((await send({ number: 555 })).status, 429, 'numéro inconnu');
 assert.equal((await relay.fetch(new Request('https://relais.test/plugins', { method: 'DELETE' }), env)).status, 404);
 // Au-delà de quarante nouveautés par jour, seules les demandes existantes comptent encore.

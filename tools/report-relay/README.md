@@ -31,6 +31,10 @@ Le même relais reçoit les demandes de plugins, depuis l'import de profils ou l
   titre ou lis la liste dans NovyDeck (**Magasin → Demander un plugin**) pour voir les plus attendus.
 - Même plugin d'origine, ou même nom aux mots courants près : la demande existante prend une voix de plus. Une
   description ajoutée ensuite arrive en commentaire.
+- Un PC n'a qu'une voix par demande. NovyDeck envoie un code anonyme tiré de l'identifiant de Windows ; il ne
+  change pas si NovyDeck est réinstallé. La demande publique n'en garde qu'une marque, différente à chaque
+  demande et impossible à remonter sans la clé du relais. Quelqu'un qui écrirait son propre programme
+  pourrait tricher : la limite d'envois par adresse IP le freine.
 - Pour une idée seulement ressemblante, NovyDeck demande à l'utilisateur si c'est la même.
 - Écris tes notes sous la ligne `fin de la partie automatique` : tout ce qui est au-dessus est refait à chaque
   nouvelle voix.
