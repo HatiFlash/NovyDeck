@@ -92,7 +92,7 @@ With its window open, NovyDeck animates the deck on screen and uses more process
 
 ## Install
 
-1. Download `NovyDeck-0.26.1-Setup.exe` from the [latest release](https://github.com/HatiFlash/NovyDeck/releases/latest).
+1. Download `NovyDeck-0.26.2-Setup.exe` from the [latest release](https://github.com/HatiFlash/NovyDeck/releases/latest).
 2. Run it. It does not need administrator rights, and your settings are kept when updating.
 3. Close your deck brand's software, plug the deck in and open NovyDeck.
 
@@ -134,7 +134,7 @@ With **Ctrl + Alt + F12**, at any time.
 - **Write a plugin**: [novydeck-plugins](https://github.com/HatiFlash/novydeck-plugins).
 - **Build** on Windows: `cargo build --release --locked`, then `cargo test --locked`.
 
-[What's new in 0.26](docs/RELEASE-0.26.1.md) · [What was new in 0.25](docs/RELEASE-0.25.0.md) · [History](docs/HISTORY.md) · [Visual identity](docs/DESIGN.md)
+[What's new in 0.26](docs/RELEASE-0.26.1.md) · [New in 0.26.2](docs/RELEASE-0.26.2.md) · [What was new in 0.25](docs/RELEASE-0.25.0.md) · [History](docs/HISTORY.md) · [Visual identity](docs/DESIGN.md)
 
 ## Licence
 
