@@ -978,6 +978,17 @@ fn send_traced(
     messages: &Sender<Value>,
     trace: &mut Option<Trace>,
 ) -> bool {
+    let sent = write_traced(ws, cmd, trace);
+    if !sent {
+        host_error(messages, "Échec d'envoi WebSocket au plugin");
+    }
+    sent
+}
+fn write_traced(
+    ws: &mut tungstenite::WebSocket<std::net::TcpStream>,
+    cmd: &Value,
+    trace: &mut Option<Trace>,
+) -> bool {
     trace_message(trace, "host->plugin attempted", cmd, false);
     match ws.send(tungstenite::Message::Text(cmd.to_string().into())) {
         Ok(()) => {
@@ -986,7 +997,6 @@ fn send_traced(
         }
         Err(e) => {
             trace_ws_error(trace, "host->plugin send_failed", &e);
-            host_error(messages, "Échec d'envoi WebSocket au plugin ou inspecteur");
             false
         }
     }
@@ -1269,8 +1279,10 @@ fn socket_loop_guarded(
             }
             // Attempt and outcome are recorded by send_traced, not before routing.
             if let Some(id) = target {
+                // Une fenêtre de réglages qui s'ouvre ou se ferme n'est pas une panne du plugin :
+                // une fois connectée, elle reçoit ses réglages et l'aperçu de sa touche.
                 if let Some(ws) = inspectors.get_mut(&id) {
-                    if !send_traced(ws, &cmd, &messages, &mut trace) {
+                    if !write_traced(ws, &cmd, &mut trace) {
                         inspectors.remove(&id);
                         if let Some(r) = &registry {
                             r.lock().unwrap().remove(&id);
@@ -1279,7 +1291,7 @@ fn socket_loop_guarded(
                             .send(json!({"event":"propertyInspectorDidDisappear","__pi":id}));
                     }
                 } else {
-                    host_error(&messages, "Inspecteur WebSocket indisponible");
+                    trace_stage(&mut trace, "inspector_not_connected");
                 }
             } else if let Some(ws) = plugin.as_mut() {
                 if !send_traced(ws, &cmd, &messages, &mut trace) {
@@ -2242,6 +2254,59 @@ mod tests {
         let gmsg = rx.recv_timeout(Duration::from_secs(3)).unwrap();
         assert_eq!(gmsg["event"], "setGlobalSettings");
         assert_eq!(gmsg["__pi"], id);
+        stop.store(true, Ordering::Relaxed);
+        worker.join().unwrap();
+    }
+    #[test]
+    fn settings_page_not_connected_is_not_a_plugin_error() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let id = "b".repeat(32);
+        let registry = crate::plugin_http::Inspectors::default();
+        registry
+            .lock()
+            .unwrap()
+            .insert(id.clone(), "JSON.stringify({})".into());
+        let (tx, commands) = mpsc::channel();
+        let (messages, rx) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        let worker =
+            thread::spawn(move || socket_loop(listener, commands, messages, flag, Some(registry)));
+        let connect = |hello: Value| {
+            let (mut ws, _) = tungstenite::connect(format!("ws://127.0.0.1:{port}")).unwrap();
+            ws.send(tungstenite::Message::Text(hello.to_string().into()))
+                .unwrap();
+            ws
+        };
+        let quiet = |when: &str| {
+            while let Ok(message) = rx.recv_timeout(Duration::from_millis(400)) {
+                assert_ne!(message["event"], "__hostError", "{when} : {message}");
+            }
+        };
+        let preview = |n: u32| json!({"event":"novydeckPreview","__pi":id,"payload":{"n":n}});
+        let _plugin = connect(json!({"event":"registerPlugin","uuid":"p"}));
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(3)).unwrap()["event"],
+            "registerPlugin"
+        );
+        // La fenêtre s'ouvre : sa page n'est pas encore connectée.
+        tx.send(preview(1)).unwrap();
+        quiet("ouverture");
+        let mut page = connect(json!({"event":"registerPropertyInspector","uuid":id}));
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(3)).unwrap()["event"],
+            "propertyInspectorDidAppear"
+        );
+        tx.send(preview(2)).unwrap();
+        let shown: Value = serde_json::from_str(&page.read().unwrap().to_string()).unwrap();
+        assert_eq!(shown["payload"]["n"], 2);
+        // Elle se ferme pendant que la touche continue de changer.
+        drop(page);
+        for n in 3..9 {
+            tx.send(preview(n)).unwrap();
+        }
+        quiet("fermeture");
         stop.store(true, Ordering::Relaxed);
         worker.join().unwrap();
     }
