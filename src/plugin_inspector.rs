@@ -2,6 +2,7 @@
 //! Untrusted local markup is denied network resources before its first navigation.
 use raw_window_handle::HasWindowHandle;
 use std::io::Read;
+use std::time::{Duration, Instant};
 use tao::{
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder},
@@ -271,23 +272,31 @@ impl std::fmt::Display for Look {
     }
 }
 
-/// Ce que la fenêtre apprend de sa page : rien d'autre que « chargée » et sa hauteur.
+/// Ce que la fenêtre apprend de sa page : « chargée », sa hauteur, et la hauteur déjà dessinée.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Signal {
     Loaded,
     Height(u32),
+    Painted(u32),
 }
+/// La page dit quelle hauteur elle vient de dessiner : deux images après chaque changement de taille.
+const PAINTED: &str = r#"(function(){if(window.top!==window)return;var n=0,p=function(){var id=++n;requestAnimationFrame(function(){requestAnimationFrame(function(){if(id===n)try{window.ipc.postMessage('novydeck:painted:'+Math.round(window.innerHeight));}catch(e){}});});};window.addEventListener('load',p);window.addEventListener('resize',p);})();"#;
 const WIDTH: f64 = 520.0;
 const MIN_HEIGHT: f64 = 360.0;
 /// Au-delà, la page défile : une fenêtre plus haute sortirait des petits écrans.
 const MAX_HEIGHT: f64 = 860.0;
 /// La page n'est pas de confiance : seul un nombre borné est accepté.
-fn page_height(message: &str) -> Option<u32> {
-    message
-        .strip_prefix("novydeck:height:")
-        .filter(|n| (1..=6).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit()))?
-        .parse()
-        .ok()
+fn page_signal(message: &str) -> Option<Signal> {
+    let (kind, n) = message.strip_prefix("novydeck:")?.split_once(':')?;
+    if !(1..=6).contains(&n.len()) || !n.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let n = n.parse().ok()?;
+    match kind {
+        "height" => Some(Signal::Height(n)),
+        "painted" => Some(Signal::Painted(n)),
+        _ => None,
+    }
 }
 /// Hauteur de fenêtre (points logiques) pour une page donnée, sans dépasser 85 % de l'écran.
 fn window_height(page: u32, screen: Option<f64>) -> f64 {
@@ -295,6 +304,92 @@ fn window_height(page: u32, screen: Option<f64>) -> f64 {
         .map_or(MAX_HEIGHT, |h| MAX_HEIGHT.min(h * 0.85))
         .max(MIN_HEIGHT);
     f64::from(page).clamp(MIN_HEIGHT, max)
+}
+/// Décide quand montrer la fenêtre : page chargée, dessinée à la taille actuelle, et taille stable.
+struct Reveal {
+    /// Une page muette ou sans fin est montrée quand même à cet instant.
+    late: Instant,
+    loaded: bool,
+    sized: bool,
+    painted: Option<u32>,
+    /// Dernier signe que la page bougeait encore.
+    moved: Instant,
+}
+impl Reveal {
+    const SILENT: Duration = Duration::from_millis(1500);
+    const LOADED: Duration = Duration::from_millis(700);
+    const QUIET: Duration = Duration::from_millis(140);
+    fn new(now: Instant) -> Self {
+        Self {
+            late: now + Self::SILENT,
+            loaded: false,
+            sized: false,
+            painted: None,
+            moved: now,
+        }
+    }
+    fn hear(&mut self, signal: Signal, now: Instant) {
+        match signal {
+            Signal::Loaded if !self.loaded => {
+                self.loaded = true;
+                self.late = now + Self::LOADED;
+            }
+            Signal::Loaded => return,
+            Signal::Height(_) => self.sized = true,
+            // Dessinée ne veut pas dire affichée : l'image met encore un instant à arriver.
+            Signal::Painted(height) => self.painted = Some(height),
+        }
+        self.moved = now;
+    }
+    /// Instant où montrer la fenêtre, si rien ne change d'ici là. `inner` : hauteur en points.
+    fn at(&self, inner: u32) -> Instant {
+        let drawn = self.painted.is_some_and(|p| p.abs_diff(inner) <= 1);
+        if self.loaded && self.sized && drawn {
+            self.late.min(self.moved + Self::QUIET)
+        } else {
+            self.late
+        }
+    }
+}
+fn hwnd(window: &tao::window::Window) -> Option<windows_sys::Win32::Foundation::HWND> {
+    match window.window_handle().ok()?.as_raw() {
+        raw_window_handle::RawWindowHandle::Win32(raw) => Some(raw.hwnd.get() as _),
+        _ => None,
+    }
+}
+/// Ouvre la fenêtre transparente plutôt que cachée ou masquée par DWM : le moteur web ralentit une
+/// fenêtre qu'il croit invisible, et la montrerait d'abord avec une image périmée.
+fn open_see_through(window: &tao::window::Window) {
+    use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_CLOAK};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_LAYERED,
+    };
+    let Some(hwnd) = hwnd(window) else {
+        window.set_visible(true);
+        return;
+    };
+    // tao réécrit les styles en montrant la fenêtre : elle reste masquée le temps de la rendre
+    // transparente.
+    let cloak = |on: i32| unsafe {
+        DwmSetWindowAttribute(hwnd, DWMWA_CLOAK as u32, (&on as *const i32).cast(), 4);
+    };
+    cloak(1);
+    window.set_visible(true);
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED as isize);
+    }
+    // Pas 0 : Windows ne composerait plus la fenêtre et la montrerait avec une vieille image.
+    set_alpha(window, 1);
+    cloak(0);
+}
+fn set_alpha(window: &tao::window::Window, alpha: u8) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SetLayeredWindowAttributes, LWA_ALPHA};
+    if let Some(hwnd) = hwnd(window) {
+        unsafe {
+            SetLayeredWindowAttributes(hwnd, 0, alpha, LWA_ALPHA);
+        }
+    }
 }
 /// Suit la hauteur de la page tant que l'utilisateur n'a pas choisi la sienne.
 struct Follow {
@@ -425,7 +520,13 @@ pub fn run() -> anyhow::Result<()> {
     let icon =
         image::load_from_memory(include_bytes!("../res/branding/novydeck-32.png"))?.into_rgba8();
     let window_icon = tao::window::Icon::from_rgba(icon.into_raw(), 32, 32)?;
-    let window = WindowBuilder::new()
+    let window = WindowBuilder::new();
+    // Ce que la page ne couvre pas encore a sa couleur, au lieu de rester noir.
+    let window = match &look {
+        Some(Look { bg: [r, g, b], .. }) => window.with_background_color((*r, *g, *b, 255)),
+        None => window,
+    };
+    let window = window
         .with_title(title)
         .with_visible(false)
         .with_window_icon(Some(window_icon))
@@ -483,9 +584,10 @@ pub fn run() -> anyhow::Result<()> {
                         let _ = loaded.send_event(Signal::Loaded);
                     }
                 })
+                .with_initialization_script(PAINTED)
                 .with_ipc_handler(move |request| {
-                    if let Some(height) = page_height(request.body()) {
-                        let _ = sized.send_event(Signal::Height(height));
+                    if let Some(signal) = page_signal(request.body()) {
+                        let _ = sized.send_event(signal);
                     }
                 })
         }
@@ -533,10 +635,12 @@ pub fn run() -> anyhow::Result<()> {
     webview.load_url(&url)?;
     // Never print the URL or session key, including on error.
     println!("INSPECTOR_WEBVIEW_READY pid={}", std::process::id());
-    // Montrée chargée et à la bonne taille ; une page muette ou sans fin est montrée quand même.
-    let now = std::time::Instant::now;
-    let mut late = now() + std::time::Duration::from_millis(1500);
-    let (mut hidden, mut loaded) = (!runtime, false);
+    // Ouverte transparente, puis montrée d'un coup, dessinée et à la bonne taille.
+    let mut hidden = !runtime;
+    if hidden {
+        open_see_through(&window);
+    }
+    let mut reveal = Reveal::new(Instant::now());
     let mut follow = Follow {
         asked: None,
         manual: false,
@@ -555,23 +659,26 @@ pub fn run() -> anyhow::Result<()> {
                 event: WindowEvent::Resized(size),
                 ..
             } if !hidden => follow.resized(size.height),
-            Event::UserEvent(Signal::Height(height)) => follow.page(&window, height),
-            Event::UserEvent(Signal::Loaded) if hidden => {
-                loaded = true;
-                late = late.min(now() + std::time::Duration::from_millis(200));
+            Event::UserEvent(signal) => {
+                if let Signal::Height(height) = signal {
+                    follow.page(&window, height);
+                }
+                reveal.hear(signal, Instant::now());
             }
             _ => {}
         }
-        if hidden && ((loaded && follow.asked.is_some()) || now() >= late) {
-            hidden = false;
-            window.set_visible(true);
-            window.set_focus();
+        *flow = ControlFlow::Wait;
+        if hidden {
+            let inner = f64::from(window.inner_size().height) / window.scale_factor();
+            let at = reveal.at(inner.round() as u32);
+            if Instant::now() >= at {
+                hidden = false;
+                set_alpha(&window, 255);
+                window.set_focus();
+            } else {
+                *flow = ControlFlow::WaitUntil(at);
+            }
         }
-        *flow = if hidden {
-            ControlFlow::WaitUntil(late)
-        } else {
-            ControlFlow::Wait
-        };
     });
 }
 
@@ -612,8 +719,15 @@ mod tests {
     }
     #[test]
     fn page_only_tells_a_bounded_height() {
-        use super::{page_height, window_height};
-        assert_eq!(page_height("novydeck:height:640"), Some(640));
+        use super::{page_signal, window_height, Signal};
+        assert_eq!(
+            page_signal("novydeck:height:640"),
+            Some(Signal::Height(640))
+        );
+        assert_eq!(
+            page_signal("novydeck:painted:640"),
+            Some(Signal::Painted(640))
+        );
         for bad in [
             "",
             "640",
@@ -624,14 +738,38 @@ mod tests {
             "novydeck:height:1234567",
             "novydeck:height:640\nexit",
             "novydeck:open:1",
+            "novydeck:painted:",
+            "novydeck:painted:-1",
         ] {
-            assert_eq!(page_height(bad), None, "{bad}");
+            assert_eq!(page_signal(bad), None, "{bad}");
         }
         assert_eq!(window_height(10, None), 360.0);
         assert_eq!(window_height(640, Some(1080.0)), 640.0);
         assert_eq!(window_height(5000, Some(1080.0)), 860.0);
         assert_eq!(window_height(5000, Some(800.0)), 680.0);
         assert_eq!(window_height(5000, Some(300.0)), 360.0);
+    }
+    #[test]
+    fn window_waits_for_a_drawn_and_steady_page() {
+        use super::{Reveal, Signal};
+        use std::time::{Duration, Instant};
+        let start = Instant::now();
+        let ms = |n| start + Duration::from_millis(n);
+        let mut reveal = Reveal::new(start);
+        assert_eq!(reveal.at(560), ms(1500), "page muette");
+        reveal.hear(Signal::Loaded, ms(100));
+        reveal.hear(Signal::Height(620), ms(110));
+        assert_eq!(reveal.at(620), ms(800), "chargée mais pas dessinée");
+        reveal.hear(Signal::Painted(560), ms(120));
+        assert_eq!(reveal.at(620), ms(800), "dessinée à l'ancienne taille");
+        reveal.hear(Signal::Painted(620), ms(130));
+        assert_eq!(reveal.at(620), ms(270), "prête, puis un court calme");
+        reveal.hear(Signal::Height(860), ms(150));
+        assert_eq!(reveal.at(860), ms(800), "elle grandit encore");
+        reveal.hear(Signal::Painted(860), ms(170));
+        assert_eq!(reveal.at(860), ms(310));
+        reveal.hear(Signal::Height(860), ms(790));
+        assert_eq!(reveal.at(860), ms(800), "jamais au-delà du délai");
     }
     #[test]
     fn chosen_size_stops_following_the_page() {

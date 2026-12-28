@@ -2431,20 +2431,39 @@ mod tests {
     #[ignore = "requires NOVYDECK_TEST_APP_EXE, Node.js and interactive Windows WebView2"]
     fn settings_window_fits_its_page() {
         use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
+        use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
         use windows_sys::Win32::UI::WindowsAndMessaging::{
-            EnumWindows, GetClientRect, GetWindowThreadProcessId, IsWindowVisible,
+            EnumWindows, GetClientRect, GetLayeredWindowAttributes, GetWindowThreadProcessId,
+            IsWindowVisible,
         };
+        /// Ce que l'utilisateur voit : ni masquée, ni encore transparente en attendant sa page.
+        unsafe fn shown(hwnd: HWND) -> bool {
+            let (mut cloaked, mut alpha, mut flags) = (0u32, 0u8, 0u32);
+            DwmGetWindowAttribute(
+                hwnd,
+                DWMWA_CLOAKED as u32,
+                (&mut cloaked as *mut u32).cast(),
+                4,
+            );
+            IsWindowVisible(hwnd) != 0
+                && cloaked == 0
+                && GetLayeredWindowAttributes(hwnd, std::ptr::null_mut(), &mut alpha, &mut flags)
+                    != 0
+                && alpha == 255
+        }
         unsafe extern "system" fn visit(hwnd: HWND, found: LPARAM) -> i32 {
             let found = &mut *(found as *mut (u32, Option<i32>));
             let (mut pid, mut area) = (0, std::mem::zeroed::<RECT>());
             GetWindowThreadProcessId(hwnd, &mut pid);
             // tao garde aussi une fenêtre technique, « visible » mais sans surface.
             if pid == found.0
-                && IsWindowVisible(hwnd) != 0
+                && shown(hwnd)
                 && GetClientRect(hwnd, &mut area) != 0
                 && area.bottom > 0
             {
-                found.1 = Some(area.bottom);
+                // En points : la même attente à 100 % et à 150 %.
+                let dpi = windows_sys::Win32::UI::HiDpi::GetDpiForWindow(hwnd).max(96) as i32;
+                found.1 = Some((area.bottom * 96 + dpi / 2) / dpi);
             }
             1
         }
