@@ -2044,6 +2044,7 @@
     "Ouvrir NovyDeck": "Open NovyDeck",
     "L’installation n’a pas pu se terminer.": "The installation could not finish.",
     "Vérifie que NovyDeck est fermé et qu’il reste de la place sur le disque, puis réessaie. Tes données ne sont pas touchées.": "Check that NovyDeck is closed and that there is enough disk space, then try again. Your data is untouched.",
-    "Installer {name}": "Install {name}"
+    "Installer {name}": "Install {name}",
+    "Statistiques anonymes": "Anonymous statistics"
   }
 }

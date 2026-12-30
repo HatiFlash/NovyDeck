@@ -347,12 +347,6 @@ impl App {
                 self.preferences.update_check = Some(check);
                 self.save_preferences();
             }
-            let mut count = self.preferences.statistics.unwrap_or(false);
-            let help = tr("Une fois par mois : « un utilisateur de plus » et le modèle de ton deck. Rien d’autre.");
-            if dialog::switch(ui, &mut count, statistics_ui::label(), help).changed() {
-                self.preferences.statistics = Some(count);
-                self.save_preferences();
-            }
         });
         dialog::group(ui, Ico::Actions, tr("Animations"), |ui| {
             let prefs = &mut self.preferences;
@@ -397,6 +391,14 @@ impl App {
                     guide = Some(true);
                 }
             });
+        });
+        dialog::group(ui, Ico::Info, tr("Statistiques anonymes"), |ui| {
+            let mut count = self.preferences.statistics.unwrap_or(false);
+            let help = tr("Une fois par mois : « un utilisateur de plus » et le modèle de ton deck. Rien d’autre.");
+            if dialog::switch(ui, &mut count, statistics_ui::label(), help).changed() {
+                self.preferences.statistics = Some(count);
+                self.save_preferences();
+            }
         });
         match guide {
             Some(true) => self.start_tour(),
