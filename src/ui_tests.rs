@@ -33,6 +33,8 @@ mod release013_tests;
 mod release0151_tests;
 #[path = "ui_requests_tests.rs"]
 mod requests_tests;
+#[path = "ui_setup_tests.rs"]
+mod setup_tests;
 #[path = "ui_store_capture_tests.rs"]
 mod store_capture_tests;
 #[path = "ui_toggle_device_tests.rs"]
@@ -1003,6 +1005,10 @@ impl Harness {
             self.app.frame(ctx);
             self.app.diagnostic_sample(ctx, start);
         });
+        self.keep_textures(&output);
+        output
+    }
+    fn keep_textures(&mut self, output: &egui::FullOutput) {
         for (id, delta) in &output.textures_delta.set {
             let image = match &delta.image {
                 egui::ImageData::Color(c) => (**c).clone(),
@@ -1022,7 +1028,6 @@ impl Harness {
                 self.textures.insert(*id, image);
             }
         }
-        output
     }
     fn warm(&mut self, size: Vec2) -> egui::FullOutput {
         for _ in 0..3 {

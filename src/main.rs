@@ -79,6 +79,8 @@ mod recorder;
 mod relief;
 mod secrets;
 mod serial;
+mod setup_deck;
+mod setup_ui;
 mod signing;
 mod soundboard;
 mod state_display;
@@ -229,6 +231,9 @@ fn main() -> eframe::Result<()> {
         device::diagnostic();
         return Ok(());
     }
+    if let Some(order) = setup_ui::Order::parse(std::env::args_os().skip(1)) {
+        std::process::exit(setup_ui::run(order));
+    }
     // One device owner per Windows session, including copies in other folders.
     // Nom gardé d'une version à l'autre : une mise à jour doit voir l'ancienne application ouverte.
     let name = "Local\\DeckForgeD6\0".encode_utf16().collect::<Vec<_>>();
@@ -305,6 +310,17 @@ fn main() -> eframe::Result<()> {
         ));
     }
     result
+}
+
+/// Un NovyDeck est-il ouvert dans cette session ?
+pub fn is_running() -> bool {
+    let name = "Local\\DeckForgeD6\0".encode_utf16().collect::<Vec<_>>();
+    // SAFETY : nom terminé par zéro ; la poignée obtenue est rendue aussitôt.
+    unsafe {
+        let mutex =
+            windows_sys::Win32::System::Threading::OpenMutexW(0x0010_0000, 0, name.as_ptr());
+        !mutex.is_null() && windows_sys::Win32::Foundation::CloseHandle(mutex) != 0
+    }
 }
 
 fn message_box(message: &str) {

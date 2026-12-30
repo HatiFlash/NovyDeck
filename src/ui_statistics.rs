@@ -3,7 +3,28 @@
 use super::*;
 
 pub(super) fn label() -> &'static str {
-    tr("Compter mon installation et mon modèle de deck")
+    tr("Compter mon installation et mon deck")
+}
+
+/// Réponse donnée dans l'installateur.
+pub(super) fn installer_answer() -> Option<bool> {
+    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+    let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (key, name) = (wide("Software\\NovyDeck"), wide("Statistics"));
+    let (mut value, mut size) = (0u32, size_of::<u32>() as u32);
+    // SAFETY : noms terminés par zéro, tampon de la taille annoncée.
+    let code = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            key.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            (&raw mut value).cast(),
+            &mut size,
+        )
+    };
+    (code == 0).then_some(value == 1)
 }
 
 impl App {
@@ -17,6 +38,12 @@ impl App {
             || self.import.is_open()
             || self.show_hardware_test
         {
+            return;
+        }
+        // Les tests ne lisent pas le registre de la machine.
+        if let Some(answer) = installer_answer().filter(|_| !cfg!(test)) {
+            self.preferences.statistics = Some(answer);
+            self.save_preferences();
             return;
         }
         let key = egui::Id::new("statistics_choice");

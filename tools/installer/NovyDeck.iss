@@ -58,15 +58,17 @@ WizardImageBackColor=#0b0f17
 WizardSmallImageFile={#SourcePath}\art\logo-*.png
 WizardSmallImageBackColor=none
 DisableWelcomePage=no
+ShowLanguageDialog=no
 DisableReadyPage=yes
 Compression=lzma2/max
 SolidCompression=yes
 OutputDir={#OutputDir}
 OutputBaseFilename=NovyDeck-{#AppVersion}-Setup
 
+; Langue de Windows, sans la demander ; anglais quand elle n'est pas traduite.
 [Languages]
-Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 
 [Messages]
 fr.WelcomeLabel1=Bienvenue dans NovyDeck
@@ -97,8 +99,8 @@ fr.StatsSubtitle=Une petite aide, anonyme et facultative.
 en.StatsSubtitle=A small, anonymous and optional favour.
 fr.StatsWhy=NovyDeck est gratuit et sans compte : nous ne savons donc pas combien de personnes l'utilisent, ni avec quels decks. Cette case nous aide à le savoir, et à améliorer d'abord les decks les plus utilisés.
 en.StatsWhy=NovyDeck is free and has no accounts, so we cannot tell how many people use it, or with which decks. This box helps us find out, and improve the most used decks first.
-fr.StatsBox=Compter mon installation et mon modèle de deck
-en.StatsBox=Count my installation and my deck model
+fr.StatsBox=Compter mon installation et mon deck
+en.StatsBox=Count my installation and my deck
 fr.StatsWhat=Une fois par mois, NovyDeck envoie seulement :
 en.StatsWhat=Once a month, NovyDeck only sends:
 fr.StatsWhatList=•  « un utilisateur de plus »%n•  le modèle de votre deck, par exemple « Stream Deck MK.2 »
@@ -146,7 +148,14 @@ Filename: "{app}\novydeck.exe"; Description: "{cm:OpenNovyDeck}"; WorkingDir: "{
 ; Mise à jour lancée depuis NovyDeck (/relaunch=1) : relancer l'application même en mode silencieux.
 Filename: "{app}\novydeck.exe"; WorkingDir: "{app}"; Flags: nowait; Check: RelaunchRequested
 
+; Réponse à la question des statistiques, lue par NovyDeck à son premier lancement.
+[Registry]
+Root: HKCU; Subkey: "Software\NovyDeck"; ValueType: dword; ValueName: "Statistics"; ValueData: "{code:StatsAnswer}"; Flags: uninsdeletekey; Check: StatsAsked
+
 [Code]
+{ La fenêtre animée est NovyDeck lui-même (--setup), copié à part : elle pose les questions, puis
+  relance cet installateur en silence. Si elle ne peut pas s'ouvrir, l'assistant ci-dessous
+  s'affiche normalement ; /CLASSIC=1 le demande directement. }
 var
   StatsPage: TWizardPage;
   StatsBox: TNewCheckBox;
@@ -201,6 +210,88 @@ begin
   StatsText(Y, CustomMessage('StatsLater'), False);
 end;
 
+function StatsAnswered: Boolean;
+var
+  Value: Cardinal;
+begin
+  Result := RegQueryDWordValue(HKCU, 'Software\NovyDeck', 'Statistics', Value);
+end;
+
+{ Une installation silencieuse sans réponse n'en invente pas : NovyDeck posera la question. }
+function StatsAsked: Boolean;
+begin
+  Result := (ExpandConstant('{param:stats|}') <> '') or (not WizardSilent and not StatsAnswered);
+end;
+
+function StatsAnswer(Param: String): String;
+begin
+  Result := ExpandConstant('{param:stats|}');
+  if Result = '' then
+  begin
+    if StatsBox.Checked then Result := '1' else Result := '0';
+  end;
+  if Result <> '1' then Result := '0';
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := (PageID = StatsPage.ID) and StatsAnswered;
+end;
+
+function InstallDirectory(Param: String): String;
+begin
+  { Keep the installed location and profiles; only fresh installations choose a new folder. }
+  if DirExists(ExpandConstant('{localappdata}\Programs\DeckForge')) then
+    Result := ExpandConstant('{localappdata}\Programs\DeckForge')
+  else
+    Result := ExpandConstant('{localappdata}\Programs\NovyDeck');
+end;
+
+function InstalledFolder: String;
+var
+  Key: String;
+begin
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7A2E4C1B-5D0F-4E7A-9C3B-DF0E8A61D6F8}_is1';
+  if not RegQueryStringValue(HKCU, Key, 'Inno Setup: App Path', Result) then
+    Result := '';
+end;
+
+function InitializeSetup: Boolean;
+var
+  Code: Integer;
+  Folder: String;
+  Order: String;
+begin
+  Result := True;
+  if WizardSilent or (ExpandConstant('{param:classic|0}') = '1') or IsAdminInstallMode then Exit;
+  Folder := InstalledFolder;
+  Order := '--setup "' + ExpandConstant('{srcexe}') + '"';
+  if Folder <> '' then
+    Order := Order + ' --update'
+  else
+    Folder := InstallDirectory('');
+  Order := Order + ' --dir "' + Folder + '"';
+  if StatsAnswered then
+    Order := Order + ' --answered';
+  try
+    ExtractTemporaryFile('novydeck.exe');
+    if Exec(ExpandConstant('{tmp}\novydeck.exe'), Order, ExpandConstant('{tmp}'), SW_SHOWNORMAL, ewWaitUntilTerminated, Code) then
+      Result := Code <> 0;
+  except
+    Log('Animated window unavailable: ' + GetExceptionMessage);
+  end;
+end;
+
+{ Avancement lu par la fenêtre animée. Une écriture manquée est rattrapée par la suivante. }
+procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
+var
+  Target: String;
+begin
+  Target := ExpandConstant('{param:progress|}');
+  if (Target <> '') and (MaxProgress > 0) then
+    SaveStringToFile(Target, IntToStr(Round(100.0 * CurProgress / MaxProgress)), False);
+end;
+
 procedure CurPageChanged(CurPageID: Integer);
 begin
   { Dernière question avant la copie des fichiers. }
@@ -211,15 +302,6 @@ end;
 function RelaunchRequested: Boolean;
 begin
   Result := ExpandConstant('{param:relaunch|0}') = '1';
-end;
-
-function InstallDirectory(Param: String): String;
-begin
-  { Keep the installed location and profiles; only fresh installations choose a new folder. }
-  if DirExists(ExpandConstant('{localappdata}\Programs\DeckForge')) then
-    Result := ExpandConstant('{localappdata}\Programs\DeckForge')
-  else
-    Result := ExpandConstant('{localappdata}\Programs\NovyDeck');
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
