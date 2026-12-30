@@ -25,7 +25,7 @@ STATS=$(ask "Clé des statistiques")
 
 echo "Modèle Debian..."
 pveam update >/dev/null || true
-MODEL=$(pveam available --section system | awk '$2 ~ /^debian-1[23]-standard/ {print $2}' | sort -V | tail -1)
+MODEL=$(pveam available --section system | awk '$2 ~ /^debian-1[23]-standard.*_amd64/ {print $2}' | sort -V | tail -1)
 [ -n "$MODEL" ] || stop "modèle Debian introuvable."
 pveam list "$STORE" | grep -q "$MODEL" || pveam download "$STORE" "$MODEL"
 
