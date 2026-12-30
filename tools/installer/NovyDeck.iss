@@ -38,7 +38,8 @@ DefaultDirName={code:InstallDirectory}
 DefaultGroupName=NovyDeck
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+; Pas de question « pour moi / pour tous » à l'ouverture ; /ALLUSERS reste possible.
+PrivilegesRequiredOverridesAllowed=commandline
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
@@ -49,19 +50,66 @@ RestartApplications=no
 SetupIconFile={#RepoDir}\res\novydeck.ico
 UninstallDisplayIcon={app}\novydeck.exe
 UninstallDisplayName=NovyDeck
-WizardStyle=modern
+; Habillage NovyDeck (demande Inno Setup 6.7 ou plus) ; images faites par make_art.js.
+WizardStyle=modern dark polar hidebevels includetitlebar
+WizardBackColor=#0b0f17
+WizardImageFile={#SourcePath}\art\side-*.png
+WizardImageBackColor=#0b0f17
+WizardSmallImageFile={#SourcePath}\art\logo-*.png
+WizardSmallImageBackColor=none
+DisableWelcomePage=no
+DisableReadyPage=yes
 Compression=lzma2/max
 SolidCompression=yes
 OutputDir={#OutputDir}
 OutputBaseFilename=NovyDeck-{#AppVersion}-Setup
-LicenseFile={#RepoDir}\LICENSE
 
 [Languages]
 Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
+[Messages]
+fr.WelcomeLabel1=Bienvenue dans NovyDeck
+en.WelcomeLabel1=Welcome to NovyDeck
+fr.WelcomeLabel2=Votre deck, vos touches, sans compte ni abonnement.%n%nL'installation prend moins d'une minute et ne demande pas les droits administrateur.
+en.WelcomeLabel2=Your deck, your keys, no account and no subscription.%n%nSetup takes less than a minute and does not need administrator rights.
+fr.FinishedHeadingLabel=NovyDeck est prêt
+en.FinishedHeadingLabel=NovyDeck is ready
+fr.FinishedLabel=Branchez votre deck, NovyDeck le reconnaît tout seul.
+en.FinishedLabel=Plug in your deck: NovyDeck recognises it on its own.
+fr.ClickNext=
+en.ClickNext=
+fr.ClickFinish=
+en.ClickFinish=
+fr.WizardSelectTasks=Raccourci
+en.WizardSelectTasks=Shortcut
+fr.SelectTasksDesc=Pour retrouver NovyDeck facilement.
+en.SelectTasksDesc=To find NovyDeck easily.
+fr.SelectTasksLabel2=NovyDeck sera dans le menu Démarrer. Voulez-vous aussi une icône sur le Bureau ?
+en.SelectTasksLabel2=NovyDeck will be in the Start menu. Do you also want a desktop icon?
+
+[CustomMessages]
+fr.OpenNovyDeck=Ouvrir NovyDeck
+en.OpenNovyDeck=Open NovyDeck
+fr.StatsTitle=Combien êtes-vous à utiliser NovyDeck ?
+en.StatsTitle=How many people use NovyDeck?
+fr.StatsSubtitle=Une petite aide, anonyme et facultative.
+en.StatsSubtitle=A small, anonymous and optional favour.
+fr.StatsWhy=NovyDeck est gratuit et sans compte : nous ne savons donc pas combien de personnes l'utilisent, ni avec quels decks. Cette case nous aide à le savoir, et à améliorer d'abord les decks les plus utilisés.
+en.StatsWhy=NovyDeck is free and has no accounts, so we cannot tell how many people use it, or with which decks. This box helps us find out, and improve the most used decks first.
+fr.StatsBox=Compter mon installation et mon modèle de deck
+en.StatsBox=Count my installation and my deck model
+fr.StatsWhat=Une fois par mois, NovyDeck envoie seulement :
+en.StatsWhat=Once a month, NovyDeck only sends:
+fr.StatsWhatList=•  « un utilisateur de plus »%n•  le modèle de votre deck, par exemple « Stream Deck MK.2 »
+en.StatsWhatList=•  "one more user"%n•  your deck model, for example "Stream Deck MK.2"
+fr.StatsNever=Rien d'autre : ni nom, ni adresse e-mail, ni touches, ni profils, ni fichiers.
+en.StatsNever=Nothing else: no name, no e-mail address, no keys, no profiles, no files.
+fr.StatsLater=Vous pouvez changer d'avis à tout moment dans Réglages > Général.
+en.StatsLater=You can change your mind at any time in Settings > General.
+
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
 
 [Files]
 Source: "{#SourceDir}\novydeck.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -94,11 +142,72 @@ Name: "{autoprograms}\Désinstaller NovyDeck"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\NovyDeck"; Filename: "{app}\novydeck.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\novydeck.exe"; Description: "{cm:LaunchProgram,NovyDeck}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\novydeck.exe"; Description: "{cm:OpenNovyDeck}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 ; Mise à jour lancée depuis NovyDeck (/relaunch=1) : relancer l'application même en mode silencieux.
 Filename: "{app}\novydeck.exe"; WorkingDir: "{app}"; Flags: nowait; Check: RelaunchRequested
 
 [Code]
+var
+  StatsPage: TWizardPage;
+  StatsBox: TNewCheckBox;
+
+function StatsText(Top: Integer; Text: String; Bold: Boolean): Integer;
+var
+  Line: TNewStaticText;
+begin
+  Line := TNewStaticText.Create(StatsPage);
+  Line.Parent := StatsPage.Surface;
+  Line.AutoSize := False;
+  Line.WordWrap := True;
+  Line.Top := Top;
+  Line.Width := StatsPage.SurfaceWidth;
+  if Bold then
+    Line.Font.Style := [fsBold];
+  Line.Caption := Text;
+  Line.AdjustHeight;
+  Result := Top + Line.Height;
+end;
+
+procedure InitializeWizard;
+var
+  Y: Integer;
+begin
+  { Titres plus lisibles et logo détaché du bord. }
+  WizardForm.PageNameLabel.Font.Size := 13;
+  WizardForm.PageNameLabel.AdjustHeight;
+  WizardForm.PageDescriptionLabel.Left := WizardForm.PageNameLabel.Left;
+  WizardForm.PageDescriptionLabel.Top := WizardForm.PageNameLabel.Top + WizardForm.PageNameLabel.Height + ScaleY(2);
+  WizardForm.WizardSmallBitmapImage.Left := WizardForm.WizardSmallBitmapImage.Left - ScaleX(18);
+
+  WizardForm.WelcomeLabel2.Top := WizardForm.WelcomeLabel2.Top + ScaleY(10);
+  WizardForm.FinishedLabel.Top := WizardForm.FinishedLabel.Top + ScaleY(10);
+  WizardForm.SelectDirBitmapImage.Visible := False;
+  WizardForm.SelectDirLabel.Left := 0;
+
+  StatsPage := CreateCustomPage(wpSelectTasks, CustomMessage('StatsTitle'), CustomMessage('StatsSubtitle'));
+  Y := StatsText(0, CustomMessage('StatsWhy'), False) + ScaleY(14);
+  StatsBox := TNewCheckBox.Create(StatsPage);
+  StatsBox.Parent := StatsPage.Surface;
+  StatsBox.Top := Y;
+  StatsBox.Width := StatsPage.SurfaceWidth;
+  StatsBox.Height := ScaleY(20);
+  StatsBox.Font.Style := [fsBold];
+  StatsBox.Caption := CustomMessage('StatsBox');
+  StatsBox.Checked := True;
+  Y := StatsBox.Top + StatsBox.Height + ScaleY(14);
+  Y := StatsText(Y, CustomMessage('StatsWhat'), False) + ScaleY(4);
+  Y := StatsText(Y, CustomMessage('StatsWhatList'), False) + ScaleY(10);
+  Y := StatsText(Y, CustomMessage('StatsNever'), False) + ScaleY(10);
+  StatsText(Y, CustomMessage('StatsLater'), False);
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  { Dernière question avant la copie des fichiers. }
+  if CurPageID = StatsPage.ID then
+    WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
+end;
+
 function RelaunchRequested: Boolean;
 begin
   Result := ExpandConstant('{param:relaunch|0}') = '1';

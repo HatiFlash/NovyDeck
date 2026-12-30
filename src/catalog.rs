@@ -1004,6 +1004,9 @@ pub struct Preferences {
     /// Vérification des mises à jour au démarrage : `None` = pas encore demandé.
     #[serde(default)]
     pub update_check: Option<bool>,
+    /// Comptage anonyme des utilisateurs et des decks : `None` = pas encore demandé.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub statistics: Option<bool>,
     /// Présentation du premier lancement pas encore terminée ni passée : elle revient au suivant.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub welcome_pending: bool,
@@ -1080,6 +1083,7 @@ impl Default for Preferences {
             interface_animations: true,
             language: String::new(),
             update_check: None,
+            statistics: None,
             welcome_pending: false,
             last_seen_version: String::new(),
             workshop_favorites: vec![],

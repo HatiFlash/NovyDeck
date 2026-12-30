@@ -62,6 +62,8 @@ pub(crate) use plugin_validation_harness::{validate_restart_persistence, validat
 mod plugin_blocks;
 #[path = "ui_plugin_conditions.rs"]
 mod plugin_conditions;
+#[path = "ui_statistics.rs"]
+mod statistics_ui;
 #[path = "ui_plugin_state.rs"]
 mod ui_plugin_state;
 #[path = "ui_welcome.rs"]
@@ -8635,6 +8637,7 @@ impl App {
                 self.save_preferences();
             }
         }
+        self.statistics_window(ctx);
         if let Some(latest) = self.startup_offer.clone() {
             match update_ui::offer(ctx, &latest, self.update_installed) {
                 update_ui::OfferAction::None => {}

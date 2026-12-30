@@ -65,6 +65,11 @@ fn open(h: &mut Harness, screen: &str) -> bool {
             app.bind_name = "Mon raccourci".into();
             app.save_bind = true;
         }
+        "statistiques" => {
+            app.startup_prompts = true;
+            app.startup_checked = true;
+            app.preferences.update_check = Some(false);
+        }
         "maj-auto" => {
             app.startup_prompts = true;
             app.startup_checked = true;
@@ -318,11 +323,17 @@ fn menus_captures_d() {
 }
 #[test]
 fn menus_captures_e() {
-    captures(&["general", "windows", "menu-reglages"], false);
+    captures(
+        &["general", "windows", "menu-reglages", "statistiques"],
+        false,
+    );
 }
 #[test]
 fn menus_captures_f() {
-    captures(&["demarrage", "obs", "export", "connecter-ia"], true);
+    captures(
+        &["demarrage", "obs", "export", "connecter-ia", "statistiques"],
+        true,
+    );
 }
 
 /// Changer de page ne fait jamais disparaître la fenêtre, même le temps d'une image.
