@@ -80,7 +80,7 @@ globalThis.fetch = async (url, options) => {
       : url.includes('workers.dev') ? { totals: [{ month: '2026-12', deck: 'A', count: 1 }, { month: '2026-12', deck: 'B', count: 4 }] }
         : url.includes('novydeck-plugins/issues') ? []
           : url.includes('/issues') ? [issue(1), issue(2, { pull_request: {} })]
-            : url.includes('/releases') ? [{ tag_name: 'v1', assets: [{ name: 'N-Setup.exe', download_count: 8 }, { name: 'N-Setup.exe.sig', download_count: 50 }] }]
+            : url.includes('/releases') ? [{ tag_name: 'v1', assets: [{ name: 'N-Setup.exe', download_count: 8 }, { name: 'N-Setup.exe.sha256', download_count: 3 }, { name: 'N-Setup.exe.sig', download_count: 50 }] }, { tag_name: 'v0', assets: [{ name: 'N-Setup.exe', download_count: 2 }, { name: 'N-Setup.exe.sha256', download_count: 4 }] }]
               : { stargazers_count: 6 };
   return Response.json(reply);
 };
@@ -96,6 +96,7 @@ assert.equal(counted.months.length, 12);
 assert.deepEqual([counted.months[0].month, counted.months.at(-1).count, counted.months.at(-1).decks[0].name], ['2026-01', 5, 'B']);
 const state = await github({});
 assert.deepEqual([state.issues.length, state.stars, state.releases[0].count, state.issues[0].kind], [1, 6, 8, 'Matériel']);
+assert.deepEqual(state.releases.map(r => r.manual), [5, 0], 'installateur sans fichier de contrôle, jamais négatif');
 assert.equal(kind(['demande-plugin']), 'Plugin demandé');
 
 const start = async settings => {

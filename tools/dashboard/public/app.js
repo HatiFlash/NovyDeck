@@ -41,7 +41,7 @@ function levels(list, empty) {
 
 function tile(name, value, detail) {
   const box = make('div', 'tile');
-  box.append(make('span', 'name', name), make('b', '', value === null ? '–' : number(value)), make('span', '', detail));
+  box.append(make('span', 'name', name), make('b', '', value === null ? '–' : typeof value === 'string' ? value : number(value)), make('span', '', detail));
   return box;
 }
 function change({ visits, before }) {
@@ -149,12 +149,13 @@ function render() {
   if (users && !users.months.some(m => m.month === month)) month = users.months.at(-1).month;
   const now = users?.months.at(-1);
   const total = git?.releases.reduce((n, release) => n + release.count, 0);
+  const manual = git && Math.min(total, Math.round(git.releases.reduce((n, release) => n + release.manual, 0) / 10) * 10);
   const open = git?.issues.filter(i => i.open).length;
   const closed = git?.issues.filter(i => i.closed && Date.now() - Date.parse(i.closed) < days * 86_400_000).length;
   $('tiles').replaceChildren(
     tile('Utilisateurs', now?.count ?? null, now ? 'ce mois-ci, le compte continue' : 'pas encore relié'),
     tile('Visites du site', site?.visits ?? null, site ? change(site) : 'pas encore relié'),
-    tile('Téléchargements', total ?? null, git ? `toutes versions, ${many(git.stars, 'étoile', 'étoiles')} sur GitHub` : 'GitHub ne répond pas'),
+    tile('Téléchargés à la main', git ? `≈ ${number(manual)}` : null, git ? `estimation, sans ≈ ${number(total - manual)} mises à jour automatiques. ${many(git.stars, 'étoile', 'étoiles')} sur GitHub` : 'GitHub ne répond pas'),
     tile('Issues ouvertes', open ?? null, git ? `${many(closed, 'fermée', 'fermées')} ${PERIOD[days]}` : 'GitHub ne répond pas'),
   );
   $('visits').replaceChildren(site ? curve(site.daily) : absent(data.site));
@@ -172,7 +173,8 @@ function render() {
     .map(([name, s]) => `Pour ${name}, chiffres du ${new Date(s.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })} : la dernière lecture a échoué.`);
   $('foot').replaceChildren(...[...late,
     'Utilisateurs : seulement ceux qui ont laissé la case cochée, une fois par mois. Le vrai nombre est plus élevé.',
-    'Téléchargements : l’installateur, mises à jour et essais compris.'].map(text => make('p', '', text)));
+    'Téléchargés à la main : estimation. Une mise à jour lit aussi un fichier de contrôle, un clic sur « Télécharger » non. Essais et robots peuvent rester comptés.',
+    'Téléchargements par version : l’installateur, mises à jour et essais compris.'].map(text => make('p', '', text)));
   for (const b of $('periods').children) b.setAttribute('aria-pressed', Number(b.dataset.days) === days);
 }
 

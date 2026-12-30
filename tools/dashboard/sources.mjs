@@ -89,9 +89,11 @@ export async function github(env) {
   return {
     issues,
     stars: repo.stargazers_count,
-    releases: releases.filter(release => !release.draft).map(release => ({
-      name: release.tag_name,
-      count: release.assets.filter(asset => asset.name.endsWith('Setup.exe')).reduce((n, asset) => n + asset.download_count, 0),
-    })),
+    releases: releases.filter(release => !release.draft).map(release => {
+      const sum = end => release.assets.filter(asset => asset.name.endsWith(end)).reduce((n, asset) => n + asset.download_count, 0);
+      const count = sum('Setup.exe');
+      // Une mise à jour lit aussi le .sha256 ; un clic sur « Télécharger » ne prend que l'installateur.
+      return { name: release.tag_name, count, manual: Math.max(0, count - sum('Setup.exe.sha256')) };
+    }),
   };
 }

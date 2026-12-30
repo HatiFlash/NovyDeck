@@ -4,7 +4,7 @@ Une page à héberger chez toi qui réunit :
 
 - **les visites du site** : par jour, provenance, pays, clics (GoatCounter) ;
 - **les utilisateurs de NovyDeck** : par mois, avec les decks utilisés (relais des statistiques) ;
-- **GitHub** : issues ouvertes et fermées des deux dépôts, téléchargements par version, étoiles.
+- **GitHub** : issues ouvertes et fermées des deux dépôts, téléchargements à la main (estimation) et par version, étoiles.
 
 ## Mise en route
 
