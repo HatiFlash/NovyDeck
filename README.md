@@ -92,7 +92,7 @@ With its window open, NovyDeck animates the deck on screen and uses more process
 
 ## Install
 
-1. Download `NovyDeck-0.26.2-Setup.exe` from the [latest release](https://github.com/HatiFlash/NovyDeck/releases/latest).
+1. Download `NovyDeck-0.27.0-Setup.exe` from the [latest release](https://github.com/HatiFlash/NovyDeck/releases/latest).
 2. Run it. It does not need administrator rights, and your settings are kept when updating.
 3. Close your deck brand's software, plug the deck in and open NovyDeck.
 
