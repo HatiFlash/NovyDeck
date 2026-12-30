@@ -678,6 +678,18 @@ fn equivalent(uuid: &str, a: &Value) -> Option<PluginUse> {
         };
         return ours("discord", action, json!({}), "NovyDeck Discord");
     }
+    if from(uuid, "com.dahnandpartners.ytticker") {
+        // Le nom du champ d'origine n'est pas connu : seule une chaîne reconnaissable est reprise.
+        let is_channel = |text: &&str| {
+            text.contains("youtube.com/")
+                || text.len() > 1 && text.starts_with('@')
+                || text.len() == 24 && text.starts_with("UC")
+        };
+        let mut texts = s.as_object().into_iter().flat_map(|all| all.values());
+        let channel = texts.find_map(|v| v.as_str().map(str::trim).filter(is_channel));
+        let settings = channel.map_or(json!({}), |channel| json!({ "channel": channel }));
+        return ours("youtube", "videos", settings, "NovyDeck YouTube Live");
+    }
     if from(uuid, "com.hotspot.streamdock.hotkey.ets2") {
         let (action, command) = match action_name(a).as_str() {
             "ignition/shutdown" => ("engine", "engine"),
@@ -1186,6 +1198,24 @@ mod tests {
             key(&json!({"UUID": "com.elgato.discord.mute"}), &ctx).unwrap(),
             Outcome::Plugin(_)
         ));
+    }
+    #[test]
+    fn the_youtube_ticker_keeps_its_channel_when_it_is_clear() {
+        let read = |settings: Value| match one("com.dahnandpartners.ytticker.action", settings) {
+            Ok(Outcome::Plugin(used)) if used.equivalent => {
+                assert_eq!(used.action, "com.novydeck.youtube.videos");
+                used.settings
+            }
+            other => panic!("{other:?}"),
+        };
+        for channel in ["@NovyDeck", "https://www.youtube.com/@NovyDeck"] {
+            assert_eq!(
+                read(json!({"title": "Ma chaîne", "x": channel, "n": 3})),
+                json!({ "channel": channel })
+            );
+        }
+        assert_eq!(read(json!({"title": "Ma chaîne"})), json!({}));
+        assert_eq!(read(Value::Null), json!({}));
     }
     /// Noms relevés dans les demandes #18, #20 et #21.
     #[test]
