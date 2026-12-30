@@ -31,7 +31,7 @@ pveam list "$STORE" | grep -q "$MODEL" || pveam download "$STORE" "$MODEL"
 
 ID=$(pvesh get /cluster/nextid)
 echo "Conteneur $ID..."
-pct create "$ID" "$STORE:vztmpl/$MODEL" --hostname "$NAME" --unprivileged 1 --cores 1 --memory 256 --swap 256 \
+pct create "$ID" "$STORE:vztmpl/$MODEL" --hostname "$NAME" --unprivileged 1 --features nesting=1 --cores 1 --memory 256 --swap 256 \
   --rootfs "$DISK:3" --net0 "name=eth0,bridge=$BRIDGE,ip=dhcp" --onboot 1 --start 1 >/dev/null
 trap 'echo "Le conteneur $ID est resté inachevé. Pour le retirer : pct stop $ID; pct destroy $ID" >&2' ERR
 
@@ -39,7 +39,7 @@ inside() { pct exec "$ID" -- env LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive b
 for _ in $(seq 30); do inside 'getent hosts deb.debian.org >/dev/null' && break; sleep 1; done
 echo "Installation de Node..."
 inside 'apt-get -qq update && apt-get -qq install -y --no-install-recommends nodejs curl ca-certificates nano >/dev/null'
-inside "set -e; mkdir -p /opt/novydeck/public; cd /opt/novydeck
+inside "set -e; id novydeck >/dev/null 2>&1 || useradd --system --shell /usr/sbin/nologin novydeck; mkdir -p /opt/novydeck/public; cd /opt/novydeck
 for f in $FILES; do curl -fsSL --retry 3 -o \$f https://raw.githubusercontent.com/HatiFlash/NovyDeck/$REF/tools/dashboard/\$f; done"
 
 # Les clés passent par l'entrée du programme : elles n'apparaissent pas dans la liste des processus.
@@ -54,7 +54,7 @@ Wants=network-online.target
 [Service]
 ExecStart=/usr/bin/node /opt/novydeck/server.mjs
 EnvironmentFile=/etc/novydeck-dashboard.env
-DynamicUser=yes
+User=novydeck
 Restart=always
 RestartSec=5
 
