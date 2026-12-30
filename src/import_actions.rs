@@ -217,7 +217,7 @@ fn native(uuid: &str, a: &Value, ctx: &Context, depth: usize) -> Result<Option<V
     if let Some(steps) = obs(uuid, s)? {
         return Ok(Some(steps));
     }
-    if let Some(steps) = audio(uuid, s) {
+    if let Some(steps) = audio(uuid, a) {
         return Ok(Some(steps));
     }
     if let Some(name) = uuid.strip_prefix("com.barraider.shadowplay.") {
@@ -479,7 +479,36 @@ fn obs(uuid: &str, s: &Value) -> Result<Option<Vec<Step>>> {
         )),
     }]))
 }
-fn audio(uuid: &str, _: &Value) -> Option<Vec<Step>> {
+/// Vrai si l'action vient de ce plugin, que son identifiant s'arrête là ou continue.
+fn from(uuid: &str, plugin: &str) -> bool {
+    uuid.strip_prefix(plugin)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+}
+/// Nom d'origine de l'action, sans majuscules : celui du plugin, pas le titre de la touche.
+fn action_name(a: &Value) -> String {
+    a["Name"].as_str().unwrap_or_default().trim().to_lowercase()
+}
+fn audio(uuid: &str, a: &Value) -> Option<Vec<Step>> {
+    if from(uuid, "com.hotspot.volumecontroller") {
+        // Les deux périphériques se choisissent ensuite : leurs noms d'origine ne suffisent pas.
+        let input = match action_name(a).as_str() {
+            "switch output device" => false,
+            "switch input device" => true,
+            _ => return None,
+        };
+        return Some(vec![Step::AudioSwitch {
+            first: String::new(),
+            second: String::new(),
+            input,
+            first_label: String::new(),
+            second_label: String::new(),
+            first_icon: String::new(),
+            second_icon: String::new(),
+            third: String::new(),
+            third_label: String::new(),
+            third_icon: String::new(),
+        }]);
+    }
     match uuid {
         "com.elgato.volume-controller.output-device-control" => {
             Some(device_volume(false, "toggle_mute", 5))
@@ -640,6 +669,36 @@ fn equivalent(uuid: &str, a: &Value) -> Option<PluginUse> {
     if uuid.starts_with("de.perdoctus.streamdeck.homeassistant.") {
         let (action, settings) = home_assistant(s)?;
         return ours("homeassistant", action, settings, "NovyDeck Home Assistant");
+    }
+    if from(uuid, "com.hotspot.streamdock.discord") {
+        let action = match action_name(a).as_str() {
+            "麦克风静音" | "mute" | "microphone mute" => "mute",
+            "耳机静音" | "deafen" | "headphone mute" => "deafen",
+            _ => return None,
+        };
+        return ours("discord", action, json!({}), "NovyDeck Discord");
+    }
+    if from(uuid, "com.hotspot.streamdock.hotkey.ets2") {
+        let (action, command) = match action_name(a).as_str() {
+            "ignition/shutdown" => ("engine", "engine"),
+            "cruise control" => ("cruise", "cruiectrl"),
+            "boosting speed" => ("cruise", "cruiectrlinc"),
+            "reduce speed" => ("cruise", "cruiectrldec"),
+            "headlight" => ("lights", "light"),
+            "high beam" => ("lights", "hblight"),
+            "flashing headlights" => ("lights", "lighthorn"),
+            "handbrake" => ("brake", "parkingbrake"),
+            "horns" => ("horn", "horn"),
+            "upshift" => ("gear", "gearup"),
+            "downshift" => ("gear", "geardown"),
+            "windshield wiper" => ("truck", "wipers"),
+            "double flashing light" => ("signal", "flasher4way"),
+            "left turn signal" => ("signal", "lblinker"),
+            "right turn signal" => ("signal", "rblinker"),
+            _ => return None,
+        };
+        let settings = json!({ "command": command });
+        return ours("eurotruck", action, settings, "NovyDeck Euro Truck");
     }
     match uuid {
         "com.elgato.cpu.cpu" => ours("sysmonitor", "cpu", json!({}), "NovyDeck System Monitor"),
@@ -1127,6 +1186,73 @@ mod tests {
             key(&json!({"UUID": "com.elgato.discord.mute"}), &ctx).unwrap(),
             Outcome::Plugin(_)
         ));
+    }
+    /// Noms relevés dans les demandes #18, #20 et #21.
+    #[test]
+    fn stream_dock_plugins_become_our_own() {
+        let read = |uuid: &str, name: &str| {
+            key(
+                &json!({"UUID": uuid, "Name": name, "Settings": {}}),
+                &Context::default(),
+            )
+            .unwrap()
+        };
+        let ours = |uuid: &str, name: &str| match read(uuid, name) {
+            Outcome::Plugin(used) if used.equivalent => {
+                let action = used.action.rsplit('.').next().unwrap().to_string();
+                let command = used.settings["command"].as_str().unwrap_or("").to_string();
+                (used.plugin, action, command)
+            }
+            other => panic!("{name} : {other:?}"),
+        };
+        let expect = |plugin: &str, action: &str, command: &str| {
+            let plugin = format!("com.novydeck.{plugin}");
+            (plugin, action.to_string(), command.to_string())
+        };
+        let discord = "com.hotspot.streamdock.discord.action1";
+        assert_eq!(ours(discord, "麦克风静音"), expect("discord", "mute", ""));
+        assert_eq!(ours(discord, "耳机静音"), expect("discord", "deafen", ""));
+        let truck = "com.hotspot.streamdock.hotkey.ets2.action1";
+        for (name, action, command) in [
+            ("Ignition/Shutdown", "engine", "engine"),
+            ("Cruise Control", "cruise", "cruiectrl"),
+            ("Boosting Speed", "cruise", "cruiectrlinc"),
+            ("Reduce Speed", "cruise", "cruiectrldec"),
+            ("Headlight", "lights", "light"),
+            ("High Beam", "lights", "hblight"),
+            ("Handbrake", "brake", "parkingbrake"),
+            ("Horns", "horn", "horn"),
+            ("Upshift", "gear", "gearup"),
+            ("Downshift", "gear", "geardown"),
+            ("Windshield Wiper", "truck", "wipers"),
+            ("Flashing Headlights", "lights", "lighthorn"),
+            ("Double Flashing Light", "signal", "flasher4way"),
+            ("Left Turn Signal", "signal", "lblinker"),
+            ("Right Turn Signal", "signal", "rblinker"),
+        ] {
+            assert_eq!(ours(truck, name), expect("eurotruck", action, command));
+        }
+        let volume = "com.hotspot.VolumeController.switch";
+        for (name, mic) in [
+            ("Switch Output Device", false),
+            ("Switch Input Device", true),
+        ] {
+            match read(volume, name) {
+                Outcome::Steps(steps) => assert!(
+                    matches!(steps.as_slice(), [Step::AudioSwitch { input, .. }] if *input == mic)
+                ),
+                other => panic!("{name} : {other:?}"),
+            }
+        }
+        // Une action inconnue garde son plugin d'origine : elle reste à demander.
+        for (uuid, name) in [
+            (discord, "语音板"),
+            (truck, "Autre"),
+            (volume, "系统音量控制器"),
+            ("com.hotspot.streamdock.discordance.x", "mute"),
+        ] {
+            assert!(matches!(read(uuid, name), Outcome::Plugin(used) if !used.equivalent));
+        }
     }
     #[test]
     fn home_assistant_keys_keep_their_entity_and_command() {
