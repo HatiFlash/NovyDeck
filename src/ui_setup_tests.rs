@@ -70,6 +70,20 @@ fn installing_takes_one_click_and_ends_on_the_open_button() {
     assert!(text_position(&out.shapes, "Mettre à jour").is_some());
     assert!(text_position(&out.shapes, question).is_none());
 }
+/// NovyDeck ouvert : le bouton annonce sa fermeture et reste utilisable.
+#[test]
+fn an_open_novydeck_does_not_block_the_update() {
+    for (update, words) in [
+        (true, "Fermer NovyDeck et mettre à jour"),
+        (false, "Fermer NovyDeck et installer"),
+    ] {
+        let mut film = Film::new(order(update));
+        film.setup.open = true;
+        film.run(2.0);
+        film.click(words);
+        assert_eq!(film.setup.phase, Phase::Installing, "{words}");
+    }
+}
 /// `NOVYDECK_FILM=<part>/<total>` : chaque lancement dessine une image sur `total`.
 #[test]
 fn installer_film() {

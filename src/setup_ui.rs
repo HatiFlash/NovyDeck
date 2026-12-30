@@ -79,7 +79,8 @@ pub struct Setup {
     child: Option<Child>,
     progress: Option<tempfile::TempDir>,
     ended: Option<bool>,
-    blocked: bool,
+    /// Un NovyDeck est ouvert : l'installateur le quitte avant de copier.
+    pub open: bool,
     looked: f64,
     calm: bool,
 }
@@ -101,7 +102,7 @@ impl Setup {
             child: None,
             progress: None,
             ended: None,
-            blocked: false,
+            open: false,
             looked: -1.0,
             calm: !crate::motion::system_animations(),
         }
@@ -210,10 +211,10 @@ impl Setup {
         if self.phase == Phase::Installing {
             self.follow(now);
         }
-        // Un NovyDeck ouvert garde ses fichiers : on le dit, et on repart dès qu'il est fermé.
-        if self.phase == Phase::Welcome && now - self.looked > 0.6 {
+        // Le bouton annonce qu'un NovyDeck ouvert va se fermer.
+        if !cfg!(test) && self.phase == Phase::Welcome && now - self.looked > 0.6 {
             self.looked = now;
-            self.blocked = !cfg!(test) && crate::is_running();
+            self.open = crate::is_running();
         }
         let age = if self.calm { 99.0 } else { (now - born) as f32 };
         egui::CentralPanel::default()
@@ -331,17 +332,19 @@ impl Setup {
         ) + 30.0;
 
         let t = show(0.55);
-        let label = match (self.blocked, self.order.update) {
-            (true, _) => tr("Ferme d’abord NovyDeck"),
-            (_, true) => tr("Mettre à jour"),
-            _ => tr("Installer"),
+        let label = match (self.open, self.order.update) {
+            (true, true) => tr("Fermer NovyDeck et mettre à jour"),
+            (true, false) => tr("Fermer NovyDeck et installer"),
+            (false, true) => tr("Mettre à jour"),
+            (false, false) => tr("Installer"),
         };
         let enter = ui.input(|i| i.key_pressed(Key::Enter)) && ui.memory(|m| m.focused().is_none());
-        if big_button(ui, pos2(x, y), label, !self.blocked, t) || enter && !self.blocked {
+        let go = big_button(ui, pos2(x, y), label, t);
+        if go.clicked() || enter {
             self.install(now);
         }
         if !self.order.update {
-            let at = pos2(x + 212.0, y + 27.0);
+            let at = pos2(go.rect.right() + 24.0, y + 27.0);
             let word = if self.more {
                 tr("Moins d’options")
             } else {
@@ -471,7 +474,7 @@ impl Setup {
             t,
         ) + 32.0;
         let enter = ui.input(|i| i.key_pressed(Key::Enter));
-        if big_button(ui, pos2(x, y), tr("Ouvrir NovyDeck"), true, t) || enter {
+        if big_button(ui, pos2(x, y), tr("Ouvrir NovyDeck"), t).clicked() || enter {
             self.launch(ui.ctx());
         }
         if link(ui, pos2(x + 212.0, y + 27.0), tr("Plus tard"), t) {
@@ -499,7 +502,7 @@ impl Setup {
             SOFT,
             t,
         ) + 32.0;
-        if big_button(ui, pos2(x, y), tr("Réessayer"), true, t) {
+        if big_button(ui, pos2(x, y), tr("Réessayer"), t).clicked() {
             self.install(now);
         }
     }
@@ -563,33 +566,24 @@ fn fit(p: &Painter, words: &str, font: &FontId, wide: f32) -> String {
         keep -= 1;
     }
 }
-fn big_button(ui: &mut Ui, at: Pos2, words: &str, active: bool, t: f32) -> bool {
+fn big_button(ui: &mut Ui, at: Pos2, words: &str, t: f32) -> egui::Response {
     let font = theme::strong(17.0);
     let galley = ui
         .painter()
         .layout_no_wrap(words.to_owned(), font, Color32::WHITE);
     let rect = Rect::from_min_size(at, vec2((galley.size().x + 56.0).max(188.0), 54.0));
     let id = Id::new("setup_go");
-    let sense = if active {
-        Sense::click()
-    } else {
-        Sense::hover()
-    };
-    let response = ui.interact(rect, id, sense);
+    let response = ui.interact(rect, id, Sense::click());
     let warm = ui
         .ctx()
-        .animate_bool_with_time(id.with("warm"), active && response.hovered(), 0.14);
+        .animate_bool_with_time(id.with("warm"), response.hovered(), 0.14);
     let down = ui.ctx().animate_bool_with_time(
         id.with("down"),
         response.is_pointer_button_down_on(),
         0.07,
     );
     let accent = theme::BLUE;
-    let base = if active {
-        mix(accent, Color32::WHITE, 0.12 * warm)
-    } else {
-        LINE
-    };
+    let base = mix(accent, Color32::WHITE, 0.12 * warm);
     // Une vraie touche : elle a une épaisseur, et s'enfonce.
     let sink = 4.0 * down - 1.5 * warm * (1.0 - down) + 14.0 * (1.0 - t);
     let p = ui.painter();
@@ -609,14 +603,13 @@ fn big_button(ui: &mut Ui, at: Pos2, words: &str, active: bool, t: f32) -> bool 
             StrokeKind::Outside,
         );
     }
-    let ink = if active { Color32::WHITE } else { SOFT };
     let middle = face.center() - galley.size() / 2.0;
-    p.galley_with_override_text_color(middle, galley, ink.gamma_multiply(t));
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, active, words));
-    if active && response.hovered() {
+    p.galley_with_override_text_color(middle, galley, Color32::WHITE.gamma_multiply(t));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, words));
+    if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    response.clicked()
+    response
 }
 /// Lien discret, centré en hauteur sur `at`.
 fn link(ui: &mut Ui, at: Pos2, words: &str, t: f32) -> bool {

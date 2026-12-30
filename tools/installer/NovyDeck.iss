@@ -93,6 +93,8 @@ en.SelectTasksLabel2=NovyDeck will be in the Start menu. Do you also want a desk
 [CustomMessages]
 fr.OpenNovyDeck=Ouvrir NovyDeck
 en.OpenNovyDeck=Open NovyDeck
+fr.CloseNovyDeck=NovyDeck est ouvert. Le fermer et continuer ?
+en.CloseNovyDeck=NovyDeck is open. Close it and continue?
 fr.StatsTitle=Combien êtes-vous à utiliser NovyDeck ?
 en.StatsTitle=How many people use NovyDeck?
 fr.StatsSubtitle=Une petite aide, anonyme et facultative.
@@ -256,6 +258,47 @@ begin
     Result := '';
 end;
 
+{ La croix de NovyDeck le range près de l'horloge : il resterait ouvert et bloquerait la copie. On lui
+  envoie le signal de fin de session de Windows, qu'il connaît depuis longtemps : il enregistre, arrête
+  ses plugins et quitte. S'il ne répond pas, Inno Setup le signale comme avant (AppMutex). }
+procedure CloseNovyDeck;
+var
+  Tray: HWND;
+  Tries: Integer;
+begin
+  if not CheckForMutexes('DeckForgeD6') then Exit;
+  for Tries := 0 to 99 do
+  begin
+    if Tries mod 10 = 0 then
+    begin
+      Tray := FindWindowByClassName('DeckForgeTray04');
+      if Tray <> 0 then PostMessage(Tray, $0016 { WM_ENDSESSION }, 1, 0);
+    end;
+    Sleep(200);
+    if not CheckForMutexes('DeckForgeD6') then
+    begin
+      { Le temps que Windows libère les fichiers. }
+      Sleep(800);
+      Exit;
+    end;
+  end;
+  Log('NovyDeck is still running.');
+end;
+
+{ Assistant classique : on demande avant de fermer. }
+function OfferToClose: Boolean;
+begin
+  Result := True;
+  if not CheckForMutexes('DeckForgeD6') then Exit;
+  Result := MsgBox(CustomMessage('CloseNovyDeck'), mbConfirmation, MB_OKCANCEL) = IDOK;
+  if Result then CloseNovyDeck;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usAppMutexCheck then CloseNovyDeck;
+end;
+
 function InitializeSetup: Boolean;
 var
   Code: Integer;
@@ -263,7 +306,16 @@ var
   Order: String;
 begin
   Result := True;
-  if WizardSilent or (ExpandConstant('{param:classic|0}') = '1') or IsAdminInstallMode then Exit;
+  if WizardSilent then
+  begin
+    CloseNovyDeck;
+    Exit;
+  end;
+  if (ExpandConstant('{param:classic|0}') = '1') or IsAdminInstallMode then
+  begin
+    Result := OfferToClose;
+    Exit;
+  end;
   Folder := InstalledFolder;
   Order := '--setup "' + ExpandConstant('{srcexe}') + '"';
   if Folder <> '' then
@@ -280,6 +332,7 @@ begin
   except
     Log('Animated window unavailable: ' + GetExceptionMessage);
   end;
+  if Result then Result := OfferToClose;
 end;
 
 { Avancement lu par la fenêtre animée. Une écriture manquée est rattrapée par la suivante. }
