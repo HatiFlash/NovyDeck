@@ -8,7 +8,14 @@ Une page à héberger chez toi qui réunit :
 
 ## Mise en route
 
-Il faut Docker, sur une machine ou un conteneur de ton choix. Depuis la racine du dépôt :
+**Sur Proxmox**, une seule commande, dans le terminal du serveur (Nœud → Shell). Elle crée un petit conteneur
+Debian (256 Mo, 3 Go), demande les clés et affiche l'adresse de la page :
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/HatiFlash/NovyDeck/main/tools/dashboard/proxmox.sh)"
+```
+
+**Ailleurs**, il faut Docker, sur une machine ou un conteneur de ton choix. Depuis la racine du dépôt :
 
 ```bash
 cd tools/dashboard && cp .env.example .env
