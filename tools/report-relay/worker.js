@@ -2,6 +2,9 @@
 // Le secret (clé de l'application GitHub) reste ici, jamais dans NovyDeck.
 // Tout ce qui arrive vient d'un inconnu : tailles bornées, mise en forme GitHub neutralisée.
 import { PER_CALL, ask, listed, record, voterMark, wishes } from './plugins.js';
+import { allowed, count, deckName, totals } from './statistics.js';
+
+export { Statistics } from './statistics.js';
 
 const REPO = 'HatiFlash/NovyDeck';
 const OWNER = 'HatiFlash';
@@ -188,15 +191,43 @@ async function plugins(request, env) {
   }
 }
 
+// « Un utilisateur de plus » et le modèle de son deck ; tout autre champ est ignoré.
+async function counting(request, env) {
+  try {
+    const raw = await read(request);
+    const data = raw && raw.length < 1000 ? JSON.parse(raw) : null;
+    if (data?.format !== 1 || typeof data.deck !== 'string') return answer(400, { error: 'illisible' });
+    const done = await count(env, deckName(data.deck));
+    return done.ok ? answer(200, { ok: true }) : answer(502, { error: 'indisponible' });
+  } catch (error) {
+    if (error instanceof SyntaxError) return answer(400, { error: 'illisible' });
+    console.error(error.message);
+    return answer(502, { error: 'indisponible' });
+  }
+}
+async function figures(request, env) {
+  if (!(await allowed(request, env))) return answer(401, { error: 'clé absente ou fausse' });
+  try {
+    return answer(200, await totals(env));
+  } catch (error) {
+    console.error(error.message);
+    return answer(502, { error: 'indisponible' });
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const wishing = url.pathname === '/plugins' && ['GET', 'POST'].includes(request.method);
     const checking = request.method === 'GET' && url.pathname === '/etat';
-    if (!wishing && !checking && (request.method !== 'POST' || url.pathname !== '/report')) return answer(404, { error: 'inconnu' });
+    const adding = request.method === 'POST' && url.pathname === '/compte';
+    const reading = request.method === 'GET' && url.pathname === '/statistiques';
+    if (!wishing && !checking && !adding && !reading && (request.method !== 'POST' || url.pathname !== '/report')) return answer(404, { error: 'inconnu' });
     // L'adresse IP sert à limiter les envois ; elle n'est ni enregistrée ni transmise.
     const ip = request.headers.get('CF-Connecting-IP') ?? 'inconnue';
     if (env.LIMITER && !(await env.LIMITER.limit({ key: ip })).success) return answer(429, { error: 'trop de rapports' });
+    if (adding) return counting(request, env);
+    if (reading) return figures(request, env);
     if (wishing) return plugins(request, env);
     if (checking) {
       // Vérifie la connexion à GitHub sans rien créer.

@@ -47,6 +47,19 @@ Répondre à une demande :
 - **Il est impossible à faire** : explique pourquoi, puis ferme la demande avec **Close as not planned**.
   NovyDeck le dit à ceux qui l'attendent.
 
+## Statistiques
+
+NovyDeck envoie, seulement si la personne est d'accord, une fois par mois : « un utilisateur de plus » et le
+modèle du deck. Le relais ajoute 1 au total du mois et du modèle, et ne garde rien d'autre : ni identifiant, ni
+adresse IP, ni heure, ni version. C'est NovyDeck qui retient sur le PC que le mois est déjà compté.
+
+- **Voir les chiffres** : dans le [tableau de bord](../dashboard/README.md). L'installateur du relais affiche une
+  seule fois la clé à y mettre.
+- **Clé perdue ou partagée par erreur** : `node tools/report-relay/installer.mjs --cle` en crée une nouvelle et
+  annule l'ancienne. Les totaux restent.
+- Le vrai nombre d'utilisateurs est plus élevé : ceux qui ont décoché la case ne sont pas comptés. À l'inverse,
+  quelqu'un qui écrirait son propre programme pourrait gonfler les totaux ; la limite d'envois le freine.
+
 ## Protections
 
 - Cinq rapports par minute et par connexion, soixante par jour au total.
@@ -57,4 +70,4 @@ Répondre à une demande :
 
 En cas d'abus : **Cloudflare → Workers → novydeck-rapports → Disable**. NovyDeck repasse à la demande préremplie.
 
-Tests : `node tests/report-relay.mjs` et `node tests/plugin-requests.mjs`
+Tests : `node tests/report-relay.mjs`, `node tests/plugin-requests.mjs` et `node tests/statistics-relay.mjs`

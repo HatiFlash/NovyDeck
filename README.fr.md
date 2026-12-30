@@ -125,6 +125,11 @@ NovyDeck vérifie que le fichier téléchargé est bien celui du catalogue sign�
 
 Avec **Ctrl + Alt + F12**, à tout moment.
 </details>
+<details>
+<summary>Quelles informations NovyDeck envoie-t-il ?</summary>
+
+Si la case « Compter mon installation et mon deck » est cochée, une fois par mois : « un utilisateur de plus » et le modèle de votre deck. Rien d'autre, et aucun identifiant. Comme pour tout envoi sur Internet, le serveur voit passer l'adresse IP : elle sert à limiter les abus et n'est pas enregistrée. La case se décoche dans **Réglages → Général**. <a href="tools/report-relay/statistics.js">Le code qui compte</a>
+</details>
 
 ## Contribuer
 

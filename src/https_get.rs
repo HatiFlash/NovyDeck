@@ -198,10 +198,18 @@ pub fn get(raw: &str, max_bytes: usize) -> Result<Vec<u8>> {
 
 /// Envoi HTTPS d'un document JSON, sans redirection. Rend le code HTTP et le début de la réponse.
 pub fn post_json(raw: &str, json: &str) -> Result<(u16, Vec<u8>)> {
+    post_json_as(
+        raw,
+        json,
+        &format!("NovyDeck/{}", env!("CARGO_PKG_VERSION")),
+    )
+}
+/// Même envoi, sous le nom donné : les statistiques n'annoncent pas la version.
+pub fn post_json_as(raw: &str, json: &str, agent: &str) -> Result<(u16, Vec<u8>)> {
     const MAX_REPLY: usize = 64 * 1024;
     let url = checked_url(raw)?;
     let length = u32::try_from(json.len()).context("Document trop volumineux")?;
-    let agent = wide(&format!("NovyDeck/{}", env!("CARGO_PKG_VERSION")));
+    let agent = wide(agent);
     let session = Handle::new(unsafe {
         WinHttpOpen(
             agent.as_ptr(),

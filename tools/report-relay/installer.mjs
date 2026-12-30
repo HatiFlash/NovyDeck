@@ -142,6 +142,12 @@ try {
   if (!(await ready(url, 60))) {
     throw new Error(`le relais ne répond pas encore. Relance dans quelques minutes, ou avec --refaire pour recréer l’application GitHub (${url})`);
   }
+  if (process.argv.includes('--cle') || !known.includes('STATS_KEY')) {
+    const key = randomBytes(24).toString('base64url');
+    await wrangler('secret bulk', { input: JSON.stringify({ STATS_KEY: key }) });
+    console.log('\nClé des statistiques, affichée une seule fois. Elle va dans le fichier .env du tableau de bord (STATS_KEY) :');
+    console.log(`\n  ${key}`);
+  }
   console.log(`\nC'est en ligne. Envoie cette adresse à Claude :\n\n  ${url}/report\n`);
 } catch (error) {
   console.error(`\nArrêt : ${error.message}\nTu peux relancer la même commande.`);

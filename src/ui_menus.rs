@@ -396,8 +396,7 @@ impl App {
             let mut count = self.preferences.statistics.unwrap_or(false);
             let help = tr("Une fois par mois : « un utilisateur de plus » et le modèle de ton deck. Rien d’autre.");
             if dialog::switch(ui, &mut count, statistics_ui::label(), help).changed() {
-                self.preferences.statistics = Some(count);
-                self.save_preferences();
+                self.answer_statistics(count);
             }
         });
         match guide {

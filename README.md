@@ -125,6 +125,11 @@ NovyDeck checks that the downloaded file is the one in the signed catalogue. Thi
 
 With **Ctrl + Alt + F12**, at any time.
 </details>
+<details>
+<summary>What does NovyDeck send?</summary>
+
+If “Count my installation and my deck” is on, once a month: “one more user” and your deck model. Nothing else, and no identifier. As with anything sent over the Internet, the server sees the IP address: it is used to limit abuse and is not stored. Turn it off in **Settings → General**. <a href="tools/report-relay/statistics.js">The code that counts</a>
+</details>
 
 ## Contributing
 

@@ -1251,6 +1251,7 @@ pub struct App {
     hardware_report: Option<crate::hardware_report::Report>,
     /// Adresse du relais qui reçoit les rapports ; vide : demande GitHub à la main.
     report_relay: String,
+    counting: statistics_ui::Counting,
     requests: requests_ui::Requests,
     title_bar: crate::title_bar::TitleBar,
     show_hardware_test: bool,
@@ -1779,6 +1780,7 @@ impl App {
             settings: false,
             show_device_report: false,
             hardware_report: None,
+            counting: Default::default(),
             // Un test ne doit jamais créer de vraie demande.
             report_relay: if cfg!(test) {
                 String::new()
@@ -1962,6 +1964,9 @@ impl App {
             let _ = desktop.tx.send(crate::desktop::Command::Triggers(
                 app.preferences.triggers.clone(),
             ));
+        }
+        if !isolated && !smoke {
+            app.read_statistics_answer();
         }
         if let Some(e) = load_error {
             app.fail(e);
@@ -8938,6 +8943,7 @@ impl App {
         self.replaying = false;
         self.dialog_results();
         self.requests_tick(ctx);
+        self.statistics_tick(ctx);
         self.management_poll(ctx);
         self.record_trigger(ctx);
         self.record_events(ctx);

@@ -1007,6 +1007,9 @@ pub struct Preferences {
     /// Comptage anonyme des utilisateurs et des decks : `None` = pas encore demandé.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub statistics: Option<bool>,
+    /// Dernier mois compté (« 2027-01 ») : c'est ce PC qui s'en souvient, pas le serveur.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub statistics_month: String,
     /// Présentation du premier lancement pas encore terminée ni passée : elle revient au suivant.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub welcome_pending: bool,
@@ -1084,6 +1087,7 @@ impl Default for Preferences {
             language: String::new(),
             update_check: None,
             statistics: None,
+            statistics_month: String::new(),
             welcome_pending: false,
             last_seen_version: String::new(),
             workshop_favorites: vec![],

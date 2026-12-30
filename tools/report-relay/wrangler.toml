@@ -5,6 +5,20 @@ compatibility_date = "2026-01-01"
 [observability]
 enabled = true
 
+# Le journal automatique garderait l'adresse IP de chaque envoi : seules nos erreurs sont notées.
+[observability.logs]
+enabled = true
+invocation_logs = false
+
+# Totaux des statistiques, par mois et par modèle de deck.
+[[durable_objects.bindings]]
+name = "STATISTICS"
+class_name = "Statistics"
+
+[[migrations]]
+tag = "statistiques-1"
+new_sqlite_classes = ["Statistics"]
+
 # Cinq rapports par minute et par connexion.
 [[ratelimits]]
 name = "LIMITER"

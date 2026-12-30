@@ -1,0 +1,12 @@
+services:
+  novydeck-dashboard:
+    image: node:24-alpine
+    command: node /app/server.mjs
+    user: node
+    read_only: true
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    env_file: .env
+    ports: ["8090:8090"]
+    volumes: [".:/app:ro"]

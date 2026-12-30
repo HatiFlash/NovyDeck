@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="robots" content="noindex">
+<title>NovyDeck · Tableau de bord</title>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header>
+  <h1>NovyDeck</h1>
+  <p id="sample" hidden>Exemple : visites et utilisateurs inventés</p>
+  <div id="periods" role="group" aria-label="Période du site et des issues fermées">
+    <button type="button" data-days="30">30 jours</button><button type="button" data-days="90">90 jours</button><button type="button" data-days="365">12 mois</button>
+  </div>
+</header>
+<main>
+  <section class="tiles" id="tiles" aria-label="En bref"></section>
+  <section class="wide"><h2>Visites du site</h2><div id="visits"></div></section>
+  <section><h2>Utilisateurs de NovyDeck par mois</h2><div id="months"></div></section>
+  <section><h2 id="decks-title">Decks utilisés</h2><div id="decks"></div></section>
+  <section><h2>D’où viennent les visiteurs</h2><div id="sources"></div></section>
+  <section><h2>Clics sur le site</h2><div id="clicks"></div></section>
+  <section><h2>Pays</h2><div id="countries"></div></section>
+  <section><h2>Téléchargements par version</h2><div id="releases"></div></section>
+  <section class="wide"><div class="line"><h2>Issues</h2><div id="filters" role="group" aria-label="Issues affichées"></div></div><div id="issues"></div></section>
+</main>
+<footer id="foot"></footer>
+<div id="tip" hidden></div>
+</body>
+</html>
